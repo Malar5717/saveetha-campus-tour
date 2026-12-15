@@ -8,7 +8,7 @@
 
 Only code changes to the 3D world require a claim. This includes geometry, placement, materials, lighting, vegetation, movement and collisions. Reports, photo contributions, documentation, interface work, tests alone and repository tooling need no claim. If a change grows to include the world, reserve that part before starting it.
 
-1. Pick an existing issue or propose your own change. For world code, [reserve one task](#reserve-one-task), state the expected result and likely files, then wait for maintainer confirmation.
+1. For 3D world code, pick an existing issue or open your own. [Reserve the task](#reserve-one-task) and confirm scope with the maintainer. For other contributions, skip this step.
 2. Start a task branch from the latest main. Use a fork if you lack write access. Keep the diff focused and follow the code standards below.
 3. Run the relevant checks and open a pull request for review. Link the claimed issue for world changes. Only maintainers merge or deploy. Never push directly to main or rewrite shared history.
 
@@ -89,7 +89,7 @@ When you have write access, publish only your task branch with `git push -u orig
 
 ## How the team reviews work
 
-Search existing issues and branches before starting. Reproduce an existing report and add evidence there when possible. Keep each submission focused on one problem. Get agreement before adding a feature or changing a shared interface. Students can help by reproducing bugs and testing fixes even without write access.
+For 3D world code, check ownership before starting. Reproduce an existing report and add evidence there when possible. Keep each submission focused on one problem. Get agreement before adding a feature or changing a shared interface. Students can help by reproducing bugs and testing fixes even without write access.
 
 Use any editor or assistant, or work by hand. No personal skills or paid tools are required. The [shared workflow](AGENTS.md#shared-skills) includes four short guides in this repository. If your assistant does not discover them, ask it to read AGENTS.md before starting. Explain your own changes and remove unused code, speculative features, duplicate helpers and unrelated edits before review.
 

@@ -51,7 +51,7 @@ Select **Help us improve this place** in the [tour](https://campus.visalan.me/?r
 
 ### Contribute code
 
-[Find an issue](https://github.com/Visalan-H/saveetha-campus-tour/issues) or open your own. You can report a mismatch and fix it yourself. For changes to the 3D world, [claim the issue](CONTRIBUTING.md#reserve-one-task) and confirm scope first. Submit a pull request with tests and matching before and after views for visual changes.
+Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim. For those changes, [find an issue](https://github.com/Visalan-H/saveetha-campus-tour/issues) or open your own, then [claim it](CONTRIBUTING.md#reserve-one-task) and confirm scope. You can report a mismatch and fix it yourself. Submit a pull request with tests and matching before and after views for visual changes.
 
 ## Controls
 
