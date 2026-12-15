@@ -588,7 +588,8 @@ function boot() {
           .map(([u,v])=>blockToWorld(u,v)),SPAWN.secFood);
         // Cross between the tilted supports and return to the service aisle.
         route.push(diningPoint(-15,-4.4), diningPoint(15,-4.4),
-          diningPoint(15,3), diningPoint(-15,3), diningPoint(-15,6.85), diningPoint(12,6.85));
+          diningPoint(15,3), diningPoint(0,3), diningPoint(0,6.85), diningPoint(0,3),
+          diningPoint(-15,3), diningPoint(-15,6.85), diningPoint(12,6.85));
         let deviation=0;
         for(const pt of route) {
           move(visitor,pt.x-visitor.x,pt.z-visitor.z,.35,world);
