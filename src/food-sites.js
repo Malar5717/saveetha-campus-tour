@@ -2,14 +2,14 @@
 const a = Math.PI / 6, ux = Math.cos(a), uz = Math.sin(a);
 // Main roof traced on the March aerial. Local x runs along the shop row.
 const cx=260-51*ux+55*uz, cz=-265-51*uz-55*ux;
-const point=(x,z)=>({x:cx+x*ux-z*uz,z:cz+x*uz+z*ux});
+export const diningPoint=(x,z)=>({x:cx+x*ux-z*uz,z:cz+x*uz+z*ux});
 // Pond-facing court behind the west wing. The drone constrains its orientation
 // better than the old GPS stamp. Positive local z faces back toward the cafe.
-export const treePoint=(x,z)=>point(-34-x,49-z);
+export const treePoint=(x,z)=>diningPoint(-34-x,49-z);
 const treeCentre=treePoint(0,0), treeEye=treePoint(6,34);
-const stop=(x,z,tx,tz)=>({...point(x,z),look:{...point(tx,tz),y:2.25}});
+const stop=(x,z,tx,tz)=>({...diningPoint(x,z),look:{...diningPoint(tx,tz),y:2.25}});
 function overview(title,sub,x,z) {
-  const p=point(x,z), camera=point(x-24,z-38);
+  const p=diningPoint(x,z), camera=diningPoint(x-24,z-38);
   return {title,sub,target:[p.x,2,p.z],pos:[camera.x,29,camera.z],min:12,max:110,fog:[115,430],walkFog:[90,400],shadow:[p.x,p.z,65]};
 }
 export const FOOD_FOOTPRINTS = [

@@ -74,7 +74,7 @@ try {
   check(block.room === 'outside', `block: turning round walks back out through the doors (ends ${block.room} at ${block.walked})`);
 
   const flow = run('intro=0&q=low&flow=1&focus=both&to=block', '800,600');
-  check(Number(flow['canteen-error'])<.1,'Gate to entrance to canteen via benches, deviation '+flow['canteen-error']+' m');
+  check(Number(flow['canteen-error'])<.1,'Gate to entrance, bench path and canteen aisles, deviation '+flow['canteen-error']+' m');
   const inside = run('intro=0&q=low&flow=1&focus=block&to=orangeCourt', '390,844');
   check(inside.flow?.startsWith('aerial,walk:orangeCourt,walk,') && inside.flow.endsWith('aerial:both'),
     'Courtyard selector goes directly to eye level and returns to campus ('+inside.flow+')');
@@ -97,6 +97,7 @@ try {
     ['entry-ramp',`mode=walk&q=high&focus=entrance&at=${rampEye.x},${rampEye.z},${rampTarget.x},1.52,${rampTarget.z}`,'1060,600'],
     ...['classroom','lab','upperGallery'].map(f=>[f+'-walk','mode=walk&q=high&focus='+f,'1100,640']),
     ['garden-edge','mode=walk&q=high&focus=greyCourt&at=223.63,-296.4,213,3,-306','960,540'],
+    ['secFood-mobile','mode=walk&q=low&focus=secFood','390,844'],
     ['tree-canteen-walk','mode=walk&q=high&focus=treeCanteen','1100,640'],
     ['tree-canteen-aerial','intro=0&q=high&focus=treeCanteen','1100,640'],
     ['tree-canteen-mobile','mode=walk&q=low&focus=treeCanteen','390,844'],

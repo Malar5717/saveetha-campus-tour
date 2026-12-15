@@ -9,6 +9,7 @@ import { buildRing } from './ring.js';
 import { buildBlock } from './block.js';
 import { buildAhs } from './ahs.js';
 import { buildLandscape } from './landscape.js';
+import { diningPoint } from './food-sites.js';
 import { buildFoodCourts } from './food-courts.js';
 import { buildCampusFeatures } from './campus-features.js';
 import { buildVegetation, windTime } from './vegetation.js';
@@ -585,6 +586,9 @@ function boot() {
         }
         route.push(...[[37,-43],[22,-43],[-25,-43],[-25,-51.5],[-36,-51.5],[-36,-64.4],[-66,-64.4]]
           .map(([u,v])=>blockToWorld(u,v)),SPAWN.secFood);
+        // Cross between the tilted supports and return to the service aisle.
+        route.push(diningPoint(-15,-4.4), diningPoint(15,-4.4),
+          diningPoint(15,3), diningPoint(-15,3), diningPoint(-15,6.85), diningPoint(12,6.85));
         let deviation=0;
         for(const pt of route) {
           move(visitor,pt.x-visitor.x,pt.z-visitor.z,.35,world);
