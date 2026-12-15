@@ -1,0 +1,171 @@
+import * as THREE from 'three';
+import { box, MeshBuilder, ringSolid } from './geometry.js';
+import { mesh } from './materials.js';
+import { COLLEGE_ENTRY as E, LOBBY } from './site.js';
+
+// The college doors are automatic sliders, as in R44, shown open. The two
+// leaves sit retracted in front of the fixed side lights, leaving a 3.3 m
+// opening into the lobby.
+function openSliders(entry) {
+  const frames = new MeshBuilder(), trim = new MeshBuilder(), glass = new MeshBuilder(), track = new MeshBuilder();
+  const width = 6.6, h = 3.37, half = width / 2, open = 1.65, doorH = 2.75;
+  for (const s of [-1, 1]) {
+    for (const x of [s * open, s * half]) box(frames, x - .035, x + .035, 0, doorH, -.02, .07);
+    box(glass, s * open, s * half, .06, doorH - .05, .02, .03, { faces: 'ns' });
+    const x0 = s > 0 ? open + .05 : -half + .1, x1 = s > 0 ? half - .1 : -open - .05;
+    box(frames, x0, x1, 0, .06, .1, .16);
+    box(frames, x0, x1, doorH - .06, doorH, .1, .16);
+    for (const x of [x0, x1]) box(frames, x - .03, x + .03, 0, doorH, .1, .16);
+    box(glass, x0, x1, .06, doorH - .06, .125, .135, { faces: 'ns' });
+    box(trim, s * half - .16, s * half + .16, 0, h, -.46, .22);
+  }
+  box(frames, -half, half, doorH - .05, doorH + .05, -.02, .1);
+  box(frames, -half, half, h - .1, h, -.02, .1);
+  box(glass, -half, half, doorH + .05, h - .1, .02, .03, { faces: 'ns' });
+  box(track, -half + .1, half - .1, doorH, doorH + .22, .08, .3);
+  box(track, -.5, .5, doorH + .05, doorH + .1, .3, .31, { faces: 's' });
+  const add = (b, o) => entry.add(mesh(b.build(), new THREE.MeshStandardMaterial({ roughness: .5, ...o }), { name: 'entry-detail', cast: false }));
+  add(trim, { color: '#e2d9c5', roughness: .64 });
+  add(frames, { color: '#a1a098', roughness: 1, metalness: 0 });
+  add(track, { color: '#c9c9c3', roughness: 1, metalness: 0 });
+  const pane = new THREE.Mesh(glass.build(), new THREE.MeshStandardMaterial({ color: '#9fb5b8', transparent: true, opacity: .22, roughness: 1, metalness: 0, depthWrite: false }));
+  pane.renderOrder = 4;
+  entry.add(pane);
+  return { width, h };
+}
+
+// Local +Z faces the drive. The university glazed backing stands in for its
+// unmodelled lobby; the college doors open onto the walkable one.
+export function entryDoors(college) {
+  const entry = new THREE.Group();
+  entry.name = college ? 'college-entry' : 'university-entry';
+  if (college) {
+    const { width, h } = openSliders(entry);
+    collegeSign(entry, width, h);
+    entranceFittings(entry);
+    return entry;
+  }
+  const trim = new MeshBuilder(), frames = new MeshBuilder(), pulls = new MeshBuilder();
+  const backing = new MeshBuilder(), strip = new MeshBuilder();
+  const width = college ? 6.6 : 6.2;
+  const h = college ? 3.37 : 2.88;
+  const half = width / 2;
+  const pitch = width / 6;
+  const doorH = h - .62;
+  box(backing,-half,half,0,h,-.16,0);
+  for (let i=-3;i<=3;i++){
+    const x=i*pitch;
+    box(frames,x-.035,x+.035,0,doorH,0,.09);
+    if (!(i%2)) box(frames,x-.035,x+.035,doorH,h,0,.08);
+  }
+  for (const y of [.07, doorH, h-.05]) box(frames,-half,half,y-.05,y+.05,0,.105);
+  for(const s of [-1,1]){
+    const x=s*half;
+    box(trim,x-.16,x+.16,0,h,-.46,.22);
+    for(const center of [-2*pitch,0,2*pitch]){
+      const u=center+s*.115;
+      box(pulls,u-.021,u+.021,.71,1.52,.145,.19);
+      for(const y of [.79,1.44]) box(pulls,u-.02,u+.02,y,y+.04,.01,.16);
+    }
+  }
+  for(let i=-3;i<3;i++) {
+    const x=i*pitch;
+    box(strip,x+.055,x+pitch-.055,1.03,1.115,.002,.008);
+    box(frames,x+.035,x+pitch-.035,.08,.235,0,.025);
+  }
+  const add=(b,color,options={})=>entry.add(mesh(b.build(),new THREE.MeshStandardMaterial({
+    color,roughness:.64,...options
+  }),{name:'entry-detail',cast:false}));
+  add(trim,'#e2d9c5');
+  add(frames,'#a1a098',{metalness:.36});
+  add(pulls,'#ded9c4',{roughness:.34,metalness:.4});
+  add(backing,'#304147',{roughness:.3,metalness:.28,emissive:'#1b2423'});
+  add(strip,'#a7b6ae');
+  return entry;
+}
+
+function collegeSign(entry, width, h) {
+  const c=document.createElement('canvas');
+  c.width=1536;c.height=144;
+  const ctx=c.getContext('2d');
+  // Lettering is applied to the glazing in the entrance photographs.
+  ctx.fillStyle='#f5f3e9';ctx.font='bold 78px Arial';ctx.textAlign='center';
+  ctx.fillText('SAVEETHA ENGINEERING COLLEGE',768,101,1470);
+  const map=new THREE.CanvasTexture(c);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(width-.32,.51),
+    new THREE.MeshStandardMaterial({map,transparent:true,depthWrite:false,emissiveMap:map,emissive:'#ffffff',emissiveIntensity:.15}));
+  sign.position.set(0,h-.33,.32);
+  sign.renderOrder=5;
+  entry.add(sign);
+}
+
+// Freestanding achievement board and stainless rails frame the broad approach.
+function entranceFittings(entry) {
+  const c = document.createElement('canvas');
+  c.width = 768; c.height = 1024;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#191521'; ctx.fillRect(0,0,768,1024);
+  ctx.fillStyle = '#faf4dd'; ctx.font = 'bold 32px Arial';
+  ctx.fillText('SAVEETHA',32,54);
+  ctx.font = 'bold 25px Arial'; ctx.fillText('ENGINEERING COLLEGE',32,86);
+  ctx.textAlign = 'right'; ctx.fillText('COUNSELLING CODE',738,43);
+  ctx.font = 'bold 48px Arial'; ctx.fillText('1216',738,92);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#f6d782'; ctx.font = 'bold 46px Arial';
+  ctx.fillText('CENTRES OF EXCELLENCE',384,158);
+  ctx.fillStyle = '#fff'; ctx.font = 'italic 34px Arial'; ctx.fillText('For Futuristic Learning',384,204);
+  const titles=['AI / ML','DRONE TECHNOLOGY','ROBOTICS','CYBER SECURITY','CLOUD COMPUTING','3D PRINTING','AR / VR','PHOTONICS','AI ENABLED PCB'];
+  const colors=['#272c57','#723146','#225773','#523659','#22455a','#743047'];
+  for(let i=0;i<titles.length;i++){
+    const x=22+(i%3)*244,y=235+Math.floor(i/3)*253;
+    const shade=ctx.createLinearGradient(x,y,x+226,y+212);
+    shade.addColorStop(0,colors[i%6]); shade.addColorStop(1,'#0a1021');
+    ctx.fillStyle=shade; ctx.fillRect(x,y,234,239);
+    ctx.strokeStyle='#aac6da66'; ctx.lineWidth=2;
+    for(let r=12;r<=54;r+=7){ctx.beginPath();ctx.ellipse(x+117,y+82,r,r*.55,i*.6+r*.05,0,Math.PI*2);ctx.stroke();}
+    ctx.fillStyle='#fff';ctx.font='bold 23px Arial';ctx.fillText(titles[i],x+117,y+183,220);
+    ctx.fillStyle='#c7d5d9';ctx.fillRect(x+89,y+205,56,5);
+  }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(2.32, 3.1), new THREE.MeshStandardMaterial({ map, roughness: .7, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: .18 }));
+  board.position.set(-5.25, 1.62, .16); entry.add(board);
+  const pots=new MeshBuilder();
+  for (const side of [-1,1]) {
+    const center={cx:side*E.potOffset,cz:E.potDepth,segments:16};
+    ringSolid({...center,rOut:.205,y0:0,y1:.34,faces:'ot'},pots);
+    ringSolid({...center,rOut:.235,y0:.31,y1:.39,faces:'ot'},pots);
+  }
+  entry.add(mesh(pots.build(),new THREE.MeshStandardMaterial({color:'#ac5130',roughness:.8}),{name:'entry-pots'}));
+  // Straight treads and the separate ramp meet the same raised landing.
+  const stone = new THREE.MeshStandardMaterial({ color: '#bba18a', roughness: .92 });
+  const treads = new MeshBuilder();
+  box(treads, -E.stepHalfWidth, E.stepHalfWidth, -LOBBY.floor, 0, E.landingStart, E.stepStart);
+  const depth = (E.outerEnd-E.stepStart)/(E.risers-1);
+  for(let i=1;i<E.risers;i++){
+    const end=E.stepStart+i*depth;
+    box(treads,-E.stepHalfWidth,E.stepHalfWidth,-LOBBY.floor,-i*LOBBY.floor/E.risers,end-depth,end);
+  }
+  box(treads, E.rampX0, -E.stepHalfWidth, -LOBBY.floor, 0, E.landingStart, E.landingEnd);
+  entry.add(mesh(treads.build(), stone, {name:'entry-steps', cast:false}));
+  const rampLength = E.outerEnd - E.landingEnd;
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(E.rampX1-E.rampX0, .12, Math.hypot(rampLength, LOBBY.floor)), stone);
+  ramp.rotation.x = Math.atan2(LOBBY.floor, rampLength);
+  ramp.position.set((E.rampX0+E.rampX1)/2, -LOBBY.floor/2-.06/Math.cos(ramp.rotation.x), (E.landingEnd+E.outerEnd)/2);
+  ramp.name = 'entry-ramp';
+  ramp.receiveShadow = true;
+  entry.add(ramp);
+  const metal = new THREE.MeshStandardMaterial({ color: '#b8c0c1', metalness: .55, roughness: .35 });
+  const bar = (a, b, radius) => {
+    const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, from.distanceTo(to), 8), metal);
+    m.position.copy(from).add(to).multiplyScalar(.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.sub(from).normalize());
+    entry.add(m);
+  };
+  for (const x of [E.rampX0, E.rampX1]) {
+    const rampY = z => -(z - E.landingEnd) * LOBBY.floor / rampLength;
+    for (const z of [E.landingEnd, E.landingEnd+rampLength/2, E.outerEnd]) bar([x, rampY(z), z], [x, rampY(z) + .91, z], .035);
+    bar([x, .91, E.landingEnd], [x, .91-LOBBY.floor, E.outerEnd], .045);
+    bar([x, .58, E.landingEnd], [x, .58-LOBBY.floor, E.outerEnd], .025);
+  }
+}

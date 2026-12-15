@@ -1,0 +1,298 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.js';
+import { arcLattice, footprint } from '../src/geometry.js';
+import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb } from '../src/site.js';
+import { pickQuality, FrameGovernor } from '../src/quality.js';
+import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED } from '../src/site.js';
+import { VIEWS } from '../src/views.js';
+import { buildCourtyards } from '../src/courtyard.js';
+import { treePoint, inFoodSite } from '../src/food-sites.js';
+import { treeSeats } from '../src/tree-canteen.js';
+import { WalkControls } from '../src/walk.js';
+import { PerspectiveCamera } from 'three';
+
+test('the straight engineering avenue is paved and clear between both planted verges',()=>{
+  const lane=PAVED.filter(s=>s.surface==='avenue');
+  assert.equal(lane.length,1);
+  const {trunks,palms}=planSite(pickQuality({override:'low'}));
+  const start=avenuePoint(0), end=avenuePoint(AVENUE_LENGTH);
+  const dx=(end.x-start.x)/AVENUE_LENGTH, dz=(end.z-start.z)/AVENUE_LENGTH;
+  for(let d=0;d<=AVENUE_LENGTH;d+=2){
+    const p=avenuePoint(d);
+    assert.ok(onPaved(p.x,p.z));
+  }
+  const coord=t=>[(t.x-start.x)*dx+(t.z-start.z)*dz,(t.z-start.z)*dx-(t.x-start.x)*dz];
+  for(const t of trunks){
+    const [d,v]=coord(t);
+    if(d>=0 && d<=AVENUE_LENGTH)assert.ok(Math.abs(v)-t.r>=lane[0].w/2);
+  }
+  for(const side of [-1,1])assert.ok(palms.some(t=>{
+    const [d,v]=coord(t);
+    return t.royal && d>10 && d<70 && side*v>5 && side*v<8;
+  }));
+});
+
+test('college entrance walking heights follow only the visible steps and ramp', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const walker = new Walker(camera, null, {boxes:[],circles:[]}, {stick:{classList:{remove(){}}}});
+  const e = COLLEGE_ENTRY;
+  const sample = (x,z) => {
+    const u=e.originU+z, v=BLOCK.drum.v-x, p=blockToWorld(u,v);
+    camera.position.set(p.x, 1.65, p.z);
+    walker.enable(); walker.update(0);
+    assert.ok(Math.abs(walker.ground-collegeEntryHeight(u,v))<1e-9);
+    return walker.ground;
+  };
+  assert.equal(sample(0,.5), LOBBY.floor);
+  assert.equal(sample(0,2), LOBBY.floor);
+  for(let i=1;i<e.risers;i++){
+    const z=e.stepStart+(i-.5)*(e.outerEnd-e.stepStart)/(e.risers-1);
+    assert.ok(Math.abs(sample(0,z)-LOBBY.floor*(1-i/e.risers))<1e-9);
+  }
+  assert.equal(sample(0,5), 0);
+  const rampX=(e.rampX0+e.rampX1)/2;
+  assert.ok(Math.abs(sample(rampX,(e.landingEnd+e.outerEnd)/2)-LOBBY.floor/2)<1e-9);
+  assert.ok(Math.abs(sample(rampX,e.outerEnd))<1e-9);
+  assert.equal(sample((e.rampX1-e.stepHalfWidth)/2,.5), LOBBY.floor);
+  assert.equal(sample(8,2), 0);
+  assert.ok(e.rampX1 < -e.stepHalfWidth);
+});
+
+test('jump works while running, blocks double jumps and lands on the local floor',()=>{
+  class Walker extends WalkControls { bind() {} }
+  for(const hz of [30,60,120]){
+    const camera=new PerspectiveCamera();
+    const w=new Walker(camera,null,{boxes:[],circles:[]},{stick:{classList:{remove(){}}}});
+    assert.equal(w.jump(),false);
+    camera.position.set(0,1.65,0);
+    w.enable();
+    w.run=true;
+    w.held.add('f');
+    assert.ok(w.jump());
+    let peak=0;
+    for(let i=0;i<hz;i++){
+      w.update(1/hz);
+      if(i===5) assert.equal(w.jump(),false);
+      peak=Math.max(peak,camera.position.y);
+    }
+    assert.ok(Math.abs(peak-2.18)<.002 && Math.abs(w.pos.z+6.5)<.001);
+    assert.equal(w.flight,null);
+    w.held.clear();
+    const start=SPAWN.upperGallery;
+    camera.position.set(start.x,start.eye,start.z);
+    w.enable();
+    w.update(1/hz);
+    assert.equal(w.ground,GALLERY_FLOOR);
+    assert.ok(w.jump());
+    w.disable();
+    assert.equal(w.flight,null);
+  }
+});
+import { onBuilding, GALLERY_FLOOR, inUpperGallery, galleryObbs } from '../src/site.js';
+
+test('indoor stops are in separate rooms at lobby floor height',()=>{
+  for(const key of ['classroom','lab']) {
+    const stop=SPAWN[key], {u,v}=worldToBlock(stop.x,stop.z);
+    assert.equal(interiorAt(u,v),key);
+    assert.equal(interiorAt(u,0),'corridor');
+    assert.equal(stop.eye,1.65+LOBBY.floor);
+    assert.ok(VIEWS[key].walkFirst);
+  }
+});
+
+test('the selector opens a protected first-floor gallery without an invented stair',()=>{
+  const world={obbs:galleryObbs(),circles:[],boxes:[]};
+  const start=SPAWN.upperGallery, p={x:start.x,z:start.z};
+  const local=worldToBlock(p.x,p.z);
+  assert.ok(VIEWS.upperGallery.walkFirst && inUpperGallery(local.u,local.v));
+  assert.equal(start.eye,1.65+GALLERY_FLOOR);
+  for(const goal of [blockToWorld(-60,0),blockToWorld(-57,0)])
+    move(p,goal.x-p.x,goal.z-p.z,.35,world);
+  const end=worldToBlock(p.x,p.z);
+  assert.ok(inUpperGallery(end.u,end.v));
+});
+
+test('Tree Canteen has a clear aisle and its own stop behind the college', () => {
+  const start=SPAWN.treeCanteen;
+  assert.ok(VIEWS.treeCanteen && inFoodSite(start.x,start.z));
+  for (const {x,z} of treeSeats) {
+    const p=treePoint(x,z);
+    assert.ok(inFoodSite(p.x,p.z) && !onBuilding(p.x,p.z,2.08) && !inPond(p.x,p.z,2.08));
+    assert.ok(Math.hypot(start.x-p.x,start.z-p.z)>2.43);
+    assert.ok(Math.abs(x+3.5)>2.43);
+  }
+  for (const key of ['secFood','cafe']) {
+    assert.ok(Math.hypot(start.x-SPAWN[key].x,start.z-SPAWN[key].z)>5);
+  }
+});
+
+test('college interior stops open at ground level in their intended rooms', () => {
+  const {u,v}=worldToBlock(SPAWN.lobby.x,SPAWN.lobby.z);
+  assert.equal(interiorAt(u,v),'lobby');
+  assert.equal(SPAWN.lobby.eye,1.65+LOBBY.floor);
+  assert.ok(VIEWS.lobby.walkFirst);
+  const beds=[];
+  const untextured={map:null,bump:null};
+  const group=buildCourtyards(BLOCK,{paint:untextured,concrete:untextured},beds);
+  for(const name of ['court-sandstone','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
+    const positions=group.getObjectByName(name).geometry.getAttribute('position');
+    assert.ok(positions.count>0 && positions.array.every(Number.isFinite),name);
+  }
+  assert.equal(beds.length,3*BLOCK.courts.length);
+  for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[0]]]) {
+    const s=SPAWN[key], p=worldToBlock(s.x,s.z);
+    assert.ok(VIEWS[key].walkFirst);
+    assert.ok(p.u>court.u0 && p.u<court.u1 && p.v>court.v0 && p.v<court.v1);
+    assert.ok(beds.every(b=>Math.hypot(s.x-b.x,s.z-b.z)>b.r+.35));
+  }
+  group.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});
+});
+
+test('player is pushed out of a tree trunk', () => {
+  const p = { x: 0.2, z: 0 };
+  assert.equal(pushOutOfCircle(p, 0.35, { x: 0, z: 0, r: 0.4 }), true);
+  assert.ok(Math.abs(Math.hypot(p.x, p.z) - 0.75) < 1e-9);
+});
+
+test('player standing exactly on a collider centre still gets out', () => {
+  const p = { x: 3, z: 3 };
+  pushOutOfCircle(p, 0.35, { x: 3, z: 3, r: 1 });
+  assert.ok(Math.hypot(p.x - 3, p.z - 3) >= 1.35 - 1e-9);
+});
+
+test('box collider pushes from outside and from inside', () => {
+  const box = { minX: 0, maxX: 4, minZ: 0, maxZ: 2 };
+  const near = { x: -0.1, z: 1 };
+  pushOutOfBox(near, 0.35, box);
+  assert.ok(Math.abs(near.x + 0.35) < 1e-9);
+  const inside = { x: 3.9, z: 1 };
+  pushOutOfBox(inside, 0.35, box);
+  assert.ok(Math.abs(inside.x - 4.35) < 1e-9);
+  const clear = { x: -2, z: 1 };
+  assert.equal(pushOutOfBox(clear, 0.35, box), false);
+});
+
+test('a fast move cannot tunnel through the building', () => {
+  const world = { circles: [{ x: 0, z: 0, r: RING.rOut + 1.2 }], boxes: [], bound: { x: 0, z: 0, r: 175 } };
+  const p = { x: 0, z: 110 };
+  move(p, 0, -80, 0.35, world);
+  assert.ok(Math.hypot(p.x, p.z) >= RING.rOut + 1.2 + 0.35 - 1e-6, `ended inside at ${p.x}, ${p.z}`);
+});
+
+test('the walk area has an outer edge', () => {
+  const p = { x: 500, z: 0 };
+  resolve(p, 0.35, { circles: [], boxes: [], bound: { x: 0, z: 0, r: 175 } });
+  assert.ok(Math.abs(p.x - 174.65) < 1e-9);
+});
+
+test('lattice leaves both the ground arcade and the northern opening clear', () => {
+  const b = arcLattice({rOut:RING.rOut, depth:.6, half:RING.half, y0:RING.floorH, rows:4, rowH:RING.floorH, bayW:4, beamW:.5});
+  const p = b.build().attributes.position;
+  assert.ok(p.count>100 && p.array.every(Number.isFinite));
+  for(let i=0;i<p.count;i++){
+    assert.ok(p.getY(i) > 2.7 && p.getY(i)<RING.height);
+    assert.ok(Math.abs(Math.atan2(p.getX(i),p.getZ(i))) < RING.half + .02);
+  }
+});
+
+test('college coordinates round trip including walk spawn', () => {
+  const {u,v}=worldToBlock(SPAWN.block.x,SPAWN.block.z);
+  const p=blockToWorld(u,v);
+  assert.ok(Math.hypot(p.x-SPAWN.block.x,p.z-SPAWN.block.z)<1e-6);
+  assert.ok(u>BLOCK.drum.u+BLOCK.drum.r);
+});
+
+test('the roof encloses five open courtyards without filling their centres', () => {
+  const {cells, loops} = footprint([...BLOCK.flanks,...BLOCK.wings]);
+  assert.equal(BLOCK.courts.length,5);
+  assert.equal(loops.length,6);
+  for (const c of BLOCK.courts) {
+    assert.ok(!cells.some(r=>c.u>r.u0 && c.u<r.u1 && c.v>r.v0 && c.v<r.v1));
+  }
+});
+
+test('every walk stop has room to move clear of trees at every quality tier', () => {
+  for (const override of ['low', 'mid', 'high']) {
+    const { trunks } = planSite(pickQuality({ override }));
+    for (const [name, p] of Object.entries(SPAWN)) {
+      assert.ok(trunks.every(t => Math.hypot(t.x - p.x, t.z - p.z) > 2), name + ' at ' + override);
+    }
+  }
+});
+
+test('water stays clear of tree trunks and all walk spawns',()=>{
+  assert.ok(BANK.length>=8 && inPond(150,-250));
+  for(const p of [...planSite(pickQuality({override:'high'})).trunks,...Object.values(SPAWN)]) assert.ok(!inPond(p.x,p.z));
+});
+
+const inBox = (x, z, o, pad) => {
+  const dx = x - o.x, dz = z - o.z;
+  return Math.abs(dx * o.ux + dz * o.uz) < o.hu + pad && Math.abs(-dx * o.uz + dz * o.ux) < o.hv + pad;
+};
+const footprintPoints = (b) => {
+  const o = contextObb(b), pts = [];
+  for (let a = -1; a <= 1.001; a += 0.125) for (let c = -1; c <= 1.001; c += 0.125) pts.push({ x: o.x + o.ux * o.hu * a - o.uz * o.hv * c, z: o.z + o.uz * o.hu * a + o.ux * o.hv * c });
+  return pts;
+};
+
+test('surrounding blocks stay off roads, water, paving, the yard and the main buildings', () => {
+  const drum = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
+  const clash = (x, z) => {
+    const r = Math.hypot(x, z);
+    if (r > RING.rIn - 2 && r < RING.roofOut + 2 && Math.abs(Math.atan2(x, z)) < RING.half + 0.05) return 'lattice';
+    if (BLOCK.wings.some((w) => inBox(x, z, blockObb(w.u0, w.u1, w.v0, w.v1), 2))) return 'college';
+    if (Math.hypot(x - drum.x, z - drum.z) < BLOCK.drum.colR + 3) return 'college drum';
+    if (Math.hypot(x - AHS.x, z - AHS.z) < AHS.r + 6) return 'AHS';
+    if (Math.hypot(x - GALLERY.x, z - GALLERY.z) < GALLERY.r + 2) return 'gallery';
+    if (onRoad(x, z, 0.5)) return 'road';
+    if (inPond(x, z, 1)) return 'pond';
+    if (onPaved(x, z, 0.3) || onParking(x, z, 1)) return 'paving';
+    if (inYard(x, z, 1)) return 'yard';
+    return null;
+  };
+  for (const b of CONTEXT) {
+    for (const p of footprintPoints(b)) assert.equal(clash(p.x, p.z), null, `block ${b.id} at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    for (const [name, s] of Object.entries(SPAWN)) assert.ok(!inBox(s.x, s.z, contextObb(b), 3), `spawn ${name} inside block ${b.id}`);
+  }
+  assert.equal(new Set(CONTEXT.map((b) => b.id)).size, CONTEXT.length, 'block ids are unique');
+});
+
+test('no tree trunk stands inside a surrounding block', () => {
+  const { trunks } = planSite(pickQuality({ override: 'high' }));
+  const boxes = CONTEXT.map(contextObb);
+  for (const t of trunks) assert.ok(!boxes.some((o) => inBox(t.x, t.z, o, 0.3)), `trunk at ${t.x.toFixed(1)},${t.z.toFixed(1)}`);
+});
+
+test('every road end joins another road or leaves the walk area', () => {
+  const ends = (r) => r.kind === 'line' ? [r.a, r.b] : [-1, 1].map((k) => { const t = r.mid + k * r.half; return { x: r.x + Math.sin(t) * r.R, z: r.z + Math.cos(t) * r.R }; });
+  // The college road and the short service road beside it end in the forecourt.
+  const deadEnds = new Set([ROADS[5], ROADS[8]]);
+  for (const [i, r] of ROADS.entries()) {
+    if (deadEnds.has(r)) continue;
+    for (const p of ends(r)) assert.ok(onRoad(p.x, p.z, 0.5, r) || !inBound(p.x, p.z, 5), `road ${i} ends loose at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+  }
+});
+
+test('quality tiers', () => {
+  assert.equal(pickQuality({ mobile: true, dpr: 3, cores: 4, memory: 3 }).tier, 'low');
+  const phone = pickQuality({ mobile: true, dpr: 3, cores: 8, memory: 8 });
+  assert.equal(phone.tier, 'mid');
+  assert.equal(phone.pixelRatio, 1.25);
+  assert.equal(pickQuality({ dpr: 1, cores: 8 }).pixelRatio, 1);
+  assert.equal(pickQuality({ override: 'low', cores: 16 }).tier, 'low');
+  assert.equal(pickQuality({ override: 'bogus', cores: 4 }).tier, 'mid');
+});
+
+test('frame governor lowers resolution when frames drop and recovers', () => {
+  const q = pickQuality({ dpr: 2, cores: 8 });
+  const gov = new FrameGovernor(q);
+  let r = null;
+  for (let i = 0; i < 40; i++) r = gov.sample(1 / 20) ?? r;
+  assert.ok(r < q.pixelRatio);
+  let up = null;
+  for (let i = 0; i < 200; i++) up = gov.sample(1 / 60) ?? up;
+  assert.ok(up > r);
+  assert.ok(gov.ratio <= q.maxPixelRatio);
+});

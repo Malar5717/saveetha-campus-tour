@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Saveetha &middot; Campus tour</title>
+<style>
+  :root {
+    --ink: #123a2b;
+    --paper: #fbfaf6;
+    --concrete: #d8d2c4;
+    --haze: #c3cfd6;
+    --sun: #f2c14e;
+    --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--haze); font-family: var(--font); color: var(--ink); }
+  body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+
+  .tag {
+    position: fixed; top: max(16px, env(safe-area-inset-top)); left: 16px;
+    background: var(--ink); color: var(--paper); border-radius: 10px;
+    padding: 10px 16px 11px; max-width: calc(100vw - 32px);
+    box-shadow: 0 8px 24px rgba(8, 28, 20, 0.28);
+  }
+  .tag h1 { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 650; letter-spacing: -0.01em; }
+  .tag p { margin: 3px 0 0; font-size: 13px; line-height: 1.3; opacity: 0.78; }
+
+  .pill {
+    font: 600 15px/1 var(--font); color: var(--ink); background: var(--paper);
+    border: 0; border-radius: 999px; padding: 12px 22px; cursor: pointer;
+    box-shadow: 0 6px 22px rgba(8, 28, 20, 0.3), 0 1px 0 rgba(255, 255, 255, 0.6) inset;
+    transition: background-color 120ms ease;
+  }
+  .pill:hover { background: #ffffff; }
+  .pill:active { background: #ecebe4; }
+  .pill:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
+  .pill[hidden] { display: none; }
+
+  #walk { position: fixed; left: 0; top: 0; will-change: transform; }
+  #walk::after {
+    content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 22px;
+    margin-left: -1px; background: var(--paper); box-shadow: 0 2px 6px rgba(8, 28, 20, 0.35);
+  }
+  #walk::before {
+    content: ""; position: absolute; left: 50%; top: calc(100% + 20px); width: 10px; height: 10px;
+    margin-left: -5px; border-radius: 50%; background: var(--paper); border: 2px solid var(--ink);
+  }
+
+  .views {
+    position: fixed; top: max(16px, env(safe-area-inset-top)); right: 16px;
+    display: flex; gap: 4px; padding: 4px; border-radius: 999px;
+    background: rgba(18, 58, 43, 0.9); box-shadow: 0 8px 24px rgba(8, 28, 20, 0.28);
+  }
+  .views button {
+    font: 600 14px/1 var(--font); color: var(--paper); background: transparent; border: 0;
+    border-radius: 999px; padding: 10px 16px; cursor: pointer; white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .views button:hover { background: rgba(251, 250, 246, 0.14); }
+  .views button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+  .views button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+  .views .short { display: none; }
+  body[data-mode="flying"] .views button, body[data-mode="intro"] .views button, body[data-mode="loading"] .views button { cursor: progress; }
+
+  #aerial { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
+
+  #hint {
+    position: fixed; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 60px);
+    transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100vw - 32px);
+    background: rgba(18, 58, 43, 0.86); color: var(--paper); font-size: 14px; line-height: 1.4;
+    padding: 9px 14px; border-radius: 10px; text-align: center;
+    opacity: 0; transition: opacity 400ms ease; pointer-events: none;
+  }
+  #hint.show { opacity: 1; }
+
+  .note {
+    position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); margin: 0;
+    font-size: 12px; color: rgba(18, 58, 43, 0.85); background: rgba(251, 250, 246, 0.7);
+    padding: 4px 9px; border-radius: 6px;
+  }
+
+  #stick {
+    position: fixed; left: 0; top: 0; width: 120px; height: 120px; border-radius: 50%;
+    border: 2px solid rgba(251, 250, 246, 0.75); background: rgba(18, 58, 43, 0.22);
+    pointer-events: none; opacity: 0; transition: opacity 150ms ease;
+  }
+  #stick.on { opacity: 1; }
+  #knob {
+    position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 50%;
+    background: rgba(251, 250, 246, 0.92); box-shadow: 0 3px 10px rgba(8, 28, 20, 0.35);
+  }
+
+  #loader {
+    position: fixed; inset: 0; display: grid; place-items: center; background: var(--ink); color: var(--paper);
+    transition: opacity 700ms ease, visibility 0s linear 700ms;
+  }
+  #loader p { margin: 0; font-size: 16px; max-width: 32ch; text-align: center; padding: 0 16px; line-height: 1.5; }
+  #loader.done { opacity: 0; visibility: hidden; }
+
+  body[data-mode="walk"] .note { display: none; }
+  @media (max-width: 900px) {
+    .views { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); }
+    body[data-mode="walk"] .views { bottom: calc(max(24px, env(safe-area-inset-bottom)) + 58px); }
+    .views .long { display: none; }
+    .views .short { display: inline; }
+    #hint { bottom: calc(max(24px, env(safe-area-inset-bottom)) + 118px); }
+    .note { display: none; }
+  }
+  @media (max-width: 560px) {
+    .tag h1 { font-size: 17px; }
+    .tag p { font-size: 12px; }
+    .views button { padding: 10px 13px; font-size: 13px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #loader, #hint, #stick { transition: none; }
+  }
+
+  .tag{background:transparent;box-shadow:none;color:white;top:max(26px,env(safe-area-inset-top));left:3vw;display:flex;flex-direction:column-reverse;pointer-events:none;padding:0;text-shadow:0 2px 12px #081a22a6}
+  .tag h1{font:600 clamp(18px,1.9vw,28px)/1.15 var(--font);letter-spacing:-.02em}
+  .tag p{text-transform:uppercase;letter-spacing:.09em;font-weight:650;font-size:11px;opacity:1;margin-bottom:8px}
+  body:before{content:'';position:fixed;inset:0 0 auto;height:122px;pointer-events:none;background:linear-gradient(#10252799,transparent);z-index:1}
+  .tag,.views,.tools,#loader,#walk,#aerial,#hint{z-index:2}
+  #loader{z-index:4}
+  .views{top:auto;left:50%;right:auto;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#122e2bef;backdrop-filter:blur(14px);padding:6px}
+  .views button{padding:14px 20px}
+  #aerial{bottom:95px}
+  #jump{position:fixed;z-index:3;right:max(16px,env(safe-area-inset-right));bottom:max(88px,calc(env(safe-area-inset-bottom) + 72px));display:grid;justify-items:center;gap:3px;padding:0;width:62px;height:62px;align-content:center;touch-action:none;user-select:none;-webkit-user-select:none;font-size:13px}
+  #jump[hidden]{display:none}
+  #jump:active{transform:scale(.94)}
+  #hint{bottom:150px}
+  .tools{position:fixed;right:24px;top:24px;background:var(--paper);border-radius:24px;box-shadow:0 3px 12px #11242240;overflow:hidden;display:none}
+  body[data-mode="aerial"] .tools{display:grid}
+  .tools button{display:grid;place-items:center;height:44px;width:44px;padding:0;background:none;font:24px var(--font);border:0;color:var(--ink);cursor:pointer}
+  .tools button+button{border-top:1px solid #d9dedb}
+  .tools button:hover{background:#e0eae2}
+  .tools #pan[aria-pressed="true"]{background:#18483d;color:white}
+  body[data-mode="aerial"][data-pan="true"] #scene{cursor:grab}
+  body[data-mode="aerial"][data-pan="true"] #scene:active{cursor:grabbing}
+  #walk {background:#fffdf8;box-shadow:0 3px 18px #122e2b55}
+  .pin {position:fixed;top:0;left:0;z-index:2;font-size:13px;padding:10px 15px}
+  .pin::after {content:'';position:absolute;top:100%;left:50%;border:7px solid transparent;border-top-color:var(--paper)}
+  .note{background:#112e2bc9;color:#fff;font-size:11px;bottom:16px}
+  @media(max-width:900px){.tag{left:18px;max-width:calc(100vw - 85px)}.tools{right:14px;top:18px}.views button{padding:12px 14px}body[data-mode="walk"] .views{bottom:24px}}
+  @media(max-width:355px){.views button{padding:12px 9px}}
+  #places {position:fixed;left:3vw;top:max(98px,calc(env(safe-area-inset-top) + 83px));z-index:2;color:var(--ink);background:var(--paper);border:0;border-radius:6px;padding:8px 9px;font:600 13px var(--font);cursor:pointer}
+  @media(max-width:600px){#places{top:102px;left:16px;font-size:12px}}
+</style>
+</head>
+<body data-mode="loading">
+  <canvas id="scene" tabindex="-1" aria-label="3D model of two campus landmarks, Saveetha Engineering College and SIMATS Engineering"></canvas>
+  <header class="tag">
+    <h1 id="title">Saveetha Engineering College</h1>
+    <p id="subtitle">Thandalam / Chennai</p>
+  </header>
+  <select id="places" aria-label="Explore campus grounds">
+    <option value="" disabled>Explore grounds</option>
+    <option value="entrance">College entrance</option>
+    <option value="lobby">College lobby</option>
+    <option value="classroom">Classroom</option>
+    <option value="lab">Computer lab</option>
+    <option value="upperGallery">First-floor gallery</option>
+    <option value="orangeCourt">Orange courtyard</option>
+    <option value="greyCourt">Garden courtyard</option>
+    <option value="wing">Rectangular wing</option>
+    <option value="secGate">College entrance gate</option>
+    <option value="canteenPath">Canteen walk &amp; benches</option>
+    <option value="drive">Palm avenue &amp; buses</option>
+    <option value="ahs">AHS building</option>
+    <option value="gallery">Open gallery</option>
+    <option value="yard">Petrol bunk</option>
+    <option value="grounds">Seating court</option>
+    <option value="theatre">Inner amphitheatre</option>
+    <option value="clock">Clock roundabout</option>
+    <optgroup label="Food and seating">
+      <option value="solai">Solai Hall ? interior</option>
+      <option value="secFood">Engineering canteen</option>
+      <option value="roadFood">Roadside food stalls</option>
+      <option value="drumFood">Drum seating court</option>
+      <option value="hostelFood">Hostel-side kiosks</option>
+      <option value="cafe">Engineering Cafe</option>
+      <option value="treeCanteen">Tree Canteen</option>
+    </optgroup>
+    <option value="court">University courtyard</option>
+  </select>
+  <nav class="views" aria-label="Choose a landmark">
+    <button type="button" data-view="both" aria-pressed="false" title="Overview of both (1)"><span class="long">Campus</span><span class="short">Campus</span></button>
+    <button type="button" data-view="ring" aria-pressed="false" title="University (2)"><span class="long">University</span><span class="short">University</span></button>
+    <button type="button" data-view="block" aria-pressed="true" title="Engineering College (3)"><span class="long">Engineering College</span><span class="short">College</span></button>
+  </nav>
+  <div class="tools">
+    <button id="pan" aria-label="Pan aerial view" aria-pressed="false" title="Pan with one finger or left drag. Right drag always pans."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg></button>
+    <button id="reset" aria-label="Reset aerial camera" title="Reset view"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-6v6h6"/></svg></button>
+    <button id="closer" aria-label="Zoom in">+</button><button id="farther" aria-label="Zoom out">-</button>
+  </div>
+  <button id="walk" class="pill" type="button" hidden>Walk to entrance</button>
+  <button id="pin-block" class="pill pin" type="button" hidden>Engineering College</button>
+  <button id="pin-ring" class="pill pin" type="button" hidden>University</button>
+  <button id="aerial" class="pill" type="button" hidden>Aerial view</button>
+  <button id="jump" class="pill" type="button" aria-keyshortcuts="Space" title="Jump (Space)" hidden>
+    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-6 6 6-6 6 6M5 21h14"/></svg>Jump
+  </button>
+  <p id="hint" role="status" aria-live="polite"></p>
+  <p class="note">3D reconstruction &middot; Approximate layout</p>
+  <div id="stick" aria-hidden="true"><div id="knob"></div></div>
+  <div id="loader"><p>Loading the campus</p></div>
+  <!--APP-->
+  <script>
+    if (location.protocol === 'file:') {
+      const script = document.createElement('script');
+      script.src = 'src/references.js';
+      document.body.append(script);
+    }
+  </script>
+</body>
+</html>

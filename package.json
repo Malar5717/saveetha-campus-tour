@@ -1,0 +1,15 @@
+{
+  "name": "engineering-block-3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/unit.test.js tests/release.test.mjs tests/issue-claim.test.mjs",
+    "smoke": "node tests/smoke.mjs",
+    "check:changed": "node tools/check-changed.mjs && node build.mjs --check && npm test"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}

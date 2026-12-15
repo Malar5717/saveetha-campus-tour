@@ -1,0 +1,708 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { setupDaylight } from './daylight.js';
+import { settleFinishes } from './materials.js';
+import * as T from './textures.js';
+import { buildSolai } from './solai.js';
+import { buildRing } from './ring.js';
+import { buildBlock } from './block.js';
+import { buildAhs } from './ahs.js';
+import { buildLandscape } from './landscape.js';
+import { buildFoodCourts } from './food-courts.js';
+import { buildCampusFeatures } from './campus-features.js';
+import { buildVegetation, windTime } from './vegetation.js';
+import { WalkControls } from './walk.js';
+import { pickQuality, FrameGovernor } from './quality.js';
+import { YARD_LINK, BOUND, SPAWN, BLOCK, planSite, blockToWorld, worldToBlock, interiorAt, ROADS } from './site.js';
+import { move, resolve } from './collision.js';
+import { VIEWS, OBSTACLES, clampCamera } from './views.js';
+
+const $ = (id) => document.getElementById(id);
+const status = (window.__campus = { ready: false, mode: 'loading', errors: [] });
+window.addEventListener('error', (e) => status.errors.push(String(e.message)));
+const consoleError = console.error.bind(console);
+console.error = (...args) => {
+  status.errors.push(args.map(String).join(' ').slice(0, 400));
+  consoleError(...args);
+};
+
+const params = new URLSearchParams(location.search);
+if (params.get('raf') === 'timer') window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const q = pickQuality({
+  mobile,
+  dpr: window.devicePixelRatio || 1,
+  cores: navigator.hardwareConcurrency || 4,
+  memory: navigator.deviceMemory || 4,
+  override: params.get('q'),
+});
+status.quality = q.tier;
+
+const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+
+function boot() {
+  const canvas = $('scene');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
+  renderer.setPixelRatio(q.pixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = params.get('live') === '1';
+  const aniso = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy());
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 4200);
+  const { sun, sunDir } = setupDaylight(renderer, scene);
+  sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+  sun.shadow.radius = 2;
+  const sc = sun.shadow.camera;
+  let shadowFit = { x: 1e9, z: 1e9, half: 0 };
+  const fitShadow = (x, z, half) => {
+    if (shadowFit.x === x && shadowFit.z === z && shadowFit.half === half) return;
+    shadowFit = { x, z, half };
+    sun.target.position.set(x, 0, z);
+    sun.position.copy(sun.target.position).addScaledVector(sunDir, 600);
+    sc.left = -half;
+    sc.right = half;
+    sc.top = half;
+    sc.bottom = -half;
+    sc.near = 300;
+    sc.far = 1000;
+    sc.updateProjectionMatrix();
+    const texel = (2 * half) / q.shadowMap;
+    // Bias in world units follows map resolution. A fixed depth offset detached
+    // shadows from the shallow steps and from bench legs at walking distance.
+    sun.shadow.bias = -0.45 * texel / (sc.far - sc.near);
+    sun.shadow.normalBias = texel * 0.75;
+    renderer.shadowMap.needsUpdate = true;
+  };
+
+  const S = q.texture;
+  const tex = {
+    concrete: T.concrete(S, aniso),
+    paint: T.concrete(S, aniso, 17, { base: [252, 250, 244], dirt: 0.35 }),
+    paving: T.paving(S, aniso),
+    grass: T.grass(512, aniso),
+    road: T.road(aniso),
+    glass: T.glass(),
+    frond: T.palmFrond(),
+    leaves: T.leafCluster(71, false),
+    flowers: T.leafCluster(72, true),
+    blades: T.grassBlades(),
+    palmBark: T.palmBark(),
+    treeBark: T.treeBark(),
+    blob: T.blob(),
+  };
+
+  for (const surface of [tex.grass, tex.paving.map, tex.paving.bump]) {
+    surface.wrapS = surface.wrapT = THREE.RepeatWrapping;
+    surface.anisotropy = aniso;
+  }
+  const campusStart = scene.children.length;
+  const ring = buildRing(tex);
+  scene.add(ring.group);
+  const block = buildBlock(tex);
+  scene.add(block.group);
+  scene.add(block.interior);
+  const ahs = buildAhs(scene, tex);
+  const land = buildLandscape(scene, tex, q);
+  const food = buildFoodCourts(scene, tex);
+  const features = buildCampusFeatures(tex);
+  scene.add(features.group);
+  const layout = planSite(q);
+  layout.trees.push(...food.trees);
+  buildVegetation(scene, tex, layout, q);
+  settleFinishes(scene);
+  // The indoor food hall has photo references but no verified map position.
+  const campus = new THREE.Group();
+  campus.add(...scene.children.slice(campusStart));
+  scene.add(campus);
+  let indoorHall;
+  function selectSpace(key) {
+    const inside = key === 'solai';
+    if (inside && !indoorHall) {
+      indoorHall = buildSolai();
+      scene.add(indoorHall.group);
+      indoorHall.bound = {minX:-12,maxX:12,minZ:-18,maxZ:18};
+    }
+    campus.visible = !inside;
+    if (indoorHall) indoorHall.group.visible = inside;
+    walk.world = inside ? indoorHall : world;
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  const world = {
+    circles: [...ring.colliders.circles, ...block.colliders.circles, ...ahs.circles, ...layout.trunks, ...food.circles, ...features.colliders.circles],
+    boxes: [...land.colliders.boxes, ...food.boxes],
+    obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs],
+    arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
+    bound: BOUND,
+  };
+  status.colliders = world.circles.length + world.boxes.length + world.obbs.length + world.arcs.length;
+  status.beams = ring.beams;
+
+  const orbit = new OrbitControls(camera, canvas);
+  orbit.enableDamping = true;
+  orbit.dampingFactor = 0.07;
+  orbit.enablePan = true;
+  orbit.screenSpacePanning = false;
+  function setPan(active) {
+    orbit.mouseButtons.LEFT = active ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    orbit.touches.ONE = active ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    $('pan').setAttribute('aria-pressed',String(active));
+    document.body.dataset.pan=String(active);
+  }
+  $('pan').onclick = () => {
+    const active = document.body.dataset.pan !== 'true';
+    setPan(active);
+    showHint(active ? 'Drag to pan. Tap the arrows again to orbit.' : 'Drag to orbit. Right-drag or use two fingers to pan.',3200);
+  };
+  orbit.minPolarAngle = 0.12;
+  orbit.maxPolarAngle = 1.38;
+  orbit.autoRotateSpeed = 0.15;
+  orbit.addEventListener('start', () => (orbit.autoRotate = false));
+
+  const walk = new WalkControls(camera, canvas, world, { stick: $('stick'), knob: $('knob') });
+  const jumpBtn=$('jump');
+  jumpBtn.addEventListener('pointerdown',e=>{
+    if(e.button!==0) return;
+    e.preventDefault();
+    walk.jump();
+  });
+  jumpBtn.addEventListener('click',e=>{ if(e.detail===0) walk.jump(); });
+
+  const walkBtn = $('walk');
+  const aerialBtn = $('aerial');
+  const hint = $('hint');
+  const title = $('title');
+  const subtitle = $('subtitle');
+  const viewBtns = [...document.querySelectorAll('[data-view]')];
+  const pins = ['block','ring'].map(key => {
+    const el = $('pin-'+key);
+    el.onclick = () => goToView(key);
+    const point = new THREE.Vector3(...VIEWS[key].target);
+    point.y=30;
+    return {el,point};
+  });
+  const anchor = new THREE.Vector3();
+  let mode = 'intro';
+  let lastRoom = null;
+  let flight = null;
+  let view = VIEWS[params.get('focus')] ? params.get('focus') : 'block';
+  const lastAerial = {};
+  selectSpace(view);
+
+  // Hall coordinates belong to its own room, never to the outdoor campus.
+  const walkStops = { ...SPAWN, solai: { x:0, z:15, look:{x:0,y:1.85,z:-12} } };
+  const spawnFor = (key) => {
+    const s = walkStops[key];
+    return { pos: new THREE.Vector3(s.x, s.eye ?? 1.65, s.z), look: new THREE.Vector3(s.look.x, s.look.y, s.look.z) };
+  };
+
+  const applyFog = () => {
+    const f = mode === 'walk' ? VIEWS[view].walkFog || [140, 900] : VIEWS[view].fog;
+    scene.fog.near = f[0];
+    scene.fog.far = f[1];
+    camera.near = mode === 'walk' ? 0.2 : 1;
+    camera.updateProjectionMatrix();
+  };
+
+  const showHint = (text, ms = 7000) => {
+    hint.textContent = text;
+    hint.classList.add('show');
+    clearTimeout(hint.timer);
+    hint.timer = setTimeout(() => hint.classList.remove('show'), ms);
+  };
+
+  const setMode = (m) => {
+    mode = m;
+    if (view==='solai') {
+      const roof=indoorHall.group.getObjectByName('solai-ceiling');
+      if(roof) roof.visible=m==='walk';
+      renderer.shadowMap.needsUpdate=true;
+    }
+    status.mode = m;
+    status.view = view;
+    document.body.dataset.mode = m;
+    document.body.dataset.view = view;
+    walkBtn.hidden = m !== 'aerial' || !walkStops[view];
+    aerialBtn.hidden = m !== 'walk';
+    jumpBtn.hidden = m !== 'walk';
+    orbit.enabled = m === 'aerial';
+    block.interior.visible = m === 'walk' || m === 'flying';
+    $('places').value = ['ring','both','block'].includes(view) ? '' : view;
+    $('places').disabled = m!=='aerial' && m!=='walk';
+    walkBtn.textContent = ['ring','block'].includes(view) ? 'Walk to entrance' : 'Walk here';
+    title.textContent = VIEWS[view].title;
+    subtitle.textContent = VIEWS[view].sub;
+    for (const b of viewBtns) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    if (view==='solai') anchor.set(0, .3, 9);
+    else if (walkStops[view]) anchor.set(walkStops[view].x, 0.3, walkStops[view].z);
+    applyFog();
+    if (m === 'walk') {
+      canvas.focus({preventScroll:true});
+      const how = mobile ? 'Move on the left. Look on the right. Tap Jump to hop.' : 'WASD or arrows to move. Shift to run. Space to jump.';
+      showHint(['block', 'entrance'].includes(view) ? how + ' The entrance doors are open; walk straight ahead to go inside.' : how);
+    } else hint.classList.remove('show');
+  };
+
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+  const lookQuat = (pos, target) => {
+    const m = new THREE.Matrix4().lookAt(pos, target, new THREE.Vector3(0, 1, 0));
+    return new THREE.Quaternion().setFromRotationMatrix(m);
+  };
+
+  function flyTo(pos, quat, duration, via, done) {
+    const from = camera.position.clone();
+    const fromQ = camera.quaternion.clone();
+    flight = {
+      t: 0,
+      duration: reduceMotion ? 0.001 : duration,
+      step(dt) {
+        this.t = Math.min(1, this.t + dt / this.duration);
+        const k = ease(this.t);
+        const a = from.clone().lerp(via, k);
+        const b = via.clone().lerp(pos, k);
+        camera.position.copy(a.lerp(b, k));
+        camera.quaternion.slerpQuaternions(fromQ, quat, k);
+        if (this.t >= 1) {
+          flight = null;
+          done();
+        }
+      },
+    };
+  }
+
+  const aerialPose = (key) => {
+    if (lastAerial[key]) return lastAerial[key];
+    const target = v3(VIEWS[key].target);
+    const pos = v3(VIEWS[key].pos);
+    if (camera.aspect < 1) pos.sub(target).multiplyScalar(Math.min(1.85, 1 / camera.aspect)).add(target);
+    return { pos, target };
+  };
+
+  function settleAerial(key) {
+    const v = VIEWS[key];
+    const pose = aerialPose(key);
+    orbit.target.copy(pose.target);
+    orbit.minDistance = v.min;
+    orbit.maxDistance = v.max;
+    orbit.update();
+    fitShadow(v.shadow[0], v.shadow[1], v.shadow[2]);
+    setMode('aerial');
+  }
+
+  function goToView(key) {
+    if (!VIEWS[key] || mode === 'flying' || mode === 'intro') return;
+    if (mode === 'aerial' && key === view) { resetView(); return; }
+    if (mode === 'aerial') lastAerial[view] = { pos: camera.position.clone(), target: orbit.target.clone() };
+    if (mode === 'walk') walk.disable();
+    const fromWalk = mode === 'walk';
+    const switchSpace = key==='solai' || view==='solai';
+    view = key;
+    if (VIEWS[key].walkFirst) {
+      if (switchSpace) selectSpace(key);
+      // Cut directly to enclosed spaces instead of flying through the roof.
+      placeWalker(spawnFor(key));
+      return;
+    }
+    if (switchSpace) {
+      selectSpace(key);
+      const pose=aerialPose(key);
+      camera.position.copy(pose.pos);
+      camera.quaternion.copy(lookQuat(pose.pos,pose.target));
+      settleAerial(key);
+      return;
+    }
+    setMode('flying');
+    const both = VIEWS.both.shadow;
+    fitShadow(both[0], both[1], both[2]);
+    const pose = aerialPose(key);
+    const via = camera.position.clone().lerp(pose.pos, 0.5);
+    via.y = Math.max(pose.pos.y, camera.position.y) + (fromWalk ? 40 : 60);
+    flyTo(pose.pos, lookQuat(pose.pos, pose.target), 3, via, () => settleAerial(key));
+  }
+
+  function placeWalker(s) {
+    camera.position.copy(s.pos);
+    camera.quaternion.copy(lookQuat(s.pos, s.look));
+    fitShadow(s.pos.x, s.pos.z, 95);
+    walk.enable();
+    setMode('walk');
+  }
+
+  function enterWalk() {
+    if (mode !== 'aerial' || !walkStops[view]) return;
+    lastAerial[view] = { pos: camera.position.clone(), target: orbit.target.clone() };
+    setMode('flying');
+    const s = spawnFor(view);
+    if (VIEWS[view].walkFirst) {
+      placeWalker(s);
+      return;
+    }
+    const dir = s.pos.clone().sub(s.look).setY(0).normalize();
+    const via = s.pos.clone().addScaledVector(dir, 30);
+    via.y = Math.max(camera.position.y * 0.5, 22);
+    fitShadow(s.pos.x, s.pos.z, 95);
+    flyTo(s.pos, lookQuat(s.pos, s.look), 2.6, via, () => {
+      walk.enable();
+      setMode('walk');
+    });
+  }
+
+  function enterAerial() {
+    if (mode !== 'walk') return;
+    walk.disable();
+    setMode('flying');
+    const pose = aerialPose(view);
+    if (VIEWS[view].walkFirst) {
+      camera.position.copy(pose.pos);
+      camera.quaternion.copy(lookQuat(pose.pos,pose.target));
+      settleAerial(view);
+      walkBtn.focus({ preventScroll: true });
+      return;
+    }
+    const via = camera.position.clone().lerp(pose.pos, 0.5);
+    via.y = Math.max(pose.pos.y, camera.position.y) + 20;
+    flyTo(pose.pos, lookQuat(pose.pos, pose.target), 2.4, via, () => {
+      settleAerial(view);
+      walkBtn.focus({ preventScroll: true });
+    });
+  }
+
+  function resetView() {
+    if (mode !== 'aerial') return;
+    setPan(false);
+    orbit.autoRotate = false;
+    delete lastAerial[view];
+    const home = aerialPose(view);
+    setMode('flying');
+    const via = camera.position.clone().lerp(home.pos, .5);
+    via.y = Math.max(90, home.pos.y, camera.position.y);
+    flyTo(home.pos, lookQuat(home.pos, home.target), 1.1, via, () => settleAerial(view));
+  }
+  $('reset').onclick = resetView;
+  function zoom(factor) {
+    orbit.autoRotate = false;
+    camera.position.sub(orbit.target).multiplyScalar(factor).add(orbit.target);
+    orbit.update();
+  }
+  $('closer').onclick = () => zoom(.8);
+  $('farther').onclick = () => zoom(1.25);
+  $('places').onchange = (e) => goToView(e.target.value);
+  walkBtn.addEventListener('click', enterWalk);
+  aerialBtn.addEventListener('click', enterAerial);
+  for (const b of viewBtns) b.addEventListener('click', () => goToView(b.dataset.view));
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyV' && mode === 'walk') enterAerial();
+    const k = { Digit1: 'both', Digit2: 'ring', Digit3: 'block', Digit4: 'entrance' }[e.code];
+    if (k && !e.repeat) goToView(k);
+  });
+
+  const start = new THREE.Vector3(492, 199, -85);
+  camera.position.copy(start);
+  const introDone = () => {
+    const shot = (params.get('cam') || '').split(',').map(Number);
+    if (shot.length === 6 && shot.every(Number.isFinite)) {
+      lastAerial[view] = { pos: new THREE.Vector3(shot[0], shot[1], shot[2]), target: new THREE.Vector3(shot[3], shot[4], shot[5]) };
+      camera.position.copy(lastAerial[view].pos);
+    }
+    settleAerial(view);
+    orbit.autoRotate = false;
+    if ((params.get('mode') === 'walk' || (!params.has('mode') && VIEWS[view].walkFirst)) && walkStops[view]) {
+      flight = null;
+      const s = spawnFor(view);
+      // Review captures can stand anywhere: at=x,z,lookX,lookY,lookZ.
+      const at = (params.get('at') || '').split(',').map(Number);
+      if (at.length === 5 && at.every(Number.isFinite)) {
+        s.pos.set(at[0], 1.65, at[1]);
+        s.look.set(at[2], at[3], at[4]);
+      }
+      placeWalker(s);
+    }
+  };
+  const home = aerialPose(view);
+  if (VIEWS[view].walkFirst || view==='solai' || reduceMotion || params.get('intro') === '0' || params.get('mode') === 'walk') {
+    camera.position.copy(home.pos);
+    camera.quaternion.copy(lookQuat(home.pos, home.target));
+    introDone();
+  } else {
+    setMode('intro');
+    const via = start.clone().lerp(home.pos, 0.6).add(new THREE.Vector3(60, 40, 0));
+    flyTo(home.pos, lookQuat(home.pos, home.target), 2.1, via, introDone);
+  }
+  if (mode === 'intro') fitShadow(...VIEWS.both.shadow);
+
+  const governor = new FrameGovernor(q);
+  const clock = new THREE.Clock();
+  const proj = new THREE.Vector3();
+
+  function placeAnchor() {
+    for (const {el,point} of pins) {
+      el.hidden = mode !== 'aerial' || view !== 'both';
+      if(el.hidden) continue;
+      proj.copy(point).project(camera);
+      const x=(proj.x+1)*innerWidth/2, y=(1-proj.y)*innerHeight/2;
+      el.hidden=proj.z>1 || y<110 || y>innerHeight-90 || x<15 || x>innerWidth-15;
+      if(!el.hidden) el.style.transform='translate('+Math.min(innerWidth-83,Math.max(83,x))+'px,'+y+'px) translate(-50%,-100%)';
+    }
+    if (mode !== 'aerial' || walkBtn.hidden) return;
+    proj.copy(anchor).project(camera);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let x = (proj.x * 0.5 + 0.5) * w;
+    let y = (-proj.y * 0.5 + 0.5) * h;
+    if (proj.z > 1) {
+      x = w / 2;
+      y = h - 70;
+    }
+    x = Math.min(Math.max(x, 80), w - 80);
+    y = Math.min(Math.max(y, 150), h - 117);
+    walkBtn.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+  }
+
+  function followShadow() {
+    if (mode === 'aerial' && view !== 'solai') {
+      const {x,z}=orbit.target;
+      const half=VIEWS[view].shadow[2];
+      if(Math.hypot(x-shadowFit.x,z-shadowFit.z)>half*.45) fitShadow(Math.round(x),Math.round(z),half);
+      return;
+    }
+    if (mode !== 'walk') return;
+    const fx = camera.position.x - Math.sin(walk.yaw) * 30;
+    const fz = camera.position.z - Math.cos(walk.yaw) * 30;
+    if (Math.hypot(fx - shadowFit.x, fz - shadowFit.z) > 35) fitShadow(Math.round(fx), Math.round(fz), 95);
+  }
+
+  function frame() {
+    const dt = Math.min(clock.getDelta(), 0.1);
+    windTime.value += dt;
+    if (flight) flight.step(dt);
+    else if (mode === 'aerial') {
+      orbit.update(dt);
+      if (clampCamera(camera.position, view==='solai'||view==='theatre' ? [] : OBSTACLES)) orbit.update();
+    }
+    walk.update(dt);
+    if (mode === 'walk' && walk.room !== lastRoom) {
+      if (walk.room === 'lobby' && !lastRoom) showHint('Walk past reception into the corridor to visit the computer lab and classroom.', 7500);
+      if (walk.room === 'corridor' && lastRoom==='lobby') showHint('Computer lab on your right. Classroom farther along on your left.', 5500);
+      lastRoom = walk.room;
+      document.body.dataset.currentRoom = walk.room || '';
+      status.room = walk.room;
+    }
+    followShadow();
+    placeAnchor();
+    renderer.render(scene, camera);
+    const next = governor.sample(dt);
+    if (next) renderer.setPixelRatio(next);
+    status.frames = (status.frames || 0) + 1;
+    status.calls = renderer.info.render.calls;
+    status.triangles = renderer.info.render.triangles;
+    status.pixelRatio = renderer.getPixelRatio();
+    if (mode === 'walk') status.position = [camera.position.x, camera.position.z].map((v) => +v.toFixed(2));
+    if (status.frames === 3) {
+      status.ready = true;
+      document.body.dataset.ready = '1';
+      $('loader').classList.add('done');
+      if (params.has('shot')) $('loader').remove();
+      if (autowalk && mode === 'walk') {
+        if(params.has('jumpTest')){
+          const base=camera.position.y;
+          const space=new KeyboardEvent('keydown',{code:'Space',bubbles:true,cancelable:true});
+          document.activeElement.dispatchEvent(space);
+          walk.update(.32);
+          const peak=camera.position.y-base;
+          walk.update(.4);
+          jumpBtn.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',button:0}));
+          walk.update(.32);
+          const tap=camera.position.y-base;
+          walk.update(.4);
+          document.body.dataset.jumpOk=String(space.defaultPrevented && !jumpBtn.hidden &&
+            peak>.50 && tap>.50 && Math.abs(camera.position.y-base)<.001 && mode==='walk');
+        }
+        walk.held.add('f');
+        // Records every room passed and the highest eye level, so a test can
+        // prove the player walked in through the doors and back out again.
+        const rooms = new Set();
+        let eye = 0;
+        const stride = (seconds) => {
+          for (let i = 0; i < seconds * 20; i++) {
+            walk.update(0.05);
+            rooms.add(walk.room || 'outside');
+            eye = Math.max(eye, camera.position.y);
+          }
+        };
+        stride(autowalk);
+        if (walkBack) {
+          document.body.dataset.turned = [camera.position.x, camera.position.z].map((v) => v.toFixed(2)).join(',');
+          walk.yaw += Math.PI;
+          stride(walkBack);
+        }
+        walk.held.delete('f');
+        document.body.dataset.rooms = [...rooms].join(',');
+        document.body.dataset.eye = eye.toFixed(2);
+        document.body.dataset.room = walk.room || 'outside';
+        document.body.dataset.walked = [camera.position.x, camera.position.z].map((v) => v.toFixed(2)).join(',');
+      }
+      if (params.get('flow') === '1') {
+        // Exercise the physical route using the same collision world as the player.
+        const p = {...SPAWN.ring};
+        const path = [{x:0,z:93},{x:21,z:93},{x:21,z:102},{x:102,z:102},{x:102,z:0}];
+        for(let i=1;i<=28;i++) {
+          const a=i*Math.PI/72;
+          path.push({x:102*Math.cos(a),z:-102*Math.sin(a)});
+        }
+        path.push(...YARD_LINK.slice(1),ROADS[4].b,blockToWorld(37,62));
+        for(let i=0;i<=30;i++) {
+          const a=i*Math.PI/60;
+          path.push(blockToWorld(37+48*Math.sin(a),48*Math.cos(a)));
+        }
+        path.push(SPAWN.block);
+        let error=0;
+        for(const point of path) {
+          move(p,point.x-p.x,point.z-p.z,.35,world);
+          error=Math.max(error,Math.hypot(p.x-point.x,p.z-point.z));
+        }
+        document.body.dataset.routeError=error.toFixed(3);
+        const visitor={...SPAWN.secGate};
+        const route=[blockToWorld(85,0),SPAWN.entrance,blockToWorld(85,0)];
+        for(let i=1;i<=30;i++) {
+          const a=i*Math.PI/60;
+          route.push(blockToWorld(37+48*Math.cos(a),-48*Math.sin(a)));
+        }
+        route.push(...[[37,-43],[22,-43],[-25,-43],[-25,-51.5],[-36,-51.5],[-36,-64.4],[-66,-64.4]]
+          .map(([u,v])=>blockToWorld(u,v)),SPAWN.secFood);
+        let deviation=0;
+        for(const pt of route) {
+          move(visitor,pt.x-visitor.x,pt.z-visitor.z,.35,world);
+          deviation=Math.max(deviation,Math.hypot(visitor.x-pt.x,visitor.z-pt.z));
+        }
+        document.body.dataset.canteenError=deviation.toFixed(3);
+        const blockedStops = Object.entries(SPAWN).filter(([,stop]) => {
+          const test = resolve({...stop}, .35, world);
+          return Math.hypot(test.x-stop.x, test.z-stop.z) > .01;
+        });
+        document.body.dataset.blockedStops = blockedStops.map(([name]) => name).join(',') || 'none';
+        let accessError=0;
+        for(const route of [
+          [[67,4.65],[62.95,4.65],[62.95,0],[59,0]],
+          [[36.8,0],[36.8,-2.5],[36.8,0],[28.1,0],[28.1,2.6],[28.1,0]],
+          [[-60,-11.95],[-60,11],[-60,-11.95]]
+        ]) {
+          const visitor=blockToWorld(...route[0]);
+          for(const point of route.slice(1)) {
+            const goal=blockToWorld(...point);
+            move(visitor,goal.x-visitor.x,goal.z-visitor.z,.35,world);
+            accessError=Math.max(accessError,Math.hypot(goal.x-visitor.x,goal.z-visitor.z));
+          }
+        }
+        document.body.dataset.accessError=accessError.toFixed(3);
+        // In through the doors, round the lobby, down the corridor and back out.
+        const indoor=[[63,0],[55,0],[52,-7],[48,-7],[47,-3],[44,0],[38,0],[30,0],[24.3,0],[36,0],[44,0],[54,4],[60,0],[66,0],[80,0]].map(([u,v])=>blockToWorld(u,v));
+        let lobbyError=0;
+        const visited=new Set();
+        for(const point of indoor) {
+          move(p,point.x-p.x,point.z-p.z,.35,world);
+          lobbyError=Math.max(lobbyError,Math.hypot(p.x-point.x,p.z-point.z));
+          const l=worldToBlock(p.x,p.z);
+          visited.add(interiorAt(l.u,l.v)||'outside');
+        }
+        document.body.dataset.lobbyError=lobbyError.toFixed(3);
+        document.body.dataset.visited=[...visited].join(',');
+        // The glass must stop a walker beside the doors.
+        const wall={...blockToWorld(66,8)};
+        const into=blockToWorld(50,8);
+        move(wall,into.x-wall.x,into.z-wall.z,.35,world);
+        const stopped=worldToBlock(wall.x,wall.z);
+        document.body.dataset.glassStop=Math.hypot(stopped.u-BLOCK.drum.u,stopped.v-BLOCK.drum.v).toFixed(2);
+        const settle = () => {
+          while (flight) flight.step(0.05);
+        };
+        const seen = [mode];
+        const target = params.get('to');
+        if (VIEWS[target]) {
+          goToView(target);
+          settle();
+          seen.push(`${mode}:${view}`);
+        }
+        enterWalk();
+        settle();
+        seen.push(mode, camera.position.y.toFixed(2), camera.position.x.toFixed(0), camera.position.z.toFixed(0));
+        enterAerial();
+        settle();
+        seen.push(mode, camera.position.y.toFixed(2));
+        goToView('both');
+        settle();
+        seen.push(`${mode}:${view}`);
+        document.body.dataset.flow = seen.join(',');
+      }
+    }
+    if (status.frames === captureAt) document.body.dataset.capture = canvas.toDataURL('image/png');
+    if (status.frames % 10 === 3) {
+      Object.assign(document.body.dataset, {
+        calls: status.calls,
+        triangles: status.triangles,
+        errors: status.errors.length,
+        quality: q.tier,
+        frames: status.frames,
+        colliders: status.colliders,
+      });
+      if (status.errors.length) document.body.dataset.firstError = status.errors[0].slice(0, 300);
+    }
+    if (status.frames === stopAt) renderer.setAnimationLoop(null);
+  }
+  const autowalk = Number(params.get('autowalk')) || 0;
+  const walkBack = Number(params.get('back')) || 0;
+  const captureAt = params.has('capture') ? Number(params.get('capture')) || 8 : -1;
+  const stopAt = Number(params.get('frames')) || (captureAt > 0 ? captureAt : -1);
+  renderer.setAnimationLoop(frame);
+
+  const fit = () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.fov = camera.aspect < 0.8 ? 68 : 55;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  };
+  fit();
+  window.addEventListener('resize', fit);
+  status.blockCentre = [BLOCK.x, BLOCK.z];
+  // The file-only companion asks for a single surface hit on demand.
+  // No per-frame picking or photo metadata in the hosted tour.
+  if (location.protocol === 'file:') {
+    status.inspectPoint = (x,y) => {
+      const rect=canvas.getBoundingClientRect();
+      const ray=new THREE.Raycaster();
+      ray.setFromCamera({x:2*(x-rect.left)/rect.width-1,y:1-2*(y-rect.top)/rect.height},camera);
+      ray.near=camera.near;
+      ray.far=1200;
+      const targets=[];
+      scene.traverseVisible(o=>{
+        if(o.isMesh && !o.isSky && o.material?.visible!==false) targets.push(o);
+      });
+      const hit=ray.intersectObjects(targets,false)[0];
+      if(!hit) return null;
+      const p=hit.point;
+      const names=[];
+      for(let obj=hit.object; obj; obj=obj.parent) if(obj.name) names.push(obj.name);
+      const local=worldToBlock(p.x,p.z);
+      return {point:p,local,names,room:interiorAt(local.u,local.v)};
+    };
+    status.referenceTargets=Object.fromEntries(Object.entries(VIEWS).map(([key,v])=>[key,v.target]));
+  }
+}
+
+requestAnimationFrame(() =>
+  setTimeout(() => {
+    try {
+      boot();
+    } catch (err) {
+      status.errors.push(String(err && err.stack ? err.stack : err));
+      document.body.dataset.errors = String(status.errors.length);
+      document.body.dataset.firstError = String(err && err.message).slice(0, 300);
+      $('loader').querySelector('p').textContent = 'This browser could not start the 3D view. Try a recent Chrome, Edge, Safari or Firefox.';
+      throw err;
+    }
+  }, 30),
+);

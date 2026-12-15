@@ -1,0 +1,5 @@
+# Use the same HTML bytes when esbuild embeds the templates on Windows and Linux.
+# Preserve shader whitespace from the generated Three.js bundle.
+/index.html text eol=lf -whitespace
+src/index.html text eol=lf
+src/photo-walk.html text eol=lf

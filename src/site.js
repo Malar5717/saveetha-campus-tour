@@ -1,0 +1,846 @@
+import { FOOD_SPAWNS, inFoodSite } from './food-sites.js';
+import { rng } from './rng.js';
+
+const DEG = Math.PI / 180;
+
+export function wrapAngle(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+const FLOOR_RING = 23 / 6;
+
+export const RING = {
+  x: 0,
+  z: 0,
+  floors: 6,
+  floorH: FLOOR_RING,
+  height: 23,
+  rOut: 76,
+  rLatIn: 75.4,
+  rEdge: 73.4,
+  rWall: 71,
+  rIn: 56,
+  roofOut: 76.7,
+  half: 110 * DEG,
+  bayW: 4,
+  latticeRows: 5,
+  parapet: 0.9,
+  arcadeBay: 8,
+  arcadeOpening: 6.2,
+  apronOut: 82,
+  wells: { r0: 61.5, r1: 68.5, w: 7, at: [-90, -54, -18, 18, 54, 90].map((d) => d * DEG) },
+  wings: [-72, -36, 0, 36, 72].map((d) => d * DEG),
+  wingHalfW: 6.5,
+  wingSteps: [
+    [56.2, 48, 6],
+    [48, 41, 5],
+    [41, 34, 4],
+  ],
+  porch: { x0: -9, x1: 9, z0: 76.1, z1: 89, y: 4.6, columns: [[-8.3, 88.3], [-3.6, 88.3], [3.6, 88.3], [8.3, 88.3], [-8.3, 81.5], [8.3, 81.5]] },
+};
+
+export const BLOCK = {
+  x: 260,
+  z: -265,
+  a: 30 * DEG,
+  floors: 7,
+  floorH: 3.6,
+  height: 25.2,
+  // R04 drone reference: a narrower rear section and three light wells
+  // between the two longer openings. Coordinates are approximate.
+  wings: [
+    [-70,-59,-26,26], [-59,-42,-26,-14], [-59,-42,14,26],
+    [-42,-30,-40,40], [-30,0,-40,-27], [-30,0,-13,-6],
+    [-30,0,6,13], [-30,0,27,40], [0,12,-40,40],
+    [12,24,-40,-24], [12,24,24,40],
+    [23,41,-24,24,'orange'], [24,39,-28,-24,'orange'], [24,39,24,28,'orange'], [12,23,-24,-15,'orange'], [12,23,15,24,'orange'],
+  ].map(([u0,u1,v0,v1,kind='white'])=>({u0,u1,v0,v1,kind,solar:true})),
+  courts: [
+    [-59,-42,-14,14], [-30,0,-27,-13], [-30,0,-6,6],
+    [-30,0,13,27], [12,23,-15,15],
+  ].map(([u0,u1,v0,v1])=>({u0,u1,v0,v1,u:(u0+u1)/2,v:(v0+v1)/2})),
+  flanks: [
+    { u0: 39, u1: 41, v0: -28, v1: -22.4, kind: 'orange' },
+    { u0: 39, u1: 41, v0: 22.4, v1: 28, kind: 'orange' },
+    { u0: 40, u1: 41, v0: -22.4, v1: 22.4, kind: 'join' },
+  ],
+  drum: { u: 44, v: 0, r: 22.8, half: 100 * DEG, ground: 4.2, storey: 3.5, levels: 6, columns: 8, colR: 24, ledge: 7.7, crown: 23.6, entryR: 17.5, backU: 41 },
+};
+
+// Walkable ground floor behind the drum's doors, block coordinates. The floor
+// sits level with the top entrance step. Layout is an assumption, see README.
+export const LOBBY = {
+  floor: 0.45,
+  ceiling: 3.72,
+  back: 41.2,
+  r: 17.3,
+  glassR: BLOCK.drum.entryR - 0.08,
+  corridor: { u0: 23.6, half: 1.4, ceiling: 3.4 },
+};
+
+// Entrance-local +z points out to the drive and +x points towards -v.
+// The entrance footage shows several shallow risers. Dimensions are estimates.
+export const COLLEGE_ENTRY = {
+  originU: BLOCK.drum.u + BLOCK.drum.entryR + .08,
+  stepHalfWidth: 3.8,
+  landingStart: -.8,
+  landingEnd: 1.85,
+  stepStart: 2.75,
+  risers: 5,
+  potOffset: 2.75,
+  potDepth: .62,
+  outerEnd: 4.35,
+  rampX0: -5.35,
+  rampX1: -3.95,
+};
+
+export function collegeEntryHeight(u, v) {
+  const e = COLLEGE_ENTRY, x = -(v - BLOCK.drum.v), z = u - e.originU;
+  if (x >= e.rampX0 && x <= e.stepHalfWidth && z >= e.landingStart && z <= e.landingEnd) return LOBBY.floor;
+  if (x >= e.rampX0 && x <= e.rampX1 && z >= e.landingStart && z <= e.outerEnd) {
+    return z <= e.landingEnd ? LOBBY.floor : LOBBY.floor * (e.outerEnd - z) / (e.outerEnd - e.landingEnd);
+  }
+  if (Math.abs(x) <= e.stepHalfWidth && z >= e.landingStart && z <= e.outerEnd) {
+    const depth = (e.outerEnd-e.stepStart)/(e.risers-1);
+    const down = Math.max(0, Math.ceil((z-e.stepStart)/depth));
+    return LOBBY.floor * (1-down/e.risers);
+  }
+  return 0;
+}
+
+export const INTERIOR_ROOMS = {
+  // The courtyard gallery backing extends to u=25.36.
+  classroom: { u0: 25.52, u1: 32.8, v0: 1.4, v1: 10, door0: 27.4, door1: 28.8 },
+  lab: { u0: 33.2, u1: 40.3, v0: -10, v1: -1.4, door0: 36.1, door1: 37.5 },
+};
+export function interiorAt(u, v) {
+  for(const key in INTERIOR_ROOMS) {
+    const r=INTERIOR_ROOMS[key];
+    if(u>=r.u0 && u<=r.u1 && v>=r.v0 && v<=r.v1) return key;
+  }
+  if (u > LOBBY.back - 0.3 && Math.hypot(u - BLOCK.drum.u, v - BLOCK.drum.v) < LOBBY.glassR) return 'lobby';
+  if (u > LOBBY.corridor.u0 && u <= LOBBY.back && Math.abs(v) < LOBBY.corridor.half) return 'corridor';
+  return null;
+}
+
+// The photographed upper gallery is reached through the view selector. Its
+// access route and full circuit are not established by the available footage.
+export const GALLERY_FLOOR = BLOCK.floorH + .23;
+export function inUpperGallery(u,v) {
+  return u >= -61.35 && u <= -59 && Math.abs(v) <= 13.7;
+}
+export function galleryObbs() {
+  return [
+    blockObb(-70,-61.35,-26,26),
+    blockObb(-61.35,-59,-26,-13.7),
+    blockObb(-61.35,-59,13.7,26),
+    blockObb(-59.12,-58.95,-13.7,13.7),
+  ];
+}
+
+const cosB = Math.cos(BLOCK.a);
+const sinB = Math.sin(BLOCK.a);
+
+export function blockToWorld(u, v) {
+  return { x: BLOCK.x + u * cosB - v * sinB, z: BLOCK.z + u * sinB + v * cosB };
+}
+
+export function worldToBlock(x, z) {
+  const dx = x - BLOCK.x;
+  const dz = z - BLOCK.z;
+  return { u: dx * cosB + dz * sinB, v: -dx * sinB + dz * cosB };
+}
+
+export function blockObb(u0, u1, v0, v1) {
+  const c = blockToWorld((u0 + u1) / 2, (v0 + v1) / 2);
+  return { x: c.x, z: c.z, hu: (u1 - u0) / 2, hv: (v1 - v0) / 2, ux: cosB, uz: sinB };
+}
+
+export function ringWingObb(th, ra, rb) {
+  const rm = (ra + rb) / 2;
+  return {
+    x: RING.x + Math.sin(th) * rm,
+    z: RING.z + Math.cos(th) * rm,
+    hu: RING.wingHalfW,
+    hv: (ra - rb) / 2,
+    ux: Math.cos(th),
+    uz: -Math.sin(th),
+  };
+}
+
+const r6 = (u) => blockToWorld(u, 62);
+const R6A = r6(-25);
+const R6B = r6(150);
+// The connecting road meets the college road where the walled road from the
+// south arrives, seen on the 4 March 2026 imagery.
+const R5B = r6(23);
+const arcPt = (th, R) => ({ x: Math.sin(th) * R, z: Math.cos(th) * R });
+// Keep the link outside the walled yard seen in March 2026 imagery, and west
+// of the open gallery as the owner's marked map shows.
+const turn = arcPt(160 * DEG, 102);
+const corner = { x:turn.x, z:-116 };
+const R5A = {x:238,z:-114};
+// South of the link the walled road runs on to the east-west road. Its course
+// past the farm plot is hidden by trees and is a guess.
+const S0 = {x:221,z:2}, S1 = {x:257,z:14}, S2 = {x:257,z:102};
+export const YARD_LINK = [turn,corner,R5A];
+export const inYard = (x,z,pad=0) => x>=70-pad && x<=102+pad && z>=-112-pad && z<=-81+pad;
+
+export const ROAD_W = 8;
+// Owner's marked map, 13 December 2026, scaled against the lattice ring.
+// The tower sits south of the ring road; the road to the south runs west of it.
+export const AHS = { x: 88, z: 131, r: 22.9, floors: 12, floorH: 3.3 };
+export const GALLERY = { x: 58, z: -100, r: 9 };
+// Approximate bank traced from the satellite view, in campus metres.
+// March 2026 aerial, local-references/hostels/map.jpg. Keep clockwise in x,z
+// and convex so the bank half-plane tests also work with a vegetation buffer.
+export const BANK = [[10,-256],[14,-293],[25,-302],[90,-314],[105,-312],
+  [167,-271],[178,-259],[175,-241],[159,-233],[42,-237],[17,-243]];
+export function inPond(x,z,pad=0) {
+  return BANK.every(([a,b],i) => {
+    const [c,d] = BANK[(i+1)%BANK.length];
+    return (c-a)*(z-b)-(d-b)*(x-a) >= -pad*Math.hypot(c-a,d-b);
+  });
+}
+// Approximate eastern road opening, based on the aerial and student ID.
+export const GATE = {x:600,z:-222};
+export const AVENUE_START = blockToWorld(85,0);
+export const AVENUE_LENGTH = Math.hypot(GATE.x-AVENUE_START.x,GATE.z-AVENUE_START.z);
+export function avenuePoint(distance,side=0) {
+  const dx=(GATE.x-AVENUE_START.x)/AVENUE_LENGTH, dz=(GATE.z-AVENUE_START.z)/AVENUE_LENGTH;
+  return {x:AVENUE_START.x+dx*distance-dz*side,z:AVENUE_START.z+dz*distance+dx*side};
+}
+const drive = blockToWorld(37,0);
+export const ROADS = [
+  { kind: 'arc', x: 0, z: 0, R: 102, mid: Math.PI, half: Math.PI / 2 },
+  { kind: 'line', a: { x: -102, z: 0 }, b: { x: -102, z: 102 } },
+  { kind: 'line', a: { x: 102, z: 0 }, b: { x: 102, z: 102 } },
+  { kind: 'line', a: { x: -235, z: 102 }, b: { x: -21, z: 102 } },
+  { kind: 'line', a: R5A, b: R5B },
+  { kind: 'line', a: R6A, b: R6B },
+  { kind: 'arc', ...drive, R: 48, mid: Math.PI/2-BLOCK.a, half: Math.PI/2, campus: true },
+  { kind: 'line', a: blockToWorld(37,48), b: blockToWorld(37,62), campus: true },
+  // Keep the back lane north of the tensile roof and its service apron.
+  ...[[37,-48,5,-48],[5,-48,-16,-70],[-16,-70,-87,-70],[-87,-70,-87,-54]].reverse()
+    .map(([u,v,x,z])=>({kind:'line',a:blockToWorld(u,v),b:blockToWorld(x,z),campus:true})),
+  { kind: 'line', a: R5A, b: S0 },
+  { kind: 'line', a: {x:-102,z:102}, b:{x:-102,z:265} },
+  { kind: 'line', a: {x:44,z:102}, b:{x:44,z:227} },
+  { kind: 'line', a: S0, b: S1 },
+  { kind:'line', a:{x:21,z:102}, b:{x:165,z:102},campus:true },
+  { kind:'line',a:turn,b:corner },
+  { kind:'line',a:corner,b:R5A },
+  { kind:'arc',x:0,z:102,R:21,mid:0,half:Math.PI/2,campus:true },
+  { kind:'line', a:S1, b:S2 },
+  { kind:'line', a:{x:165,z:102}, b:{x:645,z:102} },
+  // The clock island is distinct from the fountain by the lattice entrance.
+  { kind:'arc', x:44,z:239,R:12,mid:0,half:Math.PI,campus:true },
+  { kind:'line',a:{x:44,z:251},b:{x:44,z:275} },
+];
+
+export const JUNCTIONS = [
+  {x:44,z:227,dir:0}, {x:44,z:251,dir:0},
+  { ...turn, dir:0 }, { ...corner, dir:0 },
+  { x: -102, z: 102, dir: 0 },
+  { x: 102, z: 102, dir: 0 },
+  { x: 44, z: 102, dir: 0 },
+  { x: R5A.x, z: R5A.z, dir: Math.atan2(R5B.x - R5A.x, R5B.z - R5A.z) },
+  { x: R5B.x, z: R5B.z, dir: Math.atan2(R6B.x - R6A.x, R6B.z - R6A.z) },
+  { ...S0, dir: Math.atan2(S1.x - S0.x, S1.z - S0.z) },
+  { ...S1, dir: 0 },
+  { ...S2, dir: 0 },
+];
+
+// Two-wheeler row under the trees off the college road, block coordinates.
+export const BIKES = { u0: 44, u1: 80, v: 69.6 };
+
+// Footpath from the connecting road to the seating court. Its course is assumed.
+export const COURT_PATH = {a:{x:140,z:-112},b:{x:140,z:-92},w:3};
+
+export const PARKING = { x0: -190, x1: -60, z0: 106, z1: 166, rows: [[108, 113], [120, 125], [127, 132], [139, 144], [146, 151], [158, 163]], islands: [126, 145] };
+
+export const PAVED = [
+  {kind:'strip',a:AVENUE_START,b:avenuePoint(AVENUE_LENGTH+25),w:8,surface:'avenue'},
+  {kind:'strip',a:avenuePoint(AVENUE_LENGTH+16,-68),b:avenuePoint(AVENUE_LENGTH+16,88),w:9},
+  {kind:'block',u0:-27,u1:38,v0:-44.25,v1:-40.1},
+  {kind:'block',u0:-27,u1:-23,v0:-46,v1:-44.25},
+  { kind: 'rect', x0: 126, x1: 161.5, z0: -94, z1: -74 },
+  { kind: 'rect', x0: 137, x1: 141, z0: -74, z1: 98.5 },
+  { kind: 'rect', x0: 334, x1: 425, z0: -179, z1: -156 },
+  { kind: 'rect', x0: 365, x1: 425, z0: -204, z1: -179 },
+  { kind: 'block', u0: 116, u1: 124, v0: -37, v1: 58 },
+  { kind: 'annulus', x: 0, z: 0, r0: 70.5, r1: RING.apronOut, mid: 0, half: RING.half + 0.06 },
+  { kind: 'rect', x0: -9.5, x1: 9.5, z0: 75, z1: 90, tint: 'red' },
+  { kind: 'rect', x0: -22, x1: 22, z0: 89, z1: 96, tint: 'red' },
+  { kind: 'rect', x0: -6, x1: 6, z0: 126, z1: 182 },
+  { kind:'rect',x0:-25,x1:-16,z0:81,z1:103,tint:'red' },
+  { kind:'rect',x0:16,x1:25,z0:81,z1:103,tint:'red' },
+  { kind:'annulus',x:0,z:0,r0:15,r1:18,mid:0,half:Math.PI/2 },
+  { kind:'disc',x:0,z:0,r:10.1 },
+  { kind:'annulus',x:0,z:0,r0:10,r1:21,mid:Math.PI,half:Math.PI/2 },
+  { kind:'rect',x0:-3,x1:3,z0:13,z1:33 },
+  { kind: 'rect', x0: -3, x1: 3, z0: -98.5, z1: -14 },
+  { kind: 'rect', x0:-16,x1:16,z0:-2.4,z1:2.4 },
+  { kind: 'rect', x0:-2.5,x1:2.5,z0:-15,z1:15 },
+  { kind: 'block', u0: -74, u1: 45, v0: -44, v1: 44 },
+  { kind: 'block', u0: 64, u1: 82, v0: -3, v1: 3 },
+  { kind: 'block', u0: BIKES.u0 - 1, u1: BIKES.u1 + 1, v0: 67, v1: 72.4 },
+  { kind: 'strip', ...COURT_PATH },
+  { kind: 'disc', x: GALLERY.x, z: GALLERY.z, r: GALLERY.r, tint: 'red' },
+];
+
+// Surrounding blocks, traced by eye on Esri Wayback imagery captured 4 March
+// 2026 (local-references/hostels/map.jpg and zoom-19 tiles of the same
+// capture). Roofs lean in that image, so allow about 8 m. Storeys come from
+// photos where one exists, otherwise they are guesses. No block is named.
+// Each id matches a numbered area in the plan comparison.
+const rect = (id, x0, x1, z0, z1, h, style, extra) => ({ id, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h, rot: 0, style, ...extra });
+const turned = (id, x, z, w, d, h, rot, style, extra) => ({ id, x, z, w, d, h, rot, style, ...extra });
+
+// SCAD: two terraced rows whose bays step out in a saw-tooth to the south,
+// after the 2022 drone photo 039. Rear rows stand about five storeys, the
+// stepped bays about four.
+function scadRow(id, a, b, bays) {
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+  const rot = Math.atan2(-uz, ux);
+  const row = [turned(id, (a.x + b.x) / 2, (a.z + b.z) / 2, len, 10, 19, rot, 'scad')];
+  for (let i = 0; i < bays; i++) {
+    const t = ((i + 0.5) / bays) * len;
+    row.push(turned(`${id}.${i + 1}`, a.x + ux * t - uz * 12, a.z + uz * t + ux * 12, 11.5, 11.5, 14.5 - (i % 2) * 3.4, rot + Math.PI / 4, 'scad', { terrace: true }));
+  }
+  return row;
+}
+
+// The plan labels two hostel sites. The western one shows as diamond-shaped
+// clusters on the imagery. Only the eastern diamond falls near the walk area.
+function diamond(id, cx, cz, half, h) {
+  const side = half * Math.SQRT2;
+  return [[1, -1], [-1, -1], [-1, 1], [1, 1]].map(([sx, sz], i) =>
+    turned(`${id}.${i + 1}`, cx + (sx * half) / 2, cz + (sz * half) / 2, side + 8, 11, h, (sx * sz * Math.PI) / 4, 'white', { hostel: true }));
+}
+
+// Two-storey houses in the plotted layout east of campus. The imagery shows
+// streets and plots, so houses fill each zone on a plot grid with gaps. Plot
+// positions are approximate; the layout, not each house, is the evidence.
+function village(id, zones, seed) {
+  const r = rng(seed);
+  const out = [];
+  for (const [x0, x1, z0, z1, keep] of zones) {
+    for (let x = x0 + 7; x < x1 - 5; x += 14) {
+      for (let z = z0 + 7; z < z1 - 5; z += 16) {
+        if (r() > keep) continue;
+        const w = 9 + r() * 3, d = 10 + r() * 3;
+        const hx = x + (r() - 0.5) * 2, hz = z + (r() - 0.5) * 2;
+        const near = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2], [0, 0]];
+        if (near.some(([a, b]) => onRoad(hx + a, hz + b, 2) || onPaved(hx + a, hz + b, 2))) continue;
+        out.push(rect(`${id}.${out.length + 1}`, hx - w / 2, hx + w / 2, hz - d / 2, hz + d / 2, r() < 0.4 ? 9.6 : 6.6, 'house', { tone: Math.floor(r() * 3) }));
+      }
+    }
+  }
+  return out;
+}
+
+export const CONTEXT = [
+  // 1. Solar-roofed blocks west of the lattice: two parallel bars joined by
+  // red-roofed wings. Their east ends stop short of the model's ring road,
+  // which runs outside the real one (see area 14).
+  rect('1a', -159, -110, -74, -53, 13, 'cream', { solar: true }),
+  rect('1b', -167, -108, -47, -31, 13, 'cream', { solar: true }),
+  rect('1c', -165, -108, -21, -6, 13, 'cream', { solar: true }),
+  rect('1d', -174, -166, -46, -5, 13, 'cream', { roof: 'red' }),
+  rect('1e', -153, -141, -31, -21, 13, 'cream', { roof: 'red' }),
+  rect('1f', -124, -112, -31, -21, 13, 'cream', { roof: 'red' }),
+  // 2. Hostel site G-west, eastern diamond. G+8 floors per the 2020 report.
+  ...diamond('2', -222, -36, 30, 30),
+  // 3. Blocks north-west of the ring. 3a was under construction with a crane.
+  rect('3a', -229, -205, -190, -142, 22, 'concrete'),
+  rect('3b', -205, -167, -190, -176, 22, 'concrete'),
+  rect('3c', -205, -167, -157, -142, 22, 'concrete'),
+  rect('3d', -235, -192, -132, -103, 16, 'white'),
+  rect('3e', -236, -184, -98, -82, 8, 'grey'),
+  rect('3f', -54, -14, -127, -108, 12, 'white'),
+  rect('3g', -100, -86, -93, -82, 6, 'cream', { roof: 'red' }),
+  // 4. SCAD, the architecture school, two stepped rows.
+  ...scadRow('4n', { x: -142, z: -224 }, { x: 0, z: -203 }, 12),
+  ...scadRow('4s', { x: -150, z: -184 }, { x: -4, z: -163 }, 12),
+  // 5. U1, the large unsigned block south of the pond. Cream north wing with
+  // mustard bays toward the pond, white spine with taller stair towers, grey
+  // service block west, pink east end (photos from October 2023).
+  rect('5a', 18, 96, -217, -197, 26, 'cream'),
+  ...[26, 44, 62, 80].map((x, i) => rect(`5a.${i + 1}`, x - 2.5, x + 2.5, -218.4, -216.6, 26, 'mustard')),
+  rect('5b', 13, 88, -189, -169, 14, 'grey'),
+  rect('5c', 96, 124, -210, -149, 30, 'white'),
+  rect('5d', 124, 163, -206, -190, 26, 'white'),
+  rect('5e', 124, 146, -190, -163, 22, 'white'),
+  rect('5f', 136, 160, -163, -144, 18, 'white'),
+  rect('5g', 163, 221, -201, -188, 24, 'cream'),
+  rect('5h', 189, 221, -188, -172, 20, 'grey'),
+  rect('5i', 161, 221, -170, -147, 24, 'concrete'),
+  rect('5j', 221, 239, -192, -166, 26, 'pink'),
+  rect('5k', 92, 158, -149, -129, 5, 'grey'),
+  // 6. Light-blue roofed hall on the north-east bank of the pond.
+  turned('6', 144, -304, 66, 20, 9, -0.585, 'blueshed'),
+  // 7. Long grey sheds and the bus yard west of the pond.
+  ...[[-54, -43, -301, -270], [-41, -30, -297, -249], [-28, -16, -294, -254], [-14, -2, -294, -254], [-37, -27, -329, -308], [-25, -15, -329, -308], [-12, 0, -342, -312], [2, 13, -342, -314]]
+    .map(([x0, x1, z0, z1], i) => turned(`7.${i + 1}`, (x0 + x1) / 2, (z0 + z1) / 2, z1 - z0, x1 - x0, 6, Math.PI / 2, 'shed')),
+  // 8. Factory and outbuildings north-east of the college, mostly beyond the walk edge.
+  turned('8a', 305, -398, 110, 70, 15, -0.39, 'shed'),
+  rect('8b', 197, 218, -404, -384, 9, 'white'),
+  rect('8c', 233, 247, -381, -368, 8, 'white'),
+  rect('8d', 247, 272, -372, -365, 8, 'white'),
+  rect('8e', 285, 305, -353, -339, 8, 'white'),
+  rect('8f', 355, 405, -355, -332, 8, 'grey'),
+  rect('8g', 411, 433, -380, -363, 8, 'grey'),
+  rect('8h', 331, 357, -326, -312, 12, 'white'),
+  turned('8i', 398, -301, 84, 30, 20, -0.08, 'white'),
+  // 9. Hostel site G-north, two courtyard units, beyond the walk edge.
+  ...[[-17, 82], [88, 240]].flatMap(([x0, x1], k) => [
+    rect(`9.${k * 4 + 1}`, x0, x1, -432, -417, 30, 'white', { hostel: true }),
+    rect(`9.${k * 4 + 2}`, x0, x1, -496, -482, 30, 'white', { hostel: true }),
+    rect(`9.${k * 4 + 3}`, x0, x0 + 14, -482, -432, 30, 'white', { hostel: true }),
+    rect(`9.${k * 4 + 4}`, x1 - 14, x1, -482, -432, 30, 'white', { hostel: true }),
+  ]),
+  // 10. Buildings beside the walled road east of campus.
+  rect('10a', 209, 227, -100, -84, 7, 'white'),
+  rect('10b', 206, 246, 49, 90, 14, 'concrete'),
+  // 11. Plotted houses east of campus. The old blocks here had no basis.
+  ...village('11', [[268, 400, 42, 92, 0.8], [268, 415, -40, 32, 0.7], [345, 420, -100, -48, 0.6]], 91),
+  ...[[359, 369, -128, -118], [412, 420, -132, -123], [276, 298, -113, -101]]
+    .map(([x0, x1, z0, z1], i) => rect(`11n.${i + 1}`, x0, x1, z0, z1, 6.6, 'house', { tone: i % 3 })),
+  // 12. Industrial sheds south of the east-west road.
+  rect('12a', 155, 181, 108, 136, 14, 'white'),
+  rect('12b', 198, 233, 108, 135, 10, 'blueshed'),
+  rect('12c', 198, 241, 138, 169, 9, 'shed'),
+  rect('12d', 262, 305, 108, 140, 10, 'shed'),
+  turned('12e', 325.5, 141, 66, 37, 12, Math.PI / 2, 'shed'),
+  rect('12f', 348, 391, 110, 145, 10, 'shed'),
+  rect('12g', 348, 391, 147, 179, 10, 'shed'),
+  rect('12h', 153, 236, 174, 215, 12, 'shed'),
+  rect('12i', 251, 292, 186, 215, 9, 'cream', { roof: 'red' }),
+  rect('12j', 303, 369, 191, 215, 9, 'shed'),
+  // 13. South and south-west, beyond the walk edge.
+  rect('13a', -85, 38, 202, 220, 25, 'cream'),
+  rect('13b', -170, -125, 190, 212, 34, 'white'),
+  rect('13c', -96, -60, 188, 206, 34, 'white'),
+  rect('13d', -234, -198, 150, 186, 8, 'blueshed'),
+  // S-shaped white block south of G-west, its eastern curve only.
+  rect('13e', -262, -228, 22, 66, 24, 'white'),
+  rect('13h', -260, -222, 78, 95, 12, 'white'),
+  rect('13f', 72, 135, 160, 176, 16, 'cream', { solar: true }),
+  rect('13g', 108, 135, 176, 200, 16, 'cream', { solar: true }),
+];
+
+export function contextObb(b) {
+  return { x: b.x, z: b.z, hu: b.w / 2, hv: b.d / 2, ux: Math.cos(b.rot), uz: -Math.sin(b.rot) };
+}
+
+export const BOUND = { minX: -240, maxX: 645, minZ: -405, maxZ: 264 };
+
+export const SPAWN = {
+  classroom:{...blockToWorld(31.85,2.63),eye:1.65+LOBBY.floor,look:{...blockToWorld(26,6.8),y:1.73}},
+  lab:{...blockToWorld(36.8,-2.5),eye:1.65+LOBBY.floor,look:{...blockToWorld(36,-6),y:1.68}},
+  upperGallery:{...blockToWorld(-60,-11.95),eye:1.65+GALLERY_FLOOR,look:{...blockToWorld(-57,-4),y:5.15}},
+  lobby: { ...blockToWorld(47.6,-4.8), eye:1.65+LOBBY.floor, look:{...blockToWorld(50.6,-10.5),y:2.22} },
+  greyCourt: { ...blockToWorld(-56,9), look:{...blockToWorld(-44,-5),y:7} },
+  orangeCourt: { ...blockToWorld(14,9), look:{...blockToWorld(21,-9),y:7} },
+  ...FOOD_SPAWNS,
+  clock: {x:44,z:256,look:{x:44,y:1,z:239}},
+  theatre: {x:0,z:4,look:{x:0,y:1.5,z:-15}},
+  yard: {x:97,z:-82,look:{x:82,y:2,z:-96}},
+  ahs: { x: 85, z: 86, look: { x: 88, y: 19, z: 131 } },
+  gallery: { x: 45, z: -112, look: { x: 58, y: 1, z: -100 } },
+  grounds: { x: 156, z: -84, look: { x: 129, y: 2.7, z: -84 } },
+  court: { x: 0, z: -21, look: { x: 0, y: 7, z: 36 } },
+  secGate: { ...avenuePoint(AVENUE_LENGTH+11,.8), look: { ...avenuePoint(AVENUE_LENGTH,-1.7), y:1.8 } },
+  canteenPath: { ...blockToWorld(22,-43), look:{...blockToWorld(-13,-40.7),y:1.9} },
+  drive: { ...avenuePoint(65), look: { ...blockToWorld(44,0), y: 8 } },
+  wing: { ...blockToWorld(16, 62), look: { ...blockToWorld(-5, 40), y: 11 } },
+  ring: { x: 0, z: 100, look: { x: 0, y: 19, z: 0 } },
+  entrance: { ...blockToWorld(72, 0), look: { ...blockToWorld(40, 0), y: 1.9 } },
+  block: (() => {
+    const p = blockToWorld(80, 0);
+    const c = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
+    return { x: p.x, z: p.z, look: { x: c.x, y: 7, z: c.z } };
+  })(),
+};
+
+function segDist(x, z, a, b) {
+  const vx = b.x - a.x;
+  const vz = b.z - a.z;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz)));
+  return Math.hypot(x - a.x - vx * t, z - a.z - vz * t);
+}
+
+function arcDist(x, z, r) {
+  const dx = x - r.x;
+  const dz = z - r.z;
+  const rel = wrapAngle(Math.atan2(dx, dz) - r.mid);
+  if (Math.abs(rel) <= r.half) return Math.abs(Math.hypot(dx, dz) - r.R);
+  const e = r.mid + Math.sign(rel) * r.half;
+  return Math.hypot(dx - Math.sin(e) * r.R, dz - Math.cos(e) * r.R);
+}
+
+export function roadDistance(x, z, road) {
+  return road.kind === 'arc' ? arcDist(x, z, road) : segDist(x, z, road.a, road.b);
+}
+
+export function onRoad(x, z, pad = 0, skip = null) {
+  for (const road of ROADS) {
+    if (road === skip) continue;
+    if (roadDistance(x, z, road) < ROAD_W / 2 + pad) return true;
+  }
+  return false;
+}
+
+function inObb(x, z, o, pad) {
+  const dx = x - o.x;
+  const dz = z - o.z;
+  const u = dx * o.ux + dz * o.uz;
+  const v = -dx * o.uz + dz * o.ux;
+  return Math.abs(u) < o.hu + pad && Math.abs(v) < o.hv + pad;
+}
+
+function inSector(x, z, s, pad) {
+  const dx = x - s.x;
+  const dz = z - s.z;
+  const d = Math.hypot(dx, dz);
+  if (d < s.r0 - pad || d > s.r1 + pad) return false;
+  const rel = Math.abs(wrapAngle(Math.atan2(dx, dz) - s.mid));
+  return rel <= s.half + pad / Math.max(d, 1);
+}
+
+export function onBuilding(x, z, pad = 0) {
+  if (inSector(x, z, { x: 0, z: 0, r0: RING.rIn, r1: RING.roofOut, mid: 0, half: RING.half }, pad)) return true;
+  for (const th of RING.wings) {
+    if (inObb(x, z, ringWingObb(th, RING.wingSteps[0][0], RING.wingSteps[2][1]), pad)) return true;
+  }
+  const p = RING.porch;
+  if (x > p.x0 - pad && x < p.x1 + pad && z > p.z0 - pad && z < p.z1 + pad) return true;
+  for (const w of BLOCK.wings) if (inObb(x, z, blockObb(w.u0, w.u1, w.v0, w.v1), pad)) return true;
+  const dc = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
+  if (Math.hypot(x - dc.x, z - dc.z) < BLOCK.drum.colR + 1.2 + pad) return true;
+  for (const b of CONTEXT) if (inObb(x, z, contextObb(b), pad)) return true;
+  if (Math.hypot(x - AHS.x, z - AHS.z) < AHS.r + 4.5 + pad) return true;
+  return false;
+}
+
+export function onParking(x, z, pad = 0) {
+  const p = PARKING;
+  return x > p.x0 - pad && x < p.x1 + pad && z > p.z0 - pad && z < p.z1 + pad;
+}
+
+export function onPaved(x, z, pad = 0) {
+  for (const s of PAVED) {
+    if (s.kind === 'rect' && x > s.x0 - pad && x < s.x1 + pad && z > s.z0 - pad && z < s.z1 + pad) return true;
+    if (s.kind === 'disc' && Math.hypot(x - s.x, z - s.z) < s.r + pad) return true;
+    if (s.kind === 'annulus' && inSector(x, z, s, pad)) return true;
+    if (s.kind === 'strip' && segDist(x, z, s.a, s.b) < s.w / 2 + pad) return true;
+    if (s.kind === 'block') {
+      const l = worldToBlock(x, z);
+      if (l.u > s.u0 - pad && l.u < s.u1 + pad && l.v > s.v0 - pad && l.v < s.v1 + pad) return true;
+    }
+  }
+  return false;
+}
+
+function reservedForLandmark(x,z,pad=0) {
+  if (Math.abs(x-85)<5+pad && z>82-pad && z<108+pad) return true;
+  if (inFoodSite(x,z,pad) || Math.hypot(x-44,z-239)<8+pad) return true;
+  if (Math.hypot(x,z)<(z<=0?21:10)+pad) return true;
+  const {u,v}=worldToBlock(x,z);
+  return Math.abs(u-75)<3+pad && Math.abs(v+12)<6+pad;
+}
+
+export function blocked(x, z, pad = 0) {
+  if (reservedForLandmark(x,z,pad)) return true;
+  if (x > 258-pad && x < 302+pad && z > -154-pad && z < -126+pad) return true;
+  return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad) || onRoad(x, z, pad) || onParking(x, z, pad) || onPaved(x, z, pad);
+}
+
+export const inBound = (x, z, pad = 0) => x > BOUND.minX + pad && x < BOUND.maxX - pad && z > BOUND.minZ + pad && z < BOUND.maxZ - pad;
+
+export function planSite(q) {
+  const r = rng(77);
+  // Separate stream for planting irregularity, so the base layout stays put.
+  const j = rng(78);
+  const wobble = (k) => (j() - 0.5) * k;
+  const scale = q.foliage;
+  const palms = [];
+  const trees = [];
+  const columns = [];
+  const shrubs = [];
+  const flowers = [];
+  const grass = [];
+  const trunks = [];
+
+  const spaced = (x, z, gap) => !trunks.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + gap) ** 2);
+  const plant = (list, x, z, trunkR, extra = {}, { pad = 1.2, gap = 1.2, force = false } = {}) => {
+    if (x > 256 && x < 304 && z > -156 && z < -124) return false;
+    if (reservedForLandmark(x,z,1.5) || inYard(x,z,1.5)) return false;
+    if (Math.abs(x)<26 && z>87 && z<131) return false;
+    const local=worldToBlock(x,z);
+    if(!force && Math.abs(x-GATE.x)<14 && Math.abs(z-GATE.z)<16) return false;
+    if(segDist(x,z,AVENUE_START,GATE)<4.6) return false;
+    if(local.u>-28 && local.u<29 && local.v>40 && local.v<61) return false;
+    if (!force && blocked(x, z, pad)) return false;
+    if (!spaced(x, z, trunkR + gap)) return false;
+    list.push({ x, z, ...extra });
+    trunks.push({ x, z, r: trunkR });
+    return true;
+  };
+
+  for (const s of [-1, 1]) {
+    const dir = { x: -s * Math.SQRT1_2, z: -Math.SQRT1_2 };
+    const nrm = { x: Math.SQRT1_2, z: -s * Math.SQRT1_2 };
+    for (let row = -12; row <= 12; row++) {
+      for (let k = -24; k <= 24; k++) {
+        const ox = s * 55 + nrm.x * row * 7 + dir.x * k * 5.2;
+        const oz = 66 + nrm.z * row * 7 + dir.z * k * 5.2;
+        if (Math.abs(ox) < 16 || Math.abs(ox) > 97 || oz < 22 || oz > 97) continue;
+        if (Math.hypot(ox, oz) < 85 || j() < 0.12) continue;
+        plant(columns, ox + wobble(1.8), oz + wobble(1.8), 0.3, { s: 0.85 + r() * 0.3 }, { pad: 1.6, gap: 0.6 });
+      }
+    }
+  }
+
+  for (const sx of [-1,1]) for (const sz of [-1,1]) {
+    plant(trees,sx*8,sz*8,.38,{s:.72},{gap:2});
+    for(let j=0;j<17;j++) {
+      const a=j*Math.PI/32;
+      (j%4===0?flowers:shrubs).push({x:sx*(3+10*Math.cos(a)),z:sz*(3+10*Math.sin(a)),s:.64});
+    }
+  }
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2;
+    const rad = 22 + (i % 3) * 7;
+    const x = Math.sin(a) * rad;
+    const z = Math.cos(a) * rad;
+    if (r() < 0.5) plant(palms, x, z, 0.35, {}, { pad: 1.5 });
+    else plant(trees, x, z, 0.45, { s: 0.75 + r() * 0.3 }, { pad: 2.5 });
+  }
+
+  for (let x = -14; x <= 14; x += 2.4) {
+    if (Math.abs(x) < 7) continue;
+    for (const z of [97.5]) shrubs.push({ x, z, s: 0.75 });
+  }
+  for (let x = -13; x <= 13; x += 3.1) if (Math.abs(x) > 7.5) flowers.push({ x, z: 98.4, s: 0.8 });
+  for (const x of [-12, 12]) for (const z of [93.5]) plant(palms, x, z, 0.35, { s: 1.05 }, { force: true });
+
+  for (let x = -228; x < 162; x += 13 / Math.max(scale, 0.6)) {
+    for (const off of [-7.5, 7.5]) plant(palms, x + (off > 0 ? 6 : 0), 102 + off, 0.35, {}, { pad: 1.4 });
+  }
+  const lineTrees = (a, b, step, off) => {
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const dx = (b.x - a.x) / len;
+    const dz = (b.z - a.z) / len;
+    for (let d = 8; d < len - 8; d += step) {
+      for (const sgn of [-1, 1]) {
+        if (j() < 0.1) continue;
+        const t = d + wobble(step * 0.35), o = off + wobble(2);
+        const x = a.x + dx * t - dz * o * sgn;
+        const z = a.z + dz * t + dx * o * sgn;
+        if (r() < 0.55) plant(trees, x, z, 0.45, { s: 0.8 + r() * 0.35 }, { pad: 1.6 });
+        else plant(palms, x, z, 0.35, {}, { pad: 1.4 });
+      }
+    }
+  };
+  lineTrees(ROADS[4].a, ROADS[4].b, 14, 9);
+  lineTrees(ROADS[5].a, ROADS[5].b, 12, 9);
+  lineTrees(ROADS[1].a, ROADS[1].b, 12, 8.5);
+  lineTrees(ROADS[2].a, ROADS[2].b, 12, 8.5);
+  for(const road of ROADS.slice(9,13)) lineTrees(road.a,road.b,9,8);
+  for(const road of ROADS.slice(17)) if (road.kind === 'line') lineTrees(road.a,road.b,12,8);
+  for (const side of [-1,1]) {
+    for(let z=133;z<181;z+=7) {
+      plant(palms,side*8,z,.36,{s:.95},{gap:2});
+      for(let j=0;j<4;j++) {
+        const x=side*(15+j*10);
+        plant(trees,x,z,.4,{s:1+r()*.25},{gap:3});
+      }
+    }
+  }
+  for (let i = 0; i < 40; i++) {
+    const a = Math.PI / 2 + (i / 40) * Math.PI;
+    for (const R of [111.5 + wobble(2.4)]) plant(r() < 0.5 ? palms : trees, Math.sin(a + wobble(0.03)) * R, Math.cos(a + wobble(0.03)) * R, 0.4, { s: 0.9 + r() * 0.3 }, { pad: 1.6 });
+  }
+
+  const d = BLOCK.drum;
+  // Clipped shrub border inside the yellow and black kerb, with a break at the door.
+  for(const side of [-1,1]) {
+    shrubs.push({...blockToWorld(COLLEGE_ENTRY.originU+COLLEGE_ENTRY.potDepth,side*COLLEGE_ENTRY.potOffset),y:.76,s:.58});
+    for(let j=0;j<50;j++) {
+      const a=side*(.108+j*.023);
+      const p=blockToWorld(37+42.9*Math.cos(a),42.9*Math.sin(a));
+      shrubs.push({...p,s:.68+r()*.08});
+    }
+    for(let i=0;i<16;i++){
+      const p=blockToWorld(90+i*1.25,(5.1+r()*.4)*side);
+      (i%4 ? shrubs : flowers).push({...p,s:.8+r()*.15});
+    }
+  }
+  for (let i = -9; i <= 9; i++) {
+    if (!i) continue;
+    const phi = Math.sign(i) * (5 + Math.abs(i) * 8) * DEG;
+    const rad = 30 + r()*1.1;
+    const p = blockToWorld(d.u + Math.cos(phi) * rad, d.v + Math.sin(phi) * rad);
+    plant(palms, p.x, p.z, 0.25, { royal:true, s: .82+r()*.28 }, { force: true, gap: 1 });
+  }
+  for (let i = 0; i < 70; i++) {
+    const phi = -80 * DEG + r() * 160 * DEG;
+    const rad = 25.8 + r() * 5.4;
+    const p = blockToWorld(d.u + Math.cos(phi) * rad, d.v + Math.sin(phi) * rad);
+    const l = worldToBlock(p.x, p.z);
+    if (Math.abs(l.v) < 3.5 && l.u > 60) continue;
+    (r() < 0.4 ? flowers : shrubs).push({ x: p.x, z: p.z, s: 0.7 + r() * 0.3 });
+  }
+  for (const c of BLOCK.courts) {
+    if(c===BLOCK.courts[0]) {
+      for(const u of [c.u0+.45,c.u1-.45]) for(let v=c.v0+1.5;v<c.v1-1.2;v+=.82)
+        shrubs.push({...blockToWorld(u,v),y:.49,s:.54+.06*Math.sin(v*2)});
+    }
+    // Low palms along the orange wall frame the circular garden in the tour.
+    if(c===BLOCK.courts[4]) {
+      for(const v of [-11,-7,-3,3,7,11]){
+        const p=blockToWorld(c.u1-1.35,v);
+        plant(palms,p.x,p.z,.23,{s:.52+.055*Math.cos(v)},{force:true,gap:.65});
+      }
+    }
+    const du0=(c.u1-c.u0)*.24, dv0=(c.v1-c.v0)*.24;
+    for (const [du, dv] of [[-du0, -dv0], [du0, dv0], [0, 0]]) {
+      const p = blockToWorld(c.u + du, c.v + dv);
+      plant(du === 0 ? trees : palms, p.x, p.z, 0.35, { s: 0.85 }, { force: true });
+      for(let i=0;i<6;i++) {
+        const a=i*Math.PI/3+c.u;
+          const centre=du===0;
+          const radius=centre && c===BLOCK.courts.at(-1)?1.46:.58;
+          const y=centre && c===BLOCK.courts[0]?1.98:centre && radius>1?.1:.5;
+          shrubs.push({x:p.x+radius*Math.cos(a),z:p.z+radius*Math.sin(a),y,s:.56+.08*Math.sin(3*a)});
+      }
+    }
+  }
+
+  for(const u of [23,14,6,-3,-12,-20]) {
+    const p=blockToWorld(u,-41.05);
+    plant(trees,p.x,p.z,.32,{s:.85},{force:true});
+  }
+  for(const [s,v] of [[-9,-8],[-9,8],[-4,10],[3,11],[0,-18],[-4,-15],[-12,17],[8,17]]) {
+    const p=avenuePoint(AVENUE_LENGTH+s,v);
+    plant(trees,p.x,p.z,.42,{s:1.05},{force:true});
+  }
+  for(const s of [7.05,7.55]) for(let i=0;i<16;i++) shrubs.push({...avenuePoint(AVENUE_LENGTH+s,-13.6+i*.43),y:.3,s:.68});
+  // The approach film shows closely spaced palms flanking a clipped verge.
+  // Keep the crossings open and orient the avenues to the gate, not the drum.
+  for(const side of [-1,1]) {
+    for(let i=8;i<AVENUE_LENGTH-12;i+=7) {
+      const p=avenuePoint(i,side*6.1);
+      plant(palms,p.x,p.z,.32,{royal:true,s:1.09+.08*Math.sin(i)},{gap:2,pad:.65});
+      const q=avenuePoint(i+3,side*11);
+      if(i>76 || i%3===0) plant(trees,q.x,q.z,.42,{s:i>76?1.24:.82},{gap:2});
+      for(let j=0;j<5;j++){
+        const edge=avenuePoint(i+j*.78,side*4.66);
+        if(!blocked(edge.x,edge.z,.32)) shrubs.push({...edge,s:.48+.07*Math.sin(i+j)});
+      }
+    }
+  }
+  // R10 and R11 show rows of palms in lawn strips outside the college.
+  for (const sign of [-1,1]) {
+    for(let distance=10;distance<78;distance+=7) for(const offset of [12,18,24]){
+      const p=avenuePoint(distance,offset*sign);
+      plant(palms,p.x,p.z,.31,{royal:true,s:1.02+.09*Math.cos(distance+offset)},{pad:1,gap:2});
+    }
+  }
+  for(const x of [130,139,148,156]) for(const z of [-96,-72]){
+    plant(trees,x,z,.45,{s:1.65},{pad:.65,gap:3});
+  }
+  for (let x = PARKING.x0 + 6; x < PARKING.x1 - 4; x += 9) {
+    for (const z of PARKING.islands) {
+      const s = 0.75 + r() * 0.2;
+      if (!onRoad(x, z, 1)) plant(trees, x, z, 0.4, { s }, { force: true, gap: 2 });
+    }
+  }
+
+  // Tree belts beside the water, along the drive and on the outer verges.
+  for (let i=0;i<BANK.length;i++) {
+    const [x,z]=BANK[i], [nx,nz]=BANK[(i+1)%BANK.length];
+    const len=Math.hypot(nx-x,nz-z);
+    for(let f=0;f<1;f+=5/len) {
+      const offset=2+r()*4;
+      plant(trees,x+(nx-x)*f+(nz-z)*offset/len,z+(nz-z)*f-(nx-x)*offset/len,
+        0.42,{s:1+r()*0.6},{pad:1.6,gap:2.5});
+    }
+  }
+  for(const side of [-1,1]) {
+    for(let i=0;i<60;i++) {
+      const p=blockToWorld(-76+r()*185,side*(52+r()*30));
+      plant(trees,p.x,p.z,0.45,{s:1.1+r()*0.7},{pad:2,gap:4});
+    }
+    for(let i=0;i<16;i++) {
+      const a=side*(0.36+i*0.072);
+      const p=blockToWorld(37+Math.cos(a)*55,Math.sin(a)*55);
+      plant(i%3?palms:trees,p.x,p.z,0.38,{s:0.95+r()*0.3},{pad:1,gap:2});
+    }
+  }
+  for(let j=0;j<4;j++) for(const s of [-1,1]){
+    const angle=(j+.5)*Math.PI/4;
+    for(let k=0;k<9;k++){
+      const rad=5.5+k*.9;
+      shrubs.push({x:s*rad*Math.sin(angle),z:107+rad*.74*Math.cos(angle),s:.55});
+    }
+  }
+  const groves = Math.round(55 * scale + 26);
+  for (let g = 0; g < groves; g++) {
+    const gx = BOUND.minX + 20 + r() * (BOUND.maxX - BOUND.minX - 40);
+    const gz = BOUND.minZ + 20 + r() * (BOUND.maxZ - BOUND.minZ - 40);
+    const spread = 9 + r() * 16;
+    const count = 5 + Math.floor(r() * 14);
+    const palmy = r() < 0.25;
+    for (let i = 0; i < count; i++) {
+      const a = r() * Math.PI * 2;
+      const rad = spread * Math.sqrt(r());
+      const x = gx + Math.sin(a) * rad;
+      const z = gz + Math.cos(a) * rad;
+      if (palmy || r() < 0.12) plant(palms, x, z, 0.35, {}, { pad: 2.5, gap: 2.5 });
+      else plant(trees, x, z, 0.45, { s: 0.85 + r() * 0.55 }, { pad: 4, gap: 3.2 });
+    }
+  }
+
+  const far = [];
+  const cx = (BOUND.minX + BOUND.maxX) / 2;
+  const cz = (BOUND.minZ + BOUND.maxZ) / 2;
+  for (let i = 0; i < Math.round(700 * scale + 150); i++) {
+    const a = r() * Math.PI * 2;
+    const rad = 360 + r() * 380;
+    const x = cx + Math.sin(a) * rad * 1.05;
+    const z = cz + Math.cos(a) * rad * 0.95;
+    if (inBound(x, z, -25)) continue;
+    far.push({ x, z, s: 1.1 + r() * 0.9 });
+  }
+
+  const nearLandmark = (x, z) => Math.hypot(x, z) < 135 || Math.hypot(x - BLOCK.x, z - BLOCK.z) < 125;
+  for (let i = 0; i < 1400; i++) {
+    const x = -130 + r() * 480;
+    const z = -360 + r() * 500;
+    if (!nearLandmark(x, z) || blocked(x, z, 1.5) || !spaced(x, z, 1.2)) continue;
+    (r() < 0.3 ? flowers : shrubs).push({ x, z });
+    if (shrubs.length + flowers.length > 260 * scale + 120) break;
+  }
+  // Rough grass grows in patches at tree bases and lawn edges, not as evenly
+  // spread single tufts.
+  for (let i = 0; i < 30000 && grass.length < q.grass; i++) {
+    const base = j() < 0.55 && trunks.length ? trunks[Math.floor(j() * trunks.length)] : null;
+    const a = j() * Math.PI * 2;
+    const cx = base ? base.x + Math.sin(a) * (0.9 + j() * 1.6) : -130 + j() * 480;
+    const cz = base ? base.z + Math.cos(a) * (0.9 + j() * 1.6) : -360 + j() * 500;
+    if (!nearLandmark(cx, cz) || blocked(cx, cz, 0.4)) continue;
+    const n = 4 + Math.floor(j() * 8);
+    for (let k = 0; k < n; k++) {
+      const x = cx + wobble(2.2), z = cz + wobble(2.2);
+      if (blocked(x, z, 0.3)) continue;
+      grass.push({ x, z, s: 0.55 + j() * 0.6 });
+    }
+  }
+  // Some decorative rows bypass plant(), including the courtyard flower beds.
+  const clear = p => !reservedForLandmark(p.x,p.z,.35);
+  return { palms, trees, columns, shrubs: shrubs.filter(clear), flowers: flowers.filter(clear), grass, far, trunks };
+}

@@ -1,0 +1,166 @@
+import * as THREE from 'three';
+import { MeshBuilder, box, ringSolid } from './geometry.js';
+import { blockToWorld } from './site.js';
+import { concreteMaterial, mesh } from './materials.js';
+
+// Recessed corridors give the court-facing elevations a physical gallery depth.
+// Their exact circuit is inferred from the views in the courtyard tour.
+export function buildCourtyards(B, tex, circles) {
+  const group = new THREE.Group();
+  group.name = 'court-galleries';
+  const structure = new MeshBuilder(), orange = new MeshBuilder();
+  const back = new MeshBuilder(), glass = new MeshBuilder(), rail = new MeshBuilder();
+  const planters = new MeshBuilder(), soil = new MeshBuilder();
+  const fascia = new MeshBuilder(), bars = new MeshBuilder(), stone = new MeshBuilder();
+  const recess = new MeshBuilder(), lawn = new MeshBuilder();
+  const battens = new MeshBuilder(), equipment = new MeshBuilder(), vents = new MeshBuilder();
+  const put = (builder, edge, t0, t1, y0, y1, d0, d1) => {
+    const {axis, at, sign} = edge;
+    const a = at + sign*d0, b = at + sign*d1;
+    if (axis === 'u') box(builder, Math.min(a,b), Math.max(a,b), y0,y1,t0,t1);
+    else box(builder,t0,t1,y0,y1,Math.min(a,b),Math.max(a,b));
+  };
+  B.courts.forEach((c, ci) => {
+    const edges = [
+      {axis:'u',at:c.u0,sign:-1,start:c.v0,end:c.v1},
+      {axis:'u',at:c.u1,sign:1,start:c.v0,end:c.v1},
+      {axis:'v',at:c.v0,sign:-1,start:c.u0,end:c.u1},
+      {axis:'v',at:c.v1,sign:1,start:c.u0,end:c.u1},
+    ];
+    edges.forEach((e) => {
+      const len=e.end-e.start, n=Math.max(2,Math.round(len/4.1)), pitch=len/n;
+      const terracotta=ci===4 && e.axis==='u';
+      for(let k=0;k<B.floors;k++) {
+        const y=k*B.floorH;
+        put(structure,e,e.start,e.end,y,y+.23,0,2.35);
+        // Leave the end of the lobby corridor clear of the gallery backing.
+        const corridor=ci===4 && e.axis==='u' && e.sign===1 && k===0;
+        const wall=terracotta?orange:back;
+        if(ci===0 && k>0) put(fascia,e,e.start,e.end,y+.20,y+.78,-.015,.13);
+        if(corridor) {
+          for(const [a,b] of [[e.start,-1.6],[1.6,e.end]]) put(wall,e,a,b,y+.23,y+B.floorH-.22,2.2,2.36);
+        } else put(wall,e,e.start,e.end,y+.23,y+B.floorH-.22,2.2,2.36);
+        if(terracotta && k>0) put(orange,e,e.start,e.end,y+.23,y+.99,0,.15);
+        put(structure,e,e.start,e.end,y+B.floorH-.28,y+B.floorH,0,2.35);
+        // The tour shows linear ceiling fittings and skirting in the covered
+        // passage. Their spacing along this gallery is approximate.
+        const gallery = ci===0 && e.axis==='u' && e.sign===-1 && k===1;
+        if(gallery) put(fascia,e,e.start,e.end,y+.23,y+.36,2.16,2.2);
+        for(let i=0;i<n;i++) {
+          const a=e.start+i*pitch, b=a+pitch;
+          if(gallery) {
+            const mid=(a+b)/2, ceiling=y+B.floorH-.28;
+            put(fascia,e,mid-.65,mid+.65,ceiling-.06,ceiling,1,1.18);
+            put(battens,e,mid-.6,mid+.6,ceiling-.09,ceiling-.06,1.025,1.155);
+          }
+          if(!corridor || a>=1.6 || b<=-1.6) put(glass,e,a+.55,b-.55,y+.8,y+2.8,2.17,2.20);
+          if(!corridor || a>=1.6 || b<=-1.6) {
+            const mid=(a+b)/2;
+            put(rail,e,mid-.035,mid+.035,y+.8,y+2.8,2.10,2.18);
+            put(rail,e,a+.55,b-.55,y+2.28,y+2.34,2.10,2.18);
+            put(structure,e,a+.48,b-.48,y+.72,y+.8,2.02,2.21);
+          }
+          if(k===0) continue;
+          // Alternating short uprights and pale horizontal rails in the grey courtyard.
+          if(ci===0){
+            for(let row=0;row<4;row++){
+              const h=y+.78+row*.19;
+              put(bars,e,a+.15,b-.15,h,h+.033,-.052,-.013);
+              if(row===3) continue;
+              for(let t=a+(row%2?.6:1.1);t<b-.2;t+=1)
+                put(bars,e,t-.016,t+.016,h,h+.19,-.05,-.015);
+            }
+            continue;
+          }
+          // Orange-court galleries have slender horizontal rails.
+          for (const h of [0.48, 0.68, 0.88, 1.08])
+            put(bars,e,a+.14,b-.14,y+h,y+h+.035,-.035,.035);
+          for (const t of [a+.18,b-.18])
+            put(rail,e,t-.025,t+.025,y+.25,y+1.14,-.03,.03);
+          // Condensers project into the court, leaving the passage open.
+          if (terracotta && i%2===0) {
+            const mid=(a+b)/2;
+            put(equipment,e,mid-.45,mid+.45,y+1.12,y+1.83,-.46,-.08);
+            put(vents,e,mid-.32,mid+.32,y+1.22,y+1.73,-.475,-.46);
+            for (let h=1.27;h<1.72;h+=.09)
+              put(equipment,e,mid-.29,mid+.29,y+h,y+h+.018,-.49,-.475);
+          }
+        }
+      }
+      for(let i=0;i<=n;i++) {
+        const t=e.start+i*pitch;
+        put(structure,e,t-.18,t+.18,0,B.height,-.18,.22);
+      }
+    });
+    // Low red beds run alongside the grey galleries, clear of the centre.
+    if (ci===0) for (const u of [c.u0+.45,c.u1-.45]) {
+      box(planters,u-.42,u+.42,.04,.48,c.v0+1.0,c.v1-1.0);
+      box(soil,u-.32,u+.32,.48,.49,c.v0+1.08,c.v1-1.08);
+    }
+    // Three separate raised beds align with the existing court trees.
+    const du=(c.u1-c.u0)*.24, dv=(c.v1-c.v0)*.24;
+    for(const [u,v] of [[c.u-du,c.v-dv],[c.u,c.v],[c.u+du,c.v+dv]]) {
+      const r=1.15;
+      const bed={cx:u,cz:v,segments:24};
+      if(ci===0) {
+        if(u===c.u) {
+          // A tapered sandstone planter on a plinth. The recessed pattern
+          // approximates the relief seen in the tour, without inventing text.
+          box(stone,u-1.44,u+1.44,.04,.49,v-1.44,v+1.44);
+          box(stone,u-1.47,u+1.47,.49,.56,v-1.47,v+1.47);
+          for(let side=0;side<4;side++){
+            const a=side*Math.PI/2;
+            const p=(x,y,d=0)=>new THREE.Vector3(x,y,1.02-(y-.56)*.105+d)
+              .applyAxisAngle(new THREE.Vector3(0,1,0),a).add(new THREE.Vector3(u,0,v));
+            const normal=new THREE.Vector3(Math.sin(a),.105,Math.cos(a)).normalize();
+            const uv=[[0,0],[1,0],[1,1],[0,1]];
+            stone.quad([p(-1.02,.56),p(1.02,.56),p(.873,1.96),p(-.873,1.96)],normal,uv);
+            for(let i=-5;i<=5;i++) for(let j=0;j<8;j++){
+              const y=.66+j*.163,x=i*(.166-j*.0028),w=.033+.014*Math.sin(i*3+j);
+              recess.quad([p(x-w,y,.005),p(x+w,y,.005),p(x+w*.6,y+.108,.005),p(x-w*.7,y+.108,.005)],normal,uv);
+            }
+          }
+          box(stone,u-.9,u+.9,1.95,2,v-.9,v+.9);
+          box(soil,u-.79,u+.79,2,2.01,v-.79,v+.79);
+          circles.push({...blockToWorld(u,v),r:1.77});
+        } else {
+          box(planters,u-1.65,u+1.65,.04,.52,v-1.1,v+1.1);
+          box(rail,u-1.69,u+1.69,.52,.58,v-1.13,v+1.13);
+          box(soil,u-1.54,u+1.54,.58,.59,v-.98,v+.98);
+          circles.push({...blockToWorld(u,v),r:1.88});
+        }
+        continue;
+      }
+      if(ci===4 && u===c.u) {
+        ringSolid({...bed,rOut:2.45,y0:.04,y1:.105,faces:'ot'},lawn);
+        ringSolid({...bed,rIn:2.45,rOut:2.72,y0:.04,y1:.114,faces:'ot'},stone);
+        for(let i=0;i<24;i++) ringSolid({...bed,rIn:2.47,rOut:2.70,y0:.114,y1:.119,faces:'t',segments:2,th0:i*Math.PI/12,th1:(i+.5)*Math.PI/12},rail);
+        circles.push({...blockToWorld(u,v),r:2.45});
+        continue;
+      }
+      ringSolid({...bed,rIn:r-.12,rOut:r,y0:.04,y1:.53,faces:'oit'},planters);
+      ringSolid({...bed,rIn:r-.15,rOut:r+.035,y0:.53,y1:.6,faces:'oit'},rail);
+      ringSolid({...bed,rOut:r-.12,y0:.44,y1:.45,faces:'t'},soil);
+      circles.push({...blockToWorld(u,v),r:r+.035});
+    }
+  });
+  const add=(b,color,name,paint=true)=>group.add(mesh(b.build(),concreteMaterial(tex,color,{paint}),{name}));
+  add(structure,'#e9e7df','gallery-slabs-and-columns');
+  add(back,'#aaa9a2','gallery-recesses');
+  add(orange,'#c9673b','orange-court-walls');
+  add(glass,'#3d4a4b','gallery-room-fronts');
+  add(rail,'#343c3d','gallery-railings');
+  add(planters,'#a34638','court-raised-planters');
+  add(soil,'#51483a','court-soil',false);
+  add(fascia,'#777f87','grey-gallery-fronts');
+  add(bars,'#e0ddd2','gallery-staggered-rails');
+  add(stone,'#d4a877','court-sandstone',false);
+  add(recess,'#805635','court-relief',false);
+  add(lawn,'#71924a','orange-court-garden',false);
+  add(equipment,'#c9c9c1','court-condenser-housings');
+  add(vents,'#515a59','court-condenser-vents');
+  group.add(mesh(battens.build(),new THREE.MeshBasicMaterial({color:'#fff9e6'}),{
+    name:'gallery-ceiling-lights',cast:false,receive:false
+  }));
+  return group;
+}
