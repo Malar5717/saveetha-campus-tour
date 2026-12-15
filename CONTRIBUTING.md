@@ -51,7 +51,7 @@ These conventions apply to new and edited code. Leave unrelated formatting alone
 
 ## Photo and evidence standard
 
-Use the [phone guide](https://saveetha-tour-third-9cfdeb7.vercel.app/?walk=1). Take photos only where permitted. Avoid faces, ID cards, personal records, vehicle plates and active screens. Keep the originals private. Share only authorized material through a channel agreed with the maintainer.
+Use the [phone guide](https://campus.visalan.me/?walk=1). Take photos only where permitted. Avoid faces, ID cards, personal records, vehicle plates and active screens. Keep the originals private. Share only authorized material through a channel agreed with the maintainer.
 
 Include a date, floor, starting landmark, direction, and a photo identifier. For a route, show every turn with a common feature in adjacent frames. Record measured distances with units. Label step counts as estimates.
 
