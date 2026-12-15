@@ -8,7 +8,7 @@ Thandalam, Chennai · Interactive 3D walkthrough · Desktop and mobile</p>
   <a href="ROADMAP.md">Help build the campus</a>
 </p>
 
-<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=block&amp;intro=0&amp;cam=432.2,79,-245.26,270.79,9,-265.7"><img width="100%" src="tests/out/readme/engineering-college.jpg" alt="Aerial view of the 3D Engineering College model with its curved glass front, orange walls and rooftop solar panels"></a>
+<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=block&amp;intro=0&amp;cam=432.2,79,-245.26,270.79,9,-265.7"><img width="100%" src="https://github.com/user-attachments/assets/4a9a1afe-a0fb-4d4d-9d9e-2bae80824067" alt="Aerial view of the 3D Engineering College model with its curved glass front, orange walls and rooftop solar panels"></a>
 
 ## From the front gate to your first class
 
@@ -23,13 +23,13 @@ Our goal is to make those questions easier to answer before you arrive. Start ab
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=secFood&amp;mode=walk&amp;at=229.01,-353.33,247.03,2.15,-332.53"><img width="100%" src="tests/out/readme/engineering-canteen.jpg" alt="Rows of dining tables beneath the flared white roof of the Engineering Canteen model"></a>
+<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=secFood&amp;mode=walk&amp;at=229.01,-353.33,247.03,2.15,-332.53"><img width="100%" src="https://github.com/user-attachments/assets/c1350ca6-daf8-406c-ac10-1162a714733b" alt="Rows of dining tables beneath the flared white roof of the Engineering Canteen model"></a>
 <br><strong>Engineering Canteen</strong>
 <p>Look for the white canopy at the end of the stone bench walk. Step beneath it to see the dining area from a student's perspective.</p>
 <a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=secFood&amp;mode=walk">Walk into the canteen →</a>
 </td>
 <td width="50%" valign="top">
-<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=ring&amp;intro=0&amp;cam=22,53,197,3,10,41"><img width="100%" src="tests/out/readme/simats-university.jpg" alt="SIMATS University model seen above the fountain, with its curved white lattice facade and tower"></a>
+<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=ring&amp;intro=0&amp;cam=22,53,197,3,10,41"><img width="100%" src="https://github.com/user-attachments/assets/6aeb7731-8be5-4cb6-b804-553ec837f095" alt="SIMATS University model seen above the fountain, with its curved white lattice facade and tower"></a>
 <br><strong>SIMATS University</strong>
 <p>The white lattice wraps around a central courtyard. Orbit the building to see how its C shape differs from the glass front of Engineering.</p>
 <a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=ring&amp;intro=0">Fly over SIMATS →</a>
