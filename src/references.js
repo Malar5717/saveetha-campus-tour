@@ -74,12 +74,32 @@
     ['R45-entrance-curved-front.jpg','Entrance lettering and steps'],
     ['R46-ground-floor-columns.jpg','Stone column finish']
   ].map(([file,label])=>['round2/files/curved-college/'+file,label]));
+  // Local extractions from the 15 December 2026 ground-level walk.
+  const fieldViews = {
+    block: [['approach','Glazing, board and planted edge']],
+    entrance: [['front42','Steps and handrails']],
+    lobby: [['desk','Reception from the doors'],['left','Left display and passage'],
+      ['right','Admission sign and display'],['pan3.5','Banners and ceiling'],['pan10','Trophy shelves']],
+    greyCourt: [['greyCourt','Planter and red beds']],
+    orangeCourt: [['orangeCourt','Garden border and gallery']],
+    canteenPath: [['canteenPath','Bench supports and path']],
+    secFood: [['shop-row','GG Restaurant, Sankar Catering and the glazed bay towards Cassandra'],
+      ['roof2.6','Sankar Catering, tilted supports and trusses'],
+      ['roof1.7','Collar and canopy seams'],['stallFrame','Cassandra counter and table frames'],
+      ['roof0.4','Grille beside Cassandra'],['secFood','Counter and tables']],
+    treeCanteen: [['treeCanteen','Tree seating and ground finish']],
+  };
+  for (const [key, views] of Object.entries(fieldViews)) {
+    photos[key].unshift(...views.map(([file, label]) => [
+      'sec-field/manual-review/' + file + '.jpg', label + ' (15 Dec 2026)',
+    ]));
+  }
   const notes = {
     block:'The ledge profile and curtain folds follow the front photographs. Curvature, dimensions and window spacing are estimates.',
     wing:'The aerial shows open courts and roof panels. The rear elevation is only partly documented.',
     ring:'The lattice and entrance are photographed. Older footage shows different signs.',
     drive:'The palm rows and painted kerbs are visible. Road lengths and individual tree positions are approximate.',
-    secFood:'The canopy and seating are visible in several tours. The order of the shopfronts is uncertain.',
+    secFood:'Facing the row, GG Restaurant is left of Sankar Catering. A glazed bay separates Sankar from Cassandra near the gate. Widths remain approximate.',
     ahs:'The tower profile is visible. Its footprint and placement are approximate.',
     yard:'The footage shows the pump area in 2023. Its current use is unknown.',
     gallery:'The location and seating layout are approximate.',
@@ -92,7 +112,7 @@
     canteenPath:'Bench design confirmed by you. The number and spacing are estimates.',
     cafe:'You identified Engineering Cafe as No. 2 on the map. The aerial establishes only the general area. The storefront and sign are illustrative.',
     treeCanteen:'The red seats around trees identify Tree Canteen. The 2021 GPS stamp conflicts with the pond-side aerial. Exact location unverified.',
-    lobby:'The linked chairs, glazing and academic banner appear together in the tour. The banner artwork, ceiling height and room positions are approximate.',
+    lobby:'Reception faces the entrance. Trophy displays flank the hall and the linked seats follow the glass. Distances and routes to classrooms, the lab and upstairs remain unverified.',
     orangeCourt:'Which roof opening corresponds to this court remains uncertain.',
     greyCourt:'Which roof opening corresponds to this court remains uncertain.',
     hostelFood:'Individual shop positions are unverified.',

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { RING, LOBBY, SPAWN } from '../src/site.js';
+import { RING, LOBBY, SPAWN, COLLEGE_ENTRY, blockToWorld, worldToBlock } from '../src/site.js';
 
 const candidates = [
   process.env.CHROME,
@@ -66,12 +66,15 @@ try {
 
   const block = run('mode=walk&focus=block&q=low&autowalk=14&back=20', '800,600');
   const rooms = (block.rooms || '').split(',');
-  check(block.mode === 'walk' && rooms.includes('lobby') && rooms.includes('corridor'), `block: walking at the drum goes through the open doors into the lobby and corridor (${block.rooms})`);
+  check(block.mode === 'walk' && rooms.includes('lobby') && !rooms.includes('corridor'), `block: the entrance faces reception and walking straight cannot bypass it (${block.rooms})`);
+  const turn = worldToBlock(...block.turned.split(',').map(Number));
+  check(Math.abs(turn.u - (LOBBY.reception.u1 + .07 + .35)) < .05,
+    'Straight approach stops at the reception counter, u=' + turn.u.toFixed(2));
   check(Math.abs(Number(block.eye) - 1.65 - LOBBY.floor) < 0.1, `block: eye rises onto the lobby floor (${block.eye} m)`);
   check(block.room === 'outside', `block: turning round walks back out through the doors (ends ${block.room} at ${block.walked})`);
 
   const flow = run('intro=0&q=low&flow=1&focus=both&to=block', '800,600');
-  check(Number(flow['canteen-error'])<.1,'Gate to entrance to canteen via benches, deviation '+flow['canteen-error']+' m');
+  check(Number(flow['canteen-error'])<.1,'Gate to entrance, bench path and canteen aisles, deviation '+flow['canteen-error']+' m');
   const inside = run('intro=0&q=low&flow=1&focus=block&to=orangeCourt', '390,844');
   check(inside.flow?.startsWith('aerial,walk:orangeCourt,walk,') && inside.flow.endsWith('aerial:both'),
     'Courtyard selector goes directly to eye level and returns to campus ('+inside.flow+')');
@@ -87,10 +90,14 @@ try {
   check(Number(flow['glass-stop']) > LOBBY.glassR, `Glass beside the doors stops a walker ${flow['glass-stop']} m from the drum centre`);
   check(m2 === 'aerial' && Number(high) > 20 && back === 'aerial:both', 'Aerial view returns to the orbit, then the overview');
 
+  const rampV = -(COLLEGE_ENTRY.rampX0 + COLLEGE_ENTRY.rampX1) / 2;
+  const rampEye = blockToWorld(COLLEGE_ENTRY.originU + 8, rampV + 1.5);
+  const rampTarget = blockToWorld(COLLEGE_ENTRY.originU, rampV - 1);
   const shots = [
-    ['entry-ramp','mode=walk&q=high&focus=entrance&at=318.15575,-227.72872,311.37755,1.52,-231.98853','1060,600'],
+    ['entry-ramp',`mode=walk&q=high&focus=entrance&at=${rampEye.x},${rampEye.z},${rampTarget.x},1.52,${rampTarget.z}`,'1060,600'],
     ...['classroom','lab','upperGallery'].map(f=>[f+'-walk','mode=walk&q=high&focus='+f,'1100,640']),
     ['garden-edge','mode=walk&q=high&focus=greyCourt&at=223.63,-296.4,213,3,-306','960,540'],
+    ['secFood-mobile','mode=walk&q=low&focus=secFood','390,844'],
     ['tree-canteen-walk','mode=walk&q=high&focus=treeCanteen','1100,640'],
     ['tree-canteen-aerial','intro=0&q=high&focus=treeCanteen','1100,640'],
     ['tree-canteen-mobile','mode=walk&q=low&focus=treeCanteen','390,844'],

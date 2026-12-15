@@ -31,7 +31,7 @@ function openSliders(entry) {
   const pane = new THREE.Mesh(glass.build(), new THREE.MeshStandardMaterial({ color: '#9fb5b8', transparent: true, opacity: .22, roughness: 1, metalness: 0, depthWrite: false }));
   pane.renderOrder = 4;
   entry.add(pane);
-  return { width, h };
+  return { width, h, doorH, open };
 }
 
 // Local +Z faces the drive. The university glazed backing stands in for its
@@ -40,8 +40,7 @@ export function entryDoors(college) {
   const entry = new THREE.Group();
   entry.name = college ? 'college-entry' : 'university-entry';
   if (college) {
-    const { width, h } = openSliders(entry);
-    collegeSign(entry, width, h);
+    collegeSign(entry, openSliders(entry));
     entranceFittings(entry);
     return entry;
   }
@@ -84,19 +83,50 @@ export function entryDoors(college) {
   return entry;
 }
 
-function collegeSign(entry, width, h) {
-  const c=document.createElement('canvas');
-  c.width=1536;c.height=144;
-  const ctx=c.getContext('2d');
-  // Lettering is applied to the glazing in the entrance photographs.
-  ctx.fillStyle='#f5f3e9';ctx.font='bold 78px Arial';ctx.textAlign='center';
-  ctx.fillText('SAVEETHA ENGINEERING COLLEGE',768,101,1470);
-  const map=new THREE.CanvasTexture(c);
-  map.colorSpace=THREE.SRGBColorSpace;
-  const sign=new THREE.Mesh(new THREE.PlaneGeometry(width-.32,.51),
-    new THREE.MeshStandardMaterial({map,transparent:true,depthWrite:false,emissiveMap:map,emissive:'#ffffff',emissiveIntensity:.15}));
-  sign.position.set(0,h-.33,.32);
-  sign.renderOrder=5;
+function collegeSign(entry, { width, h, doorH, open }) {
+  // The field view shows a printed surround on the fixed panels. Keep the
+  // sliding opening clear and recreate only the colours and typography.
+  const canvas = document.createElement('canvas');
+  canvas.width = 1536;
+  canvas.height = 768;
+  const ctx = canvas.getContext('2d');
+  const wash = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  wash.addColorStop(0, '#25285d');
+  wash.addColorStop(.48, '#0c5894');
+  wash.addColorStop(1, '#278564');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, 1536, 768);
+  const warm = ctx.createLinearGradient(0, 150, 0, 768);
+  warm.addColorStop(0, '#1c4179');
+  warm.addColorStop(1, '#b66022');
+  ctx.fillStyle = warm;
+  ctx.fillRect(1152, 145, 384, 623);
+  const gap = canvas.width * open * 2 / width;
+  ctx.clearRect((canvas.width - gap) / 2, canvas.height * (1 - doorH / h), gap, canvas.height);
+  ctx.fillStyle = '#f4f1de';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 34px Arial';
+  ctx.fillText('Flexi Learn', 192, 235);
+  ctx.font = 'bold 28px Arial';
+  ctx.fillText('Modular Education', 1344, 235);
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 51px Arial';
+  ctx.fillText('SAVEETHA', 64, 60);
+  ctx.fillText('ENGINEERING COLLEGE', 64, 116);
+  ctx.font = 'bold 32px Arial';
+  ctx.fillText('AUTONOMOUS', 895, 78);
+  ctx.fillStyle = '#dcd575';
+  ctx.fillRect(1180, 41, 317, 61);
+  ctx.fillStyle = '#202823';
+  ctx.font = 'bold 19px Arial';
+  ctx.fillText('AFFILIATED TO', 1195, 64);
+  ctx.font = 'bold 27px Arial';
+  ctx.fillText('ANNA UNIVERSITY', 1195, 94, 286);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(width, h),
+    new THREE.MeshStandardMaterial({ map, alphaTest: .5, roughness: .92, emissiveMap: map, emissive: '#696969' }));
+  sign.position.set(0, h / 2, .33);
   entry.add(sign);
 }
 
@@ -114,39 +144,58 @@ function entranceFittings(entry) {
   ctx.textAlign = 'center'; ctx.fillStyle = '#f6d782'; ctx.font = 'bold 46px Arial';
   ctx.fillText('CENTRES OF EXCELLENCE',384,158);
   ctx.fillStyle = '#fff'; ctx.font = 'italic 34px Arial'; ctx.fillText('For Futuristic Learning',384,204);
-  const titles=['AI / ML','DRONE TECHNOLOGY','ROBOTICS','CYBER SECURITY','CLOUD COMPUTING','3D PRINTING','AR / VR','PHOTONICS','AI ENABLED PCB'];
-  const colors=['#272c57','#723146','#225773','#523659','#22455a','#743047'];
-  for(let i=0;i<titles.length;i++){
-    const x=22+(i%3)*244,y=235+Math.floor(i/3)*253;
-    const shade=ctx.createLinearGradient(x,y,x+226,y+212);
-    shade.addColorStop(0,colors[i%6]); shade.addColorStop(1,'#0a1021');
-    ctx.fillStyle=shade; ctx.fillRect(x,y,234,239);
-    ctx.strokeStyle='#aac6da66'; ctx.lineWidth=2;
-    for(let r=12;r<=54;r+=7){ctx.beginPath();ctx.ellipse(x+117,y+82,r,r*.55,i*.6+r*.05,0,Math.PI*2);ctx.stroke();}
-    ctx.fillStyle='#fff';ctx.font='bold 23px Arial';ctx.fillText(titles[i],x+117,y+183,220);
-    ctx.fillStyle='#c7d5d9';ctx.fillRect(x+89,y+205,56,5);
+  // The 15 December 2026 front view shows two columns of small panels.
+  // The distant photograph does not make every panel legible.
+  const titles = [
+    'AI / ML', 'AR / VR', 'INDUSTRIAL IOT', 'ARM MICRO CONTROLLER',
+    'BLOCKCHAIN', 'DRONE TECHNOLOGY', 'RENEWABLE ENERGY', 'BIG DATA ANALYTICS',
+    'CHIP DESIGN', 'FULL STACK DEVELOPMENT', 'CENTRE FOR GenAI', 'MOBILE APP DEV.',
+    '3D DESIGN & PRINTING', 'ELECTRIC VEHICLE', 'MEMS DESIGN', 'MICRO FLUIDICS',
+  ];
+  const colors = ['#272c57', '#723146', '#225773', '#523659', '#22455a', '#743047'];
+  for (let i = 0; i < titles.length; i++) {
+    const x = 22 + (i % 2) * 364, y = 225 + Math.floor(i / 2) * 96;
+    const shade = ctx.createLinearGradient(x, y, x + 348, y + 84);
+    shade.addColorStop(0, colors[i % colors.length]); shade.addColorStop(1, '#0a1021');
+    ctx.fillStyle = shade; ctx.fillRect(x, y, 348, 86);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 20px Arial';
+    ctx.fillText(titles[i], x + 174, y + 48, 320);
   }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(2.32, 3.1), new THREE.MeshStandardMaterial({ map, roughness: .7, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: .18 }));
-  board.position.set(-5.25, 1.62, .16); entry.add(board);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 5.35), new THREE.MeshStandardMaterial({ map, roughness: .7, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: .18 }));
+  const boardX = E.rampX0 - .5;
+  const radius = LOBBY.glassR + .28;
+  board.rotation.y = Math.asin(boardX / radius);
+  board.position.set(boardX, 2.75, Math.sqrt(radius ** 2 - boardX ** 2) - LOBBY.glassR - .16);
+  entry.add(board);
   const pots=new MeshBuilder();
-  for (const side of [-1,1]) {
-    const center={cx:side*E.potOffset,cz:E.potDepth,segments:16};
+  for (const x of E.potCenters) {
+    const center={cx:x,cz:E.potDepth,segments:16};
     ringSolid({...center,rOut:.205,y0:0,y1:.34,faces:'ot'},pots);
     ringSolid({...center,rOut:.235,y0:.31,y1:.39,faces:'ot'},pots);
   }
   entry.add(mesh(pots.build(),new THREE.MeshStandardMaterial({color:'#ac5130',roughness:.8}),{name:'entry-pots'}));
   // Straight treads and the separate ramp meet the same raised landing.
-  const stone = new THREE.MeshStandardMaterial({ color: '#bba18a', roughness: .92 });
-  const treads = new MeshBuilder();
-  box(treads, -E.stepHalfWidth, E.stepHalfWidth, -LOBBY.floor, 0, E.landingStart, E.stepStart);
+  const stone = new THREE.MeshStandardMaterial({ color: '#a58a76', roughness: .78 });
+  // Contrasting strip at the foot of the entrance steps.
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(E.stepRight - E.stepLeft, .9),
+    new THREE.MeshStandardMaterial({ color: '#c6a464', roughness: .94, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+  strip.rotation.x = -Math.PI / 2;
+  strip.position.set((E.stepLeft + E.stepRight) / 2, .075 - LOBBY.floor, E.outerEnd + .45);
+  strip.receiveShadow = true;
+  entry.add(strip);
+  const treads = new MeshBuilder(), nosings = new MeshBuilder();
+  box(treads, E.stepLeft, E.stepRight, -LOBBY.floor, 0, E.landingStart, E.stepStart);
   const depth = (E.outerEnd-E.stepStart)/(E.risers-1);
   for(let i=1;i<E.risers;i++){
     const end=E.stepStart+i*depth;
-    box(treads,-E.stepHalfWidth,E.stepHalfWidth,-LOBBY.floor,-i*LOBBY.floor/E.risers,end-depth,end);
+    const top = -i * LOBBY.floor / E.risers;
+    box(treads,E.stepLeft,E.stepRight,-LOBBY.floor,top,end-depth,end);
+    box(nosings,E.stepLeft,E.stepRight,top+.001,top+.004,end-.025,end, {faces:'t'});
   }
-  box(treads, E.rampX0, -E.stepHalfWidth, -LOBBY.floor, 0, E.landingStart, E.landingEnd);
+  box(treads, E.rampX0, E.stepLeft, -LOBBY.floor, 0, E.landingStart, E.landingEnd);
   entry.add(mesh(treads.build(), stone, {name:'entry-steps', cast:false}));
+  entry.add(mesh(nosings.build(), new THREE.MeshStandardMaterial({color:'#796157', roughness:.8}), {name:'entry-step-edges', cast:false}));
   const rampLength = E.outerEnd - E.landingEnd;
   const ramp = new THREE.Mesh(new THREE.BoxGeometry(E.rampX1-E.rampX0, .12, Math.hypot(rampLength, LOBBY.floor)), stone);
   ramp.rotation.x = Math.atan2(LOBBY.floor, rampLength);

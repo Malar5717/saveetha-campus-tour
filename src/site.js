@@ -71,7 +71,11 @@ export const BLOCK = {
 // sits level with the top entrance step. Layout is an assumption, see README.
 export const LOBBY = {
   floor: 0.45,
-  ceiling: 3.72,
+  ceiling: BLOCK.drum.ledge - .28,
+  reception: { u0: 51.7, u1: 52.55, half: 3.42 },
+  displayV: 10.2,
+  potRow: [52.96, 53.88, 54.8, 55.72, 56.64],
+  potV: 9.32,
   back: 41.2,
   r: 17.3,
   glassR: BLOCK.drum.entryR - 0.08,
@@ -82,25 +86,26 @@ export const LOBBY = {
 // The entrance footage shows several shallow risers. Dimensions are estimates.
 export const COLLEGE_ENTRY = {
   originU: BLOCK.drum.u + BLOCK.drum.entryR + .08,
-  stepHalfWidth: 3.8,
-  landingStart: -.8,
+  stepLeft: -7.8,
+  stepRight: 4.1,
+  landingStart: -2.85,
   landingEnd: 1.85,
   stepStart: 2.75,
   risers: 5,
-  potOffset: 2.75,
+  potCenters: [-7.38, -6.8, -6.22, -5.64, -5.06, -4.48, -3.9, -2.34, 2.34],
   potDepth: .62,
   outerEnd: 4.35,
-  rampX0: -5.35,
-  rampX1: -3.95,
+  rampX0: -9.35,
+  rampX1: -7.95,
 };
 
 export function collegeEntryHeight(u, v) {
   const e = COLLEGE_ENTRY, x = -(v - BLOCK.drum.v), z = u - e.originU;
-  if (x >= e.rampX0 && x <= e.stepHalfWidth && z >= e.landingStart && z <= e.landingEnd) return LOBBY.floor;
+  if (x >= e.rampX0 && x <= e.stepRight && z >= e.landingStart && z <= e.landingEnd) return LOBBY.floor;
   if (x >= e.rampX0 && x <= e.rampX1 && z >= e.landingStart && z <= e.outerEnd) {
     return z <= e.landingEnd ? LOBBY.floor : LOBBY.floor * (e.outerEnd - z) / (e.outerEnd - e.landingEnd);
   }
-  if (Math.abs(x) <= e.stepHalfWidth && z >= e.landingStart && z <= e.outerEnd) {
+  if (x >= e.stepLeft && x <= e.stepRight && z >= e.landingStart && z <= e.outerEnd) {
     const depth = (e.outerEnd-e.stepStart)/(e.risers-1);
     const down = Math.max(0, Math.ceil((z-e.stepStart)/depth));
     return LOBBY.floor * (1-down/e.risers);
@@ -441,7 +446,7 @@ export const SPAWN = {
   classroom:{...blockToWorld(31.85,2.63),eye:1.65+LOBBY.floor,look:{...blockToWorld(26,6.8),y:1.73}},
   lab:{...blockToWorld(36.8,-2.5),eye:1.65+LOBBY.floor,look:{...blockToWorld(36,-6),y:1.68}},
   upperGallery:{...blockToWorld(-60,-11.95),eye:1.65+GALLERY_FLOOR,look:{...blockToWorld(-57,-4),y:5.15}},
-  lobby: { ...blockToWorld(47.6,-4.8), eye:1.65+LOBBY.floor, look:{...blockToWorld(50.6,-10.5),y:2.22} },
+  lobby: { ...blockToWorld(59.35,.15), eye:1.65+LOBBY.floor, look:{...blockToWorld(52.55,0),y:2.75} },
   greyCourt: { ...blockToWorld(-56,9), look:{...blockToWorld(-44,-5),y:7} },
   orangeCourt: { ...blockToWorld(14,9), look:{...blockToWorld(21,-9),y:7} },
   ...FOOD_SPAWNS,
@@ -667,8 +672,10 @@ export function planSite(q) {
 
   const d = BLOCK.drum;
   // Clipped shrub border inside the yellow and black kerb, with a break at the door.
+  for (const x of COLLEGE_ENTRY.potCenters) {
+    shrubs.push({ ...blockToWorld(COLLEGE_ENTRY.originU + COLLEGE_ENTRY.potDepth, -x), y: .79, s: .42 });
+  }
   for(const side of [-1,1]) {
-    shrubs.push({...blockToWorld(COLLEGE_ENTRY.originU+COLLEGE_ENTRY.potDepth,side*COLLEGE_ENTRY.potOffset),y:.76,s:.58});
     for(let j=0;j<50;j++) {
       const a=side*(.108+j*.023);
       const p=blockToWorld(37+42.9*Math.cos(a),42.9*Math.sin(a));
@@ -838,6 +845,11 @@ export function planSite(q) {
       const x = cx + wobble(2.2), z = cz + wobble(2.2);
       if (blocked(x, z, 0.3)) continue;
       grass.push({ x, z, s: 0.55 + j() * 0.6 });
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (const u of LOBBY.potRow) {
+      shrubs.push({ ...blockToWorld(u, side*LOBBY.potV), y: LOBBY.floor+.27, s: .31 });
     }
   }
   // Some decorative rows bypass plant(), including the courtyard flower beds.

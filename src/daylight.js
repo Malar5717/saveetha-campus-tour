@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 
-// Mid-morning in Chennai, late in the year: the sun stands about 52 degrees up
-// in the east-south-east. North is -z and east is +x in world space.
-const SUN = { azimuth: 122, elevation: 52 };
+// Mid-morning in Chennai, late in the year: the sun stands about 49 degrees up
+// in the south-east. North is -z and east is +x in world space.
+const SUN = { azimuth: 151, elevation: 49 };
 
 export function sunDirection({ azimuth, elevation } = SUN) {
   const az = THREE.MathUtils.degToRad(azimuth);
@@ -41,7 +41,7 @@ export function setupDaylight(renderer, scene) {
   ground.position.y = -1;
   envScene.add(ground);
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
-  scene.environmentIntensity = 0.21;
+  scene.environmentIntensity = 0.08;
   envScene.remove(ground);
   ground.geometry.dispose();
   ground.material.dispose();
@@ -50,11 +50,27 @@ export function setupDaylight(renderer, scene) {
 
   // Pale paving and plaster bounce warm light into the covered galleries.
   // Give diffuse fill more weight than the blue sky probe in deep shade.
-  const sun = new THREE.DirectionalLight('#fff0da', 4.3);
+  const sun = new THREE.DirectionalLight('#fff2dd', 5.05);
   sun.castShadow = true;
   scene.add(sun, sun.target);
-  const fill = new THREE.HemisphereLight('#fff8ef', '#d2c7b7', 1.04);
+  const fill = new THREE.HemisphereLight('#f9faff', '#e6d9c4', 1.15);
   scene.add(fill);
 
   return { sun, sunDir, sky, fill, haze };
+}
+
+// Capture the actual driveway, palms and shaded soffit once. The sky-only
+// environment cannot reflect nearby objects in the entrance windows.
+export function capturePorch(renderer, scene, group, point) {
+  const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
+  const camera = new THREE.CubeCamera(.3, 4200, target);
+  camera.position.set(point.x, 3.2, point.z);
+  camera.update(renderer, scene);
+  for (const name of ['porch-upper-glass', 'drum-entrance']) {
+    const glass = group.getObjectByName(name).material;
+    glass.envMap = target.texture;
+    glass.envMapIntensity = name === 'porch-upper-glass' ? .38 : .6;
+    glass.roughness = .09;
+    glass.needsUpdate = true;
+  }
 }

@@ -2,6 +2,29 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
 import { buildTreeCanteen, treeSeats } from './tree-canteen.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { rng } from './rng.js';
+import { diningFloor, membraneMap, pavingDetail, enamel, tileRoof, tableFinish, steelFinish } from './dining-materials.js';
+
+// Broad light from the roadside and the open end, evaluated in canteen
+// coordinates before batching. Darken the shaft where it meets the drum.
+function shadeSupport(g, frame) {
+  const {position, normal} = g.attributes;
+  const colors = new Float32Array(position.count*3);
+  for (let i=0; i<position.count; i++) {
+    const y = position.getY(i);
+    const side = -.52*normal.getX(i)-.85*normal.getZ(i);
+    const sky = Math.max(0, .5+.5*side);
+    const light = .34 + 1.92*sky**1.6;
+    const contact = frame ? .3+.55*Math.min(1,y/.4) :
+      y<.2 ? .53 : y>2.55 && y<2.9 ? .64 : 1;
+    const bounce = Math.max(0,-normal.getY(i));
+    colors[3*i] = contact*(light*1.08+.2*bounce);
+    colors[3*i+1] = contact*(light+.11*bounce);
+    colors[3*i+2] = contact*(light*(.84+.16*sky)+.05*bounce);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors,3));
+}
 
 // The layouts interpret photographic evidence within approximate search footprints.
 export function buildFoodCourts(scene, tex) {
@@ -11,13 +34,14 @@ export function buildFoodCourts(scene, tex) {
     dark:0x343632, wood:0x826b53, wall:0xd5c8b0, roof:0x99735e,
     glass:0x36443f, maroon:0x8d4d45, green:0x477b4a, blue:0x527b8e,
     red:0xb86651, yellow:0xb7a654, shutter:0x65615a, counter:0xb6aaa0, awning:0x765546,
-    orange:0xc55a24, window:0x63716e, seam:0xa79a87, lamp:0xffedd2
+    orange:0xb83821, window:0x63716e, lamp:0xffedd2,
+    frame:0xdedcd3
   };
   const mats=Object.fromEntries(Object.entries(materials).map(([k,color])=>[k,new THREE.MeshStandardMaterial({color,roughness:.85,side:THREE.DoubleSide})]));
   mats.paving.map=tex.paving.map;
   // Warm daylight transmitted by the canopy fabric, visible from below.
   mats.fabric.emissive.setHex(0x97866b);
-  mats.lamp.emissive.setHex(0xffdf9f);
+  mats.lamp.emissive.setHex(0x433932);
   Object.assign(mats.window,{transparent:true,opacity:.45,depthWrite:false,roughness:.32});
   const all={};
   const add=(key,g)=>{(all[key] ||= []).push(g);};
@@ -112,81 +136,140 @@ export function buildFoodCourts(scene, tex) {
       // Engineering canteen and the separate cafe to its west.
       const tube=(k,a,b,r=.04)=>{
         const v=new THREE.Vector3(...a), delta=new THREE.Vector3(...b).sub(v);
-        const g=new THREE.CylinderGeometry(r,r,delta.length(),7);
+        const g=new THREE.CylinderGeometry(r,r,delta.length(),r>.12?20:7);
         g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),delta.clone().normalize()));
-        add(k,transform(g.translate(...v.addScaledVector(delta,.5).toArray())));
+        g.translate(...v.addScaledVector(delta,.5).toArray());
+        if (k==='post' || k==='frame') shadeSupport(g,k==='frame');
+        add(k,transform(g));
       };
-      box('paving',48,.08,22,6,.04,0);
+      const floor = diningFloor();
+      mats.post = new THREE.MeshStandardMaterial({
+        map:enamel(tex.paint.map), bumpMap:tex.paint.bump, bumpScale:.002, vertexColors:true, roughness:.81
+      });
+      mats.frame.vertexColors = true;
+      mats.tabletop = tableFinish();
+      mats.frame.map = mats.post.map;
+      mats.tile = tileRoof();
+      mats.sankar = new THREE.MeshStandardMaterial({map:tex.paint.map,color:0xbe3030,roughness:.67});
+      mats.truss = new THREE.MeshStandardMaterial({
+        color:0x997862, map:tex.paint.map, roughness:.8, emissive:0x36281d
+      });
+      mats.serving = steelFinish();
+      mats.orange.map = tex.paint.map;
+      mats.orange.color.setHex(0xe55234);
+      const cloth = membraneMap(tex.concrete.map);
+      mats.membrane = new THREE.MeshStandardMaterial({
+        map:cloth, emissiveMap:cloth, emissive:0x9b8a70, roughness:1, side:THREE.DoubleSide
+      });
+      const detail = pavingDetail(tex.concrete.map);
+      mats.dining = new THREE.MeshStandardMaterial({
+        map:floor.map, aoMap:detail, aoMapIntensity:.64, bumpMap:detail, bumpScale:.004, roughness:.94
+      });
+      box('dining',48,.08,22,6,.04,0);
       for(const x of [-10,0,10,20,28]){
         for(const z of x>10?[-5]:[-5,5]){
           const w=x===28?6:10;
-          // A single tensioned membrane, narrowing into the drum collar.
-          const canopyY=(u,v)=>{
-            const t=Math.min(1,Math.hypot(u,v));
-            return 3.05+1.76*(1-(1-t)**3.25)+.26*(u*v)**2;
-          };
-          const g=new THREE.PlaneGeometry(w,10,26,26).rotateX(-Math.PI/2);
+          const shopSide = z>0;
+          const slope = shopSide ? 0 : .32;
+          const neck = shopSide ? 5.86 : 3.55;
+          const axis = y => z+(y-neck)*slope;
+          const shaft = (key, radius, low, high) =>
+            tube(key,[x,low,axis(low)],[x,high,axis(high)],radius);
+          const g=new THREE.PlaneGeometry(w,10,32,32).rotateX(-Math.PI/2);
           const p=g.attributes.position;
           for(let i=0;i<p.count;i++){
             const u=p.getX(i)*2/w,v=p.getZ(i)/5;
-            p.setY(i,canopyY(u,v));
+            const t=Math.min(1,Math.max(0,(Math.hypot(u,v)-.116)/.884));
+            // The shop roof rises above the radial steel ties. The road
+            // side instead drains into the wide collars.
+            const sag=shopSide ? 1-Math.max(Math.abs(u),Math.abs(v)) : (1-t)**2.7;
+            p.setY(i,4.85-(4.85-neck+slope*p.getZ(i))*sag+.22*(u*v)**2);
           }
-          g.computeVertexNormals();add('fabric',transform(g.toNonIndexed().translate(x,0,z)));
-          for(let j=0;j<16;j++){
-            const a=j*Math.PI/8,du=Math.cos(a),dv=Math.sin(a);
-            const endpoint=1/Math.max(Math.abs(du),Math.abs(dv));
-            const rib=t=>[x+du*t*w/2,canopyY(du*t,dv*t)-.017,z+dv*t*5];
-            let last=rib(.065);
-            for(const t of [.14,.24,.38,.55,.76,endpoint]){
-              const next=rib(t);
-              tube('seam',last,next,.012);
-              last=next;
+          g.computeVertexNormals();
+          add('membrane',transform(g.toNonIndexed().translate(x,0,z)));
+          if (shopSide) {
+            // Above the shop row the diagonal mast lands on the eaves.
+            // Its upper end meets the raised fabric peak, clear of diners.
+            const joint = [x,4.17,5.85];
+            tube('truss',[x,3.03,7.35],joint,.09);
+            tube('truss',joint,[x,neck,5],.08);
+            for (const dx of [-w/2,w/2]) {
+              for (const edge of [0,7.6]) {
+                const end = [x+dx,4.4,edge];
+                tube('truss',joint,end,.046);
+                tube('truss',[x,neck-.08,5],end,.039);
+              }
             }
+          } else {
+            shaft('post',.155,.01,2.85);
+            shaft('post',.625,2.68,3.58);
+            shaft('post',.638,2.66,2.69);
+            shaft('steel',.62,2.7,2.725);
+            shaft('post',.65,3.48,3.55);
+            shaft('steel',.17,.08,.18);
+            floor.shade(x,axis(.08)+.19,.94,1.35);
+            floor.shade(x,axis(.08),.36,.38);
+            obstacle(x,axis(.9),.32,.32+Math.abs(slope)*1.8);
           }
-          cyl('white',.48,.73,x,3.21,z);
-          for(const dx of [-1,1]){
-            tube('white',[x+dx*.85,0,z],[x+dx*.24,3.2,z],.105);
-            circles.push({...world(x+dx*.78,z),r:.16});
-          }
-          box('steel',w,.09,.09,x,4.85,z-5);
-          box('steel',.09,.09,10,x-w/2,4.85,z);
+          box('truss',w,.09,.09,x,4.85,z-5);
+          box('truss',.09,.09,10,x-w/2,4.85,z);
           // The photographed perimeter has inclined masts above the fabric,
           // tied back to the roof edge. Keep them outside the walking route.
           if(z===-5 && x!==28){
-            tube('steel',[x-w/2,4.85,z-5],[x-w/2+1.25,6.65,z-3.8],.045);
-            tube('steel',[x-w/2+1.25,6.65,z-3.8],[x-w/2+3.1,4.85,z-5],.025);
+            tube('truss',[x-w/2,4.85,z-5],[x-w/2+1.25,6.65,z-3.8],.045);
+            tube('truss',[x-w/2+1.25,6.65,z-3.8],[x-w/2+3.1,4.85,z-5],.025);
           }
           // Paired chords and diagonals make the exposed perimeter truss legible.
-          box('steel',w,.065,.065,x,4.4,z-5);
-          box('steel',.065,.065,10,x-w/2,4.4,z);
+          box('truss',w,.065,.065,x,4.4,z-5);
+          box('truss',.065,.065,10,x-w/2,4.4,z);
           for(let k=0;k<10;k++){
             const a=k%2?4.85:4.4, b=k%2?4.4:4.85;
-            tube('steel',[x-w/2+k*w/10,a,z-5],[x-w/2+(k+1)*w/10,b,z-5],.026);
-            tube('steel',[x-w/2,a,z-5+k],[x-w/2,b,z-4+k],.026);
+            tube('truss',[x-w/2+k*w/10,a,z-5],[x-w/2+(k+1)*w/10,b,z-5],.026);
+            tube('truss',[x-w/2,a,z-5+k],[x-w/2,b,z-4+k],.026);
           }
           for(const side of [-1,1]){
             const lx=x+side*w*.31,lz=z-3.25;
-            tube('dark',[lx,4.84,lz],[lx,4.08,lz],.012);
+            tube('dark',[lx,shopSide?5.08:4.95,lz],[lx,4.08,lz],.012);
             const bell=new THREE.CylinderGeometry(.075,.195,.17,12);
             add('dark',transform(bell.translate(lx,4.02,lz)));
             cyl('lamp',.153,.012,lx,3.93,lz);
           }
-          tube('dark',[x+2,4.58,z],[x+2,3.78,z],.018);
-          cyl('dark',.16,.13,x+2,3.75,z);
-          for(let blade=0;blade<3;blade++){
-            const a=blade*Math.PI*2/3;
-            tube('dark',[x+2,3.73,z],[x+2+Math.cos(a)*.82,3.73,z+Math.sin(a)*.82],.045);
+          if (shopSide && x===10) {
+            box('truss',.09,.09,10,15,4.85,5);
+            box('truss',.065,.065,10,15,4.4,5);
           }
         }
       }
+      // The exposed edge catches more daylight than the counter side.
+      const slab = (x, height, depth, centre, thickness) => {
+        const g = new RoundedBoxGeometry(2.9,thickness,depth,1,.009).translate(x,height,centre);
+        const {position,normal} = g.attributes;
+        const colors = new Float32Array(position.count*3);
+        for (let i=0; i<position.count; i++) {
+          const uv = g.attributes.uv;
+          uv.setXY(i,uv.getX(i)+x*.17,uv.getY(i)*depth/.76+centre*.28);
+          const sky = (10-position.getZ(i))/20;
+          const end = Math.abs(position.getX(i))/15;
+          const light = (.52+sky*sky+end**3*.48)*(normal.getY(i)>0 ? 1 : .64);
+          colors.set([light,light*.98,light*.94],3*i);
+        }
+        g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+        add('tabletop',transform(g));
+      };
       for(const x of [-12.6,-7.4,-2.6,2.6,7.4,12.6])for(const z of [-7.4,-2.4,1.25,4.9]){
-        box('wood',2.9,.1,.76,x,.81,z);
+        floor.tableShadow(x,z);
+        slab(x,.81,.76,z,.055);
+        for (const dz of [-.21,.21]) tube('steel',[x-1.28,.765,z+dz],[x+1.28,.765,z+dz],.022);
         for(const side of [-1,1]){
-          box('wood',2.9,.09,.34,x,.49,z+side*.78);
+          slab(x,.49,.34,z+side*.78,.075);
+          tube('frame',[x-1.15,.43,z+side*.78],[x+1.15,.43,z+side*.78],.035);
           for(const dx of [-1,1]){
-            tube('white',[x+dx,.77,z+side*.19],[x+dx,.12,z+side*.5],.045);
-            tube('white',[x+dx,.12,z+side*.5],[x+dx,.12,z+side*.96],.045);
-            tube('white',[x+dx,.12,z+side*.96],[x+dx,.49,z+side*.78],.045);
+            const bends = [[.32,.77],[.15,.39],[.14,.22],[.3,.13],[.65,.13],[.78,.21],[.82,.45]];
+            const curve = new THREE.CatmullRomCurve3(bends.map(([offset,y]) =>
+              new THREE.Vector3(x+dx,y,z+side*offset)));
+            const frame = new THREE.TubeGeometry(curve,10,.032,6,false);
+            shadeSupport(frame,true);
+            add('frame',transform(frame));
           }
         }
         obstacle(x,z,2.9,1.9);
@@ -195,30 +278,233 @@ export function buildFoodCourts(scene, tex) {
       box('wall',30,3,.18,0,1.5,10.5);
       box('wall',.18,3,3,-15,1.5,9);
       box('wall',.18,3,3,15,1.5,9);
-      box('awning',30.4,.16,3.8,0,3.15,8.9,-.14);
-      for(let i=0;i<96;i++) box('roof',.035,.06,3.79,-15+i*.316,3.24,8.9,-.14);
-      box('awning',30.4,.4,.12,0,2.97,7.05);
+      // Overlapping courses on the shop roof, rising away from the fascia.
+      box('awning',30.4,.14,3.95,0,3.63,8.92,-.34);
+      const tiles = new THREE.PlaneGeometry(30.4,3.95);
+      tiles.rotateX(-Math.PI/2-.34).translate(0,3.705,8.89);
+      add('tile',transform(tiles));
+      box('awning',30.4,.28,.16,0,2.91,7.05);
+      const stock = rng(110718);
       for(const x of [-12,-6,0,6,12]){
-        const trim=x===-12?'orange':'dark';
-        box(x===-12?'orange':'white',5.9,.92,.48,x,.46,7.62);
-        box('window',5.84,1.68,.035,x,1.85,7.35);
+        const trim=x===-12?'orange':x===0?'sankar':'dark';
+        const open=x===-12 || x===0 || x===6;
+        box(x===-12 || x===0 ? trim : 'wall',5.9,.98,.48,x,.52,7.62);
         box(trim,5.95,.16,.22,x,2.76,7.32);
-        for(const dx of [-2.93,0,2.93]) box(trim,.105,1.78,.12,x+dx,1.87,7.31);
-        box('counter',5.9,.1,.65,x,.96,7.55);
-        box('shutter',5.65,1.55,.08,x,1.78,10.35);
-        for(let y=1.12;y<2.5;y+=.13) box('steel',5.62,.018,.025,x,y,10.29);
-        for(const dx of [-1.2,0,1.2]){
-          cyl('steel',.18,.27,x+dx,1.13,7.58);
-          cyl('white',.19,.035,x+dx,1.28,7.58);
+        for(const dx of open ? [-2.93,2.93] : [-2.93,0,2.93]) box(trim,.105,1.78,.12,x+dx,1.87,7.31);
+        box('serving',5.9,.08,.65,x,1.04,7.55);
+        box('dark',5.9,.025,.08,x,.993,7.37);
+        box('dark',5.9,.085,.055,x,.12,7.36);
+        for (let i=1; i<5; i++) box(trim,.014,.8,.015,x-2.95+i*1.18,.57,7.374);
+        box('dark',5.85,2.18,.1,x,1.92,10.32);
+        floor.shade(x,7.4,4,.86);
+        if (open) {
+          box('dark',5.86,.08,3,x,2.84,8.83);
+          box('window',5.72,1.25,.018,x,1.71,7.9);
+          for (const dx of [-2.86,2.86]) box('dark',.09,1.86,2.9,x+dx,1.94,8.9);
+          // Keep the opening clear between the two shelf stacks.
+          for (const dx of [-1.95,1.95]) {
+            for (let row=0; row<3; row++) {
+              const y=1.12+row*.41;
+              box('wood',1.67,.045,.46,x+dx,y,9.78);
+              for (let i=0; i<7; i++) {
+                const h=.13+stock()*.2;
+                const color=['maroon','yellow','wall','wood'][Math.floor(stock()*4)];
+                const px=x+dx-.66+i*.22;
+                if (i%3===row) {
+                  cyl(color,.078,h,px,y+.02+h/2,9.74);
+                  cyl('counter',.08,.02,px,y+.025+h,9.74);
+                } else {
+                  box(color,.17,h,.2,px,y+.02+h/2,9.74);
+                  box('counter',.125,h*.34,.004,px,y+.02+h*.57,9.638);
+                }
+              }
+            }
+          }
+          for (const dx of [-2.32,-1.78,1.55,2.06]) {
+            const h=.18+stock()*.19;
+            cyl('serving',.15,h,x+dx,1.08+h/2,7.66);
+            cyl('dark',.154,.016,x+dx,1.08+h,7.66);
+            cyl('serving',.16,.025,x+dx,1.1+h,7.66);
+            cyl('dark',.035,.034,x+dx,1.13+h,7.66);
+          }
+        } else {
+          box('window',5.84,1.68,.035,x,1.85,7.35);
+          for(let y=1.12;y<2.5;y+=.13) box('steel',5.62,.018,.025,x,y,10.25);
         }
         obstacle(x,9,5.95,3);
       }
-      // The canteen boundary grille is separate from the college entrance.
-      for(let x=16;x<=21;x+=.35) box('dark',.045,1.8,.045,x,.98,7.5);
-      box('dark',5,.065,.06,18.5,1.85,7.5);
-      box('dark',5,.065,.06,18.5,.16,7.5);
-      obstacle(18.5,7.5,5,.08);
-      // Paved connection to the cafe, without a vehicle gate or parking.
+      // Facing the counters, local x decreases from GG towards the gate.
+      // The photograph establishes the order but not the individual widths.
+      function shopSign(x, width, shop) {
+        const catering = shop==='sankar';
+        const fascia = document.createElement('canvas');
+        fascia.width = 1024;
+        fascia.height = 128;
+        const label = fascia.getContext('2d');
+        const finish = label.createLinearGradient(0,0,0,128);
+        const burgundy = shop!=='cassandra';
+        finish.addColorStop(0,burgundy ? '#351321' : '#843322');
+        finish.addColorStop(.28,burgundy ? '#66203c' : '#cb5036');
+        finish.addColorStop(1,burgundy ? '#48152b' : '#a53828');
+        label.fillStyle = finish;
+        label.fillRect(0, 0, 1024, 128);
+        label.textAlign = 'center';
+        label.shadowColor = '#240e0b';
+        label.shadowBlur = 6;
+        label.shadowOffsetY = 4;
+        if (shop==='gg') {
+          label.fillStyle='#191c38';
+          for (const u of [0,846]) label.fillRect(u,0,178,128);
+          label.fillStyle='#f1d199';
+          label.font='italic bold 81px Georgia';
+          label.fillText('GG',285,85,183);
+          label.font='bold 59px Arial';
+          label.fillText('RESTAURANT',600,85,433);
+          label.fillStyle='#f3e5c8';
+          label.font='italic 17px Georgia';
+          label.fillText('Once you try it, you will love it',626,110,380);
+          for (const u of [89,935]) {
+            label.fillStyle='#b02132';
+            label.fillRect(u-76,22,152,54);
+            label.fillStyle='#fff6ea';
+            label.font='italic bold 34px Arial';
+            label.fillText('CAMPA',u,62);
+            label.font='bold 15px Arial';
+            label.fillText('GG RESTAURANT',u,111);
+          }
+        } else if (catering) {
+          label.fillStyle='#ffda39';
+          label.font='900 77px Arial';
+          label.fillText('SANKAR CATERING',524,79,810);
+          label.fillStyle='#fff9ed';
+          label.font='bold 72px Georgia';
+          label.fillText('S',56,70);
+          label.fillStyle='#ffcc38';
+          label.fillText('C',58,116);
+          label.shadowBlur=0;
+          label.shadowOffsetY=0;
+          label.font='bold 16px Arial';
+          ['TIFFIN','LUNCH','DINNER','CHINESE','BIRIYANI'].forEach((meal,i)=>{
+            const u=110+i*165;
+            label.fillStyle='#fff1ec';
+            label.fillRect(u,92,159,28);
+            label.fillStyle='#73182a';
+            label.fillText(meal,u+79,112);
+          });
+          for (const u of [961,1002]) for (const v of [35,91]) {
+            label.beginPath();
+            label.arc(u,v,20,0,Math.PI*2);
+            label.fillStyle='#fff7e7';
+            label.fill();
+            label.beginPath();
+            label.arc(u,v,15,0,Math.PI*2);
+            label.fillStyle=v===35?'#d08838':'#a79c51';
+            label.fill();
+          }
+        } else {
+          label.fillStyle = '#fff1dc';
+          label.font = '83px Arial';
+          label.fillText('Cassandra', 535, 93);
+          label.beginPath();
+          label.arc(184,64,62,0,2*Math.PI);
+          label.fill();
+          label.strokeStyle = '#732c1a';
+          label.lineWidth = 6;
+          label.beginPath();
+          label.arc(184,64,37,.68,3.56);
+          label.stroke();
+          label.beginPath();
+          label.ellipse(184,64,28,9,.3,0,Math.PI*2);
+          label.stroke();
+          label.fillStyle='#60723b';
+          label.beginPath();
+          label.ellipse(202,42,19,8,-.78,0,Math.PI*2);
+          label.fill();
+          label.fillStyle='#fff1dc';
+          for (const u of [860,946]) {
+            label.fillRect(u-33,31,66,66);
+            label.fillStyle = '#bd642a';
+            label.beginPath();
+            label.ellipse(u,65,22,12,0,0,Math.PI*2);
+            label.fill();
+            label.fillStyle = '#543524';
+            label.beginPath();
+            label.arc(u,66,23,0,Math.PI);
+            label.fill();
+            label.fillStyle = '#fff1dc';
+          }
+        }
+        const map = new THREE.CanvasTexture(fascia);
+        map.colorSpace = THREE.SRGBColorSpace;
+        const panel = new THREE.PlaneGeometry(width,.74).rotateY(Math.PI).translate(x,2.67,6.88);
+        scene.add(new THREE.Mesh(transform(panel), new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:catering ? .94 : .36,roughness:.68})));
+      }
+      shopSign(-12,5.96,'cassandra');
+      shopSign(0,6,'sankar');
+      shopSign(6,5.96,'gg');
+      const skirt = document.createElement('canvas');
+      skirt.width = 1024;
+      skirt.height = 144;
+      const print = skirt.getContext('2d');
+      print.fillStyle='#39231d';
+      print.fillRect(0,0,1024,144);
+      print.fillStyle='#eed09b';
+      print.fillRect(0,0,1024,30);
+      print.fillStyle='#432421';
+      print.font='bold 22px Arial';
+      for (let i=0; i<5; i++) print.fillText('GG RESTAURANT',i*205+5,23);
+      print.textAlign='center';
+      print.font='bold 48px Georgia';
+      print.fillStyle='#f7e4b9';
+      print.fillText('LIFE',512,98);
+      // Small food panels on the lower counter, simplified at walking scale.
+      const foodColors=['#ca8341','#7f4922','#b96533','#e4b865'];
+      for (let i=0; i<12; i++) {
+        const x=38+i*69+(i>=6?188:0);
+        for (const y of [61,114]) {
+          print.strokeStyle='#dfba83';
+          print.strokeRect(x-31,y-24,62,48);
+          print.fillStyle='#ebd8b6';
+          print.beginPath();
+          print.ellipse(x,y,24,18,0,0,Math.PI*2);
+          print.fill();
+          for (let j=0; j<46; j++) {
+            const angle=stock()*Math.PI*2, r=Math.sqrt(stock());
+            print.fillStyle=foodColors[Math.floor(stock()*4)];
+            print.fillRect(x+18*r*Math.cos(angle)-2,y+13*r*Math.sin(angle)-2,5,5);
+          }
+        }
+      }
+      const skirtMap=new THREE.CanvasTexture(skirt);
+      skirtMap.colorSpace=THREE.SRGBColorSpace;
+      const skirtFace=new THREE.PlaneGeometry(5.87,.86).rotateY(Math.PI).translate(6,.56,7.35);
+      scene.add(new THREE.Mesh(transform(skirtFace),new THREE.MeshStandardMaterial({
+        map:skirtMap,roughness:.76,emissiveMap:skirtMap,emissive:0x59534b
+      })));
+      // Scalloped flower strings visible across the Sankar window.
+      for (let i=0; i<6; i++) {
+        const x = i-3;
+        const strand = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(x,2.32,7.16),new THREE.Vector3(x+.5,1.52,7.13),
+          new THREE.Vector3(x+1,2.32,7.16));
+        add('orange',transform(new THREE.TubeGeometry(strand,16,.032,5,false)));
+        for (let j=1; j<12; j+=2) {
+          const p=strand.getPoint(j/12);
+          cyl('yellow',.04,.066,p.x,p.y,p.z);
+        }
+      }
+      const gateX = -17.6;
+      for (let i=0; i<=16; i++) box('dark',.036,1.86,.04,gateX+.52+i*.12,1,7.5);
+      for (let i=0; i<10; i++) {
+        const x=gateX-2.5+i*.3;
+        tube('dark',[x,.16,7.5],[x+.3,1.85,7.5],.012);
+        tube('dark',[x,1.85,7.5],[x+.3,.16,7.5],.012);
+      }
+      box('dark',5,.04,.04,gateX,1,7.5);
+      for (const y of [.16,1.85]) box('dark',5,.065,.06,gateX,y,7.5);
+      for (const x of [gateX-2.5,gateX,gateX+2.5]) box('dark',.1,1.95,.1,x,1,7.5);
+      obstacle(gateX,7.5,5,.1);
+      // Keep the existing approach to the separate cafe clear.
       box('paving',23,.07,6,-29,.035,6);
       box('paving',23,.075,16,-40,.0375,19);
       box('paving',6,.07,2,-40,.035,10);
@@ -268,7 +554,7 @@ export function buildFoodCourts(scene, tex) {
       const {position,uv}=merged.attributes;
       for(let i=0;i<uv.count;i++) uv.setXY(i,position.getX(i)/3,-position.getZ(i)/3);
     }
-    const mesh=new THREE.Mesh(merged,mats[key]);mesh.castShadow=key!=='paving';mesh.receiveShadow=true;scene.add(mesh);
+    const mesh=new THREE.Mesh(merged,mats[key]);mesh.castShadow=key!=='paving' && key!=='dining';mesh.receiveShadow=true;scene.add(mesh);
   }
   return {circles,boxes,obbs,trees};
 }

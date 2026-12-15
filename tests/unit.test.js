@@ -55,9 +55,15 @@ test('college entrance walking heights follow only the visible steps and ramp', 
   const rampX=(e.rampX0+e.rampX1)/2;
   assert.ok(Math.abs(sample(rampX,(e.landingEnd+e.outerEnd)/2)-LOBBY.floor/2)<1e-9);
   assert.ok(Math.abs(sample(rampX,e.outerEnd))<1e-9);
-  assert.equal(sample((e.rampX1-e.stepHalfWidth)/2,.5), LOBBY.floor);
+  assert.equal(sample((e.rampX1+e.stepLeft)/2,.5), LOBBY.floor);
   assert.equal(sample(8,2), 0);
-  assert.ok(e.rampX1 < -e.stepHalfWidth);
+  assert.ok(e.rampX1 < e.stepLeft);
+  for (const x of e.potCenters) {
+    assert.equal(sample(x, e.potDepth), LOBBY.floor);
+    assert.ok(x - .235 >= e.stepLeft && x + .235 <= e.stepRight);
+    assert.ok(Math.abs(x) > 1.65 + .235);
+  }
+  assert.equal(sample(e.stepLeft + .1, e.stepStart - .1), LOBBY.floor);
 });
 
 test('jump works while running, blocks double jumps and lands on the local floor',()=>{
@@ -128,6 +134,21 @@ test('Tree Canteen has a clear aisle and its own stop behind the college', () =>
   }
 });
 
+test('lobby view faces reception with both cabinet rows outside the door axis', () => {
+  const { reception, displayV, potRow, potV } = LOBBY;
+  const from = worldToBlock(SPAWN.lobby.x, SPAWN.lobby.z);
+  const target = worldToBlock(SPAWN.lobby.look.x, SPAWN.lobby.look.z);
+  assert.ok(from.u > reception.u1 && from.u < COLLEGE_ENTRY.originU);
+  assert.ok(Math.abs(target.u - reception.u1) < .01 && Math.abs(target.v) < .01);
+  assert.ok(potV > reception.half && potV < displayV);
+  for (const side of [-1, 1]) {
+    for (const u of potRow) {
+      assert.equal(interiorAt(u, side * potV), 'lobby');
+      assert.ok(Math.hypot(u - BLOCK.drum.u, displayV) < LOBBY.glassR);
+    }
+  }
+});
+
 test('college interior stops open at ground level in their intended rooms', () => {
   const {u,v}=worldToBlock(SPAWN.lobby.x,SPAWN.lobby.z);
   assert.equal(interiorAt(u,v),'lobby');
@@ -136,10 +157,24 @@ test('college interior stops open at ground level in their intended rooms', () =
   const beds=[];
   const untextured={map:null,bump:null};
   const group=buildCourtyards(BLOCK,{paint:untextured,concrete:untextured},beds);
-  for(const name of ['court-sandstone','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
+  for(const name of ['court-sandstone','court-relief','court-bed-leaves','court-paving','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
     const positions=group.getObjectByName(name).geometry.getAttribute('position');
     assert.ok(positions.count>0 && positions.array.every(Number.isFinite),name);
   }
+  const garden = group.getObjectByName('orange-court-garden').geometry.attributes.position;
+  const center = BLOCK.courts.at(-1);
+  const radii = new Set();
+  for (let i = 0; i < garden.count; i++) {
+    const r = Math.hypot(garden.getX(i) - center.u, garden.getZ(i) - center.v);
+    if (r > .01) radii.add(r.toFixed(2));
+  }
+  // Both zigzag radii, including the 16 cm border, fit the planter collider.
+  const bed = beds.find(b => {
+    const p = worldToBlock(b.x, b.z);
+    return Math.hypot(p.u - center.u, p.v - center.v) < .01;
+  });
+  assert.equal(radii.size, 2);
+  assert.ok(Math.abs(Math.max(...radii) + .16 - bed.r) < .001);
   assert.equal(beds.length,3*BLOCK.courts.length);
   for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[0]]]) {
     const s=SPAWN[key], p=worldToBlock(s.x,s.z);
