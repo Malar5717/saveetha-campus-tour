@@ -71,7 +71,11 @@ export const BLOCK = {
 // sits level with the top entrance step. Layout is an assumption, see README.
 export const LOBBY = {
   floor: 0.45,
-  ceiling: 3.72,
+  ceiling: BLOCK.drum.ledge - .28,
+  reception: { u0: 51.7, u1: 52.55, half: 3.42 },
+  displayV: 10.2,
+  potRow: [52.96, 53.88, 54.8, 55.72, 56.64],
+  potV: 9.32,
   back: 41.2,
   r: 17.3,
   glassR: BLOCK.drum.entryR - 0.08,
@@ -442,7 +446,7 @@ export const SPAWN = {
   classroom:{...blockToWorld(31.85,2.63),eye:1.65+LOBBY.floor,look:{...blockToWorld(26,6.8),y:1.73}},
   lab:{...blockToWorld(36.8,-2.5),eye:1.65+LOBBY.floor,look:{...blockToWorld(36,-6),y:1.68}},
   upperGallery:{...blockToWorld(-60,-11.95),eye:1.65+GALLERY_FLOOR,look:{...blockToWorld(-57,-4),y:5.15}},
-  lobby: { ...blockToWorld(47.6,-4.8), eye:1.65+LOBBY.floor, look:{...blockToWorld(50.6,-10.5),y:2.22} },
+  lobby: { ...blockToWorld(59.35,.15), eye:1.65+LOBBY.floor, look:{...blockToWorld(52.55,0),y:2.75} },
   greyCourt: { ...blockToWorld(-56,9), look:{...blockToWorld(-44,-5),y:7} },
   orangeCourt: { ...blockToWorld(14,9), look:{...blockToWorld(21,-9),y:7} },
   ...FOOD_SPAWNS,
@@ -841,6 +845,11 @@ export function planSite(q) {
       const x = cx + wobble(2.2), z = cz + wobble(2.2);
       if (blocked(x, z, 0.3)) continue;
       grass.push({ x, z, s: 0.55 + j() * 0.6 });
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (const u of LOBBY.potRow) {
+      shrubs.push({ ...blockToWorld(u, side*LOBBY.potV), y: LOBBY.floor+.27, s: .31 });
     }
   }
   // Some decorative rows bypass plant(), including the courtyard flower beds.

@@ -92,7 +92,7 @@
     canteenPath:'Bench design confirmed by you. The number and spacing are estimates.',
     cafe:'You identified Engineering Cafe as No. 2 on the map. The aerial establishes only the general area. The storefront and sign are illustrative.',
     treeCanteen:'The red seats around trees identify Tree Canteen. The 2021 GPS stamp conflicts with the pond-side aerial. Exact location unverified.',
-    lobby:'The linked chairs, glazing and academic banner appear together in the tour. The banner artwork, ceiling height and room positions are approximate.',
+    lobby:'Reception faces the entrance. Trophy displays flank the hall and the linked seats follow the glass. Distances and routes to classrooms, the lab and upstairs remain unverified.',
     orangeCourt:'Which roof opening corresponds to this court remains uncertain.',
     greyCourt:'Which roof opening corresponds to this court remains uncertain.',
     hostelFood:'Individual shop positions are unverified.',

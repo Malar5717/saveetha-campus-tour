@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { RING, LOBBY, SPAWN, COLLEGE_ENTRY, blockToWorld } from '../src/site.js';
+import { RING, LOBBY, SPAWN, COLLEGE_ENTRY, blockToWorld, worldToBlock } from '../src/site.js';
 
 const candidates = [
   process.env.CHROME,
@@ -66,7 +66,10 @@ try {
 
   const block = run('mode=walk&focus=block&q=low&autowalk=14&back=20', '800,600');
   const rooms = (block.rooms || '').split(',');
-  check(block.mode === 'walk' && rooms.includes('lobby') && rooms.includes('corridor'), `block: walking at the drum goes through the open doors into the lobby and corridor (${block.rooms})`);
+  check(block.mode === 'walk' && rooms.includes('lobby') && !rooms.includes('corridor'), `block: the entrance faces reception and walking straight cannot bypass it (${block.rooms})`);
+  const turn = worldToBlock(...block.turned.split(',').map(Number));
+  check(Math.abs(turn.u - (LOBBY.reception.u1 + .07 + .35)) < .05,
+    'Straight approach stops at the reception counter, u=' + turn.u.toFixed(2));
   check(Math.abs(Number(block.eye) - 1.65 - LOBBY.floor) < 0.1, `block: eye rises onto the lobby floor (${block.eye} m)`);
   check(block.room === 'outside', `block: turning round walks back out through the doors (ends ${block.room} at ${block.walked})`);
 

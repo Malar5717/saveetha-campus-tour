@@ -134,6 +134,21 @@ test('Tree Canteen has a clear aisle and its own stop behind the college', () =>
   }
 });
 
+test('lobby view faces reception with both cabinet rows outside the door axis', () => {
+  const { reception, displayV, potRow, potV } = LOBBY;
+  const from = worldToBlock(SPAWN.lobby.x, SPAWN.lobby.z);
+  const target = worldToBlock(SPAWN.lobby.look.x, SPAWN.lobby.look.z);
+  assert.ok(from.u > reception.u1 && from.u < COLLEGE_ENTRY.originU);
+  assert.ok(Math.abs(target.u - reception.u1) < .01 && Math.abs(target.v) < .01);
+  assert.ok(potV > reception.half && potV < displayV);
+  for (const side of [-1, 1]) {
+    for (const u of potRow) {
+      assert.equal(interiorAt(u, side * potV), 'lobby');
+      assert.ok(Math.hypot(u - BLOCK.drum.u, displayV) < LOBBY.glassR);
+    }
+  }
+});
+
 test('college interior stops open at ground level in their intended rooms', () => {
   const {u,v}=worldToBlock(SPAWN.lobby.x,SPAWN.lobby.z);
   assert.equal(interiorAt(u,v),'lobby');

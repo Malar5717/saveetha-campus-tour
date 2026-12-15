@@ -497,7 +497,7 @@ function boot() {
     }
     walk.update(dt);
     if (mode === 'walk' && walk.room !== lastRoom) {
-      if (walk.room === 'lobby' && !lastRoom) showHint('Walk past reception into the corridor to visit the computer lab and classroom.', 7500);
+      if (walk.room === 'lobby' && !lastRoom) showHint('Walk around reception to explore the modelled corridor. Room locations are approximate.', 7500);
       if (walk.room === 'corridor' && lastRoom==='lobby') showHint('Computer lab on your right. Classroom farther along on your left.', 5500);
       lastRoom = walk.room;
       document.body.dataset.currentRoom = walk.room || '';
@@ -613,7 +613,11 @@ function boot() {
         }
         document.body.dataset.accessError=accessError.toFixed(3);
         // In through the doors, round the lobby, down the corridor and back out.
-        const indoor=[[63,0],[55,0],[52,-7],[48,-7],[47,-3],[44,0],[38,0],[30,0],[24.3,0],[36,0],[44,0],[54,4],[60,0],[66,0],[80,0]].map(([u,v])=>blockToWorld(u,v));
+        const indoor = [
+          [63,0], [55,0], [55,-5.9], [50.7,-5.9], [50.7,-5], [48,-5], [44,0],
+          [38,0], [30,0], [24.3,0], [36,0], [44,0],
+          [48,5], [50.7,5], [50.7,5.9], [55,5.9], [55,0], [60,0], [66,0], [80,0],
+        ].map(([u,v]) => blockToWorld(u,v));
         let lobbyError=0;
         const visited=new Set();
         for(const point of indoor) {

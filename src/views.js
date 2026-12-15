@@ -8,7 +8,7 @@ import { FOOD_VIEWS } from './food-sites.js';
 
 export const VIEWS = {
   canteenPath: collegeStop('Canteen walk','Benches along the engineering wing · Estimated layout',1,-43),
-  lobby: collegeStop('College lobby','Reception and trophy display',52,0),
+  lobby: collegeStop('College lobby','Reception and trophy displays / Estimated layout',55,0),
   classroom: collegeStop('Classroom','Engineering College · Estimated layout',28,5),
   lab: collegeStop('Computer lab','Engineering College · Estimated layout',37,-5),
   upperGallery: collegeStop('First-floor gallery','Garden courtyard · Access route unverified',-60,-6),
