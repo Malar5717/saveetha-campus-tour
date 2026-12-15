@@ -1,19 +1,11 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { submitReport } from '../../src/submit-report.js';
-import { postReport } from '../post-report.mjs';
-import { createReportServer } from './server.mjs';
+import { createReports, MAX_BODY } from './server.mjs';
 
 const origin = 'https://campus.example';
 async function withServer(run, postReport = async () => 'https://github.com/example/repo/issues/1') {
-  const server = createReportServer({ origin, postReport });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  try {
-    await run(`http://127.0.0.1:${server.address().port}/api/reports`);
-  } finally {
-    await new Promise(resolve => server.close(resolve));
-  }
+  await run(createReports({ origin, publish: postReport }));
 }
 function form() {
   const data = new FormData();
@@ -22,7 +14,10 @@ function form() {
   data.set('consent', 'true');
   return data;
 }
-const send = (url, data, headers = { Origin: origin }) => fetch(url, { method: 'POST', headers, body: data });
+function send(handler, body, headers = { Origin: origin }) {
+  const request = new Request(origin + '/api/reports', { method: 'POST', headers, body });
+  return handler(request, 'visitor');
+}
 
 test('accepts valid text and re-encodes JPEG without metadata', async () => {
   let received;
@@ -35,6 +30,7 @@ test('accepts valid text and re-encodes JPEG without metadata', async () => {
     assert.deepEqual(await response.json(), { url: 'https://github.com/example/repo/issues/1' });
     assert.equal(received.place, 'Canteen');
     assert.equal(received.screenshot, null);
+    assert.equal(received.credit, '');
     assert.equal(received.photos.length, 1);
     const metadata = await sharp(received.photos[0]).metadata();
     assert.equal(metadata.format, 'jpeg');
@@ -44,7 +40,7 @@ test('accepts valid text and re-encodes JPEG without metadata', async () => {
 
 test('rejects bad origin, consent, fake image and excess photos', async () => {
   await withServer(async url => {
-    assert.equal((await send(url, form(), { Origin: 'https://other.example' })).status, 400);
+    assert.equal((await send(url, form(), { Origin: 'https://other.example' })).status, 403);
     const noConsent = form(); noConsent.set('consent', 'false');
     assert.equal((await send(url, noConsent)).status, 400);
     const fake = form(); fake.append('photos', new Blob(['fake'], { type: 'image/jpeg' }), 'fake.jpg');
@@ -57,13 +53,14 @@ test('rejects bad origin, consent, fake image and excess photos', async () => {
 
 test('rate limits and hides publisher errors', async () => {
   await withServer(async url => {
-    for (let i = 0; i < 10; i++) assert.equal((await send(url, form())).status, 503);
+    for (let i = 0; i < 10; i++) assert.equal((await send(url, form())).status, 502);
     assert.equal((await send(url, form())).status, 429);
   }, async () => { throw new Error('secret'); });
 });
 
-test('fails closed on missing origin', () => {
-  assert.throws(() => createReportServer({ postReport() {} }));
+test('fails closed on missing origin or credentials', async () => {
+  assert.equal((await send(createReports({ publish() {} }), form())).status, 503);
+  assert.equal((await send(createReports({ origin }), form())).status, 503);
 });
 
 test('accepts the maximum four images', async () => {
@@ -80,33 +77,16 @@ test('accepts the maximum four images', async () => {
   });
 });
 
-test('send a student report through the service to a simulated GitHub issue', async () => {
-  const issue = 'https://github.com/Visalan-H/saveetha-campus-tour/issues/42';
-  const previous = process.env.GH_TOKEN;
-  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } }).png().toBuffer();
-  const file = new File([image], 'phone.png', { type: 'image/png' });
-  const run = async (name, args, options) => {
-    if (args.includes('--help')) return { stdout: '--attach file' };
-    assert.equal(name, 'gh');
-    assert.equal(args.filter(arg => arg === '--attach').length, 2);
-    assert.match(options.input, /Canteen/);
-    return { stdout: issue };
-  };
-  try {
-    process.env.GH_TOKEN = 'mock-token';
-    globalThis.location = new URL(origin);
-    await withServer(async url => {
-      const result = await submitReport({
-        place: 'Canteen', description: 'One support is missing', consent: true, screenshot: file, photos: [file],
-      }, (path, options) => {
-        assert.equal(path, '/api/reports');
-        return fetch(url, { ...options, headers: { Origin: origin } });
-      });
-      assert.equal(result, issue);
-    }, report => postReport(report, run));
-  } finally {
-    delete globalThis.location;
-    if (previous === undefined) delete process.env.GH_TOKEN;
-    else process.env.GH_TOKEN = previous;
-  }
+test('reject oversized requests, duplicate credits and multi-line names', async () => {
+  await withServer(async handler => {
+    const data = form();
+    data.append('credit', 'Asha');
+    data.append('credit', 'Another name');
+    assert.equal((await send(handler, data)).status, 400);
+    data.set('credit', 'Asha\n# Another section');
+    assert.equal((await send(handler, data)).status, 400);
+    data.set('credit', 'x'.repeat(61));
+    assert.equal((await send(handler, data)).status, 400);
+    assert.equal((await send(handler, form(), { Origin: origin, 'Content-Length': String(MAX_BODY + 1) })).status, 413);
+  });
 });

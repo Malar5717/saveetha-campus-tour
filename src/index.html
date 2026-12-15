@@ -229,6 +229,13 @@
     border-radius: 12px; background: white; padding: 12px 14px; font: 400 16px/1.4 var(--font); color: inherit;
   }
   #report-description::placeholder { color: #677670; }
+  .report-author { display: flex; gap: 6px; padding: 4px; margin: 16px 0 10px; border: 0; border-radius: 12px; background: #eef2ed; min-width: 0; }
+  .report-author label { position: relative; flex: 1; cursor: pointer; }
+  .report-author input { position: absolute; opacity: 0; }
+  .report-author span { display: grid; place-items: center; height: 38px; border-radius: 9px; font-size: 13px; font-weight: 600; }
+  .report-author input:checked + span { background: white; box-shadow: 0 1px 5px #0b30221c; }
+  .report-author input:focus-visible + span { outline: 2px solid #ce8c25; }
+  #report-credit { width: 100%; padding: 10px 12px; font: 16px var(--font); border: 1px solid #bbc9c2; border-radius: 10px; color: inherit; }
   .report-consent { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0 20px; color: #344f48; font-size: 13px; cursor: pointer; }
   #report-dialog #report-consent { margin-top: 2px; }
   .report-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
@@ -332,14 +339,26 @@
         <p class="report-help">JPG or PNG, up to 10 MB each. Hide faces, IDs, plates and GPS data.</p>
         <label class="report-label" for="report-description">What looks different?</label>
         <textarea id="report-description" name="description" rows="3" placeholder="Describe what you see on campus and what we should change." maxlength="2000" required></textarea>
+        <fieldset class="report-author" aria-label="How do you want to post?">
+          <label><input type="radio" name="author" value="tour" checked><span>Through the tour</span></label>
+          <label><input type="radio" name="author" value="github"><span>My GitHub account</span></label>
+        </fieldset>
+        <div id="report-by-tour">
+          <label class="report-label" for="report-credit">Public credit <small>Leave blank for no credit</small></label>
+          <input id="report-credit" maxlength="60" autocomplete="off" placeholder="Name or nickname">
+        </div>
+        <p id="report-by-github" class="report-help" hidden>
+          You will appear as the author. Review the text, attach your images and submit on GitHub.
+          <a id="report-save-view" download="campus-view.jpg" href="#">Save tour view</a>
+        </p>
         <label class="report-consent"><input id="report-consent" type="checkbox" required>I have permission to share this report and its images publicly on GitHub.</label>
         <p id="report-status" class="report-status" role="status" aria-live="polite"></p>
         <div class="report-footer">
           <div>
             <a href="https://github.com/Visalan-H/saveetha-campus-tour/issues" target="_blank" rel="noopener noreferrer">Existing reports</a>
-            <a href="https://github.com/Visalan-H/saveetha-campus-tour/issues/new?template=visual-report.yml" target="_blank" rel="noopener noreferrer">GitHub form &#8599;</a>
+            <a id="report-github" href="https://github.com/Visalan-H/saveetha-campus-tour/issues/new?template=visual-report.yml" target="_blank" rel="noopener noreferrer">GitHub form &#8599;</a>
           </div>
-          <button class="report-submit" type="submit">Submit report <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+          <button class="report-submit" type="submit"><span>Submit report</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
         </div>
       </form>
     </div>

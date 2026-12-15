@@ -32,8 +32,11 @@ jobs:
         env:
           CHECK_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/main' }}
         run: npm run check:changed
-      - name: Test student reports with a simulated GitHub publisher
-        run: npm ci --prefix tools/reports && npm test --prefix tools/reports
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.x
+      - name: Test the report handler on Bun
+        run: bun test tools/reports/bun.test.js
       - name: Exercise navigation, collisions and desktop and mobile views
         env:
           SMOKE_SHOTS: lobby-walk,mobile-college-aerial

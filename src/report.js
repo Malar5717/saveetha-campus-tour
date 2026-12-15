@@ -9,11 +9,28 @@ export function setupReport() {
   const description = document.querySelector('#report-description');
   const status = document.querySelector('#report-status');
   const consent = document.querySelector('#report-consent');
+  const credit = document.querySelector('#report-credit');
+  const github = document.querySelector('#report-github');
+  const saveView = document.querySelector('#report-save-view');
+  const ownAccount = () => form.elements.author.value === 'github';
+  function showAuthor() {
+    const own = ownAccount();
+    document.querySelector('#report-by-tour').hidden = own;
+    document.querySelector('#report-by-github').hidden = !own;
+    github.hidden = own;
+    form.querySelector('.report-submit span').textContent = own ? 'Continue to GitHub' : 'Submit report';
+    status.textContent = '';
+  }
+  for (const option of form.querySelectorAll('[name=author]')) option.addEventListener('change', showAuthor);
+
   const screenshotInput = document.querySelector('#report-screenshot');
   const photosInput = document.querySelector('#report-photos');
   const view = document.querySelector('#report-view');
   const include = document.querySelector('#report-include');
   const photoAction = document.querySelector('.report-drop strong');
+  saveView.addEventListener('click', () => {
+    saveView.href = view.toDataURL('image/jpeg', .9);
+  });
   let needsView = false;
   let screenshot = [];
   let photos = [];
@@ -96,6 +113,14 @@ export function setupReport() {
       status.textContent = 'Please enter a place and describe what looks different.';
       return;
     }
+    if (ownAccount()) {
+      const url = new URL(github.href);
+      url.searchParams.set('title', 'Tour report: ' + place.value.trim());
+      url.searchParams.set('difference', place.value.trim() + '\n\n' + description.value.trim());
+      window.open(url.href, '_blank', 'noopener,noreferrer');
+      status.textContent = 'Finish on GitHub. Your images stay here until you attach them there.';
+      return;
+    }
     submitting = true;
     for (const control of form.elements) control.disabled = true;
     status.textContent = 'Submitting your report…';
@@ -108,15 +133,16 @@ export function setupReport() {
       }
       const url = await submitReport({
         place: place.value.trim(), description: description.value.trim(), consent: consent.checked,
-        screenshot: tourImage, photos: [...photos],
+        screenshot: tourImage, photos: [...photos], credit: credit.value.trim(),
       });
       const link = document.createElement('a');
       link.href = url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.textContent = 'View your public report on GitHub';
-      status.replaceChildren('Issue created. ', link, ' to check your attachments.');
       form.reset();
+      showAuthor();
+      status.replaceChildren('Issue created. ', link, ' to check your attachments.');
       needsView = true;
       screenshot = [];
       photos = [];
