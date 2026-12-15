@@ -86,12 +86,6 @@
   }
   #hint.show { opacity: 1; }
 
-  .note {
-    position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); margin: 0;
-    font-size: 12px; color: rgba(18, 58, 43, 0.85); background: rgba(251, 250, 246, 0.7);
-    padding: 4px 9px; border-radius: 6px;
-  }
-
   #stick {
     position: fixed; left: 0; top: 0; width: 120px; height: 120px; border-radius: 50%;
     border: 2px solid rgba(251, 250, 246, 0.75); background: rgba(18, 58, 43, 0.22);
@@ -110,14 +104,13 @@
   #loader p { margin: 0; font-size: 16px; max-width: 32ch; text-align: center; padding: 0 16px; line-height: 1.5; }
   #loader.done { opacity: 0; visibility: hidden; }
 
-  body[data-mode="walk"] .note { display: none; }
+  body:not([data-mode="aerial"]) .note { display: none; }
   @media (max-width: 900px) {
     .views { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); }
     body[data-mode="walk"] .views { bottom: calc(max(24px, env(safe-area-inset-bottom)) + 58px); }
     .views .long { display: none; }
     .views .short { display: inline; }
     #hint { bottom: calc(max(24px, env(safe-area-inset-bottom)) + 118px); }
-    .note { display: none; }
   }
   @media (max-width: 560px) {
     .tag h1 { font-size: 17px; }
@@ -152,7 +145,32 @@
   #walk {background:#fffdf8;box-shadow:0 3px 18px #122e2b55}
   .pin {position:fixed;top:0;left:0;z-index:2;font-size:13px;padding:10px 15px}
   .pin::after {content:'';position:absolute;top:100%;left:50%;border:7px solid transparent;border-top-color:var(--paper)}
-  .note{background:#112e2bc9;color:#fff;font-size:11px;bottom:16px}
+  .note {
+    position: fixed; z-index: 2; right: 24px; bottom: max(16px, env(safe-area-inset-bottom));
+    display: flex; align-items: center; gap: 7px; padding: 0; height: 44px;
+    border: 0; background: transparent; color: white; cursor: pointer;
+    font: 600 13px var(--font); text-shadow: 0 1px 4px #071e1b;
+  }
+  body[data-mode="aerial"]::after {
+    content: ''; position: fixed; inset: auto 0 0; height: 112px; z-index: 1; pointer-events: none;
+    background: linear-gradient(transparent, #061d1be6);
+  }
+  .note svg { color: #ffda91; }
+  .note:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .note:focus-visible { outline: 2px solid var(--sun); outline-offset: 3px; }
+  #tour-info {
+    width: min(390px, 100% - 32px); max-height: calc(100% - 32px); padding: 26px;
+    border: none; border-radius: 20px; color: var(--ink); background: var(--paper);
+    box-shadow: 0 20px 70px #061d1b55; font: 15px/1.55 var(--font);
+  }
+  #tour-info::backdrop { background: #071e1b80; backdrop-filter: blur(4px); }
+  #tour-info h2 { margin: 0; font: 400 30px/1.1 Georgia, serif; letter-spacing: -.04em; }
+  #tour-info p { margin: 14px 0 0; }
+  #tour-info button { float: right; cursor: pointer; font-size: 22px; }
+  @media (max-width: 900px) {
+    body[data-mode="aerial"] .views { bottom: calc(44px + env(safe-area-inset-bottom)); }
+    .note { inset: auto 0 env(safe-area-inset-bottom); margin: auto; width: fit-content; }
+  }
   @media(max-width:900px){.tag{left:18px;max-width:calc(100vw - 85px)}.tools{right:14px;top:18px}.views button{padding:12px 14px}body[data-mode="walk"] .views{bottom:24px}}
   @media(max-width:355px){.views button{padding:12px 9px}}
   .destinations {
@@ -388,7 +406,18 @@
     <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-6 6 6-6 6 6M5 21h14"/></svg>Jump
   </button>
   <p id="hint" role="status" aria-live="polite"></p>
-  <p class="note">3D reconstruction &middot; Approximate layout</p>
+  <button class="note" type="button" popovertarget="tour-info">
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <circle cx="10" cy="10" r="8.5"/><path d="M10 9v5M10 5.5v1.8"/>
+    </svg>
+    Unofficial student tour
+  </button>
+  <section id="tour-info" popover aria-labelledby="tour-info-title">
+    <button class="report-close" type="button" popovertarget="tour-info" popovertargetaction="hide" aria-label="Close tour information">&times;</button>
+    <h2 id="tour-info-title">About this tour</h2>
+    <p>An independent, non-commercial student project created for educational purposes.</p>
+    <p>This virtual reconstruction is approximate and is not officially affiliated with or endorsed by Saveetha Engineering College or SIMATS.</p>
+  </section>
   <div id="stick" aria-hidden="true"><div id="knob"></div></div>
   <div id="loader"><p>Loading the campus</p></div>
   <script>
