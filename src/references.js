@@ -74,6 +74,23 @@
     ['R45-entrance-curved-front.jpg','Entrance lettering and steps'],
     ['R46-ground-floor-columns.jpg','Stone column finish']
   ].map(([file,label])=>['round2/files/curved-college/'+file,label]));
+  // Local extractions from the 15 December 2026 ground-level walk.
+  const fieldViews = {
+    block: [['approach','Glazing, board and planted edge']],
+    entrance: [['front42','Steps and handrails']],
+    lobby: [['desk','Reception from the doors'],['left','Left display and passage'],
+      ['right','Admission sign and display'],['pan3.5','Banners and ceiling'],['pan10','Trophy shelves']],
+    greyCourt: [['greyCourt','Planter and red beds']],
+    orangeCourt: [['orangeCourt','Garden border and gallery']],
+    canteenPath: [['canteenPath','Bench supports and path']],
+    secFood: [['secFood','Counter and tables']],
+    treeCanteen: [['treeCanteen','Tree seating and ground finish']],
+  };
+  for (const [key, views] of Object.entries(fieldViews)) {
+    photos[key].unshift(...views.map(([file, label]) => [
+      'sec-field/manual-review/' + file + '.jpg', label + ' (15 Dec 2026)',
+    ]));
+  }
   const notes = {
     block:'The ledge profile and curtain folds follow the front photographs. Curvature, dimensions and window spacing are estimates.',
     wing:'The aerial shows open courts and roof panels. The rear elevation is only partly documented.',
