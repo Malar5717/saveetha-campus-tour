@@ -45,7 +45,7 @@ One question students can help answer is **how do you reach the first-floor gall
 
 ### Share a photo or report a mismatch
 
-Select **Help us improve this place** in the [tour](https://campus.visalan.me/?report=1). Where the submission service is enabled, the form creates a public GitHub issue without requiring a student account. Leave **Public credit** blank or enter a name to display on the issue. Choose **My GitHub account** to post as yourself and attach images on GitHub. You can also [open the GitHub form](https://github.com/Visalan-H/saveetha-campus-tour/issues/new?template=visual-report.yml). Describe the difference. Select **Include view** to attach the current tour image and **Add photos** to share a matching campus view. The [phone guide](https://campus.visalan.me/?walk=1) can help you capture a view. No claim or code required.
+Select **Help us improve this place** in the [tour](https://campus.visalan.me/?report=1). Where the submission service is enabled, the form creates a public GitHub issue without requiring a student account. Use **Add my name** for optional public credit. Choose **Post from my GitHub account** to post as yourself and attach images on GitHub. You can also [open the GitHub form](https://github.com/Visalan-H/saveetha-campus-tour/issues/new?template=visual-report.yml). Describe the difference. Select **Include view** to attach the current tour image and **Add photos** to share a matching campus view. The [phone guide](https://campus.visalan.me/?walk=1) can help you capture a view. No claim or code required.
 
 **Attachments are public.** Share only permitted, anonymized copies. [Check what to remove before uploading](CONTRIBUTING.md#photo-and-evidence-standard).
 
