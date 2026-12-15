@@ -38,3 +38,12 @@ test('guide opens the tour report and the GitHub fallback matches the README', (
     assert.ok(readFileSync(path, 'utf8').includes(url), path);
   }
 });
+
+test('the tour form starts without public credit, image sharing or GitHub handoff', () => {
+  const page = readFileSync('src/index.html', 'utf8');
+  assert.match(page, /id="report-credit"[^>]* hidden/);
+  assert.match(page, /id="report-by-github"[^>]* hidden/);
+  assert.match(page, /id="report-consent"[^>]* required/);
+  assert.doesNotMatch(page, /id="report-(include|consent)"[^>]* checked/);
+  assert.match(page, /id="report-toggle"[^>]*>Post from my GitHub account</);
+});

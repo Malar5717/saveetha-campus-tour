@@ -1,4 +1,4 @@
-const unavailable = 'Direct submission is unavailable here. Select My GitHub account to post it yourself.';
+const unavailable = 'Direct submission is unavailable here. Choose Post from my GitHub account instead.';
 const uncertain = 'We could not confirm submission. Check the open issues before trying again.';
 
 // Leave room for multipart headers and the description under Vercel's default limit.

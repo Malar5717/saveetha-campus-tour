@@ -31,7 +31,7 @@ test('block missing consent and offline files before sending', async (t) => {
   t.mock.property(globalThis, 'location', new URL('file:///tour/index.html'));
   const request = t.mock.fn();
   await assert.rejects(submitReport({ ...report, consent: false }, request), /public sharing/);
-  await assert.rejects(submitReport(report, request), /My GitHub account/);
+  await assert.rejects(submitReport(report, request), /Post from my GitHub account/);
   assert.equal(request.mock.callCount(), 0);
 });
 

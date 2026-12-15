@@ -10,18 +10,35 @@ export function setupReport() {
   const status = document.querySelector('#report-status');
   const consent = document.querySelector('#report-consent');
   const credit = document.querySelector('#report-credit');
-  const github = document.querySelector('#report-github');
+  const submit = form.querySelector('.report-submit');
+  const toggle = document.querySelector('#report-toggle');
+  const addName = document.querySelector('#report-add-name');
+  const success = document.querySelector('#report-success');
+  const heading = document.querySelector('#report-heading');
   const saveView = document.querySelector('#report-save-view');
-  const ownAccount = () => form.elements.author.value === 'github';
-  function showAuthor() {
-    const own = ownAccount();
-    document.querySelector('#report-by-tour').hidden = own;
-    document.querySelector('#report-by-github').hidden = !own;
-    github.hidden = own;
-    form.querySelector('.report-submit span').textContent = own ? 'Continue to GitHub' : 'Submit report';
-    status.textContent = '';
+  const tourFields = document.querySelector('#report-by-tour');
+  const githubInfo = document.querySelector('#report-by-github');
+
+  function showCredit(visible) {
+    credit.hidden = !visible;
+    credit.labels[0].hidden = !visible;
+    addName.setAttribute('aria-expanded', String(visible));
+    addName.textContent = visible ? 'Remove' : '+ Add my name';
+    if (visible) credit.focus();
+    else credit.value = '';
   }
-  for (const option of form.querySelectorAll('[name=author]')) option.addEventListener('change', showAuthor);
+
+  addName.addEventListener('click', () => showCredit(credit.hidden));
+  toggle.addEventListener('click', () => {
+    const github = githubInfo.hidden;
+    tourFields.hidden = github;
+    githubInfo.hidden = !github;
+    consent.required = !github;
+    toggle.setAttribute('aria-expanded', String(github));
+    toggle.textContent = github ? 'Back to tour form' : 'Post from my GitHub account';
+    submit.querySelector('span').textContent = github ? 'Continue to GitHub' : 'Submit report';
+    status.textContent = '';
+  });
 
   const screenshotInput = document.querySelector('#report-screenshot');
   const photosInput = document.querySelector('#report-photos');
@@ -94,8 +111,14 @@ export function setupReport() {
   });
 
   function open() {
+    if (!success.hidden) {
+      heading.textContent = 'What looks different?';
+      success.hidden = true;
+      form.hidden = false;
+    }
     const selected = document.querySelector('#places').selectedOptions[0];
     if (!submitting && !description.value && !include.checked && !photos.length && !screenshot.length) {
+      consent.checked = false;
       needsView = true;
       include.parentElement.hidden = true;
       status.textContent = '';
@@ -113,12 +136,11 @@ export function setupReport() {
       status.textContent = 'Please enter a place and describe what looks different.';
       return;
     }
-    if (ownAccount()) {
-      const url = new URL(github.href);
+    if (!githubInfo.hidden) {
+      const url = new URL(submit.dataset.template);
       url.searchParams.set('title', 'Tour report: ' + place.value.trim());
       url.searchParams.set('difference', place.value.trim() + '\n\n' + description.value.trim());
       window.open(url.href, '_blank', 'noopener,noreferrer');
-      status.textContent = 'Finish on GitHub. Your images stay here until you attach them there.';
       return;
     }
     submitting = true;
@@ -139,16 +161,20 @@ export function setupReport() {
       link.href = url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.textContent = 'View your public report on GitHub';
+      link.textContent = 'View report on GitHub';
       form.reset();
-      showAuthor();
-      status.replaceChildren('Issue created. ', link, ' to check your attachments.');
+      showCredit(false);
+      form.hidden = true;
+      heading.textContent = 'Thanks for your report';
+      success.replaceChildren(link);
+      success.hidden = false;
+      link.focus();
       needsView = true;
       screenshot = [];
       photos = [];
       renderFiles();
     } catch (error) {
-      status.textContent = error.message || 'Could not submit the report. Please try again or use the GitHub form below.';
+      status.textContent = error.message || 'Could not submit. Try again or post from your GitHub account.';
     } finally {
       submitting = false;
       for (const control of form.elements) control.disabled = false;
