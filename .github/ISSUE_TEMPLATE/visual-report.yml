@@ -1,0 +1,37 @@
+name: Report an inaccuracy
+description: Compare a place in the tour with the real campus. Anyone can report or offer a fix.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue and its attachments are public.** Check [open reports](https://github.com/Visalan-H/saveetha-campus-tour/issues) first. Add evidence to an existing match if possible.
+        Before uploading, remove GPS metadata and crop or blur faces, IDs, plates, screens and private details. Only share material you have permission to publish. Keep private packs and research off GitHub.
+  - type: textarea
+    id: difference
+    attributes:
+      label: What looks different?
+      description: Name the place and describe the difference. A floor, landmark or direction helps.
+      placeholder: Facing the Engineering Canteen shops, the supports slope towards the counters in real life but stand upright in the tour.
+    validations:
+      required: true
+  - type: textarea
+    id: tour
+    attributes:
+      label: In the tour
+      description: Optionally paste a screenshot or describe how to reach the view.
+  - type: textarea
+    id: campus
+    attributes:
+      label: On campus
+      description: Add photos or a short clip if available. Use JPG, PNG or MP4 up to 10 MB each. Include the date and viewpoint if known.
+  - type: checkboxes
+    id: permission
+    attributes:
+      label: Public sharing
+      options:
+        - label: I understand this report is public and have permission to share any attachments publicly as project references.
+          required: true
+  - type: markdown
+    attributes:
+      value: |
+        Reporting takes no claim. Want to change the 3D world yourself? After submitting, comment `/claim` on its own and [confirm assignment and scope](https://github.com/Visalan-H/saveetha-campus-tour/blob/main/CONTRIBUTING.md#reserve-one-task) before starting.
