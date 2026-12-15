@@ -1,30 +1,20 @@
-# Community report service
+# Community reports on Bun
 
-The tour sends a multipart POST to `/api/reports` on its own origin. A successful request returns the public GitHub issue URL. Students need no GitHub login for this path. The GitHub form link is a separate, signed-in fallback. Opening the tour from disk never sends a report.
+The standalone tour sends selected images and text to `POST /api/reports`. The Vercel entry point and the local Bun server use the same handler. Only the tour page is a static artifact. The function runs separately. The personal GitHub path opens an issue draft and bypasses the function entirely.
 
-## Test without publishing
+## Local checks
 
-With Node 22.22 or newer, run these commands from the repository root.
+Use Node 22.22 or newer and Bun 1.x. From the repository root, run `npm ci`, `npm run build`, `npm test`, then `bun test tools/reports/bun.test.js`. Tests use synthetic images and simulated GitHub responses.
 
-```sh
-npm ci --prefix tools/reports
-npm test --prefix tools/reports
-npm test
-```
+Run `npm run reports` and visit http://127.0.0.1:8787/?report=1. The local server serves only the tour and report endpoint. Leave `REPORTS_GITHUB_TOKEN` unset to prevent live posting. The service returns 503 when disabled. Never use personal research or post a test issue without permission.
 
-Tests use synthetic images, loopback requests and a simulated publisher. Never use a real student photo or open a test issue without permission.
+## Vercel setup
 
-## Hosting requirements
+Configure the following only for the approved production project. Keep secrets out of previews, source, HTML, build logs and CI tests.
 
-The standalone tour HTML contains no server code or secret. Serving that HTML alone does **not** enable anonymous reporting. The service must run separately behind a same-origin reverse proxy. A static host with no proxy can only use the manual GitHub fallback.
+- Set `REPORTS_ORIGIN` to the exact tour origin, normally `https://campus.visalan.me`. Other origins cannot submit.
+- Set `REPORTS_GITHUB_TOKEN` to a dedicated server credential for Visalan-H/saveetha-campus-tour with issue creation and attachment permission. GitHub's [CLI upload endpoint](https://github.com/cli/cli/blob/trunk/internal/attachments/client.go) accepts only certain credentials. An issue-writing token alone does not establish upload access. Verify both operations with an authorized public test before rollout.
+- Set edge rate limits and abuse controls for POST requests before enabling anonymous submissions. Per-instance limits reset on restart and cannot stop distributed spam. Origin checks alone do not authenticate users.
+- The browser reduces large batches to 4 MB before upload. Vercel's [default request limit](https://vercel.com/docs/errors/function_payload_too_large) is 4.5 MB. The server verifies JPG or PNG content, caps dimensions at 40 megapixels and re-encodes without metadata. It cannot remove visible personal details.
 
-1. Install server dependencies with the command above. Install the [GitHub CLI](https://cli.github.com/manual/gh_issue_create) on the server. Check that `gh issue create --help` lists `--attach` (verified with 2.107.0).
-2. Configure `REPORTS_ORIGIN` to the exact HTTPS origin of the tour, without a trailing slash. Set `GH_TOKEN` in the server's secret store for a dedicated publisher authorized for Visalan-H/saveetha-campus-tour. GitHub requires write access for [CLI attachments](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli). Verify credential compatibility before rollout. Never use a contributor's desktop login or expose the credential to the browser, CI tests or build.
-3. Run `node tools/reports/server.mjs` as an unprivileged process. It listens on loopback at `REPORTS_PORT` (default 8787). Forward only POST requests for `/api/reports` with the original Origin header. Keep uploads out of logs. Allow up to 40 MiB plus 64 KiB of multipart overhead. Choose a proxy that can support that body size.
-4. Configure abuse protection and per-visitor throttling at the proxy before exposing the service. The origin check alone cannot authenticate visitors. The in-memory backstop limits each directly connected peer to 10 requests per hour and the process to 100. A single proxy shares the peer allowance. Restarting the service clears counters.
-
-## Public evidence
-
-Students must explicitly allow public sharing. The service accepts one optional tour screenshot and up to three campus photos, JPG or PNG, 10 MiB each and up to 40 megapixels. It rotates, re-encodes and strips image metadata. It cannot detect private details visible in the picture. Do not submit personal research, identifiable people, credentials or restricted locations.
-
-The publisher uses temporary JPEG copies and removes them after posting. GitHub attachments may be public before the issue is created. A partial upload can create an issue with fewer images. Check the returned link before retrying. A timeout can also occur after posting. Search existing reports before resubmitting.
+The issue author on embedded submissions is the publisher. Optional credit appears as plain text in the issue body and is unverified. Direct GitHub submissions show the signed-in author. Only place and description pass into that draft. Add images manually on GitHub. Attachments may become public even if issue creation fails. Search for an existing report before retrying.
