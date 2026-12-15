@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { checkPaths } from './check-release.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
-const base = process.env.CHECK_BASE || 'origin/setup/code-only';
+const base = process.env.CHECK_BASE || 'origin/main';
 const start = git('merge-base', base, 'HEAD');
 const changed = git('diff', '--name-only', '-z', '--diff-filter=ACMRT', start, '--');
 const untracked = git('ls-files', '--others', '--exclude-standard', '-z');
