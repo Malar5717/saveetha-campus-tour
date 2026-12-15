@@ -29,9 +29,11 @@ function stoneTexture() {
       const k = 0.94 + r() * 0.1;
       ctx.fillStyle = `rgb(${Math.round(222 * k)},${Math.round(208 * k)},${Math.round(184 * k)})`;
       ctx.fillRect(i * tile, j * tile, tile, tile);
-      // Dark stone insets mark the corners of the pale polished floor tiles.
-      ctx.fillStyle = '#47433e';
-      ctx.fillRect(i * tile - 9, j * tile - 9, 18, 18);
+      // The lobby footage shows dark square inserts in a pale polished floor.
+      if (i % 2 === 0 && j % 2 === 0) {
+        ctx.fillStyle = '#746358';
+        ctx.fillRect(i * tile, j * tile, tile, tile);
+      }
       ctx.strokeStyle = 'rgba(150,128,100,0.22)';
       for (let v = 0; v < 3; v++) {
         ctx.lineWidth = 0.6 + r() * 1.4;
@@ -253,12 +255,14 @@ export function buildInterior(tex) {
   }
   for (const y of [Y0 + 0.62, Y0 + 1.48]) {
     box(wood, caseU, caseU + 0.68, y, y + 0.045, caseV0, caseV1);
-    for (let i = 0; i < 10; i++) {
-      const v = caseV0 + 0.25 + i * 0.46;
+    for (let i = 0; i < 12; i++) {
+      const v = caseV0 + .2 + i * .4;
       const height = 0.18 + (i % 3) * 0.06;
       box(dark, caseU + 0.35, caseU + 0.51, y + 0.045, y + 0.08, v - 0.075, v + 0.075);
       box(trophyGold, caseU + 0.40, caseU + 0.46, y + 0.08, y + 0.13, v - 0.025, v + 0.025);
-      box(trophyGold, caseU + 0.37, caseU + 0.49, y + 0.13, y + height, v - 0.07, v + 0.07);
+      const cup = { cx: caseU + .43, cz: v, segments: 8 };
+      ringSolid({ ...cup, rOut: .055, y0: y+.13, y1: y+height, faces: 'o' }, trophyGold);
+      ringSolid({ ...cup, rIn: .055, rOut: .081, y0: y+height-.035, y1: y+height, faces: 'ot' }, trophyGold);
     }
   }
   box(glass, caseU + 0.69, caseU + 0.70, Y0 + 0.6, Y0 + 2.43, caseV0, caseV1, { faces: 'e' });
@@ -437,7 +441,7 @@ export function buildInterior(tex) {
     [screens,std({color:'#1a2732',roughness:.27,emissive:'#0c151e'}),'lab-displays',false],
     [porcelain,std({color:'#f1eee7',emissive:'#686866',roughness:.36}),'room-trim',false],
     [daylight,new THREE.MeshBasicMaterial({color:'#cbdeda'}),'diffuse-window-light',false],
-    [floor, std({ map: stone, roughness: 0.28, envMapIntensity: 0.35, emissive: '#3a342b', emissiveMap: stone, emissiveIntensity: 0.9 }), 'lobby-floor', false],
+    [floor, std({ map: stone, roughness: 0.4, envMapIntensity: 0.2, emissive: '#3a342b', emissiveMap: stone, emissiveIntensity: 0.9 }), 'lobby-floor', false],
     [ceiling, std({ map: ceilMap, emissive: '#ffffff', emissiveMap: ceilMap, emissiveIntensity: 0.38 }), 'lobby-ceiling', true],
     [walls, std({ map: tex.paint.map, color: '#efe6d4', emissive: '#4c463c', roughness: 0.85 }), 'lobby-walls', true],
     [dado, std({ color: '#b9b4a6', emissive: '#2a2823', roughness: 0.6 }), 'corridor-dado', false],

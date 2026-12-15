@@ -136,6 +136,28 @@ export function concrete(S, aniso, seed = 11, { base = [206, 198, 180], dirt = 1
   return { map: tex(map, { aniso }), bump: tex(bump, { srgb: false, aniso }) };
 }
 
+export function interlockingPavers() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 512;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#c6b49c'; c.fillRect(0,0,512,512);
+  // Repeating staggered, dog-bone joints, drawn once rather than as individual stones.
+  c.lineWidth = 2; c.strokeStyle = '#948576';
+  for (let row=-1; row<17; row++) {
+    const y=row*32, offset=(row%2)*32;
+    for (let col=-1; col<9; col++) {
+      const x=col*64+offset;
+      c.beginPath(); c.moveTo(x,y); c.lineTo(x+24,y); c.lineTo(x+28,y+4);
+      c.lineTo(x+36,y+4); c.lineTo(x+40,y); c.lineTo(x+64,y);
+      c.lineTo(x+64,y+12); c.lineTo(x+60,y+16); c.lineTo(x+64,y+20);
+      c.lineTo(x+64,y+32); c.lineTo(x+40,y+32); c.lineTo(x+36,y+28);
+      c.lineTo(x+28,y+28); c.lineTo(x+24,y+32); c.lineTo(x,y+32);
+      c.lineTo(x,y+20); c.lineTo(x+4,y+16); c.lineTo(x,y+12); c.closePath(); c.stroke();
+    }
+  }
+  return canvas;
+}
+
 export function paving(S, aniso, seed = 21) {
   const n = valueNoise(seed);
   const n2 = valueNoise(seed + 5);
@@ -782,8 +804,8 @@ export function blob() {
   return t;
 }
 
-export function curtainGlass(seed = 151, { bays = 4, open = 0.18, tint = [226, 224, 214] } = {}) {
-  const W = 512;
+export function curtainGlass(seed = 151, { bays = 8, open = 0.22, tint = [176, 190, 188] } = {}) {
+  const W = 1024;
   const H = 256;
   const c = canvas(W, H);
   const ctx = c.getContext('2d');
@@ -799,8 +821,8 @@ export function curtainGlass(seed = 151, { bays = 4, open = 0.18, tint = [226, 2
     const shut = r() > open;
     const fold = shut ? 1 : 0.15 + r() * 0.5;
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#3c4a52');
-    g.addColorStop(1, '#232b30');
+    g.addColorStop(0, '#647578');
+    g.addColorStop(1, '#394a4e');
     ctx.fillStyle = g;
     ctx.fillRect(x, 0, bw, H);
     const cw = bw * fold;
@@ -816,7 +838,7 @@ export function curtainGlass(seed = 151, { bays = 4, open = 0.18, tint = [226, 2
     rctx.fillStyle = 'rgb(0,175,20)';
     rctx.fillRect(cx, 0, cw, H);
     if (!shut) {
-      rctx.fillStyle = 'rgb(0,18,215)';
+      rctx.fillStyle = 'rgb(0,86,215)';
       rctx.fillRect(x, 0, bw, H);
       rctx.fillStyle = 'rgb(0,175,20)';
       rctx.fillRect(cx, 0, cw, H);
@@ -828,7 +850,14 @@ export function curtainGlass(seed = 151, { bays = 4, open = 0.18, tint = [226, 2
     ctx.fillStyle = sheen;
     ctx.fillRect(x, 0, bw, H);
   }
-  ctx.fillStyle = '#c4c9c7';
+  // The projecting bands shade the top of each curtain wall bay.
+  const shade = ctx.createLinearGradient(0, 0, 0, H);
+  shade.addColorStop(0, 'rgba(15,29,31,.55)');
+  shade.addColorStop(.22, 'rgba(21,39,42,.12)');
+  shade.addColorStop(1, 'rgba(28,53,55,.02)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#657171';
   rctx.fillStyle = 'rgb(0,90,220)';
   const bars = [[0, 0, W, 3], [0, H - 3, W, 3]];
   for (let i = 0; i <= bays; i++) bars.push([i * bw - 1, 0, 2, H]);
@@ -866,7 +895,7 @@ export function cladding(seed = 161, { base = [168, 166, 178], joint = 0.25, pol
     o[2] = base[2] * L;
   });
   const ctx = c.getContext('2d');
-  if (polish) speckle(ctx, W, H, 2600, r, (t) => (t > 0.5 ? 'rgba(160,110,110,0.55)' : 'rgba(20,8,10,0.6)'), 0.4, 1.4);
+  if (polish) speckle(ctx, W, H, 2600, r, (t) => (t > 0.5 ? 'rgba(146,116,105,0.16)' : 'rgba(20,8,10,0.26)'), 0.3, 0.85);
   ctx.fillStyle = polish ? 'rgba(10,4,6,0.6)' : 'rgba(70,70,80,0.55)';
   const rows = Math.round(1 / joint);
   for (let k = 0; k < rows; k++) ctx.fillRect(0, (k * H) / rows, W, 2);

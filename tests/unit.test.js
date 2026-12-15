@@ -136,10 +136,24 @@ test('college interior stops open at ground level in their intended rooms', () =
   const beds=[];
   const untextured={map:null,bump:null};
   const group=buildCourtyards(BLOCK,{paint:untextured,concrete:untextured},beds);
-  for(const name of ['court-sandstone','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
+  for(const name of ['court-sandstone','court-relief','court-bed-leaves','court-paving','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
     const positions=group.getObjectByName(name).geometry.getAttribute('position');
     assert.ok(positions.count>0 && positions.array.every(Number.isFinite),name);
   }
+  const garden = group.getObjectByName('orange-court-garden').geometry.attributes.position;
+  const center = BLOCK.courts.at(-1);
+  const radii = new Set();
+  for (let i = 0; i < garden.count; i++) {
+    const r = Math.hypot(garden.getX(i) - center.u, garden.getZ(i) - center.v);
+    if (r > .01) radii.add(r.toFixed(2));
+  }
+  // Both zigzag radii, including the 16 cm border, fit the planter collider.
+  const bed = beds.find(b => {
+    const p = worldToBlock(b.x, b.z);
+    return Math.hypot(p.u - center.u, p.v - center.v) < .01;
+  });
+  assert.equal(radii.size, 2);
+  assert.ok(Math.abs(Math.max(...radii) + .16 - bed.r) < .001);
   assert.equal(beds.length,3*BLOCK.courts.length);
   for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[0]]]) {
     const s=SPAWN[key], p=worldToBlock(s.x,s.z);

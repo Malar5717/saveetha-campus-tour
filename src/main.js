@@ -84,6 +84,7 @@ function boot() {
     concrete: T.concrete(S, aniso),
     paint: T.concrete(S, aniso, 17, { base: [252, 250, 244], dirt: 0.35 }),
     paving: T.paving(S, aniso),
+    courtPavers: T.canvasTexture(T.interlockingPavers()),
     grass: T.grass(512, aniso),
     road: T.road(aniso),
     glass: T.glass(),

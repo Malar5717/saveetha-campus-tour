@@ -30,6 +30,11 @@ export function buildDrum(D, H, tex, roof) {
     const u1 = D.u + Math.sqrt(Math.max(0, (D.r + .8) ** 2 - v ** 2));
     box(soffit, u0, u1, slab - .18, slab, v - .11, v + .11);
   }
+  // Cross beams complete the shallow porch soffit grid visible from the drive.
+  for (const u of [D.u + D.entryR + 1.8, D.u + D.entryR + 4.2]) {
+    const v = Math.sqrt(Math.max(0, (D.r + .8) ** 2 - (u - D.u) ** 2));
+    box(soffit, u - .11, u + .11, slab - .18, slab, -v, v);
+  }
   // The mid-level ledge projects only a little beyond the column faces.
   ringSolid({ rIn: D.r - 0.1, rOut: D.colR + 0.7, y0: D.ledge - 0.25, y1: D.ledge + 0.3, faces: 'tbose', ...arc }, white);
   ringSolid({ rIn: D.r - 0.5, rOut: D.colR + 1.05, y0: D.crown, y1: crownTop - 0.3, faces: 'tbiose', ...arc }, white);
@@ -45,7 +50,12 @@ export function buildDrum(D, H, tex, roof) {
   }
 
   const bands = [[D.ground, D.ledge - 0.25], [D.ledge + 0.3, floors[0] - sp / 2], [floors[0] + sp / 2, floors[1] - sp / 2], [floors[1] + sp / 2, floors[2] - sp / 2], [floors[2] + sp / 2, D.crown]];
-  for (const [y0, y1] of bands) ringSolid({ rOut: D.r, y0, y1, faces: 'o', su: 6, sv: y1 - y0, vOffset: y0, ...arc }, curtain);
+  for (const [floor, [y0, y1]] of bands.entries()) {
+    const first = curtain.uv.length;
+    ringSolid({ rOut: D.r, y0, y1, faces: 'o', su: 12, sv: y1 - y0, vOffset: y0, ...arc }, curtain);
+    // Vary the drawn curtains by whole panes, keeping the mullions aligned.
+    for (let i = first; i < curtain.uv.length; i += 2) curtain.uv[i] += floor * 3 / 8;
+  }
 
   // The shopfront stops either side of the open entrance doors.
   const doorway = Math.asin(3.3 / D.entryR);
@@ -91,13 +101,13 @@ export function buildDrum(D, H, tex, roof) {
 
   const paint = (c, o = {}) => concreteMaterial(tex, c, { paint: true, roughness: 0.78, ...o });
   const cg = T.curtainGlass();
-  const curtainMat = groundShade(new THREE.MeshStandardMaterial({ map: cg.map, roughness: 1, metalness: 0 }));
-  const shopMat = groundShade(new THREE.MeshStandardMaterial({ map: T.porchGlass(), roughness: .7, metalness: 0 }), { floor: 0.8 });
+  const curtainMat = groundShade(new THREE.MeshStandardMaterial({ map: cg.map, roughnessMap: cg.rm, roughness: .92, envMapIntensity: .36 }));
+  const shopMat = groundShade(new THREE.MeshStandardMaterial({ map: T.porchGlass(), roughness: .47, envMapIntensity: .42 }), { floor: 0.8 });
   const greyMat = new THREE.MeshStandardMaterial({ map: T.cladding(161), roughness: 1, metalness: 0 });
-  const maroonMat = groundShade(new THREE.MeshStandardMaterial({ map: T.cladding(163, { base: [86, 36, 40], joint: 0.5, polish: true }), roughness: .72, metalness: 0 }));
+  const maroonMat = groundShade(new THREE.MeshStandardMaterial({ map: T.cladding(163, { base: [73, 51, 47], joint: 0.5, polish: true }), roughness: .72, metalness: 0 }));
 
   const meshes = [
-    mesh(white.build(), paint('#f6f4ee'), { name: 'drum-ledges' }),
+    mesh(white.build(), paint('#f6f4ee', { bumpScale: .07 }), { name: 'drum-ledges' }),
     mesh(soffit.build(), paint('#e2ddd2'), { name: 'porch-soffit-beams' }),
     mesh(spandrel.build(), paint('#ddd0ca'), { name: 'drum-spandrels' }),
     mesh(curtain.build(), curtainMat, { name: 'drum-glass', cast: false }),

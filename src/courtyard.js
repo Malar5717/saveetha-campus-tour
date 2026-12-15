@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MeshBuilder, box, ringSolid } from './geometry.js';
+import { MeshBuilder, box, ringSolid, cyl, radial } from './geometry.js';
 import { blockToWorld } from './site.js';
 import { concreteMaterial, mesh } from './materials.js';
 
@@ -12,7 +12,8 @@ export function buildCourtyards(B, tex, circles) {
   const back = new MeshBuilder(), glass = new MeshBuilder(), rail = new MeshBuilder();
   const planters = new MeshBuilder(), soil = new MeshBuilder();
   const fascia = new MeshBuilder(), bars = new MeshBuilder(), stone = new MeshBuilder();
-  const recess = new MeshBuilder(), lawn = new MeshBuilder();
+  const recess = new MeshBuilder(), lawn = new MeshBuilder(), foliage = new MeshBuilder();
+  const paving = new MeshBuilder();
   const battens = new MeshBuilder(), equipment = new MeshBuilder(), vents = new MeshBuilder();
   const put = (builder, edge, t0, t1, y0, y1, d0, d1) => {
     const {axis, at, sign} = edge;
@@ -21,6 +22,9 @@ export function buildCourtyards(B, tex, circles) {
     else box(builder,t0,t1,y0,y1,Math.min(a,b),Math.max(a,b));
   };
   B.courts.forEach((c, ci) => {
+    if (ci === 0 || ci === 4) {
+      box(paving, c.u0, c.u1, .05, .064, c.v0, c.v1, { faces: 't', su: 2.3 });
+    }
     const edges = [
       {axis:'u',at:c.u0,sign:-1,start:c.v0,end:c.v1},
       {axis:'u',at:c.u1,sign:1,start:c.v0,end:c.v1},
@@ -95,7 +99,18 @@ export function buildCourtyards(B, tex, circles) {
     // Low red beds run alongside the grey galleries, clear of the centre.
     if (ci===0) for (const u of [c.u0+.45,c.u1-.45]) {
       box(planters,u-.42,u+.42,.04,.48,c.v0+1.0,c.v1-1.0);
-      box(soil,u-.32,u+.32,.48,.49,c.v0+1.08,c.v1-1.08);
+      box(rail,u-.44,u+.44,.48,.53,c.v0+1.0,c.v1-1.0);
+      box(soil,u-.32,u+.32,.53,.54,c.v0+1.08,c.v1-1.08);
+      // Low strap leaves remain inside the existing bed footprint.
+      for (let v=c.v0+1.4;v<c.v1-1.2;v+=.65) {
+        for (let i = 0; i < 9; i++) {
+          const a = v * 7 + i * 2.4;
+          const h = .29 + (i % 4) * .07;
+          const leaf = (r, y, offset) => cyl(r, a, y, u, v).addScaledVector(radial(a + Math.PI / 2), offset);
+          foliage.quad([leaf(.03,.54,-.035),leaf(.03,.54,.035),leaf(.32,.54+h,.008),leaf(.32,.54+h,-.008)],
+            new THREE.Vector3(-h*Math.sin(a),.29,-h*Math.cos(a)).normalize(), [[0,0],[1,0],[1,1],[0,1]]);
+        }
+      }
     }
     // Three separate raised beds align with the existing court trees.
     const du=(c.u1-c.u0)*.24, dv=(c.v1-c.v0)*.24;
@@ -106,8 +121,8 @@ export function buildCourtyards(B, tex, circles) {
         if(u===c.u) {
           // A tapered sandstone planter on a plinth. The recessed pattern
           // approximates the relief seen in the tour, without inventing text.
-          box(stone,u-1.44,u+1.44,.04,.49,v-1.44,v+1.44);
-          box(stone,u-1.47,u+1.47,.49,.56,v-1.47,v+1.47);
+          box(planters,u-1.44,u+1.44,.04,.49,v-1.44,v+1.44);
+          box(rail,u-1.47,u+1.47,.49,.56,v-1.47,v+1.47);
           for(let side=0;side<4;side++){
             const a=side*Math.PI/2;
             const p=(x,y,d=0)=>new THREE.Vector3(x,y,1.02-(y-.56)*.105+d)
@@ -115,9 +130,15 @@ export function buildCourtyards(B, tex, circles) {
             const normal=new THREE.Vector3(Math.sin(a),.105,Math.cos(a)).normalize();
             const uv=[[0,0],[1,0],[1,1],[0,1]];
             stone.quad([p(-1.02,.56),p(1.02,.56),p(.873,1.96),p(-.873,1.96)],normal,uv);
-            for(let i=-5;i<=5;i++) for(let j=0;j<8;j++){
-              const y=.66+j*.163,x=i*(.166-j*.0028),w=.033+.014*Math.sin(i*3+j);
-              recess.quad([p(x-w,y,.005),p(x+w,y,.005),p(x+w*.6,y+.108,.005),p(x-w*.7,y+.108,.005)],normal,uv);
+            // Abstract marks suggest the relief without inventing readable text.
+            const mark=(x,y,w,h)=>recess.quad([p(x-w,y,.006),p(x+w,y,.006),
+              p(x+w,y+h,.006),p(x-w,y+h,.006)],normal,uv);
+            for(let i=-5;i<=5;i++) for(let j=0;j<7;j++) {
+              const y=.65+j*.18, x=i*(.164-j*.0025), kind=((i+6)*7+j*3)%4;
+              if(kind===0) { mark(x,y,.014,.12); mark(x,y+.095,.045,.017); }
+              else if(kind===1) { mark(x,y+.025,.046,.018); mark(x,y+.07,.035,.018); }
+              else if(kind===2) { mark(x-.03,y,.012,.11); mark(x+.03,y,.012,.11); mark(x,y+.045,.04,.014); }
+              else { mark(x,y,.025,.075); mark(x,y+.09,.013,.025); }
             }
           }
           box(stone,u-.9,u+.9,1.95,2,v-.9,v+.9);
@@ -132,9 +153,16 @@ export function buildCourtyards(B, tex, circles) {
         continue;
       }
       if(ci===4 && u===c.u) {
-        ringSolid({...bed,rOut:2.45,y0:.04,y1:.105,faces:'ot'},lawn);
-        ringSolid({...bed,rIn:2.45,rOut:2.72,y0:.04,y1:.114,faces:'ot'},stone);
-        for(let i=0;i<24;i++) ringSolid({...bed,rIn:2.47,rOut:2.70,y0:.114,y1:.119,faces:'t',segments:2,th0:i*Math.PI/12,th1:(i+.5)*Math.PI/12},rail);
+        // The low zigzag edging stays inside the existing collision boundary.
+        const up=new THREE.Vector3(0,1,0), uv=[[0,0],[1,0],[1,1],[0,1]];
+        const point=(r,a,y)=>new THREE.Vector3(u+r*Math.sin(a),y,v+r*Math.cos(a));
+        for(let i=0;i<24;i++) {
+          const a=i*Math.PI/12, b=(i+1)*Math.PI/12;
+          const ra=i%2?2.18:2.45, rb=i%2?2.45:2.18;
+          lawn.quad([point(0,a,.105),point(ra-.16,a,.105),point(rb-.16,b,.105),point(0,b,.105)],up,uv);
+          structure.quad([point(ra,a,.04),point(rb,b,.04),point(rb,b,.114),point(ra,a,.114)],radial((a+b)/2),uv);
+          structure.quad([point(ra-.16,a,.114),point(ra,a,.114),point(rb,b,.114),point(rb-.16,b,.114)],up,uv);
+        }
         circles.push({...blockToWorld(u,v),r:2.45});
         continue;
       }
@@ -145,6 +173,11 @@ export function buildCourtyards(B, tex, circles) {
     }
   });
   const add=(b,color,name,paint=true)=>group.add(mesh(b.build(),concreteMaterial(tex,color,{paint}),{name}));
+  group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({
+    map: tex.courtPavers ?? null, roughness: .97,
+    // Match the block paving offset so it cannot cover the raised court finish.
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+  }), { name: 'court-paving', cast: false }));
   add(structure,'#e9e7df','gallery-slabs-and-columns');
   add(back,'#aaa9a2','gallery-recesses');
   add(orange,'#c9673b','orange-court-walls');
@@ -157,6 +190,9 @@ export function buildCourtyards(B, tex, circles) {
   add(stone,'#d4a877','court-sandstone',false);
   add(recess,'#805635','court-relief',false);
   add(lawn,'#71924a','orange-court-garden',false);
+  group.add(mesh(foliage.build(), new THREE.MeshStandardMaterial({
+    color: '#66834a', side: THREE.DoubleSide, roughness: .92,
+  }), { name: 'court-bed-leaves', cast: false }));
   add(equipment,'#c9c9c1','court-condenser-housings');
   add(vents,'#515a59','court-condenser-vents');
   group.add(mesh(battens.build(),new THREE.MeshBasicMaterial({color:'#fff9e6'}),{

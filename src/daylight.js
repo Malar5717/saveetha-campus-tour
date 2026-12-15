@@ -41,7 +41,7 @@ export function setupDaylight(renderer, scene) {
   ground.position.y = -1;
   envScene.add(ground);
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
-  scene.environmentIntensity = 0.21;
+  scene.environmentIntensity = 0.14;
   envScene.remove(ground);
   ground.geometry.dispose();
   ground.material.dispose();
@@ -50,10 +50,10 @@ export function setupDaylight(renderer, scene) {
 
   // Pale paving and plaster bounce warm light into the covered galleries.
   // Give diffuse fill more weight than the blue sky probe in deep shade.
-  const sun = new THREE.DirectionalLight('#fff0da', 4.3);
+  const sun = new THREE.DirectionalLight('#fff1de', 4.05);
   sun.castShadow = true;
   scene.add(sun, sun.target);
-  const fill = new THREE.HemisphereLight('#fff8ef', '#d2c7b7', 1.04);
+  const fill = new THREE.HemisphereLight('#fffaf5', '#ebe3d6', 1.48);
   scene.add(fill);
 
   return { sun, sunDir, sky, fill, haze };

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { interlockingPavers } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The trees are supplied by the surrounding landscape, centered in these planters.
@@ -10,24 +11,7 @@ export const treeSeats = [
 ];
 
 function pavingTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 512;
-  const c = canvas.getContext('2d');
-  c.fillStyle = '#aaa99d'; c.fillRect(0,0,512,512);
-  // Repeating staggered, dog-bone joints, drawn once rather than as individual stones.
-  c.lineWidth = 2; c.strokeStyle = '#898b80';
-  for (let row=-1; row<17; row++) {
-    const y=row*32, offset=(row%2)*32;
-    for (let col=-1; col<9; col++) {
-      const x=col*64+offset;
-      c.beginPath(); c.moveTo(x,y); c.lineTo(x+24,y); c.lineTo(x+28,y+4);
-      c.lineTo(x+36,y+4); c.lineTo(x+40,y); c.lineTo(x+64,y);
-      c.lineTo(x+64,y+12); c.lineTo(x+60,y+16); c.lineTo(x+64,y+20);
-      c.lineTo(x+64,y+32); c.lineTo(x+40,y+32); c.lineTo(x+36,y+28);
-      c.lineTo(x+28,y+28); c.lineTo(x+24,y+32); c.lineTo(x,y+32);
-      c.lineTo(x,y+20); c.lineTo(x+4,y+16); c.lineTo(x,y+12); c.closePath(); c.stroke();
-    }
-  }
+  const canvas = interlockingPavers();
   // Bake the sheltered patches under the benches directly into the paving.
   const court=document.createElement('canvas');
   court.width=1200; court.height=1900;
@@ -58,9 +42,10 @@ function pavingTexture() {
 export function buildTreeCanteen() {
   const group = new THREE.Group(); group.name = 'Tree Canteen';
   const mats = {
-    paving:new THREE.MeshStandardMaterial({map:pavingTexture(),color:0xe1d1bb,roughness:1}),
-    red:new THREE.MeshStandardMaterial({color:0xb7191c,roughness:.85}),
-    cap:new THREE.MeshStandardMaterial({color:0x222725,roughness:.28}),
+    paving:new THREE.MeshStandardMaterial({map:pavingTexture(),color:0xe6dbcc,roughness:1}),
+    red:new THREE.MeshStandardMaterial({color:0x9d3027,roughness:.85}),
+    cap:new THREE.MeshStandardMaterial({color:0x453b34,roughness:.74}),
+    coping:new THREE.MeshStandardMaterial({color:0xaf9c89,roughness:.8}),
     soil:new THREE.MeshStandardMaterial({color:0x887967,roughness:1}),
     wall:new THREE.MeshStandardMaterial({color:0xc6c3b9,roughness:.9}),
     roof:new THREE.MeshStandardMaterial({color:0xa7afb0,roughness:.85}),
@@ -99,10 +84,10 @@ export function buildTreeCanteen() {
   // Interlocking pavement; the building row occupies its far edge.
   box('paving',24,.08,38,0,.02,0);
   for(const {x,z} of treeSeats) {
-    // Raised red octagonal tree pit, dark coping and a lower, separate bench ring.
+    // Raised red octagonal tree pit with a pale top and a lower bench ring.
     add('red',new THREE.CylinderGeometry(1.47,1.47,.75,8,1,false,Math.PI/8).translate(x,.375,z));
     add('soil',new THREE.CylinderGeometry(1.23,1.23,.035,8,1,false,Math.PI/8).translate(x,.757,z));
-    ring('cap',1.53,1.23,.06,x,.75,z);
+    ring('coping',1.53,1.19,.06,x,.75,z);
     ring('red',2.05,1.64,.13,x,.39,z);
     ring('cap',2.08,1.63,.055,x,.52,z);
     // Weathered foot of the painted masonry.

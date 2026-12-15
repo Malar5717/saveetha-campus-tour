@@ -66,8 +66,8 @@ export function buildBenchPath(scene, obbs) {
   // These layers lie within centimetres of the paving, which is itself depth
   // offset. Each needs a stronger offset or it vanishes at walking angles.
   const over = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 });
-  const granite = canvasMap(256, 96, speckle('#242827', ['#303532', '#1e2220', '#383d39'], 550, .5));
-  const stone = material(0xffffff, { map: granite, roughness: .2 });
+  const granite = canvasMap(256, 96, speckle('#938e83', ['#a49e95', '#646059', '#c6bdac'], 1600, .85));
+  const stone = material(0xffffff, { map: granite, roughness: .72 });
   const edge = material(0x59625d, { roughness: .5 });
   const concrete = material(0xbdbab0);
   const steel = material(0x5a524c, { metalness: .6, roughness: .5, ...over(8) });
@@ -114,7 +114,7 @@ export function buildBenchPath(scene, obbs) {
 
   const benches = [30, 18.5, 10, 1.5, -7.5, -16];
   for (const u of [...benches, -23.5]) {
-    // Polished dark slab on two short pale concrete posts.
+    // Matte stone slab on two short pale concrete posts.
     add(stone, u, .54, -41.72, 2.5, .075, .68);
     add(edge, u, .49, -41.72, 2.46, .03, .64);
     obbs.push(blockObb(u - 1.25, u + 1.25, -42.06, -41.38));
@@ -159,12 +159,10 @@ export function buildBenchPath(scene, obbs) {
   const box = new THREE.BoxGeometry(1, 1, 1);
   for (const [mat, parts] of groups) instance(box, mat, parts);
 
-  const legs = [...benches, -23.5].flatMap((u) => [-.82, .82].flatMap((offset) => [
-    { u: u + offset, y: .27, v: -41.72, w: .1, h: .42, d: .1 },
-    { u: u + offset, y: .085, v: -41.72, w: .145, h: .055, d: .145 },
-    { u: u + offset, y: .455, v: -41.72, w: .13, h: .045, d: .13 },
-  ]));
-  instance(new THREE.CylinderGeometry(1, 1, 1, 16), concrete, legs);
+  const legs = [...benches, -23.5].flatMap((u) => [-.82, .82].map((offset) => ({
+    u: u + offset, y: .27, v: -41.72, w: .18, h: .42, d: .32,
+  })));
+  instance(box, concrete, legs);
 
   const panels = [];
   for (let u = -26; u < 38; u += 2.5) {

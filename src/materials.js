@@ -39,7 +39,7 @@ export function facadeMaterial(t, { envMapIntensity = 1, color = '#ffffff' } = {
   );
 }
 
-export function concreteMaterial(tex, color, { roughness = 0.9, bumpScale = 0.45, paint = false } = {}) {
+export function concreteMaterial(tex, color, { roughness = 0.9, paint = false, bumpScale = paint ? 0.055 : 0.13 } = {}) {
   const t = paint ? tex.paint : tex.concrete;
   return groundShade(
     new THREE.MeshStandardMaterial({

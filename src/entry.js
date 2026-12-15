@@ -137,16 +137,19 @@ function entranceFittings(entry) {
   }
   entry.add(mesh(pots.build(),new THREE.MeshStandardMaterial({color:'#ac5130',roughness:.8}),{name:'entry-pots'}));
   // Straight treads and the separate ramp meet the same raised landing.
-  const stone = new THREE.MeshStandardMaterial({ color: '#bba18a', roughness: .92 });
-  const treads = new MeshBuilder();
+  const stone = new THREE.MeshStandardMaterial({ color: '#a88b7b', roughness: .78 });
+  const treads = new MeshBuilder(), nosings = new MeshBuilder();
   box(treads, -E.stepHalfWidth, E.stepHalfWidth, -LOBBY.floor, 0, E.landingStart, E.stepStart);
   const depth = (E.outerEnd-E.stepStart)/(E.risers-1);
   for(let i=1;i<E.risers;i++){
     const end=E.stepStart+i*depth;
-    box(treads,-E.stepHalfWidth,E.stepHalfWidth,-LOBBY.floor,-i*LOBBY.floor/E.risers,end-depth,end);
+    const top = -i * LOBBY.floor / E.risers;
+    box(treads,-E.stepHalfWidth,E.stepHalfWidth,-LOBBY.floor,top,end-depth,end);
+    box(nosings,-E.stepHalfWidth,E.stepHalfWidth,top+.001,top+.004,end-.025,end, {faces:'t'});
   }
   box(treads, E.rampX0, -E.stepHalfWidth, -LOBBY.floor, 0, E.landingStart, E.landingEnd);
   entry.add(mesh(treads.build(), stone, {name:'entry-steps', cast:false}));
+  entry.add(mesh(nosings.build(), new THREE.MeshStandardMaterial({color:'#796157', roughness:.8}), {name:'entry-step-edges', cast:false}));
   const rampLength = E.outerEnd - E.landingEnd;
   const ramp = new THREE.Mesh(new THREE.BoxGeometry(E.rampX1-E.rampX0, .12, Math.hypot(rampLength, LOBBY.floor)), stone);
   ramp.rotation.x = Math.atan2(LOBBY.floor, rampLength);

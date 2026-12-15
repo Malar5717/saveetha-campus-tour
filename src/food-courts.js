@@ -2,6 +2,42 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
 import { buildTreeCanteen, treeSeats } from './tree-canteen.js';
+import { rng } from './rng.js';
+
+// The sheltered dining floor looks dusty and warm in the field footage.
+// Bake the contact shade into its top face so phones need no extra shadow pass.
+function diningFloor() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const random = rng(718);
+  ctx.fillStyle = '#c6a076';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(canvas.width / 48, canvas.height / 22);
+  ctx.translate(18, 11);
+  for (let i = 0; i < 18000; i++) {
+    const size = i < 900 ? .65 : .055;
+    ctx.fillStyle = random() < .5 ? 'rgba(98,70,47,.055)' : 'rgba(255,238,210,.10)';
+    ctx.beginPath();
+    ctx.ellipse(random() * 48 - 18, random() * 22 - 11, size * random(), size * random(), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  function shade(x, z, width, depth) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.scale(width, depth);
+    const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    shadow.addColorStop(0, 'rgba(54,35,19,.38)');
+    shadow.addColorStop(1, 'rgba(54,35,19,0)');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, shade };
+}
 
 // The layouts interpret photographic evidence within approximate search footprints.
 export function buildFoodCourts(scene, tex) {
@@ -11,7 +47,8 @@ export function buildFoodCourts(scene, tex) {
     dark:0x343632, wood:0x826b53, wall:0xd5c8b0, roof:0x99735e,
     glass:0x36443f, maroon:0x8d4d45, green:0x477b4a, blue:0x527b8e,
     red:0xb86651, yellow:0xb7a654, shutter:0x65615a, counter:0xb6aaa0, awning:0x765546,
-    orange:0xc55a24, window:0x63716e, seam:0xa79a87, lamp:0xffedd2
+    orange:0xc55a24, window:0x63716e, seam:0xa79a87, lamp:0xffedd2,
+    tabletop:0x6e5544
   };
   const mats=Object.fromEntries(Object.entries(materials).map(([k,color])=>[k,new THREE.MeshStandardMaterial({color,roughness:.85,side:THREE.DoubleSide})]));
   mats.paving.map=tex.paving.map;
@@ -112,11 +149,13 @@ export function buildFoodCourts(scene, tex) {
       // Engineering canteen and the separate cafe to its west.
       const tube=(k,a,b,r=.04)=>{
         const v=new THREE.Vector3(...a), delta=new THREE.Vector3(...b).sub(v);
-        const g=new THREE.CylinderGeometry(r,r,delta.length(),7);
+        const g=new THREE.CylinderGeometry(r,r,delta.length(),7,1,k==='seam');
         g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),delta.clone().normalize()));
         add(k,transform(g.translate(...v.addScaledVector(delta,.5).toArray())));
       };
-      box('paving',48,.08,22,6,.04,0);
+      const floor = diningFloor();
+      mats.dining = new THREE.MeshStandardMaterial({ map: floor.map, roughness: 1 });
+      box('dining',48,.08,22,6,.04,0);
       for(const x of [-10,0,10,20,28]){
         for(const z of x>10?[-5]:[-5,5]){
           const w=x===28?6:10;
@@ -146,6 +185,7 @@ export function buildFoodCourts(scene, tex) {
           cyl('white',.48,.73,x,3.21,z);
           for(const dx of [-1,1]){
             tube('white',[x+dx*.85,0,z],[x+dx*.24,3.2,z],.105);
+            floor.shade(x+dx*.78,z,.58,.58);
             circles.push({...world(x+dx*.78,z),r:.16});
           }
           box('steel',w,.09,.09,x,4.85,z-5);
@@ -180,13 +220,17 @@ export function buildFoodCourts(scene, tex) {
         }
       }
       for(const x of [-12.6,-7.4,-2.6,2.6,7.4,12.6])for(const z of [-7.4,-2.4,1.25,4.9]){
-        box('wood',2.9,.1,.76,x,.81,z);
+        // Dark seats and tops sit on a continuous bent white tube.
+        floor.shade(x,z,2.1,1.42);
+        box('tabletop',2.9,.075,.76,x,.81,z);
         for(const side of [-1,1]){
-          box('wood',2.9,.09,.34,x,.49,z+side*.78);
+          box('tabletop',2.9,.075,.34,x,.49,z+side*.78);
+          tube('white',[x-1.15,.43,z+side*.78],[x+1.15,.43,z+side*.78],.035);
           for(const dx of [-1,1]){
-            tube('white',[x+dx,.77,z+side*.19],[x+dx,.12,z+side*.5],.045);
-            tube('white',[x+dx,.12,z+side*.5],[x+dx,.12,z+side*.96],.045);
-            tube('white',[x+dx,.12,z+side*.96],[x+dx,.49,z+side*.78],.045);
+            const bends = [[.19,.78],[.31,.25],[.45,.12],[.77,.12],[.89,.21],[.82,.45]];
+            const curve = new THREE.CatmullRomCurve3(bends.map(([offset,y]) =>
+              new THREE.Vector3(x+dx,y,z+side*offset)));
+            add('white',transform(new THREE.TubeGeometry(curve,10,.032,6,false)));
           }
         }
         obstacle(x,z,2.9,1.9);
@@ -201,9 +245,9 @@ export function buildFoodCourts(scene, tex) {
       for(const x of [-12,-6,0,6,12]){
         const trim=x===-12?'orange':'dark';
         box(x===-12?'orange':'white',5.9,.92,.48,x,.46,7.62);
-        box('window',5.84,1.68,.035,x,1.85,7.35);
+        if (x !== -12) box('window',5.84,1.68,.035,x,1.85,7.35);
         box(trim,5.95,.16,.22,x,2.76,7.32);
-        for(const dx of [-2.93,0,2.93]) box(trim,.105,1.78,.12,x+dx,1.87,7.31);
+        for(const dx of x === -12 ? [-2.93,2.93] : [-2.93,0,2.93]) box(trim,.105,1.78,.12,x+dx,1.87,7.31);
         box('counter',5.9,.1,.65,x,.96,7.55);
         box('shutter',5.65,1.55,.08,x,1.78,10.35);
         for(let y=1.12;y<2.5;y+=.13) box('steel',5.62,.018,.025,x,y,10.29);
@@ -213,11 +257,27 @@ export function buildFoodCourts(scene, tex) {
         }
         obstacle(x,9,5.95,3);
       }
-      // The canteen boundary grille is separate from the college entrance.
-      for(let x=16;x<=21;x+=.35) box('dark',.045,1.8,.045,x,.98,7.5);
-      box('dark',5,.065,.06,18.5,1.85,7.5);
-      box('dark',5,.065,.06,18.5,.16,7.5);
-      obstacle(18.5,7.5,5,.08);
+      // The counter and grille share one continuous view. Their offset along
+      // the site boundary remains estimated. Leave the cafe approach clear.
+      const fascia = document.createElement('canvas');
+      fascia.width = 768;
+      fascia.height = 96;
+      const label = fascia.getContext('2d');
+      label.fillStyle = '#aa4026';
+      label.fillRect(0, 0, 768, 96);
+      label.fillStyle = '#fff1d1';
+      label.font = 'bold 71px Arial';
+      label.textAlign = 'center';
+      label.fillText('Cassandra', 384, 73);
+      const nameplate = new THREE.CanvasTexture(fascia);
+      nameplate.colorSpace = THREE.SRGBColorSpace;
+      const panel = new THREE.PlaneGeometry(5.96,.74).rotateY(Math.PI).translate(-12,2.63,6.97);
+      scene.add(new THREE.Mesh(transform(panel), new THREE.MeshBasicMaterial({ map: nameplate })));
+      const gateX = -17.6;
+      for (let i = 0; i <= 24; i++) box('dark',.04,1.86,.04,gateX-2.5+i*5/24,1,7.5);
+      for (const y of [.16,1.85]) box('dark',5,.065,.06,gateX,y,7.5);
+      for (const x of [gateX-2.5,gateX,gateX+2.5]) box('dark',.1,1.95,.1,x,1,7.5);
+      obstacle(gateX,7.5,5,.1);
       // Paved connection to the cafe, without a vehicle gate or parking.
       box('paving',23,.07,6,-29,.035,6);
       box('paving',23,.075,16,-40,.0375,19);
@@ -268,7 +328,7 @@ export function buildFoodCourts(scene, tex) {
       const {position,uv}=merged.attributes;
       for(let i=0;i<uv.count;i++) uv.setXY(i,position.getX(i)/3,-position.getZ(i)/3);
     }
-    const mesh=new THREE.Mesh(merged,mats[key]);mesh.castShadow=key!=='paving';mesh.receiveShadow=true;scene.add(mesh);
+    const mesh=new THREE.Mesh(merged,mats[key]);mesh.castShadow=key!=='paving' && key!=='dining';mesh.receiveShadow=true;scene.add(mesh);
   }
   return {circles,boxes,obbs,trees};
 }
