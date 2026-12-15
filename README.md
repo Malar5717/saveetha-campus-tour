@@ -5,7 +5,7 @@ Thandalam, Chennai · Interactive 3D walkthrough · Desktop and mobile</p>
 <p align="center">
   <a href="https://campus.visalan.me/"><strong>Launch the tour ↗</strong></a> &nbsp; · &nbsp;
   <a href="https://campus.visalan.me/?focus=entrance&amp;mode=walk">Start at the entrance</a> &nbsp; · &nbsp;
-  <a href="ROADMAP.md">Help build the campus</a>
+  <a href="CONTRIBUTING.md">Help build the campus</a>
 </p>
 
 <a href="https://campus.visalan.me/?focus=block&amp;intro=0&amp;cam=432.2,79,-245.26,270.79,9,-265.7"><img width="100%" src="https://github.com/user-attachments/assets/4a9a1afe-a0fb-4d4d-9d9e-2bae80824067" alt="Aerial view of the 3D Engineering College model with its curved glass front, orange walls and rooftop solar panels"></a>
@@ -43,9 +43,15 @@ All three images show the 3D model. We’re building the Engineering campus firs
 
 One question students can help answer is **how do you reach the first-floor gallery from the garden courtyard?** We can see both places in reference footage. We still need to verify the turns and landings between them. For now, select **First-floor gallery** to visit it directly.
 
-- **On campus?** Use the [14-stop photo guide](https://campus.visalan.me/?walk=1) to record missing views where photography is permitted. Share approved images privately and keep them out of GitHub.
-- **Found a mismatch?** [Check existing reports](https://github.com/Visalan-H/saveetha-campus-tour/issues) and describe the location, direction you faced and what you saw.
-- **Want to build?** Choose a task from the [roadmap](ROADMAP.md), then [reserve it](CONTRIBUTING.md#reserve-one-task) before you start. Testing on a phone helps just as much as writing code.
+### Share a photo or report a mismatch
+
+Select **Help us improve this place** in the [tour](https://campus.visalan.me/?report=1). Where the submission service is enabled, the form creates a public GitHub issue without requiring a student account. You can also [open the GitHub form](https://github.com/Visalan-H/saveetha-campus-tour/issues/new?template=visual-report.yml). Describe the difference. Select **Include view** to attach the current tour image and **Add photos** to share a matching campus view. The [phone guide](https://campus.visalan.me/?walk=1) can help you capture a view. No claim or code required.
+
+**Attachments are public.** Share only permitted, anonymized copies. [Check what to remove before uploading](CONTRIBUTING.md#photo-and-evidence-standard).
+
+### Contribute code
+
+[Find an issue](https://github.com/Visalan-H/saveetha-campus-tour/issues) or open your own. You can report a mismatch and fix it yourself. For changes to the 3D world, [claim the issue](CONTRIBUTING.md#reserve-one-task) and confirm scope first. Submit a pull request with tests and matching before and after views for visual changes.
 
 ## Controls
 

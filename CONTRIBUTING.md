@@ -1,13 +1,16 @@
 # Contribute to the Saveetha campus tour
 
-Students can contribute field observations, bug reports, tests, code and documentation. Start with the [roadmap](ROADMAP.md). Check the current task status with the maintainer before you change the model.
+## Report what looks wrong
 
-## One student or team per task
+[Check existing reports](https://github.com/Visalan-H/saveetha-campus-tour/issues). Add evidence to a match. For a new report, select **Help us improve this place** in the tour. The preview stays on your device. Select **Include view** to attach the current frame, or use the upload icon to choose a screenshot. **Add photos** accepts up to three campus photos. Only selected images and your report are sent when you submit. If the service is unavailable, [open a visual report](https://github.com/Visalan-H/saveetha-campus-tour/issues/new?template=visual-report.yml) with a GitHub account. Describe what the tour shows and what you saw on campus. A screenshot and a photo from a similar angle are especially helpful. Read the [photo rules](#photo-and-evidence-standard) before attaching anything. You can stop here or fix it yourself.
 
-1. Pick one location or one problem. [Reserve one task](#reserve-one-task) before you spend time on it.
-2. State the expected result, evidence and files you expect to touch. Coordinate changes to shared files such as `src/site.js`. Wait for the maintainer to confirm the scope.
-3. For code, start a short branch from the latest default branch. Use a name such as `test/gallery-boundary`. For observations, send the field report privately. No code is required.
-4. Test the change and share the branch with the maintainer. Address feedback in small follow-up commits. The maintainer decides when to merge and deploy. Do not push directly to `main`, force-push shared history or deploy a preview.
+## Contribute code
+
+Only code changes to the 3D world require a claim. This includes geometry, placement, materials, lighting, vegetation, movement and collisions. Reports, photo contributions, documentation, interface work, tests alone and repository tooling need no claim. If a change grows to include the world, reserve that part before starting it.
+
+1. Pick an existing issue or propose your own change. For world code, [reserve one task](#reserve-one-task), state the expected result and likely files, then wait for maintainer confirmation.
+2. Start a task branch from the latest main. Use a fork if you lack write access. Keep the diff focused and follow the code standards below.
+3. Run the relevant checks and open a pull request for review. Link the claimed issue for world changes. Only maintainers merge or deploy. Never push directly to main or rewrite shared history.
 
 ### Reserve one task
 
@@ -51,9 +54,13 @@ These conventions apply to new and edited code. Leave unrelated formatting alone
 
 ## Photo and evidence standard
 
-Use the [phone guide](https://campus.visalan.me/?walk=1). Take photos only where permitted. Avoid faces, ID cards, personal records, vehicle plates and active screens. Keep the originals private. Share only authorized material through a channel agreed with the maintainer.
+Use the [phone guide](https://campus.visalan.me/?walk=1) where photography is permitted. It keeps your notes and photos on your device. Only select copies safe for public use. Direct GitHub attachments are **public immediately**. The tour submits selected copies when you press send. An upload may be visible even if issue creation fails.
 
-Include a date, floor, starting landmark, direction, and a photo identifier. For a route, show every turn with a common feature in adjacent frames. Record measured distances with units. Label step counts as estimates.
+- Only upload your own or explicitly authorized copies to issues or comments. Get permission to publish. Remove GPS metadata and crop or blur faces, ID cards, plates, screens and records before uploading. When unsure, describe the difference in text.
+- Use JPEG or PNG and short MP4 clips, up to 10 MB per file for this project. See [GitHub attachment limits](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/attaching-files).
+- Keep personal archives, scraped images and private comparison files off GitHub. Never commit media or embed it in the tour. Link to the public issue from your PR.
+
+When known, include the date, floor, starting landmark, direction and photo identifier. For a route, show every turn with a common feature in adjacent frames. Record measured distances with units. Label step counts as estimates.
 
 Example field note (illustrative)
 
@@ -69,7 +76,7 @@ Separate what you observed from what you inferred. Record unknowns. A video cut 
 - For guide edits verify the existing checklist and notes survive a reload. Test photo import, enlargement and removal. Confirm no private pictures enter the build.
 - For documentation only, verify links, examples and `git diff --check`. Inspect `git status` and `git diff --cached` before each commit. Stage specific paths. Keep one purpose per commit and use a short imperative subject such as `Check gallery walking bounds`.
 
-When you have write access, publish only your task branch with `git push -u origin HEAD`. Send the maintainer the branch name and the review note below. Without write access, use a fork for code changes and share the branch for review. Keep all photos and research out of forks, commits and issue comments.
+When you have write access, publish only your task branch with `git push -u origin HEAD`. Send the maintainer the branch name and the review note below. Without write access, use a fork for code changes and share the branch for review. Keep photos out of Git, including forks.
 
 ### Review note
 
@@ -94,10 +101,10 @@ The private file check catches changes under research directories, common creden
 
 ### Send evidence for review
 
-Share your branch and the review note above. You can use the [review template](.github/pull_request_template.md) without opening a pull request. Give concrete observations. For example, report that you walked up the entry ramp, entered the lobby, returned outside and saw no jump in floor height. For motion changes, share a short private clip. Name a nearby feature that could have broken and how you checked it.
+Open a pull request using the [review template](.github/pull_request_template.md). Attach matching model screenshots for visual changes. Give concrete observations. For example, report that you walked up the entry ramp, entered the lobby, returned outside and saw no jump in floor height. For motion changes, attach a short clip of the model. Name a nearby feature that could have broken and how you checked it.
 
 ### Maintainer checks
 
 The Campus checks workflow runs on branch pushes and pull requests to the default branch. It repeats the local checks and exercises browser navigation with two screenshot checks. It does not publish screenshots or deploy. A missing Chrome executable fails the automated run. Review accessibility, campus evidence, style and actual device performance separately.
 
-Review changes to the workflow, dependency scripts, build and tests before trusting a green result. The owner entry requests a reviewer on pull requests. Only repository rules can require approval or block direct pushes. With branch-only reviews, the maintainer must check the exact commit before merging it.
+Review changes to the workflow, dependency scripts, build and tests before trusting a green result. The owner entry requests a reviewer on pull requests. Only repository rules can require approval or block direct pushes. Review the exact commit before merging.

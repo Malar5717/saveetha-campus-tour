@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { checkPage, checkPaths } from '../tools/check-release.mjs';
 
 test('allow a local file picker with no embedded image', () => {
@@ -25,4 +26,15 @@ test('keep research files and credentials out of task changes', () => {
     assert.throws(() => checkPaths([path]));
   }
   assert.doesNotThrow(() => checkPaths(['src/references.js', 'src/photo-walk.html']));
+});
+
+test('guide opens the tour report and the GitHub fallback matches the README', () => {
+  const form = 'visual-report.yml';
+  const url = 'https://github.com/Visalan-H/saveetha-campus-tour/issues/new?template=' + form;
+  const template = readFileSync('.github/ISSUE_TEMPLATE/' + form, 'utf8');
+  assert.match(template, /id: permission/);
+  assert.match(readFileSync('src/photo-walk.html', 'utf8'), /href="\?report=1"/);
+  for (const path of ['src/index.html', 'README.md']) {
+    assert.ok(readFileSync(path, 'utf8').includes(url), path);
+  }
 });
