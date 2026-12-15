@@ -7,6 +7,7 @@ import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
 import { buildCourtyards } from '../src/courtyard.js';
+import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
 import { treePoint, inFoodSite } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
 import { WalkControls } from '../src/walk.js';
@@ -330,4 +331,18 @@ test('frame governor lowers resolution when frames drop and recovers', () => {
   for (let i = 0; i < 200; i++) up = gov.sample(1 / 60) ?? up;
   assert.ok(up > r);
   assert.ok(gov.ratio <= q.maxPixelRatio);
+});
+
+test('entrance banner and benches stand on paving, clear of road, trees and building', () => {
+  const pts = [
+    ...ENTRANCE_SEATS.v.flatMap(v => [v - 1.25, v + 1.25].map(e => blockToWorld(ENTRANCE_SEATS.u, e))),
+    ...[-1, 1].map(s => blockToWorld(PLACEMENT_BANNER.u, PLACEMENT_BANNER.v + s * PLACEMENT_BANNER.width / 2)),
+  ];
+  for (const tier of ['low', 'high']) {
+    const { trunks } = planSite(pickQuality({ override: tier }));
+    for (const p of pts) {
+      assert.ok(onPaved(p.x, p.z) && !onRoad(p.x, p.z) && !onBuilding(p.x, p.z, .3));
+      assert.ok(trunks.every(t => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 0) + .8));
+    }
+  }
 });
