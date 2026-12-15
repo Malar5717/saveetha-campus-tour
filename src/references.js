@@ -83,7 +83,9 @@
     greyCourt: [['greyCourt','Planter and red beds']],
     orangeCourt: [['orangeCourt','Garden border and gallery']],
     canteenPath: [['canteenPath','Bench supports and path']],
-    secFood: [['secFood','Counter and tables']],
+    secFood: [['roof2.6','Sankar Catering, tilted supports and trusses'],
+      ['roof1.7','Collar and canopy seams'],['stallFrame','Cassandra counter and table frames'],
+      ['roof0.4','Grille beside Cassandra'],['secFood','Counter and tables']],
     treeCanteen: [['treeCanteen','Tree seating and ground finish']],
   };
   for (const [key, views] of Object.entries(fieldViews)) {
