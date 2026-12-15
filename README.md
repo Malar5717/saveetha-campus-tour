@@ -3,12 +3,12 @@
 Thandalam, Chennai · Interactive 3D walkthrough · Desktop and mobile</p>
 
 <p align="center">
-  <a href="https://saveetha-tour-third-9cfdeb7.vercel.app/"><strong>Launch the tour ↗</strong></a> &nbsp; · &nbsp;
-  <a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=entrance&amp;mode=walk">Start at the entrance</a> &nbsp; · &nbsp;
+  <a href="https://campus.visalan.me/"><strong>Launch the tour ↗</strong></a> &nbsp; · &nbsp;
+  <a href="https://campus.visalan.me/?focus=entrance&amp;mode=walk">Start at the entrance</a> &nbsp; · &nbsp;
   <a href="ROADMAP.md">Help build the campus</a>
 </p>
 
-<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=block&amp;intro=0&amp;cam=432.2,79,-245.26,270.79,9,-265.7"><img width="100%" src="https://github.com/user-attachments/assets/4a9a1afe-a0fb-4d4d-9d9e-2bae80824067" alt="Aerial view of the 3D Engineering College model with its curved glass front, orange walls and rooftop solar panels"></a>
+<a href="https://campus.visalan.me/?focus=block&amp;intro=0&amp;cam=432.2,79,-245.26,270.79,9,-265.7"><img width="100%" src="https://github.com/user-attachments/assets/4a9a1afe-a0fb-4d4d-9d9e-2bae80824067" alt="Aerial view of the 3D Engineering College model with its curved glass front, orange walls and rooftop solar panels"></a>
 
 ## From the front gate to your first class
 
@@ -16,23 +16,23 @@ Which building is Engineering? What does the entrance look like from the road? W
 
 Our goal is to make those questions easier to answer before you arrive. Start above the campus, spot the curved glass front of Saveetha Engineering College, then drop to eye level and walk through the doors. The tour runs in your browser with no app or account required.
 
-**Try a first-day walkthrough.** Start on [Palm Avenue](https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=drive&mode=walk), follow the road toward the college and step into the lobby. Use **Explore grounds** to jump to a [classroom](https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=classroom), the [computer lab](https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=lab) or the [garden courtyard](https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=greyCourt).
+**Try a first-day walkthrough.** Start on [Palm Avenue](https://campus.visalan.me/?focus=drive&mode=walk), follow the road toward the college and step into the lobby. Use **Explore grounds** to jump to a [classroom](https://campus.visalan.me/?focus=classroom), the [computer lab](https://campus.visalan.me/?focus=lab) or the [garden courtyard](https://campus.visalan.me/?focus=greyCourt).
 
 ## Two landmarks worth knowing
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=secFood&amp;mode=walk&amp;at=229.01,-353.33,247.03,2.15,-332.53"><img width="100%" src="https://github.com/user-attachments/assets/c1350ca6-daf8-406c-ac10-1162a714733b" alt="Rows of dining tables beneath the flared white roof of the Engineering Canteen model"></a>
+<a href="https://campus.visalan.me/?focus=secFood&amp;mode=walk&amp;at=229.01,-353.33,247.03,2.15,-332.53"><img width="100%" src="https://github.com/user-attachments/assets/c1350ca6-daf8-406c-ac10-1162a714733b" alt="Rows of dining tables beneath the flared white roof of the Engineering Canteen model"></a>
 <br><strong>Engineering Canteen</strong>
 <p>Look for the white canopy at the end of the stone bench walk. Step beneath it to see the dining area from a student's perspective.</p>
-<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=secFood&amp;mode=walk">Walk into the canteen →</a>
+<a href="https://campus.visalan.me/?focus=secFood&amp;mode=walk">Walk into the canteen →</a>
 </td>
 <td width="50%" valign="top">
-<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=ring&amp;intro=0&amp;cam=22,53,197,3,10,41"><img width="100%" src="https://github.com/user-attachments/assets/6aeb7731-8be5-4cb6-b804-553ec837f095" alt="SIMATS University model seen above the fountain, with its curved white lattice facade and tower"></a>
+<a href="https://campus.visalan.me/?focus=ring&amp;intro=0&amp;cam=22,53,197,3,10,41"><img width="100%" src="https://github.com/user-attachments/assets/6aeb7731-8be5-4cb6-b804-553ec837f095" alt="SIMATS University model seen above the fountain, with its curved white lattice facade and tower"></a>
 <br><strong>SIMATS University</strong>
 <p>The white lattice wraps around a central courtyard. Orbit the building to see how its C shape differs from the glass front of Engineering.</p>
-<a href="https://saveetha-tour-third-9cfdeb7.vercel.app/?focus=ring&amp;intro=0">Fly over SIMATS →</a>
+<a href="https://campus.visalan.me/?focus=ring&amp;intro=0">Fly over SIMATS →</a>
 </td>
 </tr>
 </table>
@@ -43,7 +43,7 @@ All three images show the 3D model. We’re building the Engineering campus firs
 
 One question students can help answer is **how do you reach the first-floor gallery from the garden courtyard?** We can see both places in reference footage. We still need to verify the turns and landings between them. For now, select **First-floor gallery** to visit it directly.
 
-- **On campus?** Use the [14-stop photo guide](https://saveetha-tour-third-9cfdeb7.vercel.app/?walk=1) to record missing views where photography is permitted. Share approved images privately and keep them out of GitHub.
+- **On campus?** Use the [14-stop photo guide](https://campus.visalan.me/?walk=1) to record missing views where photography is permitted. Share approved images privately and keep them out of GitHub.
 - **Found a mismatch?** [Check existing reports](https://github.com/Visalan-H/saveetha-campus-tour/issues) and describe the location, direction you faced and what you saw.
 - **Want to build?** Choose a task from the [roadmap](ROADMAP.md), then [reserve it](CONTRIBUTING.md#reserve-one-task) before you start. Testing on a phone helps just as much as writing code.
 
