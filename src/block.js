@@ -120,8 +120,8 @@ export function buildBlock(tex) {
   group.add(doors);
   const inside = buildInterior(tex);
   const circles=[...inside.colliders.circles,...beds];
-  for(const side of [-1,1]) {
-    circles.push({...blockToWorld(COLLEGE_ENTRY.originU+COLLEGE_ENTRY.potDepth,side*COLLEGE_ENTRY.potOffset),r:.235});
+  for (const x of COLLEGE_ENTRY.potCenters) {
+    circles.push({ ...blockToWorld(COLLEGE_ENTRY.originU + COLLEGE_ENTRY.potDepth, -x), r: .235 });
   }
   for (const x of [COLLEGE_ENTRY.rampX0,COLLEGE_ENTRY.rampX1]) {
     const v=D.v-x;

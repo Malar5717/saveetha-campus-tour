@@ -873,10 +873,23 @@ export function curtainGlass(seed = 151, { bays = 8, open = 0.22, tint = [176, 1
 export function porchGlass() {
   const c = canvas(512, 256), ctx = c.getContext('2d');
   const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, '#83938e');
-  g.addColorStop(.48, '#536963');
-  g.addColorStop(1, '#344943');
+  g.addColorStop(0, '#606357');
+  g.addColorStop(.32, '#454d3f');
+  g.addColorStop(.37, '#303932');
+  g.addColorStop(.75, '#202820');
+  g.addColorStop(1, '#383b2d');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 256);
+  // Muted reflections and the pale geometric frieze behind the upper panes.
+  for (let x = 0; x < 512; x += 64) {
+    ctx.fillStyle = x % 128 ? '#7b806b' : '#59675a';
+    ctx.fillRect(x, 8, 64, 37);
+    ctx.fillStyle = 'rgba(200,184,127,.36)';
+    ctx.beginPath();
+    ctx.moveTo(x, 8);
+    ctx.lineTo(x+64, 45);
+    ctx.lineTo(x, 45);
+    ctx.fill();
+  }
   ctx.fillStyle = 'rgba(219,226,211,.24)';
   for (let x = 0; x < 512; x += 128) ctx.fillRect(x, 0, 2, 256);
   return tex(c);

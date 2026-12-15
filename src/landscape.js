@@ -250,7 +250,7 @@ function pavedMeshes(scene, tex) {
   const base = { map: tex.paving.map, bumpMap: tex.paving.bump, bumpScale: .18, roughness: 0.92 };
   const grey = overlay(new THREE.MeshStandardMaterial({ ...base }), 4);
   const red = overlay(new THREE.MeshStandardMaterial({ ...base, color: '#d79c86' }), 6);
-  const sets = { grey: [], red: [] };
+  const sets = { grey: [], red: [], block: [] };
   for (const s of PAVED) {
     if(s.surface==='avenue')continue; // The gate mesh supplies its smooth surface.
     let g;
@@ -268,9 +268,11 @@ function pavedMeshes(scene, tex) {
     }
     worldUV(g, 2.9);
     if (g.index) g = g.toNonIndexed();
-    sets[s.tint === 'red' ? 'red' : 'grey'].push(g);
+    // No slope bias under the college. It can lift the ground through steps and flower beds.
+    const surface = s.kind === 'block' ? 'block' : s.tint === 'red' ? 'red' : 'grey';
+    sets[surface].push(g);
   }
-  for (const [k, mat] of [['grey', grey], ['red', red]]) {
+  for (const [k, mat] of [['grey', grey], ['red', red], ['block', new THREE.MeshStandardMaterial(base)]]) {
     const m = new THREE.Mesh(mergeGeometries(sets[k].map(stripToBasics)), mat);
     m.receiveShadow = true;
     m.name = `paving-${k}`;

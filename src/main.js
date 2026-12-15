@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { setupDaylight } from './daylight.js';
+import { campusRenderer } from './contact-shadows.js';
+import { setupDaylight, capturePorch } from './daylight.js';
 import { settleFinishes } from './materials.js';
 import * as T from './textures.js';
 import { buildSolai } from './solai.js';
@@ -13,7 +14,7 @@ import { buildCampusFeatures } from './campus-features.js';
 import { buildVegetation, windTime } from './vegetation.js';
 import { WalkControls } from './walk.js';
 import { pickQuality, FrameGovernor } from './quality.js';
-import { YARD_LINK, BOUND, SPAWN, BLOCK, planSite, blockToWorld, worldToBlock, interiorAt, ROADS } from './site.js';
+import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS } from './site.js';
 import { move, resolve } from './collision.js';
 import { VIEWS, OBSTACLES, clampCamera } from './views.js';
 
@@ -79,6 +80,8 @@ function boot() {
     renderer.shadowMap.needsUpdate = true;
   };
 
+  const detail = q.tier === 'high' && !mobile && renderer.extensions.has('EXT_color_buffer_float');
+  const renderCampus = campusRenderer(renderer, scene, camera, detail);
   const S = q.texture;
   const tex = {
     concrete: T.concrete(S, aniso),
@@ -436,6 +439,13 @@ function boot() {
   }
   if (mode === 'intro') fitShadow(...VIEWS.both.shadow);
 
+  if (detail) {
+    const visible = campus.visible;
+    campus.visible = true;
+    capturePorch(renderer, scene, block.group, blockToWorld(COLLEGE_ENTRY.originU + .65, 0));
+    campus.visible = visible;
+    renderer.shadowMap.needsUpdate = true;
+  }
   const governor = new FrameGovernor(q);
   const clock = new THREE.Clock();
   const proj = new THREE.Vector3();
@@ -495,7 +505,7 @@ function boot() {
     }
     followShadow();
     placeAnchor();
-    renderer.render(scene, camera);
+    renderCampus();
     const next = governor.sample(dt);
     if (next) renderer.setPixelRatio(next);
     status.frames = (status.frames || 0) + 1;
@@ -587,8 +597,10 @@ function boot() {
         });
         document.body.dataset.blockedStops = blockedStops.map(([name]) => name).join(',') || 'none';
         let accessError=0;
+        const rampV = -(COLLEGE_ENTRY.rampX0 + COLLEGE_ENTRY.rampX1) / 2;
+        const landingU = COLLEGE_ENTRY.originU + COLLEGE_ENTRY.landingEnd - .43;
         for(const route of [
-          [[67,4.65],[62.95,4.65],[62.95,0],[59,0]],
+          [[67,rampV],[landingU,rampV],[landingU,0],[59,0],[landingU,0],[landingU,rampV],[67,rampV]],
           [[36.8,0],[36.8,-2.5],[36.8,0],[28.1,0],[28.1,2.6],[28.1,0]],
           [[-60,-11.95],[-60,11],[-60,-11.95]]
         ]) {

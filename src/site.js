@@ -82,25 +82,26 @@ export const LOBBY = {
 // The entrance footage shows several shallow risers. Dimensions are estimates.
 export const COLLEGE_ENTRY = {
   originU: BLOCK.drum.u + BLOCK.drum.entryR + .08,
-  stepHalfWidth: 3.8,
-  landingStart: -.8,
+  stepLeft: -7.8,
+  stepRight: 4.1,
+  landingStart: -2.85,
   landingEnd: 1.85,
   stepStart: 2.75,
   risers: 5,
-  potOffset: 2.75,
+  potCenters: [-7.38, -6.8, -6.22, -5.64, -5.06, -4.48, -3.9, -2.34, 2.34],
   potDepth: .62,
   outerEnd: 4.35,
-  rampX0: -5.35,
-  rampX1: -3.95,
+  rampX0: -9.35,
+  rampX1: -7.95,
 };
 
 export function collegeEntryHeight(u, v) {
   const e = COLLEGE_ENTRY, x = -(v - BLOCK.drum.v), z = u - e.originU;
-  if (x >= e.rampX0 && x <= e.stepHalfWidth && z >= e.landingStart && z <= e.landingEnd) return LOBBY.floor;
+  if (x >= e.rampX0 && x <= e.stepRight && z >= e.landingStart && z <= e.landingEnd) return LOBBY.floor;
   if (x >= e.rampX0 && x <= e.rampX1 && z >= e.landingStart && z <= e.outerEnd) {
     return z <= e.landingEnd ? LOBBY.floor : LOBBY.floor * (e.outerEnd - z) / (e.outerEnd - e.landingEnd);
   }
-  if (Math.abs(x) <= e.stepHalfWidth && z >= e.landingStart && z <= e.outerEnd) {
+  if (x >= e.stepLeft && x <= e.stepRight && z >= e.landingStart && z <= e.outerEnd) {
     const depth = (e.outerEnd-e.stepStart)/(e.risers-1);
     const down = Math.max(0, Math.ceil((z-e.stepStart)/depth));
     return LOBBY.floor * (1-down/e.risers);
@@ -667,8 +668,10 @@ export function planSite(q) {
 
   const d = BLOCK.drum;
   // Clipped shrub border inside the yellow and black kerb, with a break at the door.
+  for (const x of COLLEGE_ENTRY.potCenters) {
+    shrubs.push({ ...blockToWorld(COLLEGE_ENTRY.originU + COLLEGE_ENTRY.potDepth, -x), y: .79, s: .42 });
+  }
   for(const side of [-1,1]) {
-    shrubs.push({...blockToWorld(COLLEGE_ENTRY.originU+COLLEGE_ENTRY.potDepth,side*COLLEGE_ENTRY.potOffset),y:.76,s:.58});
     for(let j=0;j<50;j++) {
       const a=side*(.108+j*.023);
       const p=blockToWorld(37+42.9*Math.cos(a),42.9*Math.sin(a));

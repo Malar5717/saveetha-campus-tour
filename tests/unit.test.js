@@ -55,9 +55,15 @@ test('college entrance walking heights follow only the visible steps and ramp', 
   const rampX=(e.rampX0+e.rampX1)/2;
   assert.ok(Math.abs(sample(rampX,(e.landingEnd+e.outerEnd)/2)-LOBBY.floor/2)<1e-9);
   assert.ok(Math.abs(sample(rampX,e.outerEnd))<1e-9);
-  assert.equal(sample((e.rampX1-e.stepHalfWidth)/2,.5), LOBBY.floor);
+  assert.equal(sample((e.rampX1+e.stepLeft)/2,.5), LOBBY.floor);
   assert.equal(sample(8,2), 0);
-  assert.ok(e.rampX1 < -e.stepHalfWidth);
+  assert.ok(e.rampX1 < e.stepLeft);
+  for (const x of e.potCenters) {
+    assert.equal(sample(x, e.potDepth), LOBBY.floor);
+    assert.ok(x - .235 >= e.stepLeft && x + .235 <= e.stepRight);
+    assert.ok(Math.abs(x) > 1.65 + .235);
+  }
+  assert.equal(sample(e.stepLeft + .1, e.stepStart - .1), LOBBY.floor);
 });
 
 test('jump works while running, blocks double jumps and lands on the local floor',()=>{

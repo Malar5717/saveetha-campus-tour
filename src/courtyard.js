@@ -175,8 +175,6 @@ export function buildCourtyards(B, tex, circles) {
   const add=(b,color,name,paint=true)=>group.add(mesh(b.build(),concreteMaterial(tex,color,{paint}),{name}));
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({
     map: tex.courtPavers ?? null, roughness: .97,
-    // Match the block paving offset so it cannot cover the raised court finish.
-    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
   }), { name: 'court-paving', cast: false }));
   add(structure,'#e9e7df','gallery-slabs-and-columns');
   add(back,'#aaa9a2','gallery-recesses');
