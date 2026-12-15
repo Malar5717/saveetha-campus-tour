@@ -5,7 +5,7 @@ description: Prepare small local commits for an approved Saveetha campus task. C
 
 # Prepare a focused commit
 
-Follow the [project workflow](../../../AGENTS.md). Confirm the task is still assigned to this contributor and the branch is theirs. Stop on the default branch, main, conflicting ownership or unrelated staged work. Preserve other contributors' files and staging choices.
+Follow the [project workflow](../../../AGENTS.md). Confirm the branch belongs to the contributor. Recheck issue assignment only for 3D world code. Stop on the default branch, main, conflicting ownership or unrelated staged work. Preserve other contributors' files and staging choices.
 
 Inspect status, both diffs and new files. Group changes by purpose. Keep source, corresponding tests and any regenerated root page together so each commit works independently. Check for secrets, private photos, temporary files and accidental generated output. The four shared skill instructions belong in version control. Keep personal editor settings and private skills local.
 
