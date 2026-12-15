@@ -12,10 +12,26 @@ function diningFloor() {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   const random = rng(718);
-  ctx.fillStyle = '#c4a981';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
   ctx.scale(canvas.width / 48, canvas.height / 22);
   ctx.translate(18, 11);
+  // In the aisle pan the road edge is open to the sky. Light falls off
+  // towards the serving bays and returns at the open ends of the roof.
+  const spill = ctx.createLinearGradient(0,-11,0,9);
+  spill.addColorStop(0, '#fff3d4');
+  spill.addColorStop(.19, '#dec5a2');
+  spill.addColorStop(.46, '#ad9274');
+  spill.addColorStop(.82, '#907861');
+  spill.addColorStop(1, '#554639');
+  ctx.fillStyle = spill;
+  ctx.fillRect(-18,-11,48,22);
+  const ends = ctx.createLinearGradient(-18,0,30,0);
+  ends.addColorStop(0, 'rgba(255,226,185,.82)');
+  ends.addColorStop(.18, 'rgba(255,226,185,0)');
+  ends.addColorStop(.62, 'rgba(255,226,185,0)');
+  ends.addColorStop(1, 'rgba(255,226,185,.7)');
+  ctx.fillStyle = ends;
+  ctx.fillRect(-18,-11,48,22);
   for (let i = 0; i < 18000; i++) {
     const size = i < 900 ? .65 : .055;
     ctx.fillStyle = random() < .5 ? 'rgba(98,70,47,.055)' : 'rgba(255,238,210,.10)';
@@ -24,7 +40,7 @@ function diningFloor() {
     ctx.fill();
   }
   // Light joints show through the dust in front of the serving bays.
-  ctx.fillStyle = 'rgba(100,77,53,.15)';
+  ctx.fillStyle = 'rgba(100,77,53,.09)';
   for (let x=-15; x<15; x+=.32) ctx.fillRect(x,-10,.025,18);
   for (let z=-10; z<8; z+=.32) ctx.fillRect(-15,z,30,.025);
   function shade(x, z, width, depth) {
@@ -32,15 +48,25 @@ function diningFloor() {
     ctx.translate(x, z);
     ctx.scale(width, depth);
     const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    shadow.addColorStop(0, 'rgba(54,35,19,.38)');
-    shadow.addColorStop(1, 'rgba(54,35,19,0)');
+    shadow.addColorStop(0, 'rgba(47,32,20,.46)');
+    shadow.addColorStop(1, 'rgba(47,32,20,0)');
     ctx.fillStyle = shadow;
     ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  return { map, shade };
+  function tableShadow(x,z) {
+    shade(x,z+.18,2.35,1.57);
+    for (const side of [-1,1]) {
+      const seat = z+side*.78;
+      shade(x,seat+.08,1.93,.36);
+      for (const dx of [-1,1]) {
+        shade(x+dx,z+side*.57,.13,.52);
+      }
+    }
+  }
+  return { map, shade, tableShadow };
 }
 
 // The December pan shows seams radiating from each collar. Keeping them in
@@ -52,10 +78,10 @@ function membraneMap() {
   const random = rng(111113);
   ctx.translate(256, 256);
   const wash = ctx.createRadialGradient(0, 0, 24, 0, 0, 340);
-  wash.addColorStop(0, '#aa8964');
-  wash.addColorStop(.24, '#dcc8a5');
-  wash.addColorStop(.68, '#fff5dc');
-  wash.addColorStop(1, '#dac7ad');
+  wash.addColorStop(0, '#aa947b');
+  wash.addColorStop(.24, '#e1d2ba');
+  wash.addColorStop(.68, '#fff9e9');
+  wash.addColorStop(1, '#ded6c6');
   ctx.fillStyle = wash;
   ctx.fillRect(-256, -256, 512, 512);
   for (let i=0; i<32; i++) {
@@ -65,6 +91,15 @@ function membraneMap() {
     ctx.fillRect(0, .72, 365, 1);
     ctx.rotate(Math.PI/16);
   }
+  // Diffuse occlusion from the truss chords around each fabric panel.
+  for (let i=0; i<4; i++) {
+    const hem = ctx.createLinearGradient(0,-256,0,-225);
+    hem.addColorStop(0, 'rgba(70,53,35,.38)');
+    hem.addColorStop(1, 'rgba(70,53,35,0)');
+    ctx.fillStyle = hem;
+    ctx.fillRect(-256,-256,512,31);
+    ctx.rotate(Math.PI/2);
+  }
   for (let i=0; i<6000; i++) {
     ctx.fillStyle = 'rgba(92,62,31,.065)';
     ctx.fillRect(random()*512-256, random()*512-256, 1+random()*2, 1);
@@ -72,6 +107,43 @@ function membraneMap() {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   return map;
+}
+
+function tableFinish() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const random = rng(727);
+  ctx.fillStyle = '#644535';
+  ctx.fillRect(0,0,512,128);
+  for (let i=0; i<650; i++) {
+    ctx.fillStyle = random()>.5 ? 'rgba(220,174,134,.07)' : 'rgba(52,28,22,.11)';
+    ctx.fillRect(random()*550-75,random()*128,25+random()*210,.3+random());
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({map, roughness:.56, vertexColors:true});
+}
+
+// Broad light from the roadside and the open end, evaluated in canteen
+// coordinates before batching. Darken the shaft where it meets the drum.
+function shadeSupport(g, frame) {
+  const {position, normal} = g.attributes;
+  const colors = new Float32Array(position.count*3);
+  for (let i=0; i<position.count; i++) {
+    const y = position.getY(i);
+    const side = -.52*normal.getX(i)-.85*normal.getZ(i);
+    const sky = Math.max(0, .5+.5*side);
+    const light = .34 + 1.92*sky**1.6;
+    const contact = frame ? .3+.55*Math.min(1,y/.4) :
+      y<.2 ? .53 : y>2.55 && y<2.9 ? .64 : 1;
+    const bounce = Math.max(0,-normal.getY(i));
+    colors[3*i] = contact*(light*1.08+.2*bounce);
+    colors[3*i+1] = contact*(light+.11*bounce);
+    colors[3*i+2] = contact*(light*(.84+.16*sky)+.05*bounce);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors,3));
 }
 
 // The layouts interpret photographic evidence within approximate search footprints.
@@ -83,13 +155,13 @@ export function buildFoodCourts(scene, tex) {
     glass:0x36443f, maroon:0x8d4d45, green:0x477b4a, blue:0x527b8e,
     red:0xb86651, yellow:0xb7a654, shutter:0x65615a, counter:0xb6aaa0, awning:0x765546,
     orange:0xb83821, window:0x63716e, lamp:0xffedd2,
-    tabletop:0x6e5544
+    frame:0xdedcd3
   };
   const mats=Object.fromEntries(Object.entries(materials).map(([k,color])=>[k,new THREE.MeshStandardMaterial({color,roughness:.85,side:THREE.DoubleSide})]));
   mats.paving.map=tex.paving.map;
   // Warm daylight transmitted by the canopy fabric, visible from below.
   mats.fabric.emissive.setHex(0x97866b);
-  mats.lamp.emissive.setHex(0xffdf9f);
+  mats.lamp.emissive.setHex(0x433932);
   Object.assign(mats.window,{transparent:true,opacity:.45,depthWrite:false,roughness:.32});
   const all={};
   const add=(key,g)=>{(all[key] ||= []).push(g);};
@@ -186,15 +258,19 @@ export function buildFoodCourts(scene, tex) {
         const v=new THREE.Vector3(...a), delta=new THREE.Vector3(...b).sub(v);
         const g=new THREE.CylinderGeometry(r,r,delta.length(),r>.12?20:7);
         g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),delta.clone().normalize()));
-        add(k,transform(g.translate(...v.addScaledVector(delta,.5).toArray())));
+        g.translate(...v.addScaledVector(delta,.5).toArray());
+        if (k==='post' || k==='frame') shadeSupport(g,k==='frame');
+        add(k,transform(g));
       };
       const floor = diningFloor();
       mats.post = new THREE.MeshStandardMaterial({
-        color:0xebe2cd, emissive:0x544735, roughness:.88
+        color:0xfaf5eb, vertexColors:true, roughness:.81
       });
+      mats.frame.vertexColors = true;
+      mats.tabletop = tableFinish();
       const cloth = membraneMap();
       mats.membrane = new THREE.MeshStandardMaterial({
-        map:cloth, emissiveMap:cloth, emissive:0x978668, roughness:1, side:THREE.DoubleSide
+        map:cloth, emissiveMap:cloth, emissive:0x9b8a70, roughness:1, side:THREE.DoubleSide
       });
       mats.dining = new THREE.MeshStandardMaterial({ map: floor.map, roughness: 1 });
       box('dining',48,.08,22,6,.04,0);
@@ -224,7 +300,8 @@ export function buildFoodCourts(scene, tex) {
           shaft('steel',.62,2.7,2.725);
           shaft('post',.65,3.48,3.55);
           shaft('steel',.17,.08,.18);
-          floor.shade(x,axis(.08),.74,.83);
+          floor.shade(x,axis(.08)+.19,.94,1.35);
+          floor.shade(x,axis(.08),.36,.38);
           // Cover the shaft from the paving through torso height.
           obstacle(x,axis(.9),.32,.32+Math.abs(slope)*1.8);
           box('steel',w,.09,.09,x,4.85,z-5);
@@ -258,19 +335,34 @@ export function buildFoodCourts(scene, tex) {
           }
         }
       }
+      // The exposed edge catches more daylight than the counter side.
+      const slab = (x, height, depth, centre, thickness) => {
+        const g = new THREE.BoxGeometry(2.9,thickness,depth).translate(x,height,centre);
+        const {position,normal} = g.attributes;
+        const colors = new Float32Array(position.count*3);
+        for (let i=0; i<position.count; i++) {
+          const sky = (10-position.getZ(i))/20;
+          const end = Math.abs(position.getX(i))/15;
+          const light = (.52+sky*sky+end**3*.48)*(normal.getY(i)>0 ? 1 : .64);
+          colors.set([light,light*.98,light*.94],3*i);
+        }
+        g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+        add('tabletop',transform(g));
+      };
       for(const x of [-12.6,-7.4,-2.6,2.6,7.4,12.6])for(const z of [-7.4,-2.4,1.25,4.9]){
-        // Dark seats and tops sit on a continuous bent white tube.
-        floor.shade(x,z,2.1,1.42);
-        box('tabletop',2.9,.055,.76,x,.81,z);
+        floor.tableShadow(x,z);
+        slab(x,.81,.76,z,.055);
         for (const dz of [-.21,.21]) tube('steel',[x-1.28,.765,z+dz],[x+1.28,.765,z+dz],.022);
         for(const side of [-1,1]){
-          box('tabletop',2.9,.075,.34,x,.49,z+side*.78);
-          tube('white',[x-1.15,.43,z+side*.78],[x+1.15,.43,z+side*.78],.035);
+          slab(x,.49,.34,z+side*.78,.075);
+          tube('frame',[x-1.15,.43,z+side*.78],[x+1.15,.43,z+side*.78],.035);
           for(const dx of [-1,1]){
             const bends = [[.21,.77],[.27,.32],[.38,.13],[.74,.13],[.88,.22],[.82,.45]];
             const curve = new THREE.CatmullRomCurve3(bends.map(([offset,y]) =>
               new THREE.Vector3(x+dx,y,z+side*offset)));
-            add('white',transform(new THREE.TubeGeometry(curve,10,.032,6,false)));
+            const frame = new THREE.TubeGeometry(curve,10,.032,6,false);
+            shadeSupport(frame,true);
+            add('frame',transform(frame));
           }
         }
         obstacle(x,z,2.9,1.9);
