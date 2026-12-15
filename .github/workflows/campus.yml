@@ -1,0 +1,39 @@
+name: Campus checks
+
+on:
+  pull_request:
+    branches: [main, 'setup/code-only']
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campus-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify campus tour
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check changes, standalone page and unit tests
+        env:
+          CHECK_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/setup/code-only' }}
+        run: npm run check:changed
+      - name: Exercise navigation, collisions and desktop and mobile views
+        env:
+          SMOKE_SHOTS: lobby-walk,mobile-college-aerial
+          SMOKE_GL: swiftshader
+        run: npm run smoke

@@ -1,0 +1,36 @@
+name: Campus task claims
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  claim:
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.comment.user.type == 'User' &&
+      (github.event.comment.body == '/claim' || github.event.comment.body == '/release')
+    concurrency:
+      group: campus-task-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/issue-claim.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const path = require('node:path');
+            const url = pathToFileURL(path.resolve('tools/issue-claim.mjs'));
+            const { handleClaim } = await import(url.href);
+            await handleClaim(github.rest.issues, context.repo, context.payload);
