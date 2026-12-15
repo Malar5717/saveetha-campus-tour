@@ -331,3 +331,13 @@ test('frame governor lowers resolution when frames drop and recovers', () => {
   assert.ok(up > r);
   assert.ok(gov.ratio <= q.maxPixelRatio);
 });
+
+test('courtyard galleries leave no upward face in the roof plane', () => {
+  const untextured = { map: null, bump: null };
+  const group = buildCourtyards(BLOCK, { paint: untextured, concrete: untextured }, []);
+  const g = group.getObjectByName('gallery-slabs-and-columns').geometry;
+  const p = g.getAttribute('position'), n = g.getAttribute('normal');
+  for (let i = 0; i < p.count; i++)
+    assert.ok(!(Math.abs(p.getY(i) - BLOCK.height) < 1e-4 && n.getY(i) > .9), 'top face at roof height');
+  group.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); });
+});
