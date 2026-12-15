@@ -32,6 +32,8 @@ jobs:
         env:
           CHECK_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/main' }}
         run: npm run check:changed
+      - name: Test student reports with a simulated GitHub publisher
+        run: npm ci --prefix tools/reports && npm test --prefix tools/reports
       - name: Exercise navigation, collisions and desktop and mobile views
         env:
           SMOKE_SHOTS: lobby-walk,mobile-college-aerial
