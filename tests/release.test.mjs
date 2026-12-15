@@ -47,3 +47,17 @@ test('the tour form starts without public credit, image sharing or GitHub handof
   assert.doesNotMatch(page, /id="report-(include|consent)"[^>]* checked/);
   assert.match(page, /id="report-toggle"[^>]*>Post from my GitHub account</);
 });
+
+test('the public tour preview rejects a substituted GitHub image', async (t) => {
+  const page = readFileSync('src/index.html', 'utf8');
+  const url = page.match(/property="og:image" content="([^"]+)"/)?.[1];
+  assert.equal(url, 'https://campus.visalan.me/api/cover');
+  const { default: cover } = await import('../api/cover.js');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('other image'));
+  fetch.mock.mockImplementationOnce(async () =>
+    new Response('<img src="https://private-user-images.githubusercontent.com/other.jpg">'));
+  const response = await cover.fetch(new Request(url));
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(response.status, 502);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+});
