@@ -2,7 +2,7 @@ name: Campus checks
 
 on:
   pull_request:
-    branches: [main, 'setup/code-only']
+    branches: [main]
   push:
     branches: ['**']
   workflow_dispatch:
@@ -30,7 +30,7 @@ jobs:
       - run: npm ci
       - name: Check changes, standalone page and unit tests
         env:
-          CHECK_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/setup/code-only' }}
+          CHECK_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/main' }}
         run: npm run check:changed
       - name: Exercise navigation, collisions and desktop and mobile views
         env:

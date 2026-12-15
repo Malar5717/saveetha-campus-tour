@@ -50,7 +50,7 @@ Apply the relevant instructions at each stage. If the editor does not discover s
 
 ## Privacy and verification
 
-- Keep the repository private. Put local research under `local-references/`. Never commit originals, credentials, profiles, downloads or private comparisons.
+- This repository is public. Keep all research and personal data private. Put local research under `local-references/`. Never commit originals, credentials, profiles, downloads or private comparisons.
 - Private photo packs stay outside Git. Never embed a private pack, its images or tokens in the site. Keep the tour picker local-only. The guide reads a user-selected file and stores photos and notes on the device.
 - For site changes run `npm run build`, `npm test` and `npm run smoke`. Follow the task-specific checks in the contributor guide. Verify actual results and report skipped tests. Distinguish measured phone and MX550 performance from estimates.
 - Only maintainers may merge or deploy. Deployment requires an explicit request and the approved target. Publish the standalone built `index.html` alone. Preserve frozen previews. Check the live root, phone guide and private-file exclusions.

@@ -11,7 +11,7 @@ Students can contribute field observations, bug reports, tests, code and documen
 
 ### Reserve one task
 
-Search [open issues](https://github.com/Visalan-H/saveetha-campus-code/issues) for the location and the problem. Check other names for the same place, recent comments and active branches. Use one issue per task and a single named lead per team. If someone already started, offer evidence on their issue or pick another task. Ask the maintainer to resolve overlapping issues before you proceed.
+Search [open issues](https://github.com/Visalan-H/saveetha-campus-tour/issues) for the location and the problem. Check other names for the same place, recent comments and active branches. Use one issue per task and a single named lead per team. If someone already started, offer evidence on their issue or pick another task. Ask the maintainer to resolve overlapping issues before you proceed.
 
 1. If nothing matches, open an issue with a short scope, expected result and likely files. Announce your plan before starting. Never include private photos or personal data.
 2. On an open issue with no owner, post `/claim` as the entire comment from your own account. The workflow processes requests one at a time per issue. If you use an assistant, it must have your permission before it posts.
@@ -27,8 +27,8 @@ For example, two students might call the same task “canteen roof” and “whi
 Install Git, Node.js with npm (Node 22 is a known working version), and Chrome or Edge with WebGL 2. With repository access, run these commands from your projects folder.
 
 ```sh
-git clone https://github.com/Visalan-H/saveetha-campus-code.git
-cd saveetha-campus-code
+git clone https://github.com/Visalan-H/saveetha-campus-tour.git
+cd saveetha-campus-tour
 git switch -c test/gallery-boundary
 npm ci
 npm run build
@@ -36,7 +36,7 @@ npm test
 npm run smoke
 ```
 
-For later tasks, start from a clean working tree. Run `git switch setup/code-only`, then `git pull --ff-only` and create a fresh branch. Open the root `index.html` in your browser. You can run the tour and tests without the local photo archive.
+For later tasks, start from a clean working tree. Run `git switch main`, then `git pull --ff-only` and create a fresh branch. Open the root `index.html` in your browser. You can run the tour and tests without the local photo archive.
 
 ## Code standards
 
@@ -69,7 +69,7 @@ Separate what you observed from what you inferred. Record unknowns. A video cut 
 - For guide edits verify the existing checklist and notes survive a reload. Test photo import, enlargement and removal. Confirm no private pictures enter the build.
 - For documentation only, verify links, examples and `git diff --check`. Inspect `git status` and `git diff --cached` before each commit. Stage specific paths. Keep one purpose per commit and use a short imperative subject such as `Check gallery walking bounds`.
 
-When you have write access, publish only your task branch with `git push -u origin HEAD`. Send the maintainer the branch name and the review note below. If you lack write access, agree on a private handoff first. Do not create a public copy.
+When you have write access, publish only your task branch with `git push -u origin HEAD`. Send the maintainer the branch name and the review note below. Without write access, use a fork for code changes and share the branch for review. Keep all photos and research out of forks, commits and issue comments.
 
 ### Review note
 
@@ -88,7 +88,7 @@ Use any editor or assistant, or work by hand. No personal skills or paid tools a
 
 ### Check your branch
 
-Run `npm run check:changed` from the project root before sharing your work. This checks paths and JavaScript syntax against the common ancestor with `origin/setup/code-only`, checks Git whitespace, compares the standalone page with a fresh build in memory and runs the unit tests. It includes local edits. If your page is stale, run `npm run build` and inspect the result. To compare against a different base, set `CHECK_BASE` to a local Git ref.
+Run `npm run check:changed` from the project root before sharing your work. This checks paths and JavaScript syntax against the common ancestor with `origin/main`, checks Git whitespace, compares the standalone page with a fresh build in memory and runs the unit tests. It includes local edits. If your page is stale, run `npm run build` and inspect the result. To compare against a different base, set `CHECK_BASE` to a local Git ref.
 
 The private file check catches changes under research directories, common credential filenames and unapproved embedded images. It does not detect every secret or enforce every style choice. Check your staged diff yourself. Keep images out of Git. Generate materials in code.
 
