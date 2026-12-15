@@ -13,6 +13,7 @@ import { diningPoint } from './food-sites.js';
 import { buildFoodCourts } from './food-courts.js';
 import { buildCampusFeatures } from './campus-features.js';
 import { buildVegetation, windTime } from './vegetation.js';
+import { setupReport } from './report.js';
 import { WalkControls } from './walk.js';
 import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS } from './site.js';
@@ -28,6 +29,7 @@ console.error = (...args) => {
   consoleError(...args);
 };
 
+const captureReportView = setupReport();
 const params = new URLSearchParams(location.search);
 if (params.get('raf') === 'timer') window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
 const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -429,7 +431,7 @@ function boot() {
     }
   };
   const home = aerialPose(view);
-  if (VIEWS[view].walkFirst || view==='solai' || reduceMotion || params.get('intro') === '0' || params.get('mode') === 'walk') {
+  if (VIEWS[view].walkFirst || view==='solai' || reduceMotion || params.get('report') === '1' || params.get('intro') === '0' || params.get('mode') === 'walk') {
     camera.position.copy(home.pos);
     camera.quaternion.copy(lookQuat(home.pos, home.target));
     introDone();
@@ -507,6 +509,7 @@ function boot() {
     followShadow();
     placeAnchor();
     renderCampus();
+    captureReportView(canvas);
     const next = governor.sample(dt);
     if (next) renderer.setPixelRatio(next);
     status.frames = (status.frames || 0) + 1;
