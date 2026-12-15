@@ -9,7 +9,7 @@ import { rng } from './rng.js';
 import { solarArray } from './ring.js';
 import * as T from './textures.js';
 import { MeshBuilder, ringSolid, prism, cap } from './geometry.js';
-import { facadeMaterial, concreteMaterial, mesh } from './materials.js';
+import { facadeMaterial, concreteMaterial, mesh, glowAtNight } from './materials.js';
 import {
   RING, BLOCK, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE,
   blockToWorld, contextObb, onRoad, onPaved, ringWingObb,
@@ -363,7 +363,7 @@ function parking(scene, tex) {
 
 // The slim twin floodlights set into the entrance palm bed in reference 001.
 function entranceLights(scene, obbs) {
-  const steel = [], lenses = [];
+  const steel = [], lenses = [], bulbs = [];
   for (const a of [-.86,-.32,.32,.86]) {
     const p = blockToWorld(BLOCK.drum.u+32*Math.cos(a),32*Math.sin(a));
     const yaw = Math.PI/2 - BLOCK.a - a;
@@ -377,9 +377,11 @@ function entranceLights(scene, obbs) {
       lenses.push(part(.39,.26,.025,x,6.42,.07));
     }
     obbs.push({ ...p,hu:.17,hv:.17,ux:1,uz:0 });
+    bulbs.push({ x:p.x, y:6.2, z:p.z, kind:'street' });
   }
   scene.add(mesh(mergeGeometries(steel), new THREE.MeshStandardMaterial({color:'#787b73',roughness:.66}),{name:'entrance-lighting'}));
-  scene.add(mesh(mergeGeometries(lenses), new THREE.MeshStandardMaterial({color:'#dedfd7',roughness:.48}),{name:'lamp-lenses'}));
+  scene.add(mesh(mergeGeometries(lenses), glowAtNight(new THREE.MeshStandardMaterial({color:'#dedfd7',roughness:.48,emissive:'#fff1d8'}),12),{name:'lamp-lenses'}));
+  return bulbs;
 }
 
 function addPond(scene, tex, obbs) {
@@ -423,11 +425,11 @@ export function buildLandscape(scene, tex, q) {
   const carBoxes = parking(scene, tex);
   const obbs = buildContext(scene, tex);
   addPond(scene,tex,obbs);
-  entranceLights(scene,obbs);
+  const lamps = entranceLights(scene,obbs);
   campusDetails(scene,obbs);
   buildBenchPath(scene,obbs);
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 
-  return { colliders: { boxes: carBoxes, obbs }, kerbCount, furniture };
+  return { colliders: { boxes: carBoxes, obbs }, kerbCount, furniture, lamps };
 }

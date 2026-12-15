@@ -2,7 +2,7 @@ import { GATE, AVENUE_START } from './site.js';
 import {buildForecourt} from './route-landmarks.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { mesh } from './materials.js';
+import { mesh, glowAtNight } from './materials.js';
 import { rng } from './rng.js';
 
 // Shared batches keep the park furniture and bus rows at a few draw calls.
@@ -83,7 +83,7 @@ export function campusDetails(scene, obbs) {
     }
     for(const y of [.65,2.05,2.3]) gatePart(0,side*8.5,y,.07,.07,7.45,'#202525');
   }
-  scene.add(mesh(mergeGeometries(lamps),new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc',emissiveIntensity:1.4}),{name:'gate-lamps',cast:false}));
+  scene.add(mesh(mergeGeometries(lamps),glowAtNight(new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc'}),9),{name:'gate-lamps',cast:false}));
   for(const side of [-1,1]) for(let s=-roadLength+5;s<11.5;s+=1) {
     const len=Math.min(1,11.5-s);
     gatePart(s+len/2,side*4.08,.12,len,.22,.2,Math.floor(s+roadLength)%2?'#d9a634':'#292923');
