@@ -2,129 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
 import { buildTreeCanteen, treeSeats } from './tree-canteen.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rng } from './rng.js';
-
-// The sheltered dining floor looks dusty and warm in the field footage.
-// Bake the contact shade into its top face so phones need no extra shadow pass.
-function diningFloor() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  const random = rng(718);
-
-  ctx.scale(canvas.width / 48, canvas.height / 22);
-  ctx.translate(18, 11);
-  // In the aisle pan the road edge is open to the sky. Light falls off
-  // towards the serving bays and returns at the open ends of the roof.
-  const spill = ctx.createLinearGradient(0,-11,0,9);
-  spill.addColorStop(0, '#fff3d4');
-  spill.addColorStop(.19, '#dec5a2');
-  spill.addColorStop(.46, '#ad9274');
-  spill.addColorStop(.82, '#907861');
-  spill.addColorStop(1, '#554639');
-  ctx.fillStyle = spill;
-  ctx.fillRect(-18,-11,48,22);
-  const ends = ctx.createLinearGradient(-18,0,30,0);
-  ends.addColorStop(0, 'rgba(255,226,185,.82)');
-  ends.addColorStop(.18, 'rgba(255,226,185,0)');
-  ends.addColorStop(.62, 'rgba(255,226,185,0)');
-  ends.addColorStop(1, 'rgba(255,226,185,.7)');
-  ctx.fillStyle = ends;
-  ctx.fillRect(-18,-11,48,22);
-  for (let i = 0; i < 18000; i++) {
-    const size = i < 900 ? .65 : .055;
-    ctx.fillStyle = random() < .5 ? 'rgba(98,70,47,.055)' : 'rgba(255,238,210,.10)';
-    ctx.beginPath();
-    ctx.ellipse(random() * 48 - 18, random() * 22 - 11, size * random(), size * random(), 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Light joints show through the dust in front of the serving bays.
-  ctx.fillStyle = 'rgba(100,77,53,.09)';
-  for (let x=-15; x<15; x+=.32) ctx.fillRect(x,-10,.025,18);
-  for (let z=-10; z<8; z+=.32) ctx.fillRect(-15,z,30,.025);
-  function shade(x, z, width, depth) {
-    ctx.save();
-    ctx.translate(x, z);
-    ctx.scale(width, depth);
-    const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    shadow.addColorStop(0, 'rgba(47,32,20,.46)');
-    shadow.addColorStop(1, 'rgba(47,32,20,0)');
-    ctx.fillStyle = shadow;
-    ctx.fillRect(-1, -1, 2, 2);
-    ctx.restore();
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  function tableShadow(x,z) {
-    shade(x,z+.18,2.35,1.57);
-    for (const side of [-1,1]) {
-      const seat = z+side*.78;
-      shade(x,seat+.08,1.93,.36);
-      for (const dx of [-1,1]) {
-        shade(x+dx,z+side*.57,.13,.52);
-      }
-    }
-  }
-  return { map, shade, tableShadow };
-}
-
-// The December pan shows seams radiating from each collar. Keeping them in
-// the membrane UVs avoids gaps between the curved surface and straight ribs.
-function membraneMap() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  const random = rng(111113);
-  ctx.translate(256, 256);
-  const wash = ctx.createRadialGradient(0, 0, 24, 0, 0, 340);
-  wash.addColorStop(0, '#aa947b');
-  wash.addColorStop(.24, '#e1d2ba');
-  wash.addColorStop(.68, '#fff9e9');
-  wash.addColorStop(1, '#ded6c6');
-  ctx.fillStyle = wash;
-  ctx.fillRect(-256, -256, 512, 512);
-  for (let i=0; i<32; i++) {
-    ctx.fillStyle = 'rgba(106,74,40,.35)';
-    ctx.fillRect(0, -.72, 365, 1.44);
-    ctx.fillStyle = 'rgba(255,250,231,.28)';
-    ctx.fillRect(0, .72, 365, 1);
-    ctx.rotate(Math.PI/16);
-  }
-  // Diffuse occlusion from the truss chords around each fabric panel.
-  for (let i=0; i<4; i++) {
-    const hem = ctx.createLinearGradient(0,-256,0,-225);
-    hem.addColorStop(0, 'rgba(70,53,35,.38)');
-    hem.addColorStop(1, 'rgba(70,53,35,0)');
-    ctx.fillStyle = hem;
-    ctx.fillRect(-256,-256,512,31);
-    ctx.rotate(Math.PI/2);
-  }
-  for (let i=0; i<6000; i++) {
-    ctx.fillStyle = 'rgba(92,62,31,.065)';
-    ctx.fillRect(random()*512-256, random()*512-256, 1+random()*2, 1);
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return map;
-}
-
-function tableFinish() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  const random = rng(727);
-  ctx.fillStyle = '#644535';
-  ctx.fillRect(0,0,512,128);
-  for (let i=0; i<650; i++) {
-    ctx.fillStyle = random()>.5 ? 'rgba(220,174,134,.07)' : 'rgba(52,28,22,.11)';
-    ctx.fillRect(random()*550-75,random()*128,25+random()*210,.3+random());
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({map, roughness:.56, vertexColors:true});
-}
+import { diningFloor, membraneMap, pavingDetail, enamel, tileRoof, tableFinish, steelFinish } from './dining-materials.js';
 
 // Broad light from the roadside and the open end, evaluated in canteen
 // coordinates before batching. Darken the shaft where it meets the drum.
@@ -264,15 +144,23 @@ export function buildFoodCourts(scene, tex) {
       };
       const floor = diningFloor();
       mats.post = new THREE.MeshStandardMaterial({
-        color:0xfaf5eb, vertexColors:true, roughness:.81
+        map:enamel(tex.paint.map), bumpMap:tex.paint.bump, bumpScale:.002, vertexColors:true, roughness:.81
       });
       mats.frame.vertexColors = true;
       mats.tabletop = tableFinish();
-      const cloth = membraneMap();
+      mats.frame.map = mats.post.map;
+      mats.tile = tileRoof();
+      mats.serving = steelFinish();
+      mats.orange.map = tex.paint.map;
+      mats.orange.color.setHex(0xe55234);
+      const cloth = membraneMap(tex.concrete.map);
       mats.membrane = new THREE.MeshStandardMaterial({
         map:cloth, emissiveMap:cloth, emissive:0x9b8a70, roughness:1, side:THREE.DoubleSide
       });
-      mats.dining = new THREE.MeshStandardMaterial({ map: floor.map, roughness: 1 });
+      const detail = pavingDetail(tex.concrete.map);
+      mats.dining = new THREE.MeshStandardMaterial({
+        map:floor.map, aoMap:detail, aoMapIntensity:.64, bumpMap:detail, bumpScale:.004, roughness:.94
+      });
       box('dining',48,.08,22,6,.04,0);
       for(const x of [-10,0,10,20,28]){
         for(const z of x>10?[-5]:[-5,5]){
@@ -337,10 +225,12 @@ export function buildFoodCourts(scene, tex) {
       }
       // The exposed edge catches more daylight than the counter side.
       const slab = (x, height, depth, centre, thickness) => {
-        const g = new THREE.BoxGeometry(2.9,thickness,depth).translate(x,height,centre);
+        const g = new RoundedBoxGeometry(2.9,thickness,depth,1,.009).translate(x,height,centre);
         const {position,normal} = g.attributes;
         const colors = new Float32Array(position.count*3);
         for (let i=0; i<position.count; i++) {
+          const uv = g.attributes.uv;
+          uv.setXY(i,uv.getX(i)+x*.17,uv.getY(i)*depth/.76+centre*.28);
           const sky = (10-position.getZ(i))/20;
           const end = Math.abs(position.getX(i))/15;
           const light = (.52+sky*sky+end**3*.48)*(normal.getY(i)>0 ? 1 : .64);
@@ -373,12 +263,9 @@ export function buildFoodCourts(scene, tex) {
       box('wall',.18,3,3,15,1.5,9);
       // Overlapping courses on the shop roof, rising away from the fascia.
       box('awning',30.4,.14,3.95,0,3.63,8.92,-.34);
-      for (let i=0; i<13; i++) {
-        box('roof',30.4,.055,.35,0,3.09+i*.105,7.08+i*.295,-.28);
-      }
-      for (let i=0; i<122; i++) {
-        box('awning',.043,.048,4,-15.1+i*.25,3.75,8.92,-.34);
-      }
+      const tiles = new THREE.PlaneGeometry(30.4,3.95);
+      tiles.rotateX(-Math.PI/2-.34).translate(0,3.705,8.89);
+      add('tile',transform(tiles));
       box('awning',30.4,.28,.16,0,2.91,7.05);
       // The mast above Cassandra ends at the eaves, clear of the queue.
       const joint = [-10.7,4.03,7.65];
@@ -393,11 +280,15 @@ export function buildFoodCourts(scene, tex) {
         box(x===-12?'orange':'wall',5.9,.98,.48,x,.52,7.62);
         box(trim,5.95,.16,.22,x,2.76,7.32);
         for(const dx of open ? [-2.93,2.93] : [-2.93,0,2.93]) box(trim,.105,1.78,.12,x+dx,1.87,7.31);
-        box('counter',5.9,.08,.65,x,1.04,7.55);
+        box('serving',5.9,.08,.65,x,1.04,7.55);
+        box('dark',5.9,.025,.08,x,.993,7.37);
+        box('dark',5.9,.085,.055,x,.12,7.36);
+        for (let i=1; i<5; i++) box(trim,.014,.8,.015,x-2.95+i*1.18,.57,7.374);
         box('dark',5.85,2.18,.1,x,1.92,10.32);
         floor.shade(x,7.4,4,.86);
         if (open) {
           box('dark',5.86,.08,3,x,2.84,8.83);
+          box('window',5.72,1.25,.018,x,1.71,7.9);
           for (const dx of [-2.86,2.86]) box('dark',.09,1.86,2.9,x+dx,1.94,8.9);
           // Keep the opening clear between the two shelf stacks.
           for (const dx of [-1.95,1.95]) {
@@ -407,14 +298,23 @@ export function buildFoodCourts(scene, tex) {
               for (let i=0; i<7; i++) {
                 const h=.13+stock()*.2;
                 const color=['maroon','yellow','wall','wood'][Math.floor(stock()*4)];
-                box(color,.17,h,.2,x+dx-.66+i*.22,y+.02+h/2,9.74);
+                const px=x+dx-.66+i*.22;
+                if (i%3===row) {
+                  cyl(color,.078,h,px,y+.02+h/2,9.74);
+                  cyl('counter',.08,.02,px,y+.025+h,9.74);
+                } else {
+                  box(color,.17,h,.2,px,y+.02+h/2,9.74);
+                  box('counter',.125,h*.34,.004,px,y+.02+h*.57,9.638);
+                }
               }
             }
           }
           for (const dx of [-2.32,-1.78,1.55,2.06]) {
             const h=.18+stock()*.19;
-            cyl('steel',.15,h,x+dx,1.08+h/2,7.66);
-            cyl('counter',.16,.025,x+dx,1.09+h,7.66);
+            cyl('serving',.15,h,x+dx,1.08+h/2,7.66);
+            cyl('dark',.154,.016,x+dx,1.08+h,7.66);
+            cyl('serving',.16,.025,x+dx,1.1+h,7.66);
+            cyl('dark',.035,.034,x+dx,1.13+h,7.66);
           }
         } else {
           box('window',5.84,1.68,.035,x,1.85,7.35);
@@ -429,7 +329,11 @@ export function buildFoodCourts(scene, tex) {
         fascia.width = 1024;
         fascia.height = 128;
         const label = fascia.getContext('2d');
-        label.fillStyle = catering ? '#551c32' : '#b33720';
+        const finish = label.createLinearGradient(0,0,0,128);
+        finish.addColorStop(0,catering ? '#351321' : '#843322');
+        finish.addColorStop(.28,catering ? '#66203c' : '#cb5036');
+        finish.addColorStop(1,catering ? '#48152b' : '#a53828');
+        label.fillStyle = finish;
         label.fillRect(0, 0, 1024, 128);
         label.textAlign = 'center';
         label.shadowColor = '#240e0b';
@@ -443,7 +347,7 @@ export function buildFoodCourts(scene, tex) {
           for (let i=0; i<8; i++) label.fillRect(70+i*111, 98, 106, 17);
         } else {
           label.fillStyle = '#fff1dc';
-          label.font = 'bold 88px Arial';
+          label.font = '83px Arial';
           label.fillText('Cassandra', 535, 93);
           label.beginPath();
           label.arc(184,64,62,0,2*Math.PI);
@@ -451,8 +355,16 @@ export function buildFoodCourts(scene, tex) {
           label.strokeStyle = '#732c1a';
           label.lineWidth = 6;
           label.beginPath();
-          label.arc(184,64,39,.7,5.65);
+          label.arc(184,64,37,.68,3.56);
           label.stroke();
+          label.beginPath();
+          label.ellipse(184,64,28,9,.3,0,Math.PI*2);
+          label.stroke();
+          label.fillStyle='#60723b';
+          label.beginPath();
+          label.ellipse(202,42,19,8,-.78,0,Math.PI*2);
+          label.fill();
+          label.fillStyle='#fff1dc';
           for (const u of [860,946]) {
             label.fillRect(u-33,31,66,66);
             label.fillStyle = '#bd642a';
@@ -469,7 +381,7 @@ export function buildFoodCourts(scene, tex) {
         const map = new THREE.CanvasTexture(fascia);
         map.colorSpace = THREE.SRGBColorSpace;
         const panel = new THREE.PlaneGeometry(width,.74).rotateY(Math.PI).translate(x,2.67,6.88);
-        scene.add(new THREE.Mesh(transform(panel), new THREE.MeshBasicMaterial({map})));
+        scene.add(new THREE.Mesh(transform(panel), new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:catering ? .94 : .36,roughness:.68})));
       }
       shopSign(-12, 5.96, false);
       shopSign(0, 6, true);
