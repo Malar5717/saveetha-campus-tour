@@ -40,6 +40,11 @@ function run(query, size = '1280,720', budget = 40000) {
     timeout: 300000,
     maxBuffer: 256 * 1024 * 1024,
   });
+  if (query.includes('report=1')) {
+    check(/<dialog id="report-dialog"[^>]* open/.test(dom) &&
+      /<canvas id="report-view"[^>]*width="[1-9]/.test(dom) &&
+      dom.includes('<label class="report-include">'), 'Report opens with a locally captured preview');
+  }
   const tag = dom.match(/<body([^>]*)>/);
   if (!tag) throw new Error('No <body> in dumped DOM');
   return Object.fromEntries([...tag[1].matchAll(/data-([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
@@ -53,7 +58,7 @@ const check = (ok, label) => {
 
 try {
   for (const focus of ['both', 'ring', 'block']) {
-    const a = run(`intro=0&q=low&focus=${focus}`);
+    const a = run(`intro=0&q=low&focus=${focus}${focus === 'block' ? '&report=1' : ''}`);
     check(a.ready === '1' && a.mode === 'aerial' && a.view === focus, `${focus} aerial renders (draw calls ${a.calls}, triangles ${a.triangles})`);
     check(a.errors === '0', `${focus}: no runtime or shader errors (${a.errors}${a['first-error'] ? `: ${a['first-error']}` : ''})`);
   }

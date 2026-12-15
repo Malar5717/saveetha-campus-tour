@@ -1,6 +1,6 @@
 ---
 name: Report a tour problem
-about: Describe one reproducible problem or a mismatch with the real campus.
+about: Report a bug with navigation, controls, performance or the phone guide.
 title: ""
 ---
 
@@ -19,6 +19,5 @@ Device, OS, browser, quality setting and branch or commit if known.
 
 ## Evidence
 
-For campus accuracy, give the date, landmark, viewpoint and what remains uncertain.
-Describe any screenshots or short clips available to the maintainer privately.
-Do not attach original photos, identifying details or the research pack here.
+For a visual mismatch, use [Report an inaccuracy](https://github.com/Visalan-H/saveetha-campus-tour/issues/new?template=visual-report.yml).
+Only attach screenshots you can share publicly. Remove identifying details and keep private research off GitHub.

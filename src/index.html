@@ -144,8 +144,121 @@
   .note{background:#112e2bc9;color:#fff;font-size:11px;bottom:16px}
   @media(max-width:900px){.tag{left:18px;max-width:calc(100vw - 85px)}.tools{right:14px;top:18px}.views button{padding:12px 14px}body[data-mode="walk"] .views{bottom:24px}}
   @media(max-width:355px){.views button{padding:12px 9px}}
-  #places {position:fixed;left:3vw;top:max(98px,calc(env(safe-area-inset-top) + 83px));z-index:2;color:var(--ink);background:var(--paper);border:0;border-radius:6px;padding:8px 9px;font:600 13px var(--font);cursor:pointer}
-  @media(max-width:600px){#places{top:102px;left:16px;font-size:12px}}
+  .destinations {
+    position: fixed; z-index: 2; left: 3vw; top: max(98px, calc(env(safe-area-inset-top) + 83px));
+    display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 92px);
+  }
+  #places, .report {
+    min-width: 0; padding: 0 15px; min-height: 40px; border: 0; border-radius: 22px;
+    background: var(--paper); color: var(--ink); font: 600 13px var(--font);
+    box-shadow: 0 2px 12px #051d2238; cursor: pointer;
+  }
+  .report, .report-submit {
+    display: inline-flex; align-items: center; gap: 9px; background: #123c34; color: white;
+  }
+  #places { appearance: none; padding-right: 34px; background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23123a2b' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 13px center / 14px; }
+  .report { border: 1px solid #ffffff42; }
+  .report svg { color: #f7cf80; }
+  .report svg, #report-dialog svg {
+    width: 19px; height: 19px; flex: none; stroke: currentColor; stroke-width: 1.7;
+    fill: none; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .report:hover, .report-submit:hover { background: #205448; }
+  .report:focus-visible, #report-dialog :focus-visible { outline: 3px solid #ce8c25; outline-offset: 2px; }
+  #report-dialog {
+    --muted: #516660; --line: #d5ddd7;
+    padding: 0; width: min(540px, 100% - 36px); max-height: calc(100% - 36px);
+    border: 0; border-radius: 22px; color: #142f2a; background: #fffefa;
+    box-shadow: 0 22px 85px #04171255; overscroll-behavior: contain;
+    font: 14px/1.45 var(--font);
+  }
+  #report-dialog::backdrop { background: #071e1b99; backdrop-filter: blur(5px); }
+  #report-dialog button { cursor: pointer; font-family: inherit; }
+  #report-dialog button:disabled { cursor: wait; opacity: .65; }
+  .report-content { padding: 30px 32px 26px; }
+  .report-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .report-heading h2 { margin: 0; font: 400 34px/1.1 Georgia, Cambria, serif; letter-spacing: -.045em; }
+  .report-close, .report-upload, .report-preview button {
+    display: grid; place-items: center; border-radius: 50%; width: 36px; height: 36px; flex: none;
+    border: 0; background: #eef2ed; color: var(--ink); padding: 0;
+  }
+  .report-close:hover { background: #dfe7de; }
+  .report-place { display: flex; align-items: center; gap: 7px; margin: 6px 0 15px; color: #286859; }
+  #report-place {
+    min-width: 0; width: 100%; background: transparent; border: 0; border-bottom: 1px solid transparent;
+    font: 600 15px var(--font); color: inherit; padding: 3px 0;
+  }
+  #report-place:hover, #report-place:focus { border-color: #7a9c89; }
+  .report-pair { margin-top: 15px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+  .report-label { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-weight: 650; }
+  .report-tile {
+    height: 126px; position: relative; display: grid; background: #f1f4ef;
+    border-radius: 13px; isolation: isolate;
+  }
+  .report-tile img, #report-view { height: 100%; width: 100%; object-fit: cover; position: absolute; inset: 0; border-radius: inherit; }
+  .report-include, .report-upload {
+    position: absolute; bottom: 9px; background: #fffefaf5; color: #122e2b;
+    cursor: pointer; box-shadow: 0 2px 8px #11282236;
+  }
+  .report-include {
+    left: 9px; padding: 7px 10px; font-size: 12px; font-weight: 600; border-radius: 20px;
+    display: flex; align-items: center; gap: 6px; min-height: 36px;
+  }
+  #report-dialog [hidden] { display: none; }
+  #report-dialog input[type=checkbox] { accent-color: #165444; width: 16px; height: 16px; flex: none; margin: 0; }
+  .report-upload { right: 9px; }
+  .report-upload:focus-within, .report-drop:focus-within { outline: 3px solid #ce8c25; outline-offset: 2px; }
+  .report-tile input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .report-drop {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 5px; color: #245a4b; border: 1px dashed #86a498; border-radius: inherit; cursor: pointer;
+  }
+  .report-drop:hover { background: #e6eee4; }
+  #report-dialog .report-drop svg { width: 27px; height: 27px; margin-bottom: 4px; }
+  .report-drop small { color: var(--muted); font-size: 12px; }
+  .report-previews { display: flex; gap: 3px; border-radius: inherit; }
+  .report-previews:empty, #report-screenshot-preview:not(:empty) ~ label { display: none; }
+  #report-photos-preview:not(:empty) + .report-drop { position: absolute; left: 8px; bottom: 8px; background: white; border: 0; padding: 6px 10px; font-size: 12px; }
+  #report-photos-preview:not(:empty) + .report-drop :is(svg,small) { display: none; }
+  .report-preview { position: relative; flex: 1; border-radius: inherit; }
+  .report-preview button { position: absolute; right: 5px; top: 5px; background: #10241fd9; color: white; font-size: 21px; width: 32px; height: 32px; }
+  .report-help { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+  #report-description {
+    display: block; width: 100%; resize: vertical; min-height: 88px; border: 1px solid #bbc9c2;
+    border-radius: 12px; background: white; padding: 12px 14px; font: 400 16px/1.4 var(--font); color: inherit;
+  }
+  #report-description::placeholder { color: #677670; }
+  .report-option { padding: 0; background: none; color: #236254; border: 0; font-size: 14px; font-weight: 600; min-height: 42px; }
+  .report-option:hover { text-decoration: underline; text-underline-offset: 3px; }
+  #report-by-github { margin: 16px 0; color: var(--muted); }
+  #report-by-github a { display: inline-block; margin-top: 8px; }
+  .report-credit { margin-bottom: 12px; }
+  .report-credit-row { display: flex; align-items: center; justify-content: space-between; }
+  .report-credit-row label { font-weight: 600; }
+  #report-dialog .report-toggle { font-weight: 500; font-size: 13px; }
+  #report-success { text-align: center; margin: 24px 0 8px; }
+  #report-credit { width: 100%; padding: 10px 12px; font: 16px var(--font); border: 1px solid #bbc9c2; border-radius: 10px; color: inherit; }
+  .report-consent { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 18px; color: #344f48; font-size: 13px; cursor: pointer; }
+  #report-dialog #report-consent { margin-top: 2px; }
+  .report-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+  #report-dialog a { color: #305d51; font-size: 13px; text-underline-offset: 3px; }
+  .report-submit { border: 0; border-radius: 24px; justify-content: center; padding: 0 20px; min-height: 46px; font-size: 14px; font-weight: 600; }
+  .report-status { font-size: 13px; margin: 0 0 14px; }
+  .report-status:empty { display: none; }
+  @media (max-width: 600px) {
+    .destinations { left: 16px; max-width: calc(100vw - 82px); }
+    #places, .report { font-size: 12px; min-height: 40px; }
+    #report-dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; max-height: calc(100% - 12px); }
+    .report-content { padding: 22px 18px max(18px,env(safe-area-inset-bottom)); }
+    .report-heading h2 { font-size: clamp(25px,7.4vw,31px); }
+    #report-place { font-size: 16px; }
+    .report-pair { gap: 10px; }
+    .report-tile { height: 114px; }
+    .report-include { bottom: 6px; left: 6px; }
+    .report-upload { top: 6px; right: 6px; }
+    .report-footer { flex-direction: column-reverse; gap: 3px; padding-top: 0; border: 0; }
+    .report-submit { width: 100%; }
+  }
 </style>
 </head>
 <body data-mode="loading">
@@ -154,36 +267,98 @@
     <h1 id="title">Saveetha Engineering College</h1>
     <p id="subtitle">Thandalam / Chennai</p>
   </header>
-  <select id="places" aria-label="Explore campus grounds">
-    <option value="" disabled>Explore grounds</option>
-    <option value="entrance">College entrance</option>
-    <option value="lobby">College lobby</option>
-    <option value="classroom">Classroom</option>
-    <option value="lab">Computer lab</option>
-    <option value="upperGallery">First-floor gallery</option>
-    <option value="orangeCourt">Orange courtyard</option>
-    <option value="greyCourt">Garden courtyard</option>
-    <option value="wing">Rectangular wing</option>
-    <option value="secGate">College entrance gate</option>
-    <option value="canteenPath">Canteen walk &amp; benches</option>
-    <option value="drive">Palm avenue &amp; buses</option>
-    <option value="ahs">AHS building</option>
-    <option value="gallery">Open gallery</option>
-    <option value="yard">Petrol bunk</option>
-    <option value="grounds">Seating court</option>
-    <option value="theatre">Inner amphitheatre</option>
-    <option value="clock">Clock roundabout</option>
-    <optgroup label="Food and seating">
-      <option value="solai">Solai Hall ? interior</option>
-      <option value="secFood">Engineering canteen</option>
-      <option value="roadFood">Roadside food stalls</option>
-      <option value="drumFood">Drum seating court</option>
-      <option value="hostelFood">Hostel-side kiosks</option>
-      <option value="cafe">Engineering Cafe</option>
-      <option value="treeCanteen">Tree Canteen</option>
-    </optgroup>
-    <option value="court">University courtyard</option>
-  </select>
+  <div class="destinations">
+    <select id="places" aria-label="Explore campus grounds">
+      <option value="" disabled>Explore grounds</option>
+      <option value="entrance">College entrance</option>
+      <option value="lobby">College lobby</option>
+      <option value="classroom">Classroom</option>
+      <option value="lab">Computer lab</option>
+      <option value="upperGallery">First-floor gallery</option>
+      <option value="orangeCourt">Orange courtyard</option>
+      <option value="greyCourt">Garden courtyard</option>
+      <option value="wing">Rectangular wing</option>
+      <option value="secGate">College entrance gate</option>
+      <option value="canteenPath">Canteen walk &amp; benches</option>
+      <option value="drive">Palm avenue &amp; buses</option>
+      <option value="ahs">AHS building</option>
+      <option value="gallery">Open gallery</option>
+      <option value="yard">Petrol bunk</option>
+      <option value="grounds">Seating court</option>
+      <option value="theatre">Inner amphitheatre</option>
+      <option value="clock">Clock roundabout</option>
+      <optgroup label="Food and seating">
+        <option value="solai">Solai Hall ? interior</option>
+        <option value="secFood">Engineering canteen</option>
+        <option value="roadFood">Roadside food stalls</option>
+        <option value="drumFood">Drum seating court</option>
+        <option value="hostelFood">Hostel-side kiosks</option>
+        <option value="cafe">Engineering Cafe</option>
+        <option value="treeCanteen">Tree Canteen</option>
+      </optgroup>
+      <option value="court">University courtyard</option>
+    </select>
+    <button class="report" id="report-open" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7m5-1 4 4-10 10-5 1 1-5zM15 5l4 4"/></svg>Help us improve this place</button>
+  </div>
+  <dialog id="report-dialog" aria-labelledby="report-heading">
+    <div class="report-content">
+      <div class="report-heading">
+        <h2 id="report-heading">What looks different?</h2>
+        <button class="report-close" id="report-close" type="button" aria-label="Close report" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+      </div>
+      <form id="report-form">
+        <label class="report-place">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>
+          <input id="report-place" aria-label="Campus location" placeholder="Which place?" name="place" maxlength="100" required>
+        </label>
+        <textarea id="report-description" aria-labelledby="report-heading" name="description" rows="3" placeholder="Tell us what needs to change here." maxlength="2000" required></textarea>
+        <div id="report-by-tour">
+          <div class="report-pair">
+            <div>
+              <div class="report-label">Tour view</div>
+              <div class="report-tile">
+                <canvas id="report-view" aria-label="Current 3D tour view"></canvas>
+                <div id="report-screenshot-preview" class="report-previews"></div>
+                <label class="report-include" hidden><input id="report-include" type="checkbox">Include view</label>
+                <label class="report-upload" title="Choose a different tour screenshot">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+                  <input id="report-screenshot" aria-label="Upload a tour screenshot" type="file" accept="image/jpeg,image/png">
+                </label>
+              </div>
+            </div>
+            <div>
+              <div class="report-label">Campus photos</div>
+              <div class="report-tile">
+                <div id="report-photos-preview" class="report-previews"></div>
+                <label class="report-drop">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>
+                  <strong>Add photos</strong><small>Up to 3 photos</small>
+                  <input id="report-photos" type="file" accept="image/jpeg,image/png" multiple>
+                </label>
+              </div>
+            </div>
+          </div>
+          <p class="report-help">JPG or PNG, up to 10 MB each. Hide faces, IDs, plates and GPS data.</p>
+          <div class="report-credit-row">
+            <label for="report-credit" hidden>Public name</label>
+            <button type="button" class="report-option" id="report-add-name" aria-expanded="false" aria-controls="report-credit">+ Add my name</button>
+          </div>
+          <input id="report-credit" class="report-credit" aria-label="Public name or nickname" maxlength="60" autocomplete="off" placeholder="Public name or nickname" hidden>
+          <label class="report-consent"><input id="report-consent" type="checkbox" required>I can share this report and any photos publicly on GitHub.</label>
+        </div>
+        <div id="report-by-github" hidden>
+          GitHub will show you as the author. Your text goes into a draft. Attach photos there before you post.
+          <br><a id="report-save-view" download="campus-view.jpg" href="#">Save tour view</a>
+        </div>
+        <p id="report-status" class="report-status" role="status" aria-live="polite"></p>
+        <div class="report-footer">
+          <button type="button" class="report-option report-toggle" id="report-toggle" aria-controls="report-by-github" aria-expanded="false">Post from my GitHub account</button>
+          <button class="report-submit" data-template="https://github.com/Visalan-H/saveetha-campus-tour/issues/new?template=visual-report.yml" type="submit"><span>Submit report</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+        </div>
+      </form>
+      <p id="report-success" role="status" hidden></p>
+    </div>
+  </dialog>
   <nav class="views" aria-label="Choose a landmark">
     <button type="button" data-view="both" aria-pressed="false" title="Overview of both (1)"><span class="long">Campus</span><span class="short">Campus</span></button>
     <button type="button" data-view="ring" aria-pressed="false" title="University (2)"><span class="long">University</span><span class="short">University</span></button>
