@@ -111,6 +111,16 @@ export function buildCourtyards(B, tex, circles) {
             new THREE.Vector3(-h*Math.sin(a),.29,-h*Math.cos(a)).normalize(), [[0,0],[1,0],[1,1],[0,1]]);
         }
       }
+      // The 15 December ground-floor views also show occasional broad leaves
+      // among the narrow planting. Exact spacing within the bed is estimated.
+      for (let v=c.v0+2.3;v<c.v1-1.5;v+=3.2) {
+        for (let i=0;i<5;i++) {
+          const a=i*Math.PI*2/5, h=.75+(i%2)*.18;
+          const p=(r,y,offset)=>cyl(r,a,y,u,v).addScaledVector(radial(a+Math.PI/2),offset);
+          foliage.quad([p(.02,.54,-.025),p(.02,.54,.025),p(.24,.54+h,.13),p(.24,.54+h,-.13)],
+            new THREE.Vector3(-Math.sin(a),.3,-Math.cos(a)).normalize(), [[0,0],[1,0],[1,1],[0,1]]);
+        }
+      }
     }
     // Three separate raised beds align with the existing court trees.
     const du=(c.u1-c.u0)*.24, dv=(c.v1-c.v0)*.24;
@@ -141,8 +151,15 @@ export function buildCourtyards(B, tex, circles) {
               else { mark(x,y,.025,.075); mark(x,y+.09,.013,.025); }
             }
           }
-          box(stone,u-.9,u+.9,1.95,2,v-.9,v+.9);
+          box(rail,u-.91,u+.91,1.95,2,v-.91,v+.91);
           box(soil,u-.79,u+.79,2,2.01,v-.79,v+.79);
+          // Taper the leaves around the trunk within the upper rim.
+          for (let i=0; i<36; i++) {
+            const a = i*2.4, h = .24 + (i%5)*.05;
+            const leaf = (r,y,w) => cyl(r,a,y,u,v).addScaledVector(radial(a+Math.PI/2),w);
+            foliage.quad([leaf(.32,2,-.06),leaf(.32,2,.06),leaf(.68,2+h,.012),leaf(.68,2+h,-.012)],
+              new THREE.Vector3(-h*Math.sin(a),.36,-h*Math.cos(a)).normalize(), [[0,0],[1,0],[1,1],[0,1]]);
+          }
           circles.push({...blockToWorld(u,v),r:1.77});
         } else {
           box(planters,u-1.65,u+1.65,.04,.52,v-1.1,v+1.1);

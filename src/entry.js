@@ -144,17 +144,22 @@ function entranceFittings(entry) {
   ctx.textAlign = 'center'; ctx.fillStyle = '#f6d782'; ctx.font = 'bold 46px Arial';
   ctx.fillText('CENTRES OF EXCELLENCE',384,158);
   ctx.fillStyle = '#fff'; ctx.font = 'italic 34px Arial'; ctx.fillText('For Futuristic Learning',384,204);
-  const titles=['AI / ML','DRONE TECHNOLOGY','ROBOTICS','CYBER SECURITY','CLOUD COMPUTING','3D PRINTING','AR / VR','PHOTONICS','AI ENABLED PCB'];
-  const colors=['#272c57','#723146','#225773','#523659','#22455a','#743047'];
-  for(let i=0;i<titles.length;i++){
-    const x=22+(i%3)*244,y=235+Math.floor(i/3)*253;
-    const shade=ctx.createLinearGradient(x,y,x+226,y+212);
-    shade.addColorStop(0,colors[i%6]); shade.addColorStop(1,'#0a1021');
-    ctx.fillStyle=shade; ctx.fillRect(x,y,234,239);
-    ctx.strokeStyle='#aac6da66'; ctx.lineWidth=2;
-    for(let r=12;r<=54;r+=7){ctx.beginPath();ctx.ellipse(x+117,y+82,r,r*.55,i*.6+r*.05,0,Math.PI*2);ctx.stroke();}
-    ctx.fillStyle='#fff';ctx.font='bold 23px Arial';ctx.fillText(titles[i],x+117,y+183,220);
-    ctx.fillStyle='#c7d5d9';ctx.fillRect(x+89,y+205,56,5);
+  // The 15 December 2026 front view shows two columns of small panels.
+  // The distant photograph does not make every panel legible.
+  const titles = [
+    'AI / ML', 'AR / VR', 'INDUSTRIAL IOT', 'ARM MICRO CONTROLLER',
+    'BLOCKCHAIN', 'DRONE TECHNOLOGY', 'RENEWABLE ENERGY', 'BIG DATA ANALYTICS',
+    'CHIP DESIGN', 'FULL STACK DEVELOPMENT', 'CENTRE FOR GenAI', 'MOBILE APP DEV.',
+    '3D DESIGN & PRINTING', 'ELECTRIC VEHICLE', 'MEMS DESIGN', 'MICRO FLUIDICS',
+  ];
+  const colors = ['#272c57', '#723146', '#225773', '#523659', '#22455a', '#743047'];
+  for (let i = 0; i < titles.length; i++) {
+    const x = 22 + (i % 2) * 364, y = 225 + Math.floor(i / 2) * 96;
+    const shade = ctx.createLinearGradient(x, y, x + 348, y + 84);
+    shade.addColorStop(0, colors[i % colors.length]); shade.addColorStop(1, '#0a1021');
+    ctx.fillStyle = shade; ctx.fillRect(x, y, 348, 86);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 20px Arial';
+    ctx.fillText(titles[i], x + 174, y + 48, 320);
   }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   const board = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 5.35), new THREE.MeshStandardMaterial({ map, roughness: .7, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: .18 }));

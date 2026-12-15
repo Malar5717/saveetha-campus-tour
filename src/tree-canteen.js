@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { interlockingPavers } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The trees are supplied by the surrounding landscape, centered in these planters.
@@ -10,14 +9,13 @@ export const treeSeats = [
   {x:-7,z:11.1},{x:0,z:11.1},{x:7,z:11.1}
 ];
 
-function pavingTexture() {
-  const canvas = interlockingPavers();
-  // Bake the sheltered patches under the benches directly into the paving.
+function courtTexture() {
+  // The December 2026 ground-level field view shows dusty earth around the seats.
   const court=document.createElement('canvas');
   court.width=1200; court.height=1900;
   const ctx=court.getContext('2d');
-  for(let i=0;i<12;i++) for(let j=0;j<19;j++) ctx.drawImage(canvas,i*100,j*100,100,100);
-  // Fine, irregular dust gives the paved court a lived-in surface.
+  ctx.fillStyle='#b4a18a';
+  ctx.fillRect(0,0,court.width,court.height);
   let seed=9137;
   const rand=()=>{ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; };
   for(let i=0;i<1200;i++) {
@@ -42,9 +40,9 @@ function pavingTexture() {
 export function buildTreeCanteen() {
   const group = new THREE.Group(); group.name = 'Tree Canteen';
   const mats = {
-    paving:new THREE.MeshStandardMaterial({map:pavingTexture(),color:0xe6dbcc,roughness:1}),
+    paving:new THREE.MeshStandardMaterial({map:courtTexture(),roughness:1}),
     red:new THREE.MeshStandardMaterial({color:0x9d3027,roughness:.85}),
-    cap:new THREE.MeshStandardMaterial({color:0x453b34,roughness:.74}),
+    cap:new THREE.MeshStandardMaterial({color:0xa9a79d,roughness:.85}),
     coping:new THREE.MeshStandardMaterial({color:0xaf9c89,roughness:.8}),
     soil:new THREE.MeshStandardMaterial({color:0x887967,roughness:1}),
     wall:new THREE.MeshStandardMaterial({color:0xc6c3b9,roughness:.9}),
@@ -81,7 +79,7 @@ export function buildTreeCanteen() {
     const g=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
     g.rotateX(-Math.PI/2).translate(x,y,z); add(key,g);
   };
-  // Interlocking pavement; the building row occupies its far edge.
+  // The building row occupies the far edge of the court.
   box('paving',24,.08,38,0,.02,0);
   for(const {x,z} of treeSeats) {
     // Raised red octagonal tree pit with a pale top and a lower bench ring.

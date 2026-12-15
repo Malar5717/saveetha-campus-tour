@@ -29,7 +29,7 @@ function stoneTexture() {
       ctx.fillStyle = `rgb(${Math.round(222 * k)},${Math.round(208 * k)},${Math.round(184 * k)})`;
       ctx.fillRect(i * tile, j * tile, tile, tile);
       // The lobby footage shows dark square inserts in a pale polished floor.
-      if (i % 2 === 0 && j % 2 === 0) {
+      if (i % 2 === 0 && j === 0) {
         ctx.fillStyle = '#806c59';
         ctx.fillRect(i * tile + 8, j * tile + 8, tile - 16, tile - 16);
       }
@@ -119,6 +119,49 @@ function noticeTexture() {
   return canvasTexture(c, { repeat: false });
 }
 
+// December lobby pan, from the glazed side. Recreate the lettering without
+// importing the photographs or reproducing unreadable accreditation marks.
+function lobbyBanner(side) {
+  const c = makeCanvas(1024, 420);
+  const ctx = c.getContext('2d');
+  const bg = ctx.createLinearGradient(0, 0, 870, 420);
+  bg.addColorStop(0, side ? '#161722' : '#301d32');
+  bg.addColorStop(1, side ? '#242334' : '#70152f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, c.width, c.height);
+  const line = (text, x, y, size, width, color = '#fcf8ed') => {
+    ctx.fillStyle = color;
+    ctx.font = 'bold ' + size + 'px Arial';
+    ctx.fillText(text, x, y, width);
+  };
+  if (!side) {
+    ctx.fillStyle = '#a71d32';
+    ctx.fillRect(650, 55, 330, 58);
+    line('AUTONOMOUS', 667, 98, 40, 295);
+    line('SAVEETHA', 55, 117, 95, 570);
+    line('ENGINEERING COLLEGE', 55, 209, 82, 920);
+    ctx.fillStyle = '#e7e1d7';
+    ctx.fillRect(0, 246, 1024, 75);
+    line('SAVEETHA ENGINEERING COLLEGE', 45, 297, 40, 930, '#4b3134');
+    ctx.fillStyle = '#201e32';
+    ctx.fillRect(0, 338, 1024, 63);
+    line('INDUSTRY 5.0', 30, 382, 40, 270, '#f2d864');
+    line('Ready Curriculum Imparting 21st Century Skills', 321, 380, 29, 670);
+  } else {
+    const lines = side > 0
+      ? ['Flexi Learn', 'Learners can select', 'Subject, Faculty, Schedule', 'and Domain Electives']
+      : ['AI Supercomputing', 'NVIDIA DGX H100'];
+    lines.forEach((text, i) => line(text, 55, 108+i*82, i ? 55 : 74, 710, i ? '#fff' : '#f3de6d'));
+    ctx.strokeStyle = '#497696';
+    for (let i=0; i<8; i++) {
+      ctx.beginPath();
+      ctx.ellipse(868, 225, 112, 44, i*.4, 0, 2*Math.PI);
+      ctx.stroke();
+    }
+  }
+  return canvasTexture(c, {repeat:false});
+}
+
 function labelTexture(text, bg, fg) {
   const width = text.length > 20 ? 960 : 256;
   const c = makeCanvas(width, 80);
@@ -147,6 +190,7 @@ export function buildInterior(tex) {
   group.position.set(BLOCK.x, 0, BLOCK.z);
   group.rotation.y = -BLOCK.a;
 
+  const ivory = new MeshBuilder();
   const floor = new MeshBuilder();
   const ceiling = new MeshBuilder();
   const walls = new MeshBuilder();
@@ -167,7 +211,12 @@ export function buildInterior(tex) {
   const outline = [];
   for (let k = 0; k <= 48; k++) outline.push(at(L.r + 0.1, -phiBack + (2 * phiBack * k) / 48));
   fan(floor, outline, Y0 + 0.005, { su: 3.2 });
-  fan(ceiling, outline, L.ceiling, { su: 1.2, down: true });
+  fan(ivory, outline, L.ceiling, { down: true });
+  for (const r of [L.glassR-4.2, L.glassR-3.6, L.glassR-.55]) {
+    const angle = Math.asin(10 / r);
+    ringSolid({cx:D.u, cz:D.v, rIn:r-.22, rOut:r, y0:L.ceiling-.14, y1:L.ceiling,
+      th0:thOf(angle), th1:thOf(-angle), segments:36, faces:'ibo'}, ivory);
+  }
 
   const gap = Math.asin(3.35 / L.glassR);
   for (const [a, b] of [[-phiBack, -gap], [gap, phiBack]]) {
@@ -199,7 +248,6 @@ export function buildInterior(tex) {
   const fixtures = [];
   const yellow = new MeshBuilder();
   const frost = new MeshBuilder();
-  const ivory = new MeshBuilder();
   const notice = noticeTexture();
   const ledge = Y0 + 3.25;
   const pier = (u, v) => {
@@ -214,13 +262,21 @@ export function buildInterior(tex) {
   box(ivory, desk.u0-.08, desk.u1+.07, Y0+1.01, Y0+1.07, -desk.half-.05, desk.half+.05);
   box(dark, desk.u0+.04, desk.u0+.14, Y0+1.07, Y0+1.42, 1.6, 2.22);
   const back = desk.u0 - 1.85;
-  box(walls, back-.18, back, Y0, ledge, -desk.half, desk.half);
+  box(wood, back-.18, back, Y0, ledge, -desk.half, desk.half);
+  box(ivory, back, back+.09, Y0, ledge, -.8, .17);
+  box(ivory, back, back+.09, Y0, ledge, .4, .88);
+  plate(group, labelTexture('SAVEETHA', '#832b2e', '#fff3bb'), .94, .33, back+.1, Y0+2.14, -.31, Math.PI/2);
+  box(recesses, desk.u1+.07, desk.u1+.75, Y0+.009, Y0+.012, -4.1, 4.1);
   box(ivory, back-.2, desk.u1, ledge, ledge+.36, -10, 10);
   box(walls, back-.2, desk.u1-.08, ledge+.36, L.ceiling, -10, 10);
-  plate(group, labelTexture('SAVEETHA ENGINEERING COLLEGE', '#252536', '#faf8ed'),
-    6.6, 1.1, desk.u1, ledge+1.02, 0, Math.PI/2, .16);
-  box(dark, desk.u1, desk.u1+.05, ledge-.03, ledge+.32, -.45, .45);
-  box(frost, desk.u1+.05, desk.u1+.06, ledge, ledge+.28, -.4, .4);
+  const bannerBottom = ledge+.62;
+  const height = L.ceiling-bannerBottom;
+  for (const side of [-1, 0, 1]) {
+    plate(group, lobbyBanner(side), side ? 5.9 : 6.84, height,
+      desk.u1-.06, bannerBottom+height/2, side*7, Math.PI/2, .26);
+  }
+  box(dark, desk.u1, desk.u1+.08, ledge+.02, ledge+.54, -.4, .55);
+  box(frost, desk.u1+.08, desk.u1+.09, ledge+.055, ledge+.505, -.36, .51);
   const band = makeCanvas(1024, 80);
   const trim = band.getContext('2d');
   trim.fillStyle = '#f4e8c7';
@@ -235,14 +291,16 @@ export function buildInterior(tex) {
     trim.fill();
   }
   const frieze = canvasTexture(band, {repeat:false});
-  plate(group, frieze, 6.82, .45, desk.u1+.01, ledge+.21, 0, Math.PI/2, .22);
+  plate(group, frieze, 6.82, .62, desk.u1+.01, ledge+.31, 0, Math.PI/2, .22);
   for (const side of [-1, 1]) {
-    plate(group, frieze, 5.91, .45, desk.u1+.01, ledge+.21, side*7, Math.PI/2, .22);
-    const hub = side*1.85;
+    plate(group, frieze, 5.91, .62, desk.u1+.01, ledge+.31, side*7, Math.PI/2, .22);
+    const hub = side*2.14;
     box(ivory, back+.76, back+.81, ledge-.33, ledge, hub-.025, hub+.025);
     ringSolid({cx:back+.785, cz:hub, rOut:.112, y0:ledge-.41, y1:ledge-.33, faces:'bo', segments:10}, ivory);
     box(ivory, back+.72, back+.85, ledge-.4, ledge-.37, hub-.67, hub+.67);
   }
+  box(ivory, back+.76, back+.81, ledge-.33, ledge, -.025, .025);
+  box(ivory, back+.72, back+.85, ledge-.4, ledge-.37, -.67, .67);
   const directions = makeCanvas(1024, 96);
   const ctx = directions.getContext('2d');
   const signs = ['PRINCIPAL OFFICE','CAREER ENHANCEMENT','AI / ML','CLOUD COMPUTING'];
@@ -253,16 +311,18 @@ export function buildInterior(tex) {
     ctx.fillStyle = ['#57698b','#b46b42','#ad285e','#288466'][i];
     ctx.fillRect(i*width, 0, width, 96);
     ctx.fillStyle = '#fff';
-    ctx.fillText(title, (i+.5)*width, 56, width-12);
+    ctx.fillText(title, (i+.5)*width, 46, width-12);
+    ctx.fillRect(i*width, 75, width, 21);
+    ctx.fillStyle = '#393851';
+    ctx.fillText('\u2190', (i+.5)*width, 91);
   });
   const directory = canvasTexture(directions, { repeat: false });
   for (const side of [-1, 1]) {
     const v = side * (desk.half + .34);
     pier(desk.u1-.31, v);
-    box(wood, back, back+.09, Y0, ledge, v/2-1.39, v/2+1.39);
-    box(wood, desk.u0-.5, desk.u0-.12, Y0, Y0+2.28, v+side*.99-.53, v+side*.99+.53);
-    plate(group, notice, .84, 1.02, desk.u0-.11, Y0+1.46, v+side*.99, Math.PI/2);
-    fixtures.push(blockObb(desk.u0-.5, desk.u0-.1, v+side*.99-.53, v+side*.99+.53));
+    box(wood, desk.u1-.48, desk.u1-.10, Y0, Y0+2.28, v+side*.99-.53, v+side*.99+.53);
+    plate(group, notice, .84, 1.02, desk.u1-.09, Y0+1.46, v+side*.99, Math.PI/2);
+    fixtures.push(blockObb(desk.u1-.48, desk.u1-.09, v+side*.99-.53, v+side*.99+.53));
     // Glass-fronted bays flank the timber backdrop. Keep a cross aisle
     // behind reception for the illustrative classroom and lab connection.
     const a = side * 7.7;
@@ -283,14 +343,28 @@ export function buildInterior(tex) {
     box(recesses, 48.8, 55.12, Y0, L.ceiling, rear-.1, rear+.1);
     box(walls, 48.8, 49, Y0, L.ceiling, from, to);
     box(wood, 52.9, 53.04, Y0, ledge, from, to);
-    box(walls, 48.8, 56.94, ledge+1.86, L.ceiling, end-.18, end+.18);
-    box(ceiling, 48.8, 56.94, ledge+1.85, ledge+1.86, end-.24, end+.24);
+
+
     for (let i=0; i<3; i++) {
       const z = inner + side * (.45+i*.88);
       box(steel, 49, 49.08, Y0, ledge, z-.04, z+.04);
       box(wood, 52.82, 52.9, Y0, ledge, z-.035, z+.035);
     }
-    box(ceiling, 48.8, 55.12, ledge, ledge+.1, from, to);
+    // The side gallery runs back from the rail to the shaded return.
+    // Clip its outer edge to the glass instead of crossing the facade.
+    const gallery = [[48.8, inner]];
+    for (let i=0; i<=12; i++) {
+      const z = inner + (rear-inner)*i/12;
+      gallery.push([D.u+Math.sqrt(L.glassR**2-z**2), z]);
+    }
+    gallery.push([48.8, rear]);
+    fan(ivory, gallery, ledge, {down:true});
+    fan(ivory, gallery, ledge+.17);
+    const startAngle = Math.asin(inner/L.glassR);
+    const endAngle = Math.asin(rear/L.glassR);
+    ringSolid({cx:D.u, cz:D.v, rIn:L.glassR-.13, rOut:L.glassR-.08,
+      th0:thOf(Math.max(startAngle,endAngle)), th1:thOf(Math.min(startAngle,endAngle)),
+      segments:12, y0:ledge+.17, y1:L.ceiling, faces:'i'}, recesses);
     box(lights, 50.87, 51.08, ledge-.02, ledge, end*1.13-.1, end*1.13+.1);
     fixtures.push(blockObb(48.8,55.12,rear-.1,rear+.1), blockObb(48.8,49,from,to),
       blockObb(52.9,53.04,from,to));
@@ -302,14 +376,14 @@ export function buildInterior(tex) {
     }
     box(ivory, back, 57.3, ledge, ledge+.26, end-.53, end+.53);
     for (let i=0; i<4; i++) {
-      const y = ledge+.36+i*.27;
+      const y = ledge+.4+i*.31;
       box(steel, back, 57.25, y, y+.035, end-.03, end+.03);
     }
     for (let u=back+.5; u<57.3; u+=1.43) {
-      box(steel, u-.025, u+.025, ledge+.26, ledge+1.19, end-.03, end+.03);
+      box(steel, u-.025, u+.025, ledge+.26, ledge+1.34, end-.03, end+.03);
     }
     const yaw = side > 0 ? Math.PI : 0;
-    plate(group, directory, 7.55, .64, 53.35, ledge+.08, end-side*.54, yaw, .16);
+    plate(group, directory, 7.55, .82, 53.35, ledge+.18, end-side*.54, yaw, .16);
     if (side < 0) plate(group, labelTexture('ADMISSION OFFICE', '#a62538', '#fff'),
       2.65, .52, 51.22, ledge-.54, end+.55, yaw, .24);
 
@@ -556,9 +630,9 @@ export function buildInterior(tex) {
   const parts = [
     [pots, std({ color: '#a34d30' }), 'cabinet-planters', false],
     [recesses, std({ color: '#654636', emissive: '#362418' }), 'lobby-recesses', true],
-    [yellow, std({ color: '#c5a552', roughness: .62 }), 'reception-panels', true],
-    [ivory, std({ color: '#fff9ee', roughness: .6 }), 'reception-trim', true],
-    [frost, std({ color: '#9cbeb8', roughness: .54 }), 'lobby-frosted-glass', true],
+    [yellow, std({ color: '#d3b451', emissive: '#57461e', roughness: .62 }), 'reception-panels', true],
+    [ivory, std({ color: '#fff9ee', emissive: '#68625b', roughness: .6 }), 'reception-trim', true],
+    [frost, std({ color: '#b6cdc3', emissive: '#59665e', roughness: .54 }), 'lobby-frosted-glass', true],
     [chair, std({color:'#99393a',emissive:'#381416'}), 'lab-chairs', false],
     [laminate,std({color:'#ddaf78',emissive:'#57391e'}),'lab-partitions',true],
     [screens,std({color:'#1a2732',roughness:.27,emissive:'#0c151e'}),'lab-displays',false],
