@@ -749,7 +749,7 @@ export function facade({
       }
     }
   }
-  return { map: tex(c), rm: tex(rm, { srgb: false }), em: tex(em) };
+  return { map: tex(c), rm: tex(rm, { srgb: false }), em: tex(em), layout: { cols, rows } };
 }
 
 export function solarPanel() {

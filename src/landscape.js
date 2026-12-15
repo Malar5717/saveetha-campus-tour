@@ -391,7 +391,8 @@ function addPond(scene, tex, obbs) {
   const ripples = tex.paving.bump.clone();
   ripples.repeat.set(0.45, 3);
   const water = new THREE.Mesh(plane, new THREE.MeshStandardMaterial({
-    color: '#687e68', roughness: 0.24, metalness: 0.12, bumpMap: ripples, bumpScale: 0.05,
+    // Still water: a dark, smooth surface that mirrors the sky probe.
+    color: '#3f5249', roughness: 0.05, metalness: 0, bumpMap: ripples, bumpScale: 0.012, envMapIntensity: 1.8,
   }));
   water.position.y = .044;
   water.receiveShadow = true;

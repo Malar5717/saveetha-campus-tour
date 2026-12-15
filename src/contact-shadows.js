@@ -72,11 +72,33 @@ export function campusRenderer(renderer, scene, camera, enabled) {
         return min(.56, occlusion * .17) * (1. - smoothstep(45., 125., -p.z));
       }
 
+      // Cavity: neighbours that fall away behind the surface mark a convex
+      // edge, neighbours in front mark a crease. Lifting the first and
+      // darkening the second makes hard box edges read as slightly rounded.
+      float cavity(vec3 p, vec3 n) {
+        vec2 px = 1.5 / resolution;
+        vec3 l = viewPosition(coord - vec2(px.x, 0.)), r = viewPosition(coord + vec2(px.x, 0.));
+        vec3 d = viewPosition(coord - vec2(0., px.y)), u = viewPosition(coord + vec2(0., px.y));
+        float tol = .03 * -p.z;
+        float k = 0.;
+        if (abs(l.z - p.z) < tol && abs(r.z - p.z) < tol) k += dot((l + r) * .5 - p, n);
+        if (abs(d.z - p.z) < tol && abs(u.z - p.z) < tol) k += dot((d + u) * .5 - p, n);
+        float footprint = -p.z * 3. / (resolution.y * projection[1][1]);
+        // Depth precision leaves small false responses on flat faces; only
+        // a clear fold counts as an edge.
+        float c = clamp(k / footprint, -1., 1.);
+        return sign(c) * smoothstep(.35, .9, abs(c));
+      }
+
       void main() {
         vec3 p = viewPosition(coord);
         vec3 n = normalize(cross(dFdx(p), dFdy(p)));
         vec3 light = texture2D(image, coord).rgb;
-        if (-p.z < 125.) light *= 1. - contact(p, n) * strength;
+        if (-p.z < 125.) {
+          light *= 1. - contact(p, n) * strength;
+          float c = cavity(p, n) * (1. - smoothstep(30., 90., -p.z));
+          light *= 1. + .22 * max(-c, 0.) - .18 * max(c, 0.);
+        }
         // Cap the sun disc so its bloom stays a glow instead of a white-out.
         gl_FragColor = vec4(min(light, vec3(32.)), 1.);
       }

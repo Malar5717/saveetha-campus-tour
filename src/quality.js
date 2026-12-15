@@ -1,7 +1,7 @@
 const TIERS = {
   low: { pixelRatio: 1, shadowMap: 1024, texture: 512, antialias: false, foliage: 0.45, grass: 900, aniso: 2 },
   mid: { pixelRatio: 1.25, shadowMap: 2048, texture: 1024, antialias: true, foliage: 0.75, grass: 2200, aniso: 4 },
-  high: { pixelRatio: 1.75, shadowMap: 2048, texture: 1024, antialias: true, foliage: 1, grass: 4000, aniso: 8 },
+  high: { pixelRatio: 1.75, shadowMap: 4096, texture: 1024, antialias: true, foliage: 1, grass: 14000, aniso: 8 },
 };
 
 export function pickQuality({ mobile = false, dpr = 1, cores = 4, memory = 4, override = null } = {}) {
