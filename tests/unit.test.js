@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
-import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb } from '../src/site.js';
+import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
@@ -330,4 +330,15 @@ test('frame governor lowers resolution when frames drop and recovers', () => {
   for (let i = 0; i < 200; i++) up = gov.sample(1 / 60) ?? up;
   assert.ok(up > r);
   assert.ok(gov.ratio <= q.maxPixelRatio);
+});
+
+test('SEC fountain sits on lawn behind the sign, clear of paths, building and trees', () => {
+  const f = SEC_FOUNTAIN, rim = [];
+  for (let i = 0; i < 16; i++) rim.push(blockToWorld(f.u + f.r * Math.cos(i * Math.PI / 8), f.v + f.r * Math.sin(i * Math.PI / 8)));
+  for (const p of [blockToWorld(f.u, f.v), ...rim]) assert.ok(!onPaved(p.x, p.z) && !onRoad(p.x, p.z) && !onBuilding(p.x, p.z, .3));
+  // The sign stands at u 75 and is 1.1 m deep; keep a gap behind it.
+  assert.ok(75 - .55 - (f.u + f.r) > .5);
+  const { trunks } = planSite(pickQuality({ override: 'high' }));
+  const c = blockToWorld(f.u, f.v);
+  assert.ok(trunks.every(t => Math.hypot(t.x - c.x, t.z - c.z) > f.r + (t.r || 0) + .3));
 });
