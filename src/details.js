@@ -269,7 +269,13 @@ function crossings(scene) {
     const p = blockToWorld(u, v);
     bars.push(new THREE.PlaneGeometry(du, dv).rotateX(-Math.PI / 2).rotateY(-BLOCK.a).translate(p.x, 0.06, p.z));
   };
-  for (let u = 81.6; u < 88.6; u += 0.9) add(u, 0, 0.45, 5);
+  // The avenue crossing runs square to the avenue, across the drive at the avenue mouth.
+  const start = avenuePoint(0), ahead = avenuePoint(1);
+  const heading = Math.atan2(ahead.z - start.z, ahead.x - start.x);
+  for (let i = 0; i < 8; i++) {
+    const p = avenuePoint(1 + i * 0.9);
+    bars.push(new THREE.PlaneGeometry(0.45, 6.4).rotateX(-Math.PI / 2).rotateY(-heading).translate(p.x, 0.065, p.z));
+  }
   for (let v = 58.5; v < 65.8; v += 0.9) add(120, v, 6, 0.45);
   const mat = new THREE.MeshStandardMaterial({ color: '#e9e6dc', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 });
   const m = mesh(mergeGeometries(bars), mat, { name: 'crossings', cast: false });
