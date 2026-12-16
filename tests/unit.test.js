@@ -14,6 +14,8 @@ import { WalkControls } from '../src/walk.js';
 import { PerspectiveCamera } from 'three';
 import { valueNoise } from '../src/textures.js';
 import { rng } from '../src/rng.js';
+import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
+import { buildTemple, buildEntranceArch } from '../src/temple.js';
 import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
 import { carMeshes } from '../src/cars.js';
 
@@ -466,6 +468,25 @@ test('value noise wraps whole periods exactly like a true modulo, below zero too
   }
 });
 
+test('free roam lets the camera zoom close to any building and see the whole campus', () => {
+  const f = VIEWS.free;
+  assert.ok(f && f.min <= 10 && f.max >= VIEWS.both.max, 'free roam zoom range');
+  assert.ok(!f.walkFirst && !SPAWN.free, 'free roam is an aerial view');
+  assert.ok(f.fog[1] >= 1200, 'fog keeps distant buildings visible');
+});
+
+test('panning keeps the orbit centre inside the campus', async () => {
+  const { keepTargetInside } = await import('../src/views.js');
+  const { BOUND } = await import('../src/site.js');
+  const inside = { x: 100, z: -50 }, cam = { x: 150, y: 80, z: 0 };
+  assert.equal(keepTargetInside(inside, cam, BOUND), false);
+  assert.deepEqual([inside, cam], [{ x: 100, z: -50 }, { x: 150, y: 80, z: 0 }]);
+  const out = { x: BOUND.maxX + 300, z: BOUND.minZ - 40 }, cam2 = { x: out.x + 20, y: 60, z: out.z + 30 };
+  assert.equal(keepTargetInside(out, cam2, BOUND), true);
+  assert.deepEqual(out, { x: BOUND.maxX, z: BOUND.minZ });
+  assert.deepEqual(cam2, { x: BOUND.maxX + 20, y: 60, z: BOUND.minZ + 30 }, 'the camera keeps its offset');
+});
+
 test('no shrubs or flowers stand on the palm avenue road', () => {
   const dx = (GATE.x - AVENUE_START.x) / AVENUE_LENGTH, dz = (GATE.z - AVENUE_START.z) / AVENUE_LENGTH;
   for (const override of ['low', 'high']) {
@@ -501,4 +522,44 @@ test('both orange flanks beside the drum are solid and the lobby corridor stays 
     assert.ok(['lobby', 'corridor'].includes(interiorAt(u, v)), 'left the lobby or corridor at ' + u.toFixed(1));
   }
   assert.ok(Math.hypot(p.x - to.x, p.z - to.z) < 0.01, 'the corridor is blocked');
+});
+
+test('the temple terrace and its east steps carry walkers up and down', () => {
+  const t = TEMPLE, half = t.half * t.size, floor = t.floor * t.size, run = t.steps * t.tread * t.size;
+  assert.equal(templeHeight(t.x, t.z), floor);
+  assert.equal(templeHeight(t.x + half - 0.1, t.z + half - 0.1), floor);
+  assert.equal(templeHeight(t.x - half - 1, t.z), 0);
+  let last = floor;
+  for (let d = 0.05; d < run; d += t.tread * t.size) {
+    const h = templeHeight(t.x + half + d, t.z);
+    assert.ok(h < last && h >= 0, 'step at ' + d.toFixed(2) + ' m');
+    last = h;
+  }
+  assert.equal(templeHeight(t.x + half + run + 0.1, t.z), 0);
+});
+
+test('no trees or planting grow on the temple terrace or under the arches', () => {
+  for (const override of ['low', 'high']) {
+    const site = planSite(pickQuality({ override }));
+    for (const p of [...site.trunks, ...site.shrubs, ...site.flowers, ...site.palms, ...site.trees]) {
+      const half = TEMPLE.half * TEMPLE.size + 1;
+      assert.ok(!(Math.abs(p.x - TEMPLE.x) < half && Math.abs(p.z - TEMPLE.z) < half), override + ' planting on the temple');
+      assert.ok(!(Math.abs(p.x - ENTRANCE_ARCH.x) < 11 && Math.abs(p.z - ENTRANCE_ARCH.z) < ENTRANCE_ARCH.divider), override + ' planting on the gate or its divider');
+    }
+  }
+});
+
+test('temple and arch colliders keep spawns, the steps and the temple path clear', () => {
+  const map = { map: null, bump: null };
+  const tex = { concrete: map, paint: map };
+  const world = { circles: [], boxes: [], obbs: [...buildTemple(tex).obbs, ...buildEntranceArch(tex).obbs], arcs: [] };
+  const clear = (x, z) => { const p = { x, z }; resolve(p, 0.3, world); return Math.hypot(p.x - x, p.z - z) < 1e-6; };
+  for (const [name, s] of Object.entries(SPAWN)) assert.ok(clear(s.x, s.z), name + ' spawn is inside a temple or arch collider');
+  const t = TEMPLE;
+  for (let x = t.x + 2; x < 40; x += 0.5) assert.ok(clear(x, t.z), 'blocked at ' + x);
+  // Both carriageways run clear under the canopy, past the open gates.
+  const a = ENTRANCE_ARCH;
+  for (const x of [a.x - a.lane, a.x + a.lane]) for (let z = a.z - 12; z <= a.z + 12; z += 0.5) assert.ok(clear(x, z), 'gate lane blocked at ' + x + ',' + z);
+  assert.ok(!clear(a.x, a.z), 'the divider is solid');
+  for (const x of [a.x - a.lane, a.x + a.lane]) assert.ok(onRoad(x, a.z, 0), 'no road under the lane at ' + x);
 });
