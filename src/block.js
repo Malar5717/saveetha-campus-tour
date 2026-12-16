@@ -57,6 +57,31 @@ function wingWindows(group, loop, B) {
   group.add(windows);
 }
 
+// The block's own colliders: walls, flanks, garden rails, ramp rails, entrance
+// pots and drum columns. They need no DOM, so tests check the set buildBlock uses.
+export function blockColliders() {
+  const B = BLOCK, D = B.drum, garden = B.courts[0];
+  // The wing behind the drum holds the walkable corridor; the interior supplies its walls.
+  const obbs = B.wings.filter((w) => !(w.u0 === 23 && w.u1 === 41))
+    .flatMap(w=>w.u0===-70 ? galleryObbs() : [blockObb(w.u0,w.u1,w.v0,w.v1)]);
+  obbs.push(...flankObbs());
+  for(const u of [garden.u0+.45,garden.u1-.45])
+    obbs.push(blockObb(u-.42,u+.42,garden.v0+1,garden.v1-1));
+  for (const x of [COLLEGE_ENTRY.rampX0,COLLEGE_ENTRY.rampX1]) {
+    const v=D.v-x;
+    obbs.push(blockObb(COLLEGE_ENTRY.originU+COLLEGE_ENTRY.landingEnd,COLLEGE_ENTRY.originU+COLLEGE_ENTRY.outerEnd,v-.05,v+.05));
+  }
+  const circles=[];
+  for (const x of COLLEGE_ENTRY.potCenters) {
+    circles.push({ ...blockToWorld(COLLEGE_ENTRY.originU + COLLEGE_ENTRY.potDepth, -x), r: .235 });
+  }
+  for(let i=0;i<D.columns;i++){
+    const phi=-D.half+.06+i*(2*D.half-.12)/(D.columns-1);
+    circles.push({...blockToWorld(D.u+D.colR*Math.cos(phi),D.v+D.colR*Math.sin(phi)),r:.52});
+  }
+  return { obbs, circles };
+}
+
 export function buildBlock(tex) {
   const B = BLOCK;
   const H = B.height;
@@ -68,11 +93,6 @@ export function buildBlock(tex) {
   const roof = new MeshBuilder();
   const trim = new MeshBuilder();
   const fac = { su: 12, sv: 4 * B.floorH };
-  // The wing behind the drum holds the walkable corridor; the interior supplies its walls.
-  const obbs = B.wings.filter((w) => !(w.u0 === 23 && w.u1 === 41))
-    .flatMap(w=>w.u0===-70 ? galleryObbs() : [blockObb(w.u0,w.u1,w.v0,w.v1)]);
-  obbs.push(...flankObbs());
-
   const fp = footprint([...B.flanks, ...B.wings]);
   const perimeter = fp.loops.find(l=>l.some(e=>e.a[0]===-70));
   wingWindows(group,perimeter,B);
@@ -104,9 +124,6 @@ export function buildBlock(tex) {
   }
 
   const beds=[];
-  const garden=B.courts[0];
-  for(const u of [garden.u0+.45,garden.u1-.45])
-    obbs.push(blockObb(u-.42,u+.42,garden.v0+1,garden.v1-1));
   group.add(buildCourtyards(B, tex, beds));
   const drum = buildDrum(B.drum, H, tex, roof);
   panels.push(...drum.panels);
@@ -126,17 +143,7 @@ export function buildBlock(tex) {
   doors.position.set(COLLEGE_ENTRY.originU,.45,D.v);
   group.add(doors);
   const inside = buildInterior(tex);
-  const circles=[...inside.colliders.circles,...beds];
-  for (const x of COLLEGE_ENTRY.potCenters) {
-    circles.push({ ...blockToWorld(COLLEGE_ENTRY.originU + COLLEGE_ENTRY.potDepth, -x), r: .235 });
-  }
-  for (const x of [COLLEGE_ENTRY.rampX0,COLLEGE_ENTRY.rampX1]) {
-    const v=D.v-x;
-    obbs.push(blockObb(COLLEGE_ENTRY.originU+COLLEGE_ENTRY.landingEnd,COLLEGE_ENTRY.originU+COLLEGE_ENTRY.outerEnd,v-.05,v+.05));
-  }
-  for(let i=0;i<D.columns;i++){
-    const phi=-D.half+.06+i*(2*D.half-.12)/(D.columns-1);
-    circles.push({...blockToWorld(D.u+D.colR*Math.cos(phi),D.v+D.colR*Math.sin(phi)),r:.52});
-  }
-  return { group, interior: inside.group, colliders: { obbs: [...obbs, ...inside.colliders.obbs], circles, arcs: inside.colliders.arcs } };
+  const shell = blockColliders();
+  const circles=[...inside.colliders.circles,...beds,...shell.circles];
+  return { group, interior: inside.group, colliders: { obbs: [...shell.obbs, ...inside.colliders.obbs], circles, arcs: inside.colliders.arcs } };
 }
