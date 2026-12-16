@@ -79,6 +79,19 @@ export const OBSTACLES = [
   { x: 88, z: 131, r: 28, h: 56 },
 ];
 
+// Keeps the orbit centre inside the campus. The camera moves by the same
+// amount, so panning stops at the edge instead of drifting off the map.
+export function keepTargetInside(target, pos, bound) {
+  const x = Math.min(bound.maxX, Math.max(bound.minX, target.x));
+  const z = Math.min(bound.maxZ, Math.max(bound.minZ, target.z));
+  if (x === target.x && z === target.z) return false;
+  pos.x += x - target.x;
+  pos.z += z - target.z;
+  target.x = x;
+  target.z = z;
+  return true;
+}
+
 export function clampCamera(pos, obstacles, minY = 4) {
   let moved = false;
   if (pos.y < minY) {

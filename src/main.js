@@ -19,7 +19,7 @@ import { WalkControls } from './walk.js';
 import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS } from './site.js';
 import { move, resolve } from './collision.js';
-import { VIEWS, OBSTACLES, clampCamera } from './views.js';
+import { VIEWS, OBSTACLES, clampCamera, keepTargetInside } from './views.js';
 
 const $ = (id) => document.getElementById(id);
 const status = (window.__campus = { ready: false, mode: 'loading', errors: [] });
@@ -406,23 +406,29 @@ function boot() {
     camera.position.sub(orbit.target).multiplyScalar(factor).add(orbit.target);
     orbit.update();
   }
-  // In free roam a double-click or double-tap glides the orbit centre to that
-  // spot on the ground, so any building can be circled and zoomed into.
+  // In free roam a double-click or double-tap glides the orbit centre to the
+  // building, tree or ground under the pointer, so any of them can be circled.
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   let glide = null, tap = null, lastTap = null;
   function centreOn(clientX, clientY) {
     if (mode !== 'aerial' || view !== 'free') return;
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
-    const hit = ray.ray.intersectPlane(ground, new THREE.Vector3());
+    const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+    const solid = ray.intersectObjects(scene.children, true).find((h) => !h.object.isSky && shown(h.object));
+    const hit = solid ? solid.point : ray.ray.intersectPlane(ground, new THREE.Vector3());
     if (!hit) return;
+    hit.y = Math.max(0, hit.y);
     hit.x = Math.min(BOUND.maxX, Math.max(BOUND.minX, hit.x));
     hit.z = Math.min(BOUND.maxZ, Math.max(BOUND.minZ, hit.z));
     orbit.autoRotate = false;
     glide = { from: orbit.target.clone(), to: hit, t: 0 };
   }
-  canvas.addEventListener('pointerdown', (e) => { tap = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  // Mice use the browser's own double-click; touch screens count two quick taps.
+  canvas.addEventListener('dblclick', (e) => centreOn(e.clientX, e.clientY));
+  canvas.addEventListener('pointerdown', (e) => { tap = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; });
   canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
     const now = performance.now();
     if (!tap || now - tap.t > 300 || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) { tap = null; return; }
     if (lastTap && now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
@@ -552,6 +558,7 @@ function boot() {
     else if (mode === 'aerial') {
       stepGlide(dt);
       orbit.update(dt);
+      if (view !== 'solai' && keepTargetInside(orbit.target, camera.position, BOUND)) orbit.update();
       if (clampCamera(camera.position, view==='solai'||view==='theatre' ? [] : OBSTACLES)) orbit.update();
     }
     walk.update(dt);
