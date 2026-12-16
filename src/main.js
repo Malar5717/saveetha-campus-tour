@@ -12,6 +12,7 @@ import { buildLandscape } from './landscape.js';
 import { diningPoint } from './food-sites.js';
 import { buildFoodCourts } from './food-courts.js';
 import { buildCampusFeatures } from './campus-features.js';
+import { buildTemple, buildEntranceArch } from './temple.js';
 import { buildVegetation, windTime } from './vegetation.js';
 import { setupReport } from './report.js';
 import { WalkControls } from './walk.js';
@@ -118,6 +119,8 @@ function boot() {
   const food = buildFoodCourts(scene, tex);
   const features = buildCampusFeatures(tex);
   scene.add(features.group);
+  const temple = buildTemple(tex), arch = buildEntranceArch(tex);
+  scene.add(temple.group, arch.group);
   const layout = planSite(q);
   layout.trees.push(...food.trees);
   buildVegetation(scene, tex, layout, q);
@@ -143,7 +146,7 @@ function boot() {
   const world = {
     circles: [...ring.colliders.circles, ...block.colliders.circles, ...ahs.circles, ...layout.trunks, ...food.circles, ...features.colliders.circles],
     boxes: [...land.colliders.boxes, ...food.boxes],
-    obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs],
+    obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
     arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
     bound: BOUND,
   };

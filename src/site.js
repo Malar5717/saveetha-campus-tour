@@ -264,6 +264,28 @@ export const COURT_PATH = {a:{x:140,z:-112},b:{x:140,z:-92},w:3};
 
 export const PARKING = { x0: -190, x1: -60, z0: 106, z1: 166, rows: [[108, 113], [120, 125], [127, 132], [139, 144], [146, 151], [158, 163]], islands: [126, 145] };
 
+// Arulmigu Bala Murugan Temple, south-west of the clock roundabout beside the
+// main approach. Google Maps places it south-west of the roundabout, and street
+// photos from June 2022 and November 2026 show a raised granite terrace, small
+// stone shrines and a tall statue on a pedestal. Size and height are estimates.
+// Dimensions are in design metres and scaled by size; the steps face east.
+export const TEMPLE = { x: 18, z: 252, size: 0.7, half: 13, floor: 1.2, steps: 8, tread: 0.35, stepHalf: 3 };
+// Twin pointed arches over the main approach south of the clock roundabout,
+// just past the walkable edge. The form follows a user-supplied photo; the
+// exact position is unverified.
+export const ENTRANCE_ARCH = { x: 44, z: 270, span: 7.6, band: 1.1, depth: 1.4, rise: 9.6 };
+
+// Ground height on the temple terrace and its east steps, or 0 elsewhere.
+export function templeHeight(x, z) {
+  const t = TEMPLE, east = (x - t.x) / t.size, south = (z - t.z) / t.size;
+  if (Math.abs(east) <= t.half && Math.abs(south) <= t.half) return t.floor * t.size;
+  const out = east - t.half;
+  if (out > 0 && out < t.steps * t.tread && Math.abs(south) <= t.stepHalf) {
+    return t.floor * t.size * (t.steps - Math.ceil(out / t.tread)) / t.steps;
+  }
+  return 0;
+}
+
 export const PAVED = [
   {kind:'strip',a:AVENUE_START,b:avenuePoint(AVENUE_LENGTH+25),w:8,surface:'avenue'},
   {kind:'strip',a:avenuePoint(AVENUE_LENGTH+16,-68),b:avenuePoint(AVENUE_LENGTH+16,88),w:9},
@@ -292,6 +314,8 @@ export const PAVED = [
   { kind: 'block', u0: BIKES.u0 - 1, u1: BIKES.u1 + 1, v0: 67, v1: 72.4 },
   { kind: 'strip', ...COURT_PATH },
   { kind: 'disc', x: GALLERY.x, z: GALLERY.z, r: GALLERY.r, tint: 'red' },
+  // Path from the temple steps to the approach road.
+  { kind: 'strip', a: { x: TEMPLE.x + (TEMPLE.half + TEMPLE.steps * TEMPLE.tread) * TEMPLE.size, z: TEMPLE.z }, b: { x: 40, z: TEMPLE.z }, w: 2.2 },
 ];
 
 // Surrounding blocks, traced by eye on Esri Wayback imagery captured 4 March
@@ -556,6 +580,8 @@ export const SEC_FOUNTAIN = { u: 70.6, v: -12, r: 2.5 };
 function reservedForLandmark(x,z,pad=0) {
   if (Math.abs(x-85)<5+pad && z>82-pad && z<108+pad) return true;
   if (inFoodSite(x,z,pad) || Math.hypot(x-44,z-239)<8+pad) return true;
+  if (Math.abs(x-TEMPLE.x)<TEMPLE.half*TEMPLE.size+4+pad && Math.abs(z-TEMPLE.z)<TEMPLE.half*TEMPLE.size+1.5+pad) return true;
+  if (Math.abs(x-ENTRANCE_ARCH.x)<14+pad && Math.abs(z-ENTRANCE_ARCH.z)<2+pad) return true;
   if (Math.hypot(x,z)<(z<=0?21:10)+pad) return true;
   const {u,v}=worldToBlock(x,z);
   if (Math.hypot(u-SEC_FOUNTAIN.u, v-SEC_FOUNTAIN.v) < SEC_FOUNTAIN.r+1+pad) return true;
