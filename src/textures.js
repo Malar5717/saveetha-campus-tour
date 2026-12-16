@@ -3,7 +3,10 @@ import { rng } from './rng.js';
 
 export { rng };
 
-function valueNoise(seed, size = 256) {
+// Periods are whole numbers of cells, so wrap with int32 remainders. Engines
+// run a floating-point remainder far slower, and this lookup runs several
+// times per sample for every texel of every generated texture.
+export function valueNoise(seed, size = 256) {
   const r = rng(seed);
   const g = new Float32Array(size * size);
   for (let i = 0; i < g.length; i++) g[i] = r();
@@ -12,12 +15,14 @@ function valueNoise(seed, size = 256) {
     const yi = Math.floor(y);
     const fx = x - xi;
     const fy = y - yi;
-    const mx = Math.min(wx, size);
-    const my = Math.min(wy, size);
-    const x0 = ((xi % mx) + mx) % mx;
-    const y0 = ((yi % my) + my) % my;
-    const x1 = (x0 + 1) % mx;
-    const y1 = (y0 + 1) % my;
+    const mx = Math.min(wx, size) | 0;
+    const my = Math.min(wy, size) | 0;
+    let x0 = (xi | 0) % mx;
+    let y0 = (yi | 0) % my;
+    if (x0 < 0) x0 += mx;
+    if (y0 < 0) y0 += my;
+    const x1 = x0 + 1 === mx ? 0 : x0 + 1;
+    const y1 = y0 + 1 === my ? 0 : y0 + 1;
     const a = g[y0 * size + x0];
     const b = g[y0 * size + x1];
     const c = g[y1 * size + x0];

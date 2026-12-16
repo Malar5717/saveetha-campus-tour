@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
-import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb } from '../src/site.js';
+import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
@@ -11,6 +11,8 @@ import { treePoint, inFoodSite } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
 import { WalkControls } from '../src/walk.js';
 import { PerspectiveCamera } from 'three';
+import { valueNoise } from '../src/textures.js';
+import { rng } from '../src/rng.js';
 
 test('the straight engineering avenue is paved and clear between both planted verges',()=>{
   const lane=PAVED.filter(s=>s.surface==='avenue');
@@ -330,4 +332,58 @@ test('frame governor lowers resolution when frames drop and recovers', () => {
   for (let i = 0; i < 200; i++) up = gov.sample(1 / 60) ?? up;
   assert.ok(up > r);
   assert.ok(gov.ratio <= q.maxPixelRatio);
+});
+
+test('SEC fountain sits on lawn behind the sign, clear of paths, building and trees', () => {
+  const f = SEC_FOUNTAIN, rim = [];
+  for (let i = 0; i < 16; i++) rim.push(blockToWorld(f.u + f.r * Math.cos(i * Math.PI / 8), f.v + f.r * Math.sin(i * Math.PI / 8)));
+  for (const p of [blockToWorld(f.u, f.v), ...rim]) assert.ok(!onPaved(p.x, p.z) && !onRoad(p.x, p.z) && !onBuilding(p.x, p.z, .3));
+  // The sign stands at u 75 and is 1.1 m deep; keep a gap behind it.
+  assert.ok(75 - .55 - (f.u + f.r) > .5);
+  const { trunks } = planSite(pickQuality({ override: 'high' }));
+  const c = blockToWorld(f.u, f.v);
+  assert.ok(trunks.every(t => Math.hypot(t.x - c.x, t.z - c.z) > f.r + (t.r || 0) + .3));
+});
+
+test('courtyard galleries leave no upward face in the roof plane', () => {
+  const untextured = { map: null, bump: null };
+  const group = buildCourtyards(BLOCK, { paint: untextured, concrete: untextured }, []);
+  const g = group.getObjectByName('gallery-slabs-and-columns').geometry;
+  const p = g.getAttribute('position'), n = g.getAttribute('normal');
+  for (let i = 0; i < p.count; i++)
+    assert.ok(!(Math.abs(p.getY(i) - BLOCK.height) < 1e-4 && n.getY(i) > .9), 'top face at roof height');
+  group.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); });
+});
+
+test('value noise wraps whole periods exactly like a true modulo, below zero too', () => {
+  // The original lookup, kept as the reference so generated textures stay pixel identical.
+  const grid = new Float32Array(256 * 256);
+  const r = rng(5);
+  for (let i = 0; i < grid.length; i++) grid[i] = r();
+  const reference = (x, y, wx, wy) => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const fx = x - xi;
+    const fy = y - yi;
+    const mx = Math.min(wx, 256);
+    const my = Math.min(wy, 256);
+    const x0 = ((xi % mx) + mx) % mx;
+    const y0 = ((yi % my) + my) % my;
+    const x1 = (x0 + 1) % mx;
+    const y1 = (y0 + 1) % my;
+    const a = grid[y0 * 256 + x0];
+    const b = grid[y0 * 256 + x1];
+    const c = grid[y1 * 256 + x0];
+    const d = grid[y1 * 256 + x1];
+    const u = fx * fx * (3 - 2 * fx);
+    const v = fy * fy * (3 - 2 * fy);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  const noise = valueNoise(5);
+  for (const period of [2, 3, 22, 57, 96, 256, 1024]) {
+    for (let x = -600; x < 1200; x += 0.73) {
+      const y = x * 0.61 + 0.13;
+      assert.equal(noise(x, y, period, 60), reference(x, y, period, 60));
+    }
+  }
 });
