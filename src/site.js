@@ -549,11 +549,16 @@ export function onPaved(x, z, pad = 0) {
   return false;
 }
 
+// A tiered fountain in the lawn between the SEC sign and the entrance canopy.
+// Block coordinates and size are estimates; r is the outer basin radius.
+export const SEC_FOUNTAIN = { u: 70.6, v: -12, r: 2.5 };
+
 function reservedForLandmark(x,z,pad=0) {
   if (Math.abs(x-85)<5+pad && z>82-pad && z<108+pad) return true;
   if (inFoodSite(x,z,pad) || Math.hypot(x-44,z-239)<8+pad) return true;
   if (Math.hypot(x,z)<(z<=0?21:10)+pad) return true;
   const {u,v}=worldToBlock(x,z);
+  if (Math.hypot(u-SEC_FOUNTAIN.u, v-SEC_FOUNTAIN.v) < SEC_FOUNTAIN.r+1+pad) return true;
   return Math.abs(u-75)<3+pad && Math.abs(v+12)<6+pad;
 }
 

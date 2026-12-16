@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { blockToWorld, BLOCK } from './site.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { blockToWorld, BLOCK, SEC_FOUNTAIN } from './site.js';
+import { windTime } from './vegetation.js';
+import { rng } from './rng.js';
 import { MeshBuilder, ringSolid } from './geometry.js';
 import { concreteMaterial, mesh } from './materials.js';
 
@@ -16,6 +19,106 @@ function labelTexture(draw, width = 1024, height = 256) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
+}
+
+// Grey stone basin with a two-tier bowl, falling water sheets and a central jet.
+// The form follows common campus fountains; it is not traced from a photograph.
+function waterTexture(draw, size, repeatX, repeatY) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  draw(canvas.getContext('2d'), size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatX, repeatY);
+  return texture;
+}
+
+function buildFountain(tex) {
+  const f = SEC_FOUNTAIN, at = blockToWorld(f.u, f.v);
+  const group = new THREE.Group();
+  group.name = 'sec-fountain';
+  group.position.set(at.x, 0, at.z);
+  const lathe = (points, segments = 48) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments);
+  const stone = concreteMaterial(tex, '#d6d0c2', { roughness: .86 });
+  stone.side = THREE.DoubleSide;
+
+  // Basin wall with a broad coping, then the stacked pedestal and two bowls.
+  const basin = lathe([[2.16, .42], [2.16, .5], [2.22, .58], [f.r, .58], [f.r + .04, .52], [f.r, 0]]);
+  const pedestal = lathe([
+    [.42, .4], [.36, .52], [.26, .62], [.24, 1.02], [.36, 1.1], [.8, 1.2], [1.02, 1.3], [1.08, 1.4], [1, 1.4], [.16, 1.4],
+    [.13, 1.42], [.13, 1.8], [.24, 1.86], [.5, 1.96], [.55, 2.04], [.48, 2.04], [.1, 2.04], [.08, 2.06], [.08, 2.22], [.14, 2.27], [0, 2.36],
+  ]);
+  for (const [geometry, name] of [[basin, 'fountain-basin'], [pedestal, 'fountain-pedestal']]) {
+    const part = new THREE.Mesh(geometry, stone);
+    part.name = name;
+    part.castShadow = part.receiveShadow = true;
+    group.add(part);
+  }
+
+  // Pool and bowl surfaces share one rippled material.
+  const ripples = waterTexture((c, n) => {
+    c.fillStyle = 'rgb(128,128,255)';
+    c.fillRect(0, 0, n, n);
+    const r = rng(91);
+    for (let i = 0; i < 260; i++) {
+      const x = r() * n, y = r() * n, rad = 6 + r() * 26, tilt = r() * Math.PI;
+      const g = c.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, `rgba(${128 + 40 * Math.cos(tilt)},${128 + 40 * Math.sin(tilt)},255,.55)`);
+      g.addColorStop(1, 'rgba(128,128,255,0)');
+      c.fillStyle = g;
+      c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+  }, 256, 3, 3);
+  const surfaces = [[2.16, .46], [1, 1.37], [.48, 2.01]].map(([radius, y]) => new THREE.CircleGeometry(radius, 48).rotateX(-Math.PI / 2).translate(0, y, 0));
+  const water = new THREE.Mesh(mergeGeometries(surfaces), new THREE.MeshStandardMaterial({
+    color: '#4f8f97', roughness: .08, metalness: .05, normalMap: ripples, normalScale: new THREE.Vector2(.45, .45), transparent: true, opacity: .88,
+  }));
+  water.name = 'fountain-water';
+  water.receiveShadow = true;
+  group.add(water);
+
+  // Streaked sheets pour from both bowl rims; the jet rises from the finial.
+  const streaks = waterTexture((c, n) => {
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, n, n);
+    const r = rng(92);
+    for (let i = 0; i < 160; i++) {
+      const x = r() * n, w = .6 + r() * 1.6, y = r() * n, h = n * (.2 + r() * .45);
+      c.fillStyle = `rgba(255,255,255,${.2 + r() * .45})`;
+      c.fillRect(x, y, w, h);
+      c.fillRect(x, y - n, w, h);
+    }
+  }, 128, 10, 1);
+  const sheetMaterial = (map) => new THREE.MeshBasicMaterial({
+    color: '#e4f1f3', alphaMap: map, transparent: true, opacity: .8, depthWrite: false,
+  });
+  const falling = streaks, rising = streaks.clone();
+  rising.repeat.set(2, 1);
+  const sheets = new THREE.Mesh(mergeGeometries([
+    new THREE.CylinderGeometry(1.1, 1.26, .92, 48, 1, true).translate(0, .92, 0),
+    new THREE.CylinderGeometry(.56, .7, .64, 32, 1, true).translate(0, 1.7, 0),
+  ]), sheetMaterial(falling));
+  const jet = new THREE.Mesh(new THREE.CylinderGeometry(.03, .07, .9, 12, 1, true).translate(0, 2.8, 0), sheetMaterial(rising));
+  sheets.name = 'fountain-sheets';
+  jet.name = 'fountain-jet';
+  group.add(sheets, jet);
+
+  // White water where the sheets land.
+  const foam = new THREE.Mesh(new THREE.RingGeometry(1.06, 1.55, 48).rotateX(-Math.PI / 2).translate(0, .47, 0), new THREE.MeshBasicMaterial({
+    color: '#f4fbfb', alphaMap: streaks.clone(), transparent: true, opacity: .55, depthWrite: false,
+  }));
+  foam.name = 'fountain-foam';
+  group.add(foam);
+
+  // Advance the water with the shared wind clock while the fountain is drawn.
+  water.onBeforeRender = () => {
+    const t = windTime.value;
+    ripples.offset.set(t * .02, t * .013);
+    falling.offset.y = t * .9;
+    rising.offset.y = -t * 1.6;
+    foam.material.alphaMap.offset.x = t * .05;
+  };
+  return group;
 }
 
 export function buildCampusFeatures(tex) {
@@ -72,5 +175,8 @@ export function buildCampusFeatures(tex) {
   letters.position.y=1.58; sign.add(letters); group.add(sign);
   const c = Math.cos(BLOCK.a), s = Math.sin(BLOCK.a);
   colliders.obbs.push({ x:SEC_SIGN.x,z:SEC_SIGN.z,hu:.55,hv:5,ux:c,uz:s });
+  const fountain = buildFountain(tex);
+  group.add(fountain);
+  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: SEC_FOUNTAIN.r });
   return { group, colliders };
 }
