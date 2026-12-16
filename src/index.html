@@ -139,6 +139,14 @@
   .tools button{display:grid;place-items:center;height:44px;width:44px;padding:0;background:none;font:24px var(--font);border:0;color:var(--ink);cursor:pointer}
   .tools button+button{border-top:1px solid #d9dedb}
   .tools button:hover{background:#e0eae2}
+  .tools.directions { margin-top: 186px; grid-template-columns: repeat(2, 44px); }
+  .directions button { touch-action: manipulation; }
+  .directions button + button { border-top: 0; border-left: 1px solid #d9dedb; }
+  .directions button:active { background: var(--ink); color: var(--paper); }
+  .tools button:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; border-radius: 50%; }
+  @media (max-height: 380px) {
+    .tools.directions { margin: 0 54px 0 0; }
+  }
   .tools #pan[aria-pressed="true"]{background:#18483d;color:white}
   body[data-mode="aerial"][data-pan="true"] #scene{cursor:grab}
   body[data-mode="aerial"][data-pan="true"] #scene:active{cursor:grabbing}
@@ -397,6 +405,10 @@
     <button id="pan" aria-label="Pan aerial view" aria-pressed="false" title="Pan with one finger or left drag. Right drag always pans."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg></button>
     <button id="reset" aria-label="Reset aerial camera" title="Reset view"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-6v6h6"/></svg></button>
     <button id="closer" aria-label="Zoom in">+</button><button id="farther" aria-label="Zoom out">-</button>
+  </div>
+  <div class="tools directions">
+    <button id="orbit-left" aria-label="Rotate view left" title="Rotate view left"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
+    <button id="orbit-right" aria-label="Rotate view right" title="Rotate view right"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
   </div>
   <button id="walk" class="pill" type="button" hidden>Walk to entrance</button>
   <button id="pin-block" class="pill pin" type="button" hidden>Engineering College</button>
