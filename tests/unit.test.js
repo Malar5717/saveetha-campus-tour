@@ -345,6 +345,8 @@ test('entrance banner and benches stand on paving, clear of road, trees and buil
     for (const p of pts) {
       assert.ok(onPaved(p.x, p.z) && !onRoad(p.x, p.z) && !onBuilding(p.x, p.z, .3));
       assert.ok(trunks.every(t => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 0) + .8));
+    }
+  }
 });
 
 test('SEC fountain sits on lawn behind the sign, clear of paths, building and trees', () => {
