@@ -10,6 +10,12 @@ import { buildCourtyards } from './courtyard.js';
 
 const PARAPET = 0.9;
 
+// The orange flanks beside the drum are solid. The thin join between them is
+// left open because the lobby corridor passes through it.
+export function flankObbs() {
+  return BLOCK.flanks.filter((f) => f.kind !== 'join').map((f) => blockObb(f.u0, f.u1, f.v0, f.v1));
+}
+
 // Window recesses face out from the perimeter. Each sill sits proud of the
 // wall, so it casts a real shadow when seen along the side of the wing.
 function wingWindows(group, loop, B) {
@@ -65,9 +71,7 @@ export function buildBlock(tex) {
   // The wing behind the drum holds the walkable corridor; the interior supplies its walls.
   const obbs = B.wings.filter((w) => !(w.u0 === 23 && w.u1 === 41))
     .flatMap(w=>w.u0===-70 ? galleryObbs() : [blockObb(w.u0,w.u1,w.v0,w.v1)]);
-  // The orange flanks beside the drum are solid. The thin join between them is
-  // left open because the lobby corridor passes through it.
-  for (const f of B.flanks) if (f.kind !== 'join') obbs.push(blockObb(f.u0, f.u1, f.v0, f.v1));
+  obbs.push(...flankObbs());
 
   const fp = footprint([...B.flanks, ...B.wings]);
   const perimeter = fp.loops.find(l=>l.some(e=>e.a[0]===-70));
