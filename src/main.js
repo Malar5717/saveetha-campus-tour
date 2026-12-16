@@ -20,7 +20,7 @@ import { WalkControls } from './walk.js';
 import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS } from './site.js';
 import { move, resolve } from './collision.js';
-import { VIEWS, OBSTACLES, clampCamera } from './views.js';
+import { VIEWS, OBSTACLES, clampCamera, keepTargetInside } from './views.js';
 
 const $ = (id) => document.getElementById(id);
 const status = (window.__campus = { ready: false, mode: 'loading', errors: [] });
@@ -169,7 +169,7 @@ function boot() {
   $('pan').onclick = () => {
     const active = document.body.dataset.pan !== 'true';
     setPan(active);
-    showHint(active ? 'Drag to pan. Tap the arrows again to orbit.' : 'Drag to orbit. Right-drag or use two fingers to pan.',3200);
+    showHint(active ? 'Drag to pan. Tap Pan again to orbit.' : 'Drag to orbit. Right-drag or use two fingers to pan.',3200);
   };
   orbit.minPolarAngle = 0.12;
   orbit.maxPolarAngle = 1.38;
@@ -244,7 +244,7 @@ function boot() {
     jumpBtn.hidden = m !== 'walk';
     orbit.enabled = m === 'aerial';
     block.interior.visible = m === 'walk' || m === 'flying';
-    $('places').value = ['ring','both','block'].includes(view) ? '' : view;
+    $('places').value = ['ring','both','block','free'].includes(view) ? '' : view;
     $('places').disabled = m!=='aerial' && m!=='walk';
     walkBtn.textContent = ['ring','block'].includes(view) ? 'Walk to entrance' : 'Walk here';
     title.textContent = VIEWS[view].title;
@@ -310,6 +310,14 @@ function boot() {
     if (!VIEWS[key] || mode === 'flying' || mode === 'intro') return;
     if (mode === 'aerial' && key === view) { resetView(); return; }
     if (mode === 'aerial') lastAerial[view] = { pos: camera.position.clone(), target: orbit.target.clone() };
+    if (key === 'free' && mode === 'aerial' && view !== 'solai') {
+      // Free roam starts from where the camera already is.
+      lastAerial.free = { pos: camera.position.clone(), target: orbit.target.clone() };
+      view = key;
+      settleAerial(key);
+      showHint('Free roam: drag to rotate, scroll or pinch to zoom, right-drag or two fingers to pan. Double-click or double-tap any spot to circle around it.', 7000);
+      return;
+    }
     if (mode === 'walk') walk.disable();
     const fromWalk = mode === 'walk';
     const switchSpace = key==='solai' || view==='solai';
@@ -396,10 +404,59 @@ function boot() {
     flyTo(home.pos, lookQuat(home.pos, home.target), 1.1, via, () => settleAerial(view));
   }
   $('reset').onclick = resetView;
+  function rotateView(degrees) {
+    orbit.autoRotate = false;
+    // Apply the full step now so a pending turn cannot carry into another view.
+    orbit.enableDamping = false;
+    orbit.rotateLeft(THREE.MathUtils.degToRad(degrees));
+    orbit.enableDamping = true;
+  }
+  $('orbit-left').onclick = () => rotateView(15);
+  $('orbit-right').onclick = () => rotateView(-15);
   function zoom(factor) {
     orbit.autoRotate = false;
     camera.position.sub(orbit.target).multiplyScalar(factor).add(orbit.target);
     orbit.update();
+  }
+  // In free roam a double-click or double-tap glides the orbit centre to the
+  // building, tree or ground under the pointer, so any of them can be circled.
+  const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  let glide = null, tap = null, lastTap = null;
+  function centreOn(clientX, clientY) {
+    if (mode !== 'aerial' || view !== 'free') return;
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+    const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+    const solid = ray.intersectObjects(scene.children, true).find((h) => !h.object.isSky && shown(h.object));
+    const hit = solid ? solid.point : ray.ray.intersectPlane(ground, new THREE.Vector3());
+    if (!hit) return;
+    hit.y = Math.max(0, hit.y);
+    hit.x = Math.min(BOUND.maxX, Math.max(BOUND.minX, hit.x));
+    hit.z = Math.min(BOUND.maxZ, Math.max(BOUND.minZ, hit.z));
+    orbit.autoRotate = false;
+    glide = { from: orbit.target.clone(), to: hit, t: 0 };
+  }
+  // Mice use the browser's own double-click; touch screens count two quick taps.
+  canvas.addEventListener('dblclick', (e) => centreOn(e.clientX, e.clientY));
+  canvas.addEventListener('pointerdown', (e) => { tap = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const now = performance.now();
+    if (!tap || now - tap.t > 300 || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) { tap = null; return; }
+    if (lastTap && now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+      lastTap = null;
+      centreOn(e.clientX, e.clientY);
+    } else lastTap = { x: e.clientX, y: e.clientY, t: now };
+    tap = null;
+  });
+  function stepGlide(dt) {
+    if (!glide) return;
+    if (mode !== 'aerial' || view !== 'free') { glide = null; return; }
+    glide.t = Math.min(1, glide.t + dt / (reduceMotion ? 0.001 : 0.7));
+    const next = glide.from.clone().lerp(glide.to, ease(glide.t));
+    camera.position.add(next.clone().sub(orbit.target));
+    orbit.target.copy(next);
+    if (glide.t >= 1) glide = null;
   }
   $('closer').onclick = () => zoom(.8);
   $('farther').onclick = () => zoom(1.25);
@@ -409,7 +466,7 @@ function boot() {
   for (const b of viewBtns) b.addEventListener('click', () => goToView(b.dataset.view));
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyV' && mode === 'walk') enterAerial();
-    const k = { Digit1: 'both', Digit2: 'ring', Digit3: 'block', Digit4: 'entrance' }[e.code];
+    const k = { Digit1: 'both', Digit2: 'ring', Digit3: 'block', Digit4: 'entrance', Digit0: 'free' }[e.code];
     if (k && !e.repeat) goToView(k);
   });
 
@@ -468,6 +525,14 @@ function boot() {
   const governor = new FrameGovernor(q);
   const clock = new THREE.Clock();
   const proj = new THREE.Vector3();
+  // Measured once per window size; the panels only have a size in aerial mode.
+  let controlBoxes = null;
+  function controlEdges() {
+    if (controlBoxes) return controlBoxes;
+    const boxes = [...document.querySelectorAll('.tools')].map(el => el.getBoundingClientRect());
+    if (boxes.every(box => box.width)) controlBoxes = boxes;
+    return boxes;
+  }
 
   function placeAnchor() {
     for (const {el,point} of pins) {
@@ -476,7 +541,16 @@ function boot() {
       proj.copy(point).project(camera);
       const x=(proj.x+1)*innerWidth/2, y=(1-proj.y)*innerHeight/2;
       el.hidden=proj.z>1 || y<110 || y>innerHeight-90 || x<15 || x>innerWidth-15;
-      if(!el.hidden) el.style.transform='translate('+Math.min(innerWidth-83,Math.max(83,x))+'px,'+y+'px) translate(-50%,-100%)';
+      if(el.hidden) continue;
+      // Slide a label left of any control it would cover; the 7 px pointer sits below it.
+      const half = el.offsetWidth / 2, top = y - el.offsetHeight - 7, gap = 8;
+      let left = Math.min(innerWidth-83,Math.max(83,x));
+      for (const box of controlEdges()) {
+        if (top < box.bottom + gap && y > box.top - gap && left - half < box.right + gap && left + half > box.left - gap) {
+          left = box.left - gap - half;
+        }
+      }
+      el.style.transform='translate('+left+'px,'+y+'px) translate(-50%,-100%)';
     }
     if (mode !== 'aerial' || walkBtn.hidden) return;
     proj.copy(anchor).project(camera);
@@ -511,7 +585,9 @@ function boot() {
     windTime.value += dt;
     if (flight) flight.step(dt);
     else if (mode === 'aerial') {
+      stepGlide(dt);
       orbit.update(dt);
+      if (view !== 'solai' && keepTargetInside(orbit.target, camera.position, BOUND)) orbit.update();
       if (clampCamera(camera.position, view==='solai'||view==='theatre' ? [] : OBSTACLES)) orbit.update();
     }
     walk.update(dt);
@@ -664,6 +740,29 @@ function boot() {
           while (flight) flight.step(0.05);
         };
         const seen = [mode];
+        const startPosition = camera.position.clone();
+        const radius = orbit.getDistance();
+        // The loader is still fading this early and would swallow every tap.
+        $('loader').remove();
+        const controls = [...document.querySelectorAll('.tools')];
+        const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        let labelsClear = true;
+        let turnsEveryTap = true;
+        // Tap the arrow centres a full turn each way, as a finger would, so a label drawn over them is caught.
+        for (const [id, sign] of [['orbit-left', -1], ['orbit-right', 1]]) {
+          for (let i = 0; i < 24; i++) {
+            placeAnchor();
+            labelsClear &&= pins.every(({el}) => el.hidden ||
+              controls.every(c => !overlaps(el.getBoundingClientRect(), c.getBoundingClientRect())));
+            const before = orbit.getAzimuthalAngle();
+            const box = $(id).getBoundingClientRect();
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+              ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            turnsEveryTap &&= sign * Math.sin(orbit.getAzimuthalAngle() - before) > .2 &&
+              mode === 'aerial' && !flight && Math.abs(orbit.getDistance() - radius) < .001;
+          }
+        }
+        const restored = camera.position.distanceTo(startPosition) < .001;
         const target = params.get('to');
         if (VIEWS[target]) {
           goToView(target);
@@ -672,6 +771,7 @@ function boot() {
         }
         enterWalk();
         settle();
+        document.body.dataset.orbitOk = labelsClear && turnsEveryTap && restored && !$('orbit-left').getClientRects().length;
         seen.push(mode, camera.position.y.toFixed(2), camera.position.x.toFixed(0), camera.position.z.toFixed(0));
         enterAerial();
         settle();
@@ -703,6 +803,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
 
   const fit = () => {
+    controlBoxes = null;
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.fov = camera.aspect < 0.8 ? 68 : 55;
     camera.updateProjectionMatrix();

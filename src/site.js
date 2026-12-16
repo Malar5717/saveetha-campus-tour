@@ -776,9 +776,13 @@ export function planSite(q) {
       const p=blockToWorld(37+42.9*Math.cos(a),42.9*Math.sin(a));
       shrubs.push({...p,s:.68+r()*.08});
     }
+    // Flower rows on both verges of the avenue, just past the crossing. Leave
+    // the lamp post at 13 m clear on the south verge. Both random draws happen
+    // for every slot, so planting elsewhere keeps its random sequence.
     for(let i=0;i<16;i++){
-      const p=blockToWorld(90+i*1.25,(5.1+r()*.4)*side);
-      (i%4 ? shrubs : flowers).push({...p,s:.8+r()*.15});
+      const distance=7+i*1.25, p=avenuePoint(distance,(5.1+r()*.4)*side), s=.8+r()*.15;
+      if(side<0 && Math.abs(distance-13)<1) continue;
+      (i%4 ? shrubs : flowers).push({...p,s});
     }
   }
   for (let i = -9; i <= 9; i++) {
