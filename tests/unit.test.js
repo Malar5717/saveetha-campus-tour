@@ -4,13 +4,15 @@ import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.j
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
+import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
 import { treePoint, inFoodSite } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
-import { WalkControls } from '../src/walk.js';
+import { WalkControls, floorAt } from '../src/walk.js';
+import { canStand } from '../src/stand.js';
 import { PerspectiveCamera } from 'three';
 import { valueNoise } from '../src/textures.js';
 import { rng } from '../src/rng.js';
@@ -560,4 +562,29 @@ test('temple and arch colliders keep spawns, the steps and the temple path clear
   for (const x of [a.x - a.lane, a.x + a.lane]) for (let z = a.z - 12; z <= a.z + 12; z += 0.5) assert.ok(clear(x, z), 'gate lane blocked at ' + x + ',' + z);
   assert.ok(!clear(a.x, a.z), 'the divider is solid');
   for (const x of [a.x - a.lane, a.x + a.lane]) assert.ok(onRoad(x, a.z, 0), 'no road under the lane at ' + x);
+});
+
+test('floorAt gives the porch step, lobby, temple and gallery heights and 0 on open ground', () => {
+  const z = RING.rWall + 0.1;
+  assert.equal(floorAt(0, z), 0.42);
+  assert.ok(Math.abs(floorAt(7.3, z) - 0.28) < 1e-9);
+  assert.equal(interiorAt(BLOCK.drum.u, BLOCK.drum.v), 'lobby');
+  const lobby = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
+  assert.equal(floorAt(lobby.x, lobby.z), LOBBY.floor);
+  assert.equal(floorAt(TEMPLE.x, TEMPLE.z), TEMPLE.floor * TEMPLE.size);
+  assert.equal(floorAt(500, -300), 0);
+  assert.equal(floorAt(500, -300, true), GALLERY_FLOOR);
+});
+
+test('canStand accepts open ground and rejects colliders, the outer edge and roof hits', () => {
+  const world = { circles: [{ x: 10, z: 10, r: 1 }], boxes: [], bound: { minX: -50, maxX: 50, minZ: -50, maxZ: 50 } };
+  assert.equal(canStand(0, 0, 0, world), true);
+  assert.equal(canStand(0, 0, 0.2, world), true);
+  assert.equal(canStand(10, 10, 0, world), false);
+  assert.equal(canStand(10.5, 10, 0, world), false);
+  assert.equal(canStand(80, 0, 0, world), false);
+  assert.equal(canStand(0, 0, 6, world), false);
+  const z = RING.rWall + 0.1;
+  assert.equal(canStand(0, z, 0.42, { circles: [], boxes: [], bound: BOUND }), true);
+  assert.equal(canStand(0, z, 0, { circles: [], boxes: [], bound: BOUND }), false);
 });
