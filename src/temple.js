@@ -261,37 +261,148 @@ export function buildTemple(tex) {
 }
 
 // A pointed arch band, standing on the ground, in the x-y plane.
-function pointedArch(span, band, rise, depth) {
-  const inner = (s) => [(span / 2) * Math.sqrt(1 - s ** 1.7), rise * s];
-  const outer = (s) => [(span / 2 + band) * Math.sqrt(1 - s ** 1.7), (rise + band * 1.3) * s];
-  const shape = new THREE.Shape();
-  const n = 24;
-  shape.moveTo(-(span / 2 + band), 0);
-  for (let i = 1; i <= n; i++) { const [x, y] = outer(i / n); shape.lineTo(-x, y); }
-  for (let i = n - 1; i >= 0; i--) { const [x, y] = outer(i / n); shape.lineTo(x, y); }
-  shape.lineTo(span / 2, 0);
-  for (let i = 1; i < n; i++) { const [x, y] = inner(i / n); shape.lineTo(x, y); }
-  for (let i = n; i >= 0; i--) { const [x, y] = inner(i / n); shape.lineTo(-x, y); }
-  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -depth / 2);
+// A pointed vault: each half of the arch is a circular arc centred on the
+// ground, so the sides are nearly straight and meet in a sharp crown. The
+// crown dips slightly midway through the depth, so the edges flare up like a
+// hood. Returns the white underside, the concrete top and the two front rims.
+function pointedVault(cx, half, rise, shell, depth) {
+  const N = 20, M = 10;
+  const point = (u, t, out) => {
+    const h = out ? half + shell : half, r = out ? outerRise(rise, shell, t) : rise * (0.88 + 0.12 * t * t);
+    const k = (r * r - h * h) / (2 * h), R = h + k, end = Math.atan2(r, -k);
+    const a = Math.PI + (end - Math.PI) * (1 - Math.abs(u));
+    return [cx + Math.sign(u || 1) * -(k + R * Math.cos(a)), R * Math.sin(a), (t * depth) / 2];
+  };
+  const sheet = (out) => {
+    const pos = [], uv = [], idx = [];
+    for (let j = 0; j <= M; j++) for (let i = 0; i <= 2 * N; i++) {
+      const u = i / N - 1, t = (j / M) * 2 - 1;
+      pos.push(...point(u, t, out));
+      uv.push(((u + 1) * (half + rise)) / 4, ((t + 1) * depth) / 8);
+    }
+    const W = 2 * N + 1;
+    for (let j = 0; j < M; j++) for (let i = 0; i < 2 * N; i++) {
+      const a = j * W + i, b = a + 1, c = a + W, d = c + 1;
+      idx.push(...(out ? [a, c, b, b, c, d] : [a, b, c, b, d, c]));
+    }
+    return indexed(pos, uv, idx);
+  };
+  const rims = [];
+  for (const t of [-1, 1]) {
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= 2 * N; i++) {
+      const u = i / N - 1;
+      pos.push(...point(u, t, false), ...point(u, t, true));
+      uv.push(u, 0, u, 0.1);
+      if (i < 2 * N) { const a = 2 * i; idx.push(...(t > 0 ? [a, a + 2, a + 1, a + 1, a + 2, a + 3] : [a, a + 1, a + 2, a + 1, a + 3, a + 2])); }
+    }
+    rims.push(indexed(pos, uv, idx));
+  }
+  return { under: sheet(false), top: sheet(true), rims };
 }
 
-// Twin mustard arches over the main approach, meeting on a central pier.
+// Outer shell height profile, shared by the vaults and the webs between them.
+const outerRise = (rise, shell, t) => (rise + shell * 1.4) * (0.88 + 0.12 * t * t);
+
+// Where a vault's outer surface reaches height y, on its left (-1) or right (+1).
+function outerX(cx, half, rise, shell, t, y, side) {
+  const h = half + shell, r = outerRise(rise, shell, t), k = (r * r - h * h) / (2 * h), R = h + k;
+  return cx + side * (R * Math.sqrt(Math.max(0, 1 - (y / R) ** 2)) - k);
+}
+
+// The shell between two neighbouring vaults. It pinches into the shared foot at
+// the front and back, so only the pointed rims show there, and bulges up in the
+// middle so the vaults read as one canopy from above.
+function web(left, right, shell, depth, level, bulge) {
+  const N = 10, M = 10, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= M; j++) {
+    const t = (j / M) * 2 - 1, y0 = level * (1 - t * t), lift = bulge * (1 - t * t);
+    const x0 = outerX(...left, shell, t, y0, 1), x1 = outerX(...right, shell, t, y0, -1);
+    for (let i = 0; i <= N; i++) {
+      const s = i / N;
+      pos.push(x0 + (x1 - x0) * s, y0 + lift * Math.sin(Math.PI * s), (t * depth) / 2);
+      uv.push(s, (t + 1) / 2);
+    }
+  }
+  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) {
+    const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  return indexed(pos, uv, idx);
+}
+
+function indexed(pos, uv, idx) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
+// The SIMATS gate: three connected pointed vaults with white undersides, open
+// steel gates folded back against each carriageway and a planted divider with
+// painted kerbs. Local x runs across the road and z along it, towards the highway.
 export function buildEntranceArch(tex) {
-  const a = ENTRANCE_ARCH, w = a.span / 2 + a.band;
-  const pieces = [pointedArch(a.span, a.band, a.rise, a.depth).translate(-w, 0, 0), pointedArch(a.span, a.band, a.rise, a.depth).translate(w, 0, 0)];
-  // End piers with a top that rises toward the outside.
-  for (const s of [-1, 1]) {
-    const slab = new THREE.Shape([[-1.4, 0], [1.4, 0], [1.4, s > 0 ? 7.0 : 5.8], [-1.4, s > 0 ? 5.8 : 7.0]].map(([x, y]) => new THREE.Vector2(x, y)));
-    pieces.push(new THREE.ExtrudeGeometry(slab, { depth: a.depth + 0.4, bevelEnabled: false }).translate(s * (2 * w + 1.5), 0, -(a.depth + 0.4) / 2));
+  const a = ENTRANCE_ARCH, sets = { under: [], top: [], kerbYellow: [], kerbBlack: [], soil: [], leaf: [], trunk: [], gate: [] };
+  const vaults = [[-a.lane, a.span / 2, a.rise], [0, a.midSpan / 2, a.midRise], [a.lane, a.span / 2, a.rise]];
+  for (const [cx, half, rise] of vaults) {
+    const v = pointedVault(cx, half, rise, a.shell, a.depth);
+    sets.under.push(v.under);
+    sets.top.push(v.top, ...v.rims);
+  }
+  for (let i = 0; i < 2; i++) sets.top.push(web(vaults[i], vaults[i + 1], a.shell, a.depth, a.midRise * 0.8, 1));
+  // Divider: a raised bed with kerbs striped yellow and black, as in the photos.
+  const bedHalf = a.midSpan / 2 - 0.4, len = a.divider;
+  sets.soil.push(new THREE.BoxGeometry(bedHalf * 2 - 0.3, 0.24, len * 2 - 0.3).translate(0, 0.12, 0));
+  for (let z = -len, n = 0; z < len; z += 1, n++) {
+    const stripe = n % 2 ? sets.kerbBlack : sets.kerbYellow;
+    for (const s of [-1, 1]) stripe.push(new THREE.BoxGeometry(0.2, 0.28, 1).translate(s * (bedHalf - 0.1), 0.14, z + 0.5));
+  }
+  for (const s of [-1, 1]) sets.kerbYellow.push(new THREE.BoxGeometry(bedHalf * 2, 0.28, 0.2).translate(0, 0.14, s * (len - 0.1)));
+  // Low shrubs along the bed and small palms outside the canopy.
+  for (let z = -len + 1.2; z < len - 1; z += 1.6) {
+    sets.leaf.push(new THREE.IcosahedronGeometry(0.55, 1).scale(1, 0.7, 1).translate(0, 0.55, z));
+  }
+  for (const z of [-9.5, -5.5, 5.5, 9.5]) {
+    const h = 3.2 + (Math.abs(z) % 3) * 0.3;
+    sets.trunk.push(new THREE.CylinderGeometry(0.11, 0.16, h, 7).translate(0, h / 2 + 0.2, z));
+    for (let i = 0; i < 7; i++) {
+      const turn = (i / 7) * Math.PI * 2;
+      sets.leaf.push(new THREE.ConeGeometry(0.28, 1.9, 4).rotateZ(-Math.PI / 2 - 0.35).translate(0.95, 0, 0).rotateY(turn).translate(0, h + 0.1, z));
+    }
+  }
+  // Steel gates standing open against each carriageway edge, on the campus side.
+  const gateZ = -a.depth / 2 - 0.6, leaf = 3.8, gateH = 1.8;
+  for (const s of [-1, 1]) for (const edge of [a.lane - a.span / 2 + 0.35, a.lane + a.span / 2 - 0.35]) {
+    const x = s * edge;
+    sets.gate.push(new THREE.BoxGeometry(0.12, gateH, 0.12).translate(x, gateH / 2, gateZ));
+    sets.gate.push(new THREE.BoxGeometry(0.06, 0.08, leaf).translate(x, gateH - 0.1, gateZ - leaf / 2));
+    sets.gate.push(new THREE.BoxGeometry(0.06, 0.08, leaf).translate(x, 0.2, gateZ - leaf / 2));
+    for (let z = 0.3; z <= leaf; z += 0.3) sets.gate.push(new THREE.BoxGeometry(0.04, gateH - 0.2, 0.04).translate(x, gateH / 2, gateZ - z));
   }
   const group = new THREE.Group();
   group.name = 'entrance-arch';
   group.position.set(a.x, 0, a.z);
-  group.add(mesh(mergeGeometries(pieces.map((g) => (g.index ? g.toNonIndexed() : g))), concreteMaterial(tex, '#efcf74', { roughness: 0.8, paint: true }), { name: 'entrance-arches' }));
-  const kerb = new THREE.BoxGeometry(2.6, 0.2, 5).translate(0, 0.1, 0);
-  group.add(mesh(kerb, concreteMaterial(tex, '#c9c4b5', { roughness: 0.9 }), { name: 'entrance-arch-median' }));
+  const merge = (list) => mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
+  const plain = (color, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+  const underMat = concreteMaterial(tex, '#f2efe7', { roughness: 0.8, paint: true });
+  underMat.side = THREE.DoubleSide;
+  const topMat = concreteMaterial(tex, '#c8b597', { roughness: 0.88 });
+  topMat.side = THREE.DoubleSide;
+  group.add(
+    mesh(merge(sets.under), underMat, { name: 'entrance-arch-underside' }),
+    mesh(merge(sets.top), topMat, { name: 'entrance-arches' }),
+    mesh(merge(sets.soil), plain('#5f7a3c', 0.95), { name: 'entrance-arch-median', cast: false }),
+    mesh(merge(sets.kerbYellow), plain('#e2b52a'), { name: 'entrance-arch-kerb' }),
+    mesh(merge(sets.kerbBlack), plain('#262626'), { name: 'entrance-arch-kerb-black' }),
+    mesh(merge(sets.leaf), plain('#3f6b2c', 0.9), { name: 'entrance-arch-planting' }),
+    mesh(merge(sets.trunk), plain('#7d6a52', 0.95), { name: 'entrance-arch-palms' }),
+    mesh(merge(sets.gate), plain('#d9a520', 0.6), { name: 'entrance-arch-gates' }),
+  );
+  // Colliders: the divider and the feet where the vaults meet the ground.
   const box = (cx, hx, hz) => ({ x: a.x + cx, z: a.z, hu: hx, hv: hz, ux: 1, uz: 0 });
-  const obbs = [box(0, 1.3, 2.5), box(-(2 * w - a.band / 2), a.band / 2, a.depth / 2), box(2 * w - a.band / 2, a.band / 2, a.depth / 2)];
-  for (const s of [-1, 1]) obbs.push(box(s * (2 * w + 1.5), 1.4, (a.depth + 0.4) / 2));
+  const obbs = [box(0, bedHalf, len)];
+  for (const s of [-1, 1]) obbs.push(box(s * (a.lane + a.span / 2 + a.shell / 2), a.shell, a.depth / 2), box(s * (a.midSpan / 2 + a.shell / 2), 0.5, a.depth / 2));
   return { group, obbs };
 }

@@ -489,7 +489,7 @@ test('no trees or planting grow on the temple terrace or under the arches', () =
     for (const p of [...site.trunks, ...site.shrubs, ...site.flowers, ...site.palms, ...site.trees]) {
       const half = TEMPLE.half * TEMPLE.size + 1;
       assert.ok(!(Math.abs(p.x - TEMPLE.x) < half && Math.abs(p.z - TEMPLE.z) < half), override + ' planting on the temple');
-      assert.ok(!(Math.abs(p.x - ENTRANCE_ARCH.x) < 13 && Math.abs(p.z - ENTRANCE_ARCH.z) < 1.5), override + ' planting under the arches');
+      assert.ok(!(Math.abs(p.x - ENTRANCE_ARCH.x) < 11 && Math.abs(p.z - ENTRANCE_ARCH.z) < ENTRANCE_ARCH.divider), override + ' planting on the gate or its divider');
     }
   }
 });
@@ -502,5 +502,9 @@ test('temple and arch colliders keep spawns, the steps and the temple path clear
   for (const [name, s] of Object.entries(SPAWN)) assert.ok(clear(s.x, s.z), name + ' spawn is inside a temple or arch collider');
   const t = TEMPLE;
   for (let x = t.x + 2; x < 40; x += 0.5) assert.ok(clear(x, t.z), 'blocked at ' + x);
-  for (const x of [ENTRANCE_ARCH.x - 4, ENTRANCE_ARCH.x + 4]) assert.ok(clear(x, ENTRANCE_ARCH.z), 'arch lane blocked at ' + x);
+  // Both carriageways run clear under the canopy, past the open gates.
+  const a = ENTRANCE_ARCH;
+  for (const x of [a.x - a.lane, a.x + a.lane]) for (let z = a.z - 12; z <= a.z + 12; z += 0.5) assert.ok(clear(x, z), 'gate lane blocked at ' + x + ',' + z);
+  assert.ok(!clear(a.x, a.z), 'the divider is solid');
+  for (const x of [a.x - a.lane, a.x + a.lane]) assert.ok(onRoad(x, a.z, 0), 'no road under the lane at ' + x);
 });

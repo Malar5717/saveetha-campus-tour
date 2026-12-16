@@ -241,6 +241,11 @@ export const ROADS = [
   // The clock island is distinct from the fountain by the lattice entrance.
   { kind:'arc', x:44,z:239,R:12,mid:0,half:Math.PI,campus:true },
   { kind:'line',a:{x:44,z:251},b:{x:44,z:275} },
+  // The approach splits into two carriageways around the gate divider. These
+  // lanes get no roadside trees, so planting keeps its random sequence.
+  ...[-1,1].flatMap((s)=>[[44,275,44+6.8*s,284],[44+6.8*s,284,44+6.8*s,304],[44+6.8*s,304,44,313]])
+    .map(([ax,az,bx,bz])=>({kind:'line',a:{x:ax,z:az},b:{x:bx,z:bz},gate:true})),
+  { kind:'line',a:{x:44,z:313},b:{x:44,z:330},gate:true },
 ];
 
 export const JUNCTIONS = [
@@ -321,10 +326,17 @@ export const PARKING = { x0: -190, x1: -60, z0: 106, z1: 166, rows: [[108, 113],
 // stone shrines and a tall statue on a pedestal. Size and height are estimates.
 // Dimensions are in design metres and scaled by size; the steps face east.
 export const TEMPLE = { x: 18, z: 252, size: 0.7, half: 13, floor: 1.2, steps: 8, tread: 0.35, stepHalf: 3 };
-// Twin pointed arches over the main approach south of the clock roundabout,
-// just past the walkable edge. The form follows a user-supplied photo; the
-// exact position is unverified.
-export const ENTRANCE_ARCH = { x: 44, z: 270, span: 7.6, band: 1.1, depth: 1.4, rise: 9.6 };
+// SIMATS main gate: one connected shell canopy of pointed vaults over the
+// approach, a tall vault over each carriageway and a lower one over the planted
+// divider. Undersides are white. Shape from street photos: the college's
+// Instagram post of 9 May 2025 and undated FindMyCollege and CollegeBatch
+// gallery photos. Heights are scaled from a pedestrian in those photos.
+// Position from Google Maps satellite imagery (Airbus/Maxar, 2026): the canopy
+// crosses the approach about 55 m south of the clock roundabout, with the temple
+// compound to its north-west, before the road meets the highway. The model is
+// compressed around here, so allow about 10 m. It lies past the walkable edge.
+// lane: carriageway centre from the road axis; divider: half length.
+export const ENTRANCE_ARCH = { x: 44, z: 294, lane: 6.8, span: 8, rise: 9.6, midSpan: 4.4, midRise: 6.8, shell: 0.35, depth: 6, divider: 11 };
 
 // Ground height on the temple terrace and its east steps, or 0 elsewhere.
 export function templeHeight(x, z) {
@@ -633,7 +645,7 @@ function reservedForLandmark(x,z,pad=0) {
   if (Math.abs(x-85)<5+pad && z>82-pad && z<108+pad) return true;
   if (inFoodSite(x,z,pad) || Math.hypot(x-44,z-239)<8+pad) return true;
   if (Math.abs(x-TEMPLE.x)<TEMPLE.half*TEMPLE.size+4+pad && Math.abs(z-TEMPLE.z)<TEMPLE.half*TEMPLE.size+1.5+pad) return true;
-  if (Math.abs(x-ENTRANCE_ARCH.x)<14+pad && Math.abs(z-ENTRANCE_ARCH.z)<2+pad) return true;
+  if (Math.abs(x-ENTRANCE_ARCH.x)<12+pad && Math.abs(z-ENTRANCE_ARCH.z)<ENTRANCE_ARCH.divider+1+pad) return true;
   if (Math.hypot(x,z)<(z<=0?21:10)+pad) return true;
   const {u,v}=worldToBlock(x,z);
   if (Math.hypot(u-SEC_FOUNTAIN.u, v-SEC_FOUNTAIN.v) < SEC_FOUNTAIN.r+1+pad) return true;
@@ -738,7 +750,7 @@ export function planSite(q) {
   lineTrees(ROADS[1].a, ROADS[1].b, 12, 8.5);
   lineTrees(ROADS[2].a, ROADS[2].b, 12, 8.5);
   for(const road of ROADS.slice(9,13)) lineTrees(road.a,road.b,9,8);
-  for(const road of ROADS.slice(17)) if (road.kind === 'line') lineTrees(road.a,road.b,12,8);
+  for(const road of ROADS.slice(17)) if (road.kind === 'line' && !road.gate) lineTrees(road.a,road.b,12,8);
   for (const side of [-1,1]) {
     for(let z=133;z<181;z+=7) {
       plant(palms,side*8,z,.36,{s:.95},{gap:2});
