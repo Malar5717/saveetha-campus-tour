@@ -15,12 +15,15 @@ export function buildCourtyards(B, tex, circles) {
   const recess = new MeshBuilder(), lawn = new MeshBuilder(), foliage = new MeshBuilder();
   const paving = new MeshBuilder();
   const battens = new MeshBuilder(), equipment = new MeshBuilder(), vents = new MeshBuilder();
-  const put = (builder, edge, t0, t1, y0, y1, d0, d1) => {
+  const put = (builder, edge, t0, t1, y0, y1, d0, d1, opts) => {
     const {axis, at, sign} = edge;
     const a = at + sign*d0, b = at + sign*d1;
-    if (axis === 'u') box(builder, Math.min(a,b), Math.max(a,b), y0,y1,t0,t1);
-    else box(builder,t0,t1,y0,y1,Math.min(a,b),Math.max(a,b));
+    if (axis === 'u') box(builder, Math.min(a,b), Math.max(a,b), y0,y1,t0,t1, opts);
+    else box(builder,t0,t1,y0,y1,Math.min(a,b),Math.max(a,b), opts);
   };
+  // Anything that ends at roof height leaves out its top face. The roof cap
+  // already covers it, and two faces in one plane flicker from the air.
+  const roofed = (y1) => (y1 >= B.height - 1e-6 ? { faces: 'bnsew' } : undefined);
   B.courts.forEach((c, ci) => {
     if (ci === 0 || ci === 4) {
       box(paving, c.u0, c.u1, .05, .064, c.v0, c.v1, { faces: 't', su: 2.3 });
@@ -45,7 +48,7 @@ export function buildCourtyards(B, tex, circles) {
           for(const [a,b] of [[e.start,-1.6],[1.6,e.end]]) put(wall,e,a,b,y+.23,y+B.floorH-.22,2.2,2.36);
         } else put(wall,e,e.start,e.end,y+.23,y+B.floorH-.22,2.2,2.36);
         if(terracotta && k>0) put(orange,e,e.start,e.end,y+.23,y+.99,0,.15);
-        put(structure,e,e.start,e.end,y+B.floorH-.28,y+B.floorH,0,2.35);
+        put(structure,e,e.start,e.end,y+B.floorH-.28,y+B.floorH,0,2.35,roofed(y+B.floorH));
         // The tour shows linear ceiling fittings and skirting in the covered
         // passage. Their spacing along this gallery is approximate.
         const gallery = ci===0 && e.axis==='u' && e.sign===-1 && k===1;
@@ -93,7 +96,7 @@ export function buildCourtyards(B, tex, circles) {
       }
       for(let i=0;i<=n;i++) {
         const t=e.start+i*pitch;
-        put(structure,e,t-.18,t+.18,0,B.height,-.18,.22);
+        put(structure,e,t-.18,t+.18,0,B.height,-.18,.22,roofed(B.height));
       }
     });
     // Low red beds run alongside the grey galleries, clear of the centre.
