@@ -442,6 +442,15 @@ function boot() {
   }
   if (mode === 'intro') fitShadow(...VIEWS.both.shadow);
 
+  // Queue every shader before the first draw so the browser compiles them
+  // together instead of stalling on each program in turn. The detail path
+  // draws into a render target, which needs the linear, untonemapped variants.
+  const warm = detail ? new THREE.WebGLRenderTarget(1, 1) : null;
+  renderer.setRenderTarget(warm);
+  renderer.compile(scene, camera);
+  renderer.setRenderTarget(null);
+  warm?.dispose();
+
   if (detail) {
     const visible = campus.visible;
     campus.visible = true;
