@@ -12,11 +12,18 @@ export function createDropWalker({ canvas, camera, scene, world, badge, onDrop, 
   ring.renderOrder = 999;
   ring.visible = false;
   scene.add(ring);
+  // While dragging, a copy of the badge figure hangs from the pointer like a map person icon.
+  const ghost = badge.querySelector('svg').cloneNode(true);
+  ghost.classList.add('drop-ghost');
+  ghost.style.display = 'none';
+  document.body.append(ghost);
   let active = false, armed = false, drag = null, legal = false, consumedTap = 0;
 
   function reset() {
     drag = null;
     armed = false;
+    ghost.style.display = 'none';
+    badge.classList.remove('lifted');
     ring.visible = false;
     badge.setAttribute('aria-pressed', 'false');
     orbit.enabled = active;
@@ -66,7 +73,11 @@ export function createDropWalker({ canvas, camera, scene, world, badge, onDrop, 
   badge.addEventListener('pointermove', (e) => {
     if (!drag || drag.id !== e.pointerId) return;
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
-    if (drag.moved) pick(e.clientX, e.clientY);
+    if (!drag.moved) return;
+    badge.classList.add('lifted');
+    ghost.style.display = 'block';
+    ghost.style.transform = `translate(${e.clientX - 20}px, ${e.clientY - 38}px)`;
+    pick(e.clientX, e.clientY);
   });
   badge.addEventListener('pointerup', (e) => {
     if (!drag || drag.id !== e.pointerId) return;
