@@ -4,7 +4,7 @@ import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.j
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
-import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED } from '../src/site.js';
+import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START, GATE } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
@@ -399,6 +399,18 @@ test('value noise wraps whole periods exactly like a true modulo, below zero too
     for (let x = -600; x < 1200; x += 0.73) {
       const y = x * 0.61 + 0.13;
       assert.equal(noise(x, y, period, 60), reference(x, y, period, 60));
+    }
+  }
+});
+
+test('no shrubs or flowers stand on the palm avenue road', () => {
+  const dx = (GATE.x - AVENUE_START.x) / AVENUE_LENGTH, dz = (GATE.z - AVENUE_START.z) / AVENUE_LENGTH;
+  for (const override of ['low', 'high']) {
+    const { shrubs, flowers } = planSite(pickQuality({ override }));
+    for (const p of [...shrubs, ...flowers]) {
+      const x = p.x - AVENUE_START.x, z = p.z - AVENUE_START.z;
+      const along = x * dx + z * dz, across = -x * dz + z * dx;
+      assert.ok(along < 0 || along > AVENUE_LENGTH || Math.abs(across) > 4.4, override + ' planting on the avenue at ' + along.toFixed(1) + ' m');
     }
   }
 });
