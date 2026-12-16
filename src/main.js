@@ -517,10 +517,12 @@ function boot() {
     }
     followShadow();
     placeAnchor();
-    renderCampus();
-    captureReportView(canvas);
+    // Resizing the canvas clears it, so change the resolution before drawing.
+    // Otherwise the browser shows one blank frame and the page flashes.
     const next = governor.sample(dt);
     if (next) renderer.setPixelRatio(next);
+    renderCampus();
+    captureReportView(canvas);
     status.frames = (status.frames || 0) + 1;
     status.calls = renderer.info.render.calls;
     status.triangles = renderer.info.render.triangles;
