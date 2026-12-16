@@ -61,3 +61,11 @@ test('the public tour preview rejects a substituted GitHub image', async (t) => 
   assert.equal(response.status, 502);
   assert.equal(response.headers.get('cache-control'), 'no-store');
 });
+
+test('the aerial tour links to the student disclaimer and a close control', () => {
+  const html = readFileSync('src/index.html', 'utf8');
+  assert.match(html, /popovertarget="tour-info">[^]*?Unofficial student tour/);
+  const info = html.match(/<section id="tour-info" popover[^]*?<\/section>/)?.[0];
+  assert.match(info, /popovertarget="tour-info" popovertargetaction="hide"/);
+  assert.match(info, /not officially affiliated with or endorsed by Saveetha Engineering College or SIMATS/);
+});
