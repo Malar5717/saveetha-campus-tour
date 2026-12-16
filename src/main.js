@@ -166,7 +166,7 @@ function boot() {
   $('pan').onclick = () => {
     const active = document.body.dataset.pan !== 'true';
     setPan(active);
-    showHint(active ? 'Drag to pan. Tap the arrows again to orbit.' : 'Drag to orbit. Right-drag or use two fingers to pan.',3200);
+    showHint(active ? 'Drag to pan. Tap Pan again to orbit.' : 'Drag to orbit. Right-drag or use two fingers to pan.',3200);
   };
   orbit.minPolarAngle = 0.12;
   orbit.maxPolarAngle = 1.38;
@@ -393,6 +393,15 @@ function boot() {
     flyTo(home.pos, lookQuat(home.pos, home.target), 1.1, via, () => settleAerial(view));
   }
   $('reset').onclick = resetView;
+  function rotateView(degrees) {
+    orbit.autoRotate = false;
+    // Apply the full step now so a pending turn cannot carry into another view.
+    orbit.enableDamping = false;
+    orbit.rotateLeft(THREE.MathUtils.degToRad(degrees));
+    orbit.enableDamping = true;
+  }
+  $('orbit-left').onclick = () => rotateView(15);
+  $('orbit-right').onclick = () => rotateView(-15);
   function zoom(factor) {
     orbit.autoRotate = false;
     camera.position.sub(orbit.target).multiplyScalar(factor).add(orbit.target);
@@ -661,6 +670,14 @@ function boot() {
           while (flight) flight.step(0.05);
         };
         const seen = [mode];
+        const startPosition = camera.position.clone();
+        const radius = orbit.getDistance();
+        const angle = orbit.getAzimuthalAngle();
+        $('orbit-left').click();
+        const turnedLeft = Math.sin(orbit.getAzimuthalAngle() - angle) < -.1 &&
+          Math.abs(orbit.getDistance() - radius) < .001;
+        $('orbit-right').click();
+        const restored = camera.position.distanceTo(startPosition) < .001;
         const target = params.get('to');
         if (VIEWS[target]) {
           goToView(target);
@@ -669,6 +686,7 @@ function boot() {
         }
         enterWalk();
         settle();
+        document.body.dataset.orbitOk = turnedLeft && restored && !$('orbit-left').getClientRects().length;
         seen.push(mode, camera.position.y.toFixed(2), camera.position.x.toFixed(0), camera.position.z.toFixed(0));
         enterAerial();
         settle();
