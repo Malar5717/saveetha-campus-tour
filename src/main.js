@@ -8,6 +8,7 @@ import { buildSolai } from './solai.js';
 import { buildRing } from './ring.js';
 import { buildBlock } from './block.js';
 import { buildAhs } from './ahs.js';
+import { captureParking } from './buses.js';
 import { buildLandscape } from './landscape.js';
 import { diningPoint } from './food-sites.js';
 import { buildFoodCourts } from './food-courts.js';
@@ -89,6 +90,7 @@ function boot() {
   const tex = {
     concrete: T.concrete(S, aniso),
     paint: T.concrete(S, aniso, 17, { base: [252, 250, 244], dirt: 0.35 }),
+    weathered: T.concrete(S, aniso, 23, { base: [200, 197, 188], dirt: 1.8 }),
     paving: T.paving(S, aniso),
     courtPavers: T.canvasTexture(T.interlockingPavers()),
     grass: T.grass(512, aniso),
@@ -484,6 +486,16 @@ function boot() {
   }
   if (mode === 'intro') fitShadow(...VIEWS.both.shadow);
 
+  // The captures attach reflection maps, so they run before the warm-up below.
+  if (detail) {
+    const visible = campus.visible;
+    campus.visible = true;
+    capturePorch(renderer, scene, block.group, blockToWorld(COLLEGE_ENTRY.originU + .65, 0));
+    captureParking(renderer, scene, campus);
+    campus.visible = visible;
+    renderer.shadowMap.needsUpdate = true;
+  }
+
   // Queue every shader before the first draw so the browser compiles them
   // together instead of stalling on each program in turn. The detail path
   // draws into a render target, which needs the linear, untonemapped variants.
@@ -492,14 +504,6 @@ function boot() {
   renderer.compile(scene, camera);
   renderer.setRenderTarget(null);
   warm?.dispose();
-
-  if (detail) {
-    const visible = campus.visible;
-    campus.visible = true;
-    capturePorch(renderer, scene, block.group, blockToWorld(COLLEGE_ENTRY.originU + .65, 0));
-    campus.visible = visible;
-    renderer.shadowMap.needsUpdate = true;
-  }
   const governor = new FrameGovernor(q);
   const clock = new THREE.Clock();
   const proj = new THREE.Vector3();

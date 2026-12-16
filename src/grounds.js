@@ -1,12 +1,38 @@
-import { GATE, AVENUE_START } from './site.js';
+import { addBusParking } from './buses.js';
+import { GATE, AVENUE_START, SEC_COURT, treeBeds, divider } from './site.js';
 import {buildForecourt} from './route-landmarks.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { mesh } from './materials.js';
+import { concreteMaterial, mesh } from './materials.js';
 import { rng } from './rng.js';
 
+// One continuous plastered wall with a rounded worn coping, grey plaster stained
+// by rain and a band of splashed sand at the foot. The sand band height is an estimate.
+function dividerWall(tex) {
+  const length = divider.hv * 2;
+  const body = new THREE.BoxGeometry(divider.hu * 2, divider.height, length, 1, 4, 1);
+  body.translate(divider.x, divider.height / 2, divider.z);
+  const cap = new THREE.CylinderGeometry(divider.hu + 0.025, divider.hu + 0.025, length, 8, 1);
+  cap.scale(1, 1, 0.35).rotateX(Math.PI / 2).translate(divider.x, divider.height, divider.z);
+  const geo = mergeGeometries([body.toNonIndexed(), cap.toNonIndexed()]);
+  const p = geo.attributes.position, n = geo.attributes.normal;
+  const uv = new Float32Array(p.count * 2), colour = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const side = Math.abs(n.getX(i)) > 0.5;
+    uv[i * 2] = (side || Math.abs(n.getY(i)) > 0.5 ? p.getZ(i) : p.getX(i)) / 3;
+    uv[i * 2 + 1] = (Math.abs(n.getY(i)) > 0.5 ? p.getX(i) : p.getY(i)) / 3;
+    const sand = 1 - Math.min(1, p.getY(i) / 0.3);
+    colour.set([1.08 + 0.12 * sand, 1.06 + 0.02 * sand, 1.02 - 0.12 * sand], i * 3);
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+  const mat = concreteMaterial({ concrete: tex.weathered }, '#ffffff', { roughness: 0.95, bumpScale: 0.2 });
+  mat.vertexColors = true;
+  return mesh(geo, mat, { name: 'bus-court-divider' });
+}
+
 // Shared batches keep the park furniture and bus rows at a few draw calls.
-export function campusDetails(scene, obbs) {
+export function campusDetails(scene, obbs, tex) {
   const blocks=[],round=[];
   const piece=(x,y,z,w,h,d,color,angle=0,tilt=0)=>{
     const matrix=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt,angle,0,'YXZ'));
@@ -14,8 +40,8 @@ export function campusDetails(scene, obbs) {
     blocks.push([matrix,color]);
   };
   const collision=(x,z,w,d)=>obbs.push({x,z,hu:w/2,hv:d/2,ux:1,uz:0});
-  const cylinder=(x,y,z,r,h,c,horizontal=false)=>{
-    const m=new THREE.Matrix4().makeRotationZ(horizontal?Math.PI/2:0);
+  const cylinder=(x,y,z,r,h,c)=>{
+    const m=new THREE.Matrix4();
     m.scale(new THREE.Vector3(r,h,r)).setPosition(x,y,z);
     round.push([m,c]);
   };
@@ -210,39 +236,6 @@ export function campusDetails(scene, obbs) {
     cylinder(141.4,4.55,z,.38,.14,'#f7ecce');
     cylinder(141.4,4.68,z,.43,.13,steel);
   }
-  // Parked yellow buses after reference 038: black window band, blue header,
-  // curved mirror arms, roof air-conditioning pods and a kerb-side door.
-  const fronts=[];
-  function bus(x,z) {
-    const yellow='#e5a117', glass='#1d272b';
-    piece(x,1.05,z,2.52,1.22,10.9,yellow);
-    piece(x,2.26,z,2.43,1.21,10.77,glass);
-    piece(x,2.98,z,2.54,.25,10.88,yellow);
-    piece(x,3.125,z,2.36,.06,10.67,'#ece2c7');
-    piece(x,1.33,z,2.55,.085,10.93,'#c8641c');
-    piece(x,1.9,z+5.455,2.2,.95,.04,'#11191c');
-    piece(x,2.62,z+5.46,2.2,.3,.035,'#2d5aa8');
-    for(const dz of [-2.2,1.6]) piece(x,3.3,z+dz,1.5,.3,2.1,'#efe6cc');
-    piece(x+1.275,1.55,z+4.25,.04,2.1,.95,'#151d20');
-    piece(x,.84,z+5.465,1.3,.3,.03,'#1d2122');
-    piece(x,.6,z+5.475,.52,.13,.02,'#ece8d8');
-    for(const s of [-1,1]) {
-      piece(x, .53,z+5.47*s,2.52,.19,.15,steel);
-      piece(x,2.26,z+5.4*s,.055,1.23,.05,steel);
-      piece(x+s*1.32,2.92,z+5.62,.08,.07,.48,yellow);
-      piece(x+s*1.36,2.58,z+5.84,.07,.72,.07,yellow);
-      piece(x+s*1.36,2.12,z+5.8,.1,.42,.16,'#151a1c');
-      for(const a of [-1,1]) {
-        piece(x+a*.92,.94,z+s*5.46,.34,.18,.04,s>0?'#ffeac0':'#ad3023');
-        cylinder(x+1.17*s,.52,z+3.54*a,.50,.31,'#202222',true);
-        cylinder(x+1.34*s,.52,z+3.54*a,.26,.05,'#d6a21b',true);
-      }
-      for(let j=0;j<=10;j++) piece(x+s*1.22,2.24,z-5.34+j*1.068,.066,1.26,.094,j===0||j===10?yellow:steel);
-      piece(x+s*1.25,2.2,z,.05,.05,10.66,steel);
-    }
-    fronts.push([x,z+5.49]);
-    collision(x,z,2.65,11.9);
-  }
   // Historical views show a paved open forecourt, red canopy and a
   // separate terracotta hipped-roof booth. Operation and brand are unknown.
   const yard=buildForecourt({x:86,z:-112,width:32,depth:31,kerb:false,drain:false,
@@ -285,21 +278,21 @@ export function campusDetails(scene, obbs) {
   piece(85.58,1.02,-95.95,.08,1.35,.08,'#242c2b');
   piece(85.6,.48,-95.95,.08,.08,.5,'#242c2b');
   collision(85,-96,2.2,3.8);
-  for(let i=0;i<12;i++) bus(368+i*4.1,-195+(i%3)*.34);
-  for(let i=0;i<16;i++) if(i!==4&&i!==10) bus(349+i*4.6,-163-(i%2)*.5);
-  const header=document.createElement('canvas');
-  header.width=256;header.height=40;
-  const hc=header.getContext('2d');
-  hc.fillStyle='#2d5aa8';hc.fillRect(0,0,256,40);
-  hc.fillStyle='#f4f6f8';hc.font='bold 29px Arial';hc.textAlign='center';
-  hc.fillText('SAVEETHA',128,31);
-  const headerMap=new THREE.CanvasTexture(header);
-  headerMap.colorSpace=THREE.SRGBColorSpace;
-  const plates=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5,.24),
-    new THREE.MeshStandardMaterial({map:headerMap,roughness:.5}),fronts.length);
-  fronts.forEach(([x,z],i)=>plates.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,2.62,z)));
-  plates.name='bus-headers';
-  scene.add(plates);
+  addBusParking(scene, obbs, piece);
+  obbs.push(divider, ...treeBeds);
+  scene.add(dividerWall(tex));
+  for (const { x, z, hu, hv } of treeBeds) {
+    piece(x, 0.14, z, hu * 2, 0.2, hv * 2, '#725a42');
+    for (const side of [-1, 1]) {
+      piece(x + side * (hu - 0.08), 0.25, z, 0.16, 0.42, hv * 2, '#afa899');
+      piece(x, 0.25, z + side * (hv - 0.08), hu * 2 - 0.32, 0.42, 0.16, '#afa899');
+    }
+  }
+  // The compound wall starts where the gate railing ends, at 8.5 + 7.45 / 2 m.
+  const wallStart = 12.2, wallEnd = SEC_COURT.z1 - GATE.z;
+  const wallV = (wallStart + wallEnd) / 2, wallLength = wallEnd - wallStart;
+  gatePart(0, wallV, 1.05, 0.3, 2.1, wallLength, '#a34937', true);
+  for (const y of [0.34, 1.86, 2.12]) gatePart(0, wallV, y, 0.36, 0.14, wallLength, '#d4cbbb');
   // Fountain, stone rim and low clipped planting at the university arrival loop.
   cylinder(0,.21,107,5.1,.39,'#cbc2ac');
   cylinder(0,.425,107,4.7,.06,'#59807d');
