@@ -8,7 +8,7 @@ import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, av
 import { VIEWS } from '../src/views.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
-import { treePoint, inFoodSite } from '../src/food-sites.js';
+import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
 import { WalkControls } from '../src/walk.js';
 import { PerspectiveCamera } from 'three';
@@ -200,6 +200,25 @@ test('Tree Canteen has a clear aisle and its own stop behind the college', () =>
   for (const key of ['secFood','cafe']) {
     assert.ok(Math.hypot(start.x-SPAWN[key].x,start.z-SPAWN[key].z)>5);
   }
+});
+
+test('Engineering Cafe stands at the end of the Tree Canteen row, beside the blue hall', () => {
+  const court=FOOD_FOOTPRINTS.find(f=>f.id==='treeCanteen');
+  const local=({x,z})=>({x:(x-court.x)*court.ux+(z-court.z)*court.uz,z:-(x-court.x)*court.uz+(z-court.z)*court.ux});
+  const from=local(SPAWN.cafe), to=local(SPAWN.cafe.look);
+  assert.ok(Math.abs(from.x)<court.hu && Math.abs(from.z)<court.hv);
+  // The shop row's front is at z -15.5; the cafe replaces its unit beside the tables.
+  assert.ok(to.z<-15.5 && to.x>6.6 && Math.abs(to.x-from.x)<1);
+  for (const {x,z} of treeSeats) assert.ok(Math.hypot(from.x-x,from.z-z)>2.43);
+  // The blue hall runs along the table strip, clear of the cafe and the pond.
+  const hall=contextObb(CONTEXT.find(b=>b.id==='6'));
+  const along=local({x:hall.x+hall.ux,z:hall.z+hall.uz}), mid=local(hall);
+  assert.ok(Math.abs(along.x-mid.x)<.01 && mid.x-hall.hv>15.6);
+  for (const s of [-1,1]) for (const t of [-1,1]) {
+    const x=hall.x+s*hall.hu*hall.ux-t*hall.hv*hall.uz, z=hall.z+s*hall.hu*hall.uz+t*hall.hv*hall.ux;
+    assert.ok(!inPond(x,z));
+  }
+  assert.ok(!onBuilding(SPAWN.cafe.x,SPAWN.cafe.z,.35));
 });
 
 test('lobby view faces reception with both cabinet rows outside the door axis', () => {

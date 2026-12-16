@@ -26,13 +26,13 @@ export function inFoodSite(x,z,pad=0) {
 }
 export const FOOD_SPAWNS = {
   treeCanteen:{...treePoint(-3.5,13.8),look:{...treePoint(-3.5,-9),y:1.55}},
-  secFood:stop(-15,-7,1,4), cafe:stop(-41,11,-44,22),
+  secFood:stop(-15,-7,1,4), cafe:stop(-45,58.5,-45.1,66.5),
   roadFood:{x:-166,z:110,look:{x:-166,y:2,z:115}}, drumFood:{x:127,z:137,look:{x:127,y:2,z:143}}, hostelFood:{x:-193,z:14,look:{x:-193,y:2,z:19}}
 };
 export const FOOD_VIEWS = {
   treeCanteen:{title:'Tree Canteen',sub:'Outdoor seating / Approximate location',target:[treeCentre.x,1.5,treeCentre.z],pos:[treeEye.x,33,treeEye.z],min:10,max:105,fog:[115,430],walkFog:[90,400],shadow:[treeCentre.x,treeCentre.z,60]},
   secFood:overview('Engineering canteen','Flared canopy / Approximate roof outline',0,0),
-  cafe:overview('Engineering Cafe','Shop No. 2 on the map / Storefront unverified',-42,20),
+  cafe:overview('Engineering Cafe','Shop No. 2 on the map / Storefront unverified',-45,64),
   roadFood:{title:'Roadside food stalls',sub:'Approximate location  /  Roadside panorama',target:[-166,2,115],pos:[-185,15,91],min:12,max:100,fog:[115,430],walkFog:[90,400],shadow:[-166,115,45]},
   drumFood:{title:'Drum seating court',sub:'Approximate location  /  Photo-based reconstruction',target:[127,2,143],pos:[112,14,125],min:12,max:100,fog:[115,430],walkFog:[90,400],shadow:[127,143,40]},
   hostelFood:{title:'Hostel-side kiosks',sub:'Approximate location  /  Map listings and photos',target:[-193,2,19],pos:[-180,13,3],min:12,max:100,fog:[115,430],walkFog:[90,400],shadow:[-193,19,40]},
