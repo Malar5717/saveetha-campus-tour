@@ -4,7 +4,7 @@ import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.j
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
-import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START, GATE } from '../src/site.js';
+import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
