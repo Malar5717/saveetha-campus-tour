@@ -446,13 +446,14 @@ function boot() {
     } else lastTap = { x: e.clientX, y: e.clientY, t: now };
     tap = null;
   });
+  const glideNext = new THREE.Vector3(), glideStep = new THREE.Vector3();
   function stepGlide(dt) {
     if (!glide) return;
     if (mode !== 'aerial' || view !== 'free') { glide = null; return; }
     glide.t = Math.min(1, glide.t + dt / (reduceMotion ? 0.001 : 0.7));
-    const next = glide.from.clone().lerp(glide.to, ease(glide.t));
-    camera.position.add(next.clone().sub(orbit.target));
-    orbit.target.copy(next);
+    glideNext.lerpVectors(glide.from, glide.to, ease(glide.t));
+    camera.position.add(glideStep.subVectors(glideNext, orbit.target));
+    orbit.target.copy(glideNext);
     if (glide.t >= 1) glide = null;
   }
   $('closer').onclick = () => zoom(.8);
@@ -584,8 +585,11 @@ function boot() {
     else if (mode === 'aerial') {
       stepGlide(dt);
       orbit.update(dt);
-      if (view !== 'solai' && keepTargetInside(orbit.target, camera.position, BOUND)) orbit.update();
       if (clampCamera(camera.position, view==='solai'||view==='theatre' ? [] : OBSTACLES)) orbit.update();
+      // Clamp after the last orbit update: a damped pan keeps moving the target
+      // inside update, so holding it here keeps every frame inside the campus.
+      // Camera and target move together, so the view needs no further update.
+      if (view !== 'solai') keepTargetInside(orbit.target, camera.position, BOUND);
     }
     walk.update(dt);
     if (mode === 'walk' && walk.room !== lastRoom) {
