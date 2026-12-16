@@ -92,7 +92,7 @@ try {
   const [m0, toBlock, m1, eye, wx, wz, m2, high, back] = f;
   const atSpawn = Math.hypot(Number(wx) - SPAWN.block.x, Number(wz) - SPAWN.block.z) < 2;
   check(m0 === 'aerial' && toBlock === 'aerial:block', `selector flies to the curved block (${flow.flow})`);
-  check(m1 === 'walk' && Number(eye) < 2 && atSpawn, 'Walk here lands at eye height in front of the drum');
+  check(m1 === 'walk' && Number(eye) < 2 && atSpawn, 'Keyboard walker lands at eye height in front of the drum');
   check(Number(flow['lobby-error']) < 0.1 && /lobby/.test(flow.visited) && /corridor/.test(flow.visited), `Lobby round and corridor are walkable, maximum deviation ${flow['lobby-error']} m (${flow.visited})`);
   check(Number(flow['glass-stop']) > LOBBY.glassR, `Glass beside the doors stops a walker ${flow['glass-stop']} m from the drum centre`);
   check(m2 === 'aerial' && Number(high) > 20 && back === 'aerial:both', 'Aerial view returns to the orbit, then the overview');

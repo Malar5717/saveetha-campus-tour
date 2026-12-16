@@ -49,6 +49,10 @@
   .pill:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
   .pill[hidden] { display: none; }
 
+  #drop-walker { position: fixed; z-index: 3; left: 16px; bottom: max(110px, calc(env(safe-area-inset-bottom) + 94px)); width: 58px; height: 58px; padding: 10px; border: 0; border-radius: 50%; background: var(--paper); color: var(--ink); box-shadow: 0 3px 18px #122e2b55; cursor: grab; touch-action: none; }
+  #drop-walker[hidden] { display: none; }
+  #drop-walker[aria-pressed="true"] { background: var(--ink); color: var(--paper); outline: 3px solid var(--sun); }
+  #drop-walker:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
   #walk { position: fixed; left: 0; top: 0; will-change: transform; }
   #walk::after {
     content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 22px;
@@ -411,6 +415,7 @@
     <button id="orbit-left" aria-label="Rotate view left" title="Rotate view left"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
     <button id="orbit-right" aria-label="Rotate view right" title="Rotate view right"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
   </div>
+  <button id="drop-walker" type="button" aria-label="Drop the walker to start walking" aria-pressed="false" title="Drag or tap to walk" hidden><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><path d="m15 10-4 5-4 1m8-6 5 3 3 4 4 1m-12-8-2 9 4 3 2 7m-6-10-3 6-4 3"/></svg></button>
   <button id="walk" class="pill" type="button" hidden>Walk to entrance</button>
   <button id="pin-block" class="pill pin" type="button" hidden>Engineering College</button>
   <button id="pin-ring" class="pill pin" type="button" hidden>University</button>
