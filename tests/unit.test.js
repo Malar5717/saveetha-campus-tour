@@ -465,3 +465,26 @@ test('value noise wraps whole periods exactly like a true modulo, below zero too
     }
   }
 });
+
+test('both orange flanks beside the drum are solid and the lobby corridor stays open', async () => {
+  const { flankObbs } = await import('../src/block.js');
+  const world = { circles: [], boxes: [], obbs: flankObbs(), arcs: [] };
+  const flanks = BLOCK.flanks.filter((f) => f.kind === 'orange');
+  assert.equal(flanks.length, 2, 'two orange flanks');
+  for (const f of flanks) {
+    const side = f.v0 < 0 ? 'north' : 'south';
+    for (const [u, v] of [[(f.u0 + f.u1) / 2, (f.v0 + f.v1) / 2], [f.u0 + 0.2, f.v0 + 0.2], [f.u1 - 0.2, f.v1 - 0.2]]) {
+      const start = blockToWorld(u, v), p = { ...start };
+      resolve(p, 0.3, world);
+      assert.ok(Math.hypot(p.x - start.x, p.z - start.z) > 0.2, side + ' flank lets a walker stand inside at ' + u + ',' + v);
+    }
+  }
+  // Walk from the lobby, through the join between the flanks, down the corridor.
+  const from = blockToWorld(50, 0), to = blockToWorld(26, 0), p = { ...from };
+  for (let i = 0; i < 48; i++) {
+    move(p, (to.x - from.x) / 48, (to.z - from.z) / 48, 0.3, world);
+    const { u, v } = worldToBlock(p.x, p.z);
+    assert.ok(['lobby', 'corridor'].includes(interiorAt(u, v)), 'left the lobby or corridor at ' + u.toFixed(1));
+  }
+  assert.ok(Math.hypot(p.x - to.x, p.z - to.z) < 0.01, 'the corridor is blocked');
+});
