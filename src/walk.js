@@ -1,4 +1,4 @@
-import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight } from './site.js';
+import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight } from './site.js';
 import * as THREE from 'three';
 import { move } from './collision.js';
 
@@ -193,7 +193,7 @@ export class WalkControls {
     const {x,z} = this.pos;
     const {u,v} = worldToBlock(x,z);
     let rise = this.upperGallery ? GALLERY_FLOOR : 0;
-    rise = Math.max(rise, collegeEntryHeight(u,v));
+    rise = Math.max(rise, collegeEntryHeight(u,v), templeHeight(x,z));
     this.room = interiorAt(u, v);
     if (this.room) rise = LOBBY.floor;
     for(let i=0;i<3;i++) {
