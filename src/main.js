@@ -19,7 +19,7 @@ import { WalkControls } from './walk.js';
 import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS } from './site.js';
 import { move, resolve } from './collision.js';
-import { VIEWS, OBSTACLES, clampCamera } from './views.js';
+import { VIEWS, OBSTACLES, clampCamera, keepTargetInside } from './views.js';
 
 const $ = (id) => document.getElementById(id);
 const status = (window.__campus = { ready: false, mode: 'loading', errors: [] });
@@ -241,7 +241,7 @@ function boot() {
     jumpBtn.hidden = m !== 'walk';
     orbit.enabled = m === 'aerial';
     block.interior.visible = m === 'walk' || m === 'flying';
-    $('places').value = ['ring','both','block'].includes(view) ? '' : view;
+    $('places').value = ['ring','both','block','free'].includes(view) ? '' : view;
     $('places').disabled = m!=='aerial' && m!=='walk';
     walkBtn.textContent = ['ring','block'].includes(view) ? 'Walk to entrance' : 'Walk here';
     title.textContent = VIEWS[view].title;
@@ -307,6 +307,14 @@ function boot() {
     if (!VIEWS[key] || mode === 'flying' || mode === 'intro') return;
     if (mode === 'aerial' && key === view) { resetView(); return; }
     if (mode === 'aerial') lastAerial[view] = { pos: camera.position.clone(), target: orbit.target.clone() };
+    if (key === 'free' && mode === 'aerial' && view !== 'solai') {
+      // Free roam starts from where the camera already is.
+      lastAerial.free = { pos: camera.position.clone(), target: orbit.target.clone() };
+      view = key;
+      settleAerial(key);
+      showHint('Free roam: drag to rotate, scroll or pinch to zoom, right-drag or two fingers to pan. Double-click or double-tap any spot to circle around it.', 7000);
+      return;
+    }
     if (mode === 'walk') walk.disable();
     const fromWalk = mode === 'walk';
     const switchSpace = key==='solai' || view==='solai';
@@ -407,6 +415,46 @@ function boot() {
     camera.position.sub(orbit.target).multiplyScalar(factor).add(orbit.target);
     orbit.update();
   }
+  // In free roam a double-click or double-tap glides the orbit centre to the
+  // building, tree or ground under the pointer, so any of them can be circled.
+  const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  let glide = null, tap = null, lastTap = null;
+  function centreOn(clientX, clientY) {
+    if (mode !== 'aerial' || view !== 'free') return;
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+    const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+    const solid = ray.intersectObjects(scene.children, true).find((h) => !h.object.isSky && shown(h.object));
+    const hit = solid ? solid.point : ray.ray.intersectPlane(ground, new THREE.Vector3());
+    if (!hit) return;
+    hit.y = Math.max(0, hit.y);
+    hit.x = Math.min(BOUND.maxX, Math.max(BOUND.minX, hit.x));
+    hit.z = Math.min(BOUND.maxZ, Math.max(BOUND.minZ, hit.z));
+    orbit.autoRotate = false;
+    glide = { from: orbit.target.clone(), to: hit, t: 0 };
+  }
+  // Mice use the browser's own double-click; touch screens count two quick taps.
+  canvas.addEventListener('dblclick', (e) => centreOn(e.clientX, e.clientY));
+  canvas.addEventListener('pointerdown', (e) => { tap = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const now = performance.now();
+    if (!tap || now - tap.t > 300 || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) { tap = null; return; }
+    if (lastTap && now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+      lastTap = null;
+      centreOn(e.clientX, e.clientY);
+    } else lastTap = { x: e.clientX, y: e.clientY, t: now };
+    tap = null;
+  });
+  function stepGlide(dt) {
+    if (!glide) return;
+    if (mode !== 'aerial' || view !== 'free') { glide = null; return; }
+    glide.t = Math.min(1, glide.t + dt / (reduceMotion ? 0.001 : 0.7));
+    const next = glide.from.clone().lerp(glide.to, ease(glide.t));
+    camera.position.add(next.clone().sub(orbit.target));
+    orbit.target.copy(next);
+    if (glide.t >= 1) glide = null;
+  }
   $('closer').onclick = () => zoom(.8);
   $('farther').onclick = () => zoom(1.25);
   $('places').onchange = (e) => goToView(e.target.value);
@@ -415,7 +463,7 @@ function boot() {
   for (const b of viewBtns) b.addEventListener('click', () => goToView(b.dataset.view));
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyV' && mode === 'walk') enterAerial();
-    const k = { Digit1: 'both', Digit2: 'ring', Digit3: 'block', Digit4: 'entrance' }[e.code];
+    const k = { Digit1: 'both', Digit2: 'ring', Digit3: 'block', Digit4: 'entrance', Digit0: 'free' }[e.code];
     if (k && !e.repeat) goToView(k);
   });
 
@@ -534,7 +582,9 @@ function boot() {
     windTime.value += dt;
     if (flight) flight.step(dt);
     else if (mode === 'aerial') {
+      stepGlide(dt);
       orbit.update(dt);
+      if (view !== 'solai' && keepTargetInside(orbit.target, camera.position, BOUND)) orbit.update();
       if (clampCamera(camera.position, view==='solai'||view==='theatre' ? [] : OBSTACLES)) orbit.update();
     }
     walk.update(dt);

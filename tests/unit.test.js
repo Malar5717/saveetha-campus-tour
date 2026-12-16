@@ -466,6 +466,25 @@ test('value noise wraps whole periods exactly like a true modulo, below zero too
   }
 });
 
+test('free roam lets the camera zoom close to any building and see the whole campus', () => {
+  const f = VIEWS.free;
+  assert.ok(f && f.min <= 10 && f.max >= VIEWS.both.max, 'free roam zoom range');
+  assert.ok(!f.walkFirst && !SPAWN.free, 'free roam is an aerial view');
+  assert.ok(f.fog[1] >= 1200, 'fog keeps distant buildings visible');
+});
+
+test('panning keeps the orbit centre inside the campus', async () => {
+  const { keepTargetInside } = await import('../src/views.js');
+  const { BOUND } = await import('../src/site.js');
+  const inside = { x: 100, z: -50 }, cam = { x: 150, y: 80, z: 0 };
+  assert.equal(keepTargetInside(inside, cam, BOUND), false);
+  assert.deepEqual([inside, cam], [{ x: 100, z: -50 }, { x: 150, y: 80, z: 0 }]);
+  const out = { x: BOUND.maxX + 300, z: BOUND.minZ - 40 }, cam2 = { x: out.x + 20, y: 60, z: out.z + 30 };
+  assert.equal(keepTargetInside(out, cam2, BOUND), true);
+  assert.deepEqual(out, { x: BOUND.maxX, z: BOUND.minZ });
+  assert.deepEqual(cam2, { x: BOUND.maxX + 20, y: 60, z: BOUND.minZ + 30 }, 'the camera keeps its offset');
+});
+
 test('no shrubs or flowers stand on the palm avenue road', () => {
   const dx = (GATE.x - AVENUE_START.x) / AVENUE_LENGTH, dz = (GATE.z - AVENUE_START.z) / AVENUE_LENGTH;
   for (const override of ['low', 'high']) {

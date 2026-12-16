@@ -37,6 +37,18 @@ export const VIEWS = {
     fog: [460, 1050],
     shadow: [125, -125, 290],
   },
+  // Free roam: the camera can circle, zoom and pan over the whole campus
+  // instead of staying around one landmark.
+  free: {
+    title: 'Free roam',
+    sub: 'Whole campus  /  Double-click a spot to circle it',
+    target: [130, 0, -60],
+    pos: [250, 170, 150],
+    min: 8,
+    max: 900,
+    fog: [520, 1600],
+    shadow: [130, -60, 130],
+  },
   ring: {
     title: 'SIMATS Engineering',
     sub: 'University  /  Lattice building',
@@ -66,6 +78,19 @@ export const OBSTACLES = [
   { x: 255, z: -262, r: 82, h: 29 },
   { x: 88, z: 131, r: 28, h: 56 },
 ];
+
+// Keeps the orbit centre inside the campus. The camera moves by the same
+// amount, so panning stops at the edge instead of drifting off the map.
+export function keepTargetInside(target, pos, bound) {
+  const x = Math.min(bound.maxX, Math.max(bound.minX, target.x));
+  const z = Math.min(bound.maxZ, Math.max(bound.minZ, target.z));
+  if (x === target.x && z === target.z) return false;
+  pos.x += x - target.x;
+  pos.z += z - target.z;
+  target.x = x;
+  target.z = z;
+  return true;
+}
 
 export function clampCamera(pos, obstacles, minY = 4) {
   let moved = false;
