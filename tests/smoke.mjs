@@ -81,6 +81,8 @@ try {
   const flow = run('intro=0&q=low&flow=1&focus=both&to=block', '800,600');
   check(Number(flow['canteen-error'])<.1,'Gate to entrance, bench path and canteen aisles, deviation '+flow['canteen-error']+' m');
   const inside = run('intro=0&q=low&flow=1&focus=block&to=orangeCourt', '390,844');
+  check([flow, inside].every(result => result['orbit-ok'] === 'true'),
+    'Tapped aerial arrows stay clear of labels, turn both ways, preserve zoom and hide on foot');
   check(inside.flow?.startsWith('aerial,walk:orangeCourt,walk,') && inside.flow.endsWith('aerial:both'),
     'Courtyard selector goes directly to eye level and returns to campus ('+inside.flow+')');
   const f = (flow.flow || '').split(',');
