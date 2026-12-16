@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BLOCK, blockToWorld, blockObb } from './site.js';
 import { rng } from './rng.js';
 
@@ -58,6 +59,179 @@ function netPanel(c) {
   c.stroke();
 }
 
+// Past the drum corner a placement banner faces people walking round from the
+// entrance, with a row of three stone benches in front of it. Their ledge runs
+// on to the roadside walk and the canteen row. Block coordinates. Positions and
+// the banner size are estimates from the tour view in issue #12 and field
+// photos of the benches.
+export const ENTRANCE_SEATS = { u: 43.6, v: [-30.5, -34, -37.5], ledge: { u0: 43, u1: 44.2, v0: -41.3, v1: -29 } };
+export const PLACEMENT_BANNER = { u: 40.2, v: -34, width: 3.6, bottom: .8, height: 2.4 };
+
+// A drawn graduate in a dark suit with folded arms, where the printed banner
+// carries the student's photograph. No real likeness or name is used.
+function achiever(c, x, base) {
+  const glow = c.createRadialGradient(x, base - 260, 40, x, base - 260, 300);
+  glow.addColorStop(0, 'rgba(120,160,255,.35)');
+  glow.addColorStop(1, 'rgba(120,160,255,0)');
+  c.fillStyle = glow;
+  c.fillRect(x - 320, base - 560, 640, 560);
+  const skin = '#b27b57';
+  c.fillStyle = skin;
+  c.fillRect(x - 30, base - 330, 60, 60);
+  // Jacket: broad shoulders tapering to the bottom edge of the board.
+  c.fillStyle = '#1c1f27';
+  c.beginPath();
+  c.moveTo(x - 175, base);
+  c.lineTo(x - 165, base - 230);
+  c.quadraticCurveTo(x - 150, base - 285, x - 60, base - 295);
+  c.lineTo(x + 60, base - 295);
+  c.quadraticCurveTo(x + 150, base - 285, x + 165, base - 230);
+  c.lineTo(x + 175, base);
+  c.closePath();
+  c.fill();
+  // Open collar and white shirt.
+  c.fillStyle = '#eef1f4';
+  c.beginPath();
+  c.moveTo(x - 42, base - 296);
+  c.lineTo(x + 42, base - 296);
+  c.lineTo(x, base - 170);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = '#30343f';
+  c.lineWidth = 5;
+  c.beginPath();
+  c.moveTo(x - 46, base - 292);
+  c.lineTo(x - 8, base - 175);
+  c.moveTo(x + 46, base - 292);
+  c.lineTo(x + 8, base - 175);
+  c.stroke();
+  // Folded forearms across the chest, with the hands at the elbows.
+  // Pill shapes by hand: CanvasRenderingContext2D.roundRect is missing in Safari 15.
+  const pill = (left, top, width, height, fill) => {
+    const r = height / 2;
+    c.fillStyle = fill;
+    c.beginPath();
+    c.arc(left + r, top + r, r, Math.PI / 2, Math.PI * 1.5);
+    c.arc(left + width - r, top + r, r, -Math.PI / 2, Math.PI / 2);
+    c.closePath();
+    c.fill();
+  };
+  pill(x - 165, base - 165, 330, 70, '#272b35');
+  pill(x - 150, base - 140, 300, 58, '#2f3440');
+  c.fillStyle = skin;
+  for (const s of [-1, 1]) {
+    c.beginPath();
+    c.ellipse(x + s * 118, base - 132, 26, 20, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  // Head with short dark hair and a trimmed beard, without facial detail.
+  c.fillStyle = skin;
+  c.beginPath();
+  c.ellipse(x, base - 380, 66, 82, 0, 0, Math.PI * 2);
+  c.fill();
+  for (const s of [-1, 1]) {
+    c.beginPath();
+    c.ellipse(x + s * 64, base - 378, 12, 20, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.fillStyle = '#17120f';
+  c.beginPath();
+  c.ellipse(x, base - 432, 70, 40, 0, Math.PI, Math.PI * 2);
+  c.fill();
+  c.fillRect(x - 70, base - 434, 140, 18);
+  c.globalAlpha = .55;
+  c.beginPath();
+  c.ellipse(x, base - 334, 50, 34, 0, 0, Math.PI);
+  c.fill();
+  c.globalAlpha = 1;
+}
+
+// Navy placement board in the style of the campus flex banners.
+function placementBoard(c) {
+  const { width: w, height: h } = c.canvas;
+  const sky = c.createLinearGradient(0, 0, w * .4, h);
+  sky.addColorStop(0, '#22348f');
+  sky.addColorStop(1, '#0c1747');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(120,150,255,.16)';
+  c.lineWidth = 26;
+  for (const x of [520, 640, 760]) {
+    c.beginPath();
+    c.moveTo(x, h);
+    c.lineTo(x + 300, 0);
+    c.stroke();
+  }
+  achiever(c, 800, h - 34);
+
+  c.textAlign = 'left';
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = '#ffffff';
+  c.font = 'bold 66px Arial, sans-serif';
+  c.fillText('SAVEETHA', 56, 108);
+  c.fillText('ENGINEERING', 56, 178);
+  c.fillText('COLLEGE', 56, 248);
+  const tag = (text, x, y, fill, ink) => {
+    c.font = 'bold 28px Arial, sans-serif';
+    const tw = c.measureText(text).width;
+    c.fillStyle = fill;
+    c.fillRect(x, y - 30, tw + 24, 40);
+    c.fillStyle = ink;
+    c.fillText(text, x + 12, y);
+  };
+  tag('AUTONOMOUS', 56, 296, '#d3262e', '#ffffff');
+  tag('ANNA UNIVERSITY', 56, 344, '#f5c518', '#0c1747');
+
+  c.fillStyle = '#f5a623';
+  c.font = '34px Arial, sans-serif';
+  c.fillText('Congratulations on securing a', 56, 414);
+  c.fillStyle = '#ffffff';
+  c.font = 'bold 54px Arial, sans-serif';
+  c.fillText('MARQUEE OFFER', 56, 474);
+  c.fillStyle = '#f5c518';
+  c.font = 'bold 150px Arial, sans-serif';
+  c.fillText('₹44 LPA', 48, 620);
+
+  c.fillStyle = '#f2f2f2';
+  c.fillRect(0, h - 34, w, 34);
+  c.fillStyle = '#1b2a6b';
+  c.font = 'bold 20px Arial, sans-serif';
+  c.fillText('Highest package · Saveetha Engineering College, Thandalam', 56, h - 11);
+}
+
+// A flex banner stretched on a steel frame with two square posts. The board
+// faces +u, back along the drum walk towards the entrance.
+function buildPlacementBanner(scene, obbs) {
+  const b = PLACEMENT_BANNER;
+  const group = new THREE.Group();
+  const centre = blockToWorld(b.u, b.v);
+  group.position.set(centre.x, 0, centre.z);
+  group.rotation.y = Math.PI / 2 - BLOCK.a;
+  group.name = 'placement-banner';
+
+  const steel = new THREE.MeshStandardMaterial({ color: 0x5f6466, metalness: .55, roughness: .45 });
+  const back = new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: .9 });
+  const front = new THREE.MeshStandardMaterial({ map: canvasMap(1024, 683, placementBoard), roughness: .62 });
+  front.map.wrapS = front.map.wrapT = THREE.ClampToEdgeWrapping;
+  const top = b.bottom + b.height;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(b.width, b.height, .03), [back, back, back, back, front, back]);
+  board.position.y = b.bottom + b.height / 2;
+  group.add(board);
+  // Posts, rails and the centre brace share one mesh to keep draw calls down.
+  const parts = [];
+  const frame = (w, h, x, y, z = -.04) => parts.push(new THREE.BoxGeometry(w, h, .05).translate(x, y, z));
+  for (const x of [-b.width / 2 - .03, b.width / 2 + .03]) frame(.07, top + .1, x, (top + .1) / 2, -.02);
+  for (const y of [b.bottom - .03, top + .03]) frame(b.width + .12, .05, 0, y);
+  frame(.04, b.height, 0, b.bottom + b.height / 2);
+  group.add(new THREE.Mesh(mergeGeometries(parts), steel));
+  group.traverse((o) => {
+    o.castShadow = true;
+    o.receiveShadow = true;
+  });
+  scene.add(group);
+  obbs.push(blockObb(b.u - .1, b.u + .1, b.v - b.width / 2 - .1, b.v + b.width / 2 + .1));
+}
+
 // The benches and drain grates sit on the inner side of the roadside walk.
 // The clear pedestrian route runs along v = -43.
 export function buildBenchPath(scene, obbs) {
@@ -107,6 +281,11 @@ export function buildBenchPath(scene, obbs) {
   // the dark asphalt of the drain openings beside it.
   const ledge = canvasMap(256, 256, speckle('#b6aa96', ['#c0b5a2', '#a89c89', '#c9bfad', '#9c9281'], 3000, 2));
   strip(-26, 38, -42.38, -41.3, .057, ledge, 1.6, 5);
+  // The entrance seats stand on the same ledge, which turns the corner and
+  // runs on to the roadside walk.
+  const E = ENTRANCE_SEATS;
+  strip(E.ledge.u0, E.ledge.u1, E.ledge.v0, E.ledge.v1, .057, ledge, 1.6, 5);
+  strip(38, E.ledge.u1, -42.38, E.ledge.v0, .057, ledge, 1.6, 5);
 
   // Fine joints divide the poured ledge into slabs without obstructing the walk.
   const joint = material(0x8e8476, { ...over(7) });
@@ -118,6 +297,12 @@ export function buildBenchPath(scene, obbs) {
     add(stone, u, .54, -41.72, 2.5, .075, .68);
     add(edge, u, .49, -41.72, 2.46, .03, .64);
     obbs.push(blockObb(u - 1.25, u + 1.25, -42.06, -41.38));
+  }
+  // The entrance seats run along v, so slab length and depth swap axes.
+  for (const v of E.v) {
+    add(stone, E.u, .54, v, .68, .075, 2.5);
+    add(edge, E.u, .49, v, .64, .03, 2.46);
+    obbs.push(blockObb(E.u - .34, E.u + .34, v - 1.25, v + 1.25));
   }
 
   // Drain grates interrupt the ledge between seats. Bars run along the walk and
@@ -162,6 +347,7 @@ export function buildBenchPath(scene, obbs) {
   const legs = [...benches, -23.5].flatMap((u) => [-.82, .82].map((offset) => ({
     u: u + offset, y: .27, v: -41.72, w: .18, h: .42, d: .32,
   })));
+  for (const v of E.v) for (const offset of [-.82, .82]) legs.push({ u: E.u, y: .27, v: v + offset, w: .32, h: .42, d: .18 });
   instance(box, concrete, legs);
 
   const panels = [];
@@ -172,4 +358,5 @@ export function buildBenchPath(scene, obbs) {
   instance(new THREE.PlaneGeometry(1, 1), material(0xffffff, {
     map: canvasMap(256, 160, netPanel), side: THREE.DoubleSide, transparent: true, depthWrite: false,
   }), panels, false);
+  buildPlacementBanner(scene, obbs);
 }
