@@ -269,7 +269,7 @@ function crossings(scene) {
     const p = blockToWorld(u, v);
     bars.push(new THREE.PlaneGeometry(du, dv).rotateX(-Math.PI / 2).rotateY(-BLOCK.a).translate(p.x, 0.06, p.z));
   };
-  // The avenue crossing runs square to the avenue, on its surface past the drive.
+  // The avenue crossing runs square to the avenue, across the drive at the avenue mouth.
   const start = avenuePoint(0), ahead = avenuePoint(1);
   const heading = Math.atan2(ahead.z - start.z, ahead.x - start.x);
   for (let i = 0; i < 8; i++) {
