@@ -1,3 +1,4 @@
+import { carMeshes } from './cars.js';
 import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
 import { buildBenchPath } from './bench-path.js';
@@ -12,7 +13,7 @@ import { MeshBuilder, ringSolid, prism, cap } from './geometry.js';
 import { facadeMaterial, concreteMaterial, mesh } from './materials.js';
 import {
   RING, BLOCK, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE,
-  blockToWorld, contextObb, onRoad, onPaved, ringWingObb,
+  blockToWorld, contextObb, onRoad, onPaved, ringWingObb, secCars,
 } from './site.js';
 
 function overlay(mat, units) {
@@ -319,6 +320,7 @@ function parking(scene, tex) {
   const r = rng(31);
   // The road south from the ring road crosses the lot as a clear aisle.
   const parked = stalls.filter(() => r() < 0.62).filter((s) => !onRoad(s.x, s.z, 1.5));
+
   const body = new THREE.BoxGeometry(1.78, 0.78, 4.3);
   body.translate(0, 0.62, 0);
   const cabin = new THREE.BoxGeometry(1.6, 0.6, 2.3);
@@ -330,7 +332,6 @@ function parking(scene, tex) {
     wgeo.translate(x, 0.33, z);
     wheels.push(wgeo);
   }
-  const palette = ['#f2f2ef', '#d9dadb', '#a8acb0', '#3a3d42', '#8c1f22', '#1f3a66', '#f2f2ef', '#c7c9cb', '#5c6168', '#efe9dc'];
   const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.55, envMapIntensity: 1.2 });
   const cabinMat = new THREE.MeshStandardMaterial({ color: '#1a2026', roughness: 0.08, metalness: 0.9 });
   const tyreMat = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.9 });
@@ -339,6 +340,18 @@ function parking(scene, tex) {
     new THREE.InstancedMesh(cabin, cabinMat, parked.length),
     new THREE.InstancedMesh(mergeGeometries(wheels), tyreMat, parked.length),
   ];
+  const boxes = parkCars(scene, parked, r, meshes, { jitter: 0.2 });
+  const random = rng(253);
+  for (const hatch of [false, true]) {
+    const row = secCars.filter((_, i) => (i % 3 === 1) === hatch);
+    // The court cars stand on the paving, which sits at 0.05 m like every PAVED surface.
+    boxes.push(...parkCars(scene, row, random, carMeshes(row.length, hatch), { y: 0.05 }));
+  }
+  return boxes;
+}
+
+function parkCars(scene, parked, r, meshes, { y = 0, jitter = 0 }) {
+  const palette = ['#f2f2ef', '#d9dadb', '#a8acb0', '#3a3d42', '#8c1f22', '#1f3a66', '#f2f2ef', '#c7c9cb', '#5c6168', '#efe9dc'];
   const m4 = new THREE.Matrix4();
   const qq = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -347,13 +360,15 @@ function parking(scene, tex) {
   const boxes = [];
   parked.forEach((s, i) => {
     qq.setFromAxisAngle(up, (s.facing > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.06);
-    m4.compose(new THREE.Vector3(s.x + (r() - 0.5) * 0.2, 0, s.z), qq, one);
+    const x = s.x + (r() - 0.5) * jitter;
+    m4.compose(new THREE.Vector3(x, y, s.z), qq, one);
     for (const m of meshes) m.setMatrixAt(i, m4);
     meshes[0].setColorAt(i, col.set(palette[Math.floor(r() * palette.length)]));
-    boxes.push({ minX: s.x - 0.95, maxX: s.x + 0.95, minZ: s.z - 2.2, maxZ: s.z + 2.2 });
+    const { hu = 0.95, hv = 2.2 } = s;
+    boxes.push({ minX: s.x - hu, maxX: s.x + hu, minZ: s.z - hv, maxZ: s.z + hv });
   });
   for (const m of meshes) {
-    m.castShadow = true;
+    m.castShadow = !m.material.transparent;
     m.receiveShadow = true;
     m.computeBoundingSphere();
     scene.add(m);
@@ -424,7 +439,7 @@ export function buildLandscape(scene, tex, q) {
   const obbs = buildContext(scene, tex);
   addPond(scene,tex,obbs);
   entranceLights(scene,obbs);
-  campusDetails(scene,obbs);
+  campusDetails(scene,obbs,tex);
   buildBenchPath(scene,obbs);
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
