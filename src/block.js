@@ -65,6 +65,9 @@ export function buildBlock(tex) {
   // The wing behind the drum holds the walkable corridor; the interior supplies its walls.
   const obbs = B.wings.filter((w) => !(w.u0 === 23 && w.u1 === 41))
     .flatMap(w=>w.u0===-70 ? galleryObbs() : [blockObb(w.u0,w.u1,w.v0,w.v1)]);
+  // The orange flanks beside the drum are solid. The thin join between them is
+  // left open because the lobby corridor passes through it.
+  for (const f of B.flanks) if (f.kind !== 'join') obbs.push(blockObb(f.u0, f.u1, f.v0, f.v1));
 
   const fp = footprint([...B.flanks, ...B.wings]);
   const perimeter = fp.loops.find(l=>l.some(e=>e.a[0]===-70));
