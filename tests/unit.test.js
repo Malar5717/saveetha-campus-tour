@@ -402,3 +402,10 @@ test('value noise wraps whole periods exactly like a true modulo, below zero too
     }
   }
 });
+
+test('free roam lets the camera zoom close to any building and see the whole campus', () => {
+  const f = VIEWS.free;
+  assert.ok(f && f.min <= 10 && f.max >= VIEWS.both.max, 'free roam zoom range');
+  assert.ok(!f.walkFirst && !SPAWN.free, 'free roam is an aerial view');
+  assert.ok(f.fog[1] >= 1200, 'fog keeps distant buildings visible');
+});

@@ -37,6 +37,18 @@ export const VIEWS = {
     fog: [460, 1050],
     shadow: [125, -125, 290],
   },
+  // Free roam: the camera can circle, zoom and pan over the whole campus
+  // instead of staying around one landmark.
+  free: {
+    title: 'Free roam',
+    sub: 'Whole campus  /  Double-click a spot to circle it',
+    target: [130, 0, -60],
+    pos: [250, 170, 150],
+    min: 8,
+    max: 900,
+    fog: [520, 1600],
+    shadow: [130, -60, 130],
+  },
   ring: {
     title: 'SIMATS Engineering',
     sub: 'University  /  Lattice building',
