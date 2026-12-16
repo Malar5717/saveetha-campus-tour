@@ -4,7 +4,7 @@ import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.j
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
-import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED } from '../src/site.js';
+import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
@@ -483,4 +483,39 @@ test('panning keeps the orbit centre inside the campus', async () => {
   assert.equal(keepTargetInside(out, cam2, BOUND), true);
   assert.deepEqual(out, { x: BOUND.maxX, z: BOUND.minZ });
   assert.deepEqual(cam2, { x: BOUND.maxX + 20, y: 60, z: BOUND.minZ + 30 }, 'the camera keeps its offset');
+});
+
+test('no shrubs or flowers stand on the palm avenue road', () => {
+  const dx = (GATE.x - AVENUE_START.x) / AVENUE_LENGTH, dz = (GATE.z - AVENUE_START.z) / AVENUE_LENGTH;
+  for (const override of ['low', 'high']) {
+    const { shrubs, flowers } = planSite(pickQuality({ override }));
+    for (const p of [...shrubs, ...flowers]) {
+      const x = p.x - AVENUE_START.x, z = p.z - AVENUE_START.z;
+      const along = x * dx + z * dz, across = -x * dz + z * dx;
+      assert.ok(along < 0 || along > AVENUE_LENGTH || Math.abs(across) > 4.4, override + ' planting on the avenue at ' + along.toFixed(1) + ' m');
+    }
+  }
+});
+
+test('both orange flanks beside the drum are solid and the lobby corridor stays open', async () => {
+  const { flankObbs } = await import('../src/block.js');
+  const world = { circles: [], boxes: [], obbs: flankObbs(), arcs: [] };
+  const flanks = BLOCK.flanks.filter((f) => f.kind === 'orange');
+  assert.equal(flanks.length, 2, 'two orange flanks');
+  for (const f of flanks) {
+    const side = f.v0 < 0 ? 'north' : 'south';
+    for (const [u, v] of [[(f.u0 + f.u1) / 2, (f.v0 + f.v1) / 2], [f.u0 + 0.2, f.v0 + 0.2], [f.u1 - 0.2, f.v1 - 0.2]]) {
+      const start = blockToWorld(u, v), p = { ...start };
+      resolve(p, 0.3, world);
+      assert.ok(Math.hypot(p.x - start.x, p.z - start.z) > 0.2, side + ' flank lets a walker stand inside at ' + u + ',' + v);
+    }
+  }
+  // Walk from the lobby, through the join between the flanks, down the corridor.
+  const from = blockToWorld(50, 0), to = blockToWorld(26, 0), p = { ...from };
+  for (let i = 0; i < 48; i++) {
+    move(p, (to.x - from.x) / 48, (to.z - from.z) / 48, 0.3, world);
+    const { u, v } = worldToBlock(p.x, p.z);
+    assert.ok(['lobby', 'corridor'].includes(interiorAt(u, v)), 'left the lobby or corridor at ' + u.toFixed(1));
+  }
+  assert.ok(Math.hypot(p.x - to.x, p.z - to.z) < 0.01, 'the corridor is blocked');
 });

@@ -166,7 +166,7 @@ function boot() {
   $('pan').onclick = () => {
     const active = document.body.dataset.pan !== 'true';
     setPan(active);
-    showHint(active ? 'Drag to pan. Tap the arrows again to orbit.' : 'Drag to orbit. Right-drag or use two fingers to pan.',3200);
+    showHint(active ? 'Drag to pan. Tap Pan again to orbit.' : 'Drag to orbit. Right-drag or use two fingers to pan.',3200);
   };
   orbit.minPolarAngle = 0.12;
   orbit.maxPolarAngle = 1.38;
@@ -401,6 +401,15 @@ function boot() {
     flyTo(home.pos, lookQuat(home.pos, home.target), 1.1, via, () => settleAerial(view));
   }
   $('reset').onclick = resetView;
+  function rotateView(degrees) {
+    orbit.autoRotate = false;
+    // Apply the full step now so a pending turn cannot carry into another view.
+    orbit.enableDamping = false;
+    orbit.rotateLeft(THREE.MathUtils.degToRad(degrees));
+    orbit.enableDamping = true;
+  }
+  $('orbit-left').onclick = () => rotateView(15);
+  $('orbit-right').onclick = () => rotateView(-15);
   function zoom(factor) {
     orbit.autoRotate = false;
     camera.position.sub(orbit.target).multiplyScalar(factor).add(orbit.target);
@@ -513,6 +522,14 @@ function boot() {
   const governor = new FrameGovernor(q);
   const clock = new THREE.Clock();
   const proj = new THREE.Vector3();
+  // Measured once per window size; the panels only have a size in aerial mode.
+  let controlBoxes = null;
+  function controlEdges() {
+    if (controlBoxes) return controlBoxes;
+    const boxes = [...document.querySelectorAll('.tools')].map(el => el.getBoundingClientRect());
+    if (boxes.every(box => box.width)) controlBoxes = boxes;
+    return boxes;
+  }
 
   function placeAnchor() {
     for (const {el,point} of pins) {
@@ -521,7 +538,16 @@ function boot() {
       proj.copy(point).project(camera);
       const x=(proj.x+1)*innerWidth/2, y=(1-proj.y)*innerHeight/2;
       el.hidden=proj.z>1 || y<110 || y>innerHeight-90 || x<15 || x>innerWidth-15;
-      if(!el.hidden) el.style.transform='translate('+Math.min(innerWidth-83,Math.max(83,x))+'px,'+y+'px) translate(-50%,-100%)';
+      if(el.hidden) continue;
+      // Slide a label left of any control it would cover; the 7 px pointer sits below it.
+      const half = el.offsetWidth / 2, top = y - el.offsetHeight - 7, gap = 8;
+      let left = Math.min(innerWidth-83,Math.max(83,x));
+      for (const box of controlEdges()) {
+        if (top < box.bottom + gap && y > box.top - gap && left - half < box.right + gap && left + half > box.left - gap) {
+          left = box.left - gap - half;
+        }
+      }
+      el.style.transform='translate('+left+'px,'+y+'px) translate(-50%,-100%)';
     }
     if (mode !== 'aerial' || walkBtn.hidden) return;
     proj.copy(anchor).project(camera);
@@ -711,6 +737,29 @@ function boot() {
           while (flight) flight.step(0.05);
         };
         const seen = [mode];
+        const startPosition = camera.position.clone();
+        const radius = orbit.getDistance();
+        // The loader is still fading this early and would swallow every tap.
+        $('loader').remove();
+        const controls = [...document.querySelectorAll('.tools')];
+        const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        let labelsClear = true;
+        let turnsEveryTap = true;
+        // Tap the arrow centres a full turn each way, as a finger would, so a label drawn over them is caught.
+        for (const [id, sign] of [['orbit-left', -1], ['orbit-right', 1]]) {
+          for (let i = 0; i < 24; i++) {
+            placeAnchor();
+            labelsClear &&= pins.every(({el}) => el.hidden ||
+              controls.every(c => !overlaps(el.getBoundingClientRect(), c.getBoundingClientRect())));
+            const before = orbit.getAzimuthalAngle();
+            const box = $(id).getBoundingClientRect();
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+              ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            turnsEveryTap &&= sign * Math.sin(orbit.getAzimuthalAngle() - before) > .2 &&
+              mode === 'aerial' && !flight && Math.abs(orbit.getDistance() - radius) < .001;
+          }
+        }
+        const restored = camera.position.distanceTo(startPosition) < .001;
         const target = params.get('to');
         if (VIEWS[target]) {
           goToView(target);
@@ -719,6 +768,7 @@ function boot() {
         }
         enterWalk();
         settle();
+        document.body.dataset.orbitOk = labelsClear && turnsEveryTap && restored && !$('orbit-left').getClientRects().length;
         seen.push(mode, camera.position.y.toFixed(2), camera.position.x.toFixed(0), camera.position.z.toFixed(0));
         enterAerial();
         settle();
@@ -750,6 +800,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
 
   const fit = () => {
+    controlBoxes = null;
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.fov = camera.aspect < 0.8 ? 68 : 55;
     camera.updateProjectionMatrix();
