@@ -14,6 +14,69 @@ import { WalkControls } from '../src/walk.js';
 import { PerspectiveCamera } from 'three';
 import { valueNoise } from '../src/textures.js';
 import { rng } from '../src/rng.js';
+import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
+import { carMeshes } from '../src/cars.js';
+
+test('SEC car mirrors and bumpers fit their collision boxes at both parking angles', () => {
+  for (const hatch of [false, true]) {
+    const parts = carMeshes(1, hatch);
+    for (const angle of [-0.03, 0.03]) {
+      for (const { geometry } of parts) {
+        const rotated = geometry.clone().rotateY(angle);
+        rotated.computeBoundingBox();
+        for (const point of [rotated.boundingBox.min, rotated.boundingBox.max]) {
+          assert.ok(Math.abs(point.x) <= SEC_CAR_BOUNDS.hu);
+          assert.ok(Math.abs(point.z) <= SEC_CAR_BOUNDS.hv);
+        }
+      }
+    }
+  }
+});
+
+test('SEC bus parking reaches the gate approach with an open sandy aisle', () => {
+  assert.ok(BUS_LOT.x1 < GATE.x && GATE.x - Math.max(...busBays.map(b => b.x)) < 30);
+  assert.ok(secCars.length && secBikes.length);
+  for (const { x, z, hu, hv } of busBays) {
+    for (const dx of [-hu, hu]) for (const dz of [-hv, hv]) {
+      assert.ok(inBusLot(x + dx, z + dz));
+      assert.ok(!onPaved(x + dx, z + dz));
+    }
+  }
+  assert.ok(busBays.every(b => (BUS_LOT.stepZ - b.z) * b.facing > 0));
+  const court = [...secBikes, ...secCars, ...treeBeds];
+  for (const [i, bay] of court.entries()) {
+    const { x, z, hu, hv } = bay;
+    for (const dx of [-hu, hu]) for (const dz of [-hv, hv]) {
+      assert.ok(!inBusLot(x + dx, z + dz) && onPaved(x + dx, z + dz));
+    }
+    for (const other of court.slice(i + 1)) {
+      assert.ok(Math.abs(x - other.x) >= hu + other.hu || Math.abs(z - other.z) >= hv + other.hv);
+    }
+  }
+  const boxes = secCars.map(({ x, z, hu, hv }) => ({
+    minX: x - hu, maxX: x + hu, minZ: z - hv, maxZ: z + hv,
+  }));
+  const { trunks, grass } = planSite(pickQuality({ override: 'high' }));
+  assert.ok(![...trunks, ...grass].some(p => inBusLot(p.x, p.z)));
+  const world = { boxes, circles: trunks, obbs: [...busBays, ...secBikes, ...treeBeds, divider] };
+  const start = { x: BUS_LOT.stepX, z: BUS_LOT.stepZ };
+  assert.ok(treeBeds.every(b => trunks.some(t => t.x === b.x && t.z === b.z)));
+  const end = divider.x - divider.hu - 0.35;
+  const distance = BUS_LOT.x1 - start.x;
+  const p = move({ ...start }, distance, 0, 0.35, world);
+  assert.ok(Math.abs(p.x - end) < 0.001 && p.z === start.z);
+  const back = move(p, start.x - p.x, 0, 0.35, world);
+  assert.ok(Math.abs(back.x - start.x) < 0.001 && back.z === start.z);
+  const lane = { x: SEC_COURT.x0 + 12, z: SEC_COURT.z0 };
+  const walk = move({ ...lane }, 0, SEC_COURT.z1 - lane.z, 0.35, world);
+  assert.deepEqual(walk, { x: lane.x, z: SEC_COURT.z1 });
+  assert.deepEqual(move(walk, 0, lane.z - walk.z, 0.35, world), lane);
+  for (const bay of [busBays[0], secCars[0], secBikes[0]]) {
+    const side = bay === secBikes[0] ? -1 : 1;
+    const stop = move({ x: bay.x, z: bay.z + side * (bay.hv + 1) }, 0, -2 * side, 0.35, world);
+    assert.ok(Math.abs(Math.abs(stop.z - bay.z) - bay.hv - 0.35) < 0.001);
+  }
+});
 
 test('the straight engineering avenue is paved and clear between both planted verges',()=>{
   const lane=PAVED.filter(s=>s.surface==='avenue');
