@@ -259,20 +259,72 @@ export const JUNCTIONS = [
 // Two-wheeler row under the trees off the college road, block coordinates.
 export const BIKES = { u0: 44, u1: 80, v: 69.6 };
 
+// SEC report #25 places sand almost to the gate. The setbacks, bay spacing
+// and split between vehicle types are estimates, not surveyed boundaries.
+export const BUS_LOT = { x0: 346, x1: GATE.x - 26, z0: GATE.z + 18, z1: GATE.z + 66, stepX: 365, stepZ: -179, y: 0.055 };
+export function inBusLot(x, z, pad = 0) {
+  const { x0, x1, z0, z1, stepX, stepZ } = BUS_LOT;
+  return x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad &&
+    (x >= stepX - pad || z >= stepZ - pad);
+}
+
+export const BUS = { width: 2.52, length: 10.9, height: 2.72, clearance: 0.44, halfTrack: 1.18, halfWheelbase: 3.54 };
+export const busBays = [];
+for (const [start, z, end] of [[BUS_LOT.stepX + 3, -195, BUS_LOT.x1], [BUS_LOT.x0 + 4, -164, BUS_LOT.x1]]) {
+  for (let x = start, i = 0; x < end - 2; x += 4.3, i++) {
+    if (i % 10 === 8 || i % 13 === 5) continue;
+    // The bay box covers the coach mirrors, which reach 1.54 m from the centre line.
+    busBays.push({ x, facing: z < BUS_LOT.stepZ ? 1 : -1, z: z + Math.sin(i * 4) * 0.46, hu: BUS.width / 2 + 0.29, hv: BUS.length / 2 + 0.18, ux: 1, uz: 0 });
+  }
+}
+// Include the projecting mirrors and the small yaw variation in each bay.
+export const SEC_CAR_WHEELS = { halfTrack: 0.81, halfWheelbase: 1.34 };
+export const SEC_CAR_BOUNDS = { hu: 1.07, hv: 2.2 };
+// The December clips show a plastered wall about waist high between the sand
+// and the paved court, with raised tree beds on the court side. The wall height
+// is estimated from people beside it. It runs the full court depth with no gaps.
+export const SEC_COURT = { kind: 'rect', x0: BUS_LOT.x1, x1: GATE.x - 2, z0: BUS_LOT.z0, z1: BUS_LOT.z1 };
+export const divider = {
+  x: SEC_COURT.x0, z: (SEC_COURT.z0 + SEC_COURT.z1) / 2, height: 0.95,
+  hu: 0.16, hv: (SEC_COURT.z1 - SEC_COURT.z0) / 2, ux: 1, uz: 0,
+};
+export const treeBeds = [];
+export const secCars = [];
+export const secBikes = [];
+for (const offset of [3, 19, 35, 46]) {
+  for (const dx of [3, 7, 21]) {
+    treeBeds.push({ x: SEC_COURT.x0 + dx, z: SEC_COURT.z0 + offset, hu: 1.6, hv: 1.35, ux: 1, uz: 0 });
+  }
+}
+for (const offset of [8, 24, 40]) {
+  for (const dx of [2, 5, 8, 15, 18, 21]) {
+    const i = secCars.length;
+    secCars.push({ x: SEC_COURT.x0 + dx, z: SEC_COURT.z0 + offset + 0.3 * Math.sin(i * 2),
+      facing: i % 4 === 2 ? 1 : -1, ...SEC_CAR_BOUNDS });
+  }
+}
+for (const offset of [16, 32]) {
+  for (const start of [2, 16]) for (let i = 0; i < 5; i++) {
+    secBikes.push({ x: SEC_COURT.x0 + start + i * 1.15, z: SEC_COURT.z0 + offset + 0.16 * Math.sin(i * 4),
+      hu: 0.5, hv: 1.1, ux: 1, uz: 0 });
+  }
+}
+
 // Footpath from the connecting road to the seating court. Its course is assumed.
 export const COURT_PATH = {a:{x:140,z:-112},b:{x:140,z:-92},w:3};
 
 export const PARKING = { x0: -190, x1: -60, z0: 106, z1: 166, rows: [[108, 113], [120, 125], [127, 132], [139, 144], [146, 151], [158, 163]], islands: [126, 145] };
 
 export const PAVED = [
+  SEC_COURT,
   {kind:'strip',a:AVENUE_START,b:avenuePoint(AVENUE_LENGTH+25),w:8,surface:'avenue'},
   {kind:'strip',a:avenuePoint(AVENUE_LENGTH+16,-68),b:avenuePoint(AVENUE_LENGTH+16,88),w:9},
   {kind:'block',u0:-27,u1:38,v0:-44.25,v1:-40.1},
   {kind:'block',u0:-27,u1:-23,v0:-46,v1:-44.25},
   { kind: 'rect', x0: 126, x1: 161.5, z0: -94, z1: -74 },
   { kind: 'rect', x0: 137, x1: 141, z0: -74, z1: 98.5 },
-  { kind: 'rect', x0: 334, x1: 425, z0: -179, z1: -156 },
-  { kind: 'rect', x0: 365, x1: 425, z0: -204, z1: -179 },
+  // Paved apron where the college road meets the west end of the bus lot.
+  { kind: 'rect', x0: 334, x1: BUS_LOT.x0, z0: -179, z1: -156 },
   { kind: 'block', u0: 116, u1: 124, v0: -37, v1: 58 },
   { kind: 'annulus', x: 0, z: 0, r0: 70.5, r1: RING.apronOut, mid: 0, half: RING.half + 0.06 },
   { kind: 'rect', x0: -9.5, x1: 9.5, z0: 75, z1: 90, tint: 'red' },
@@ -563,7 +615,7 @@ function reservedForLandmark(x,z,pad=0) {
 }
 
 export function blocked(x, z, pad = 0) {
-  if (reservedForLandmark(x,z,pad)) return true;
+  if (reservedForLandmark(x,z,pad) || inBusLot(x, z, pad)) return true;
   if (x > 258-pad && x < 302+pad && z > -154-pad && z < -126+pad) return true;
   return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad) || onRoad(x, z, pad) || onParking(x, z, pad) || onPaved(x, z, pad);
 }
@@ -735,6 +787,7 @@ export function planSite(q) {
     }
   }
 
+  for (const { x, z } of treeBeds) plant(trees, x, z, 0.4, { s: 1.15 }, { force: true });
   for(const u of [23,14,6,-3,-12,-20]) {
     const p=blockToWorld(u,-41.05);
     plant(trees,p.x,p.z,.32,{s:.85},{force:true});

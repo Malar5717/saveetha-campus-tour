@@ -1,21 +1,80 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, ROADS, BIKES, COURT_PATH, blockToWorld, blockObb, avenuePoint } from './site.js';
+import { BLOCK, ROADS, BIKES, COURT_PATH, blockToWorld, blockObb, avenuePoint, secBikes } from './site.js';
 import { rng } from './rng.js';
 import { mesh } from './materials.js';
 
 const part = (list, w, h, d, x, y, z, rx = 0) => list.push(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z));
-const blob = (list, sx, sy, sz, x, y, z, rx = 0) => list.push(new THREE.SphereGeometry(0.5, 12, 8).scale(sx, sy, sz).rotateX(rx).translate(x, y, z));
+const blob = (list, sx, sy, sz, x, y, z, rx = 0) => list.push(new THREE.SphereGeometry(0.5, 10, 6).scale(sx, sy, sz).rotateX(rx).translate(x, y, z));
 const rod = (list, r, a, b) => {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const g = new THREE.CylinderGeometry(r, r, d.length(), 6);
+  const g = new THREE.CylinderGeometry(r, r, d.length(), 6, 1, r < 0.02);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
   list.push(g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2));
 };
 function wheel(trim, metal, r, w, z) {
   trim.push(new THREE.TorusGeometry(r - 0.045, 0.05, 6, 18).scale(1, 1, w / 0.1).rotateY(Math.PI / 2).translate(0, r, z));
-  metal.push(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.03, 14).rotateZ(Math.PI / 2).translate(0, r, z));
+  metal.push(new THREE.TorusGeometry(r - 0.084, 0.012, 4, 16).rotateY(Math.PI / 2).translate(0, r, z));
+  for (let j = 0; j < 4; j++) {
+    metal.push(new THREE.BoxGeometry(0.034, 2 * (r - 0.08), 0.018).rotateX(j * Math.PI / 4).translate(0, r, z));
+  }
   metal.push(new THREE.CylinderGeometry(0.05, 0.05, w + 0.04, 8).rotateZ(Math.PI / 2).translate(0, r, z));
+}
+
+function bikeDetails(paint, trim, metal, scooter) {
+  const lights = [];
+  const lens = (x, y, z, w, h, color) => {
+    const g = new THREE.SphereGeometry(0.5, 8, 4).scale(w, h, 0.045).translate(x, y, z);
+    const colors = new Float32Array(g.attributes.position.count * 3);
+    const tint = new THREE.Color(color);
+    for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    lights.push(g);
+  };
+  const r = scooter ? 0.23 : 0.3;
+  const z = scooter ? 0.6 : 0.66;
+  const y = scooter ? 0.99 : 0.93;
+  for (const side of [-1, 1]) {
+    rod(metal, 0.008, [side * 0.21, 1.02, 0.47], [side * 0.35, 0.99, 0.51]);
+    rod(trim, 0.008, [side * 0.18, 1, 0.45], [side * 0.08, 0.73, 0.49]);
+    rod(trim, 0.012, [side * 0.21, 1.01, 0.44], [side * 0.31, 1.2, 0.42]);
+    blob(trim, 0.145, 0.087, 0.065, side * 0.31, 1.2, 0.42);
+    lens(side * 0.31, 1.2, 0.399, 0.12, 0.069, '#9eb9c3');
+    rod(trim, 0.027, [side * 0.24, 1.02, 0.44], [side * 0.36, 1.02, 0.44]);
+    rod(metal, 0.022, [side * 0.077, r, z], [side * 0.077, y, 0.44]);
+    rod(trim, 0.03, [side * 0.077, r, z], [side * 0.077, r + 0.22, z - 0.055]);
+    rod(metal, 0.019, [side * 0.089, r, -z], [side * 0.11, 0.63, -0.4]);
+    rod(trim, 0.025, [side * 0.09, r, -z], [side * 0.1, 0.31, -0.09]);
+    const indicatorX = side * (scooter ? 0.135 : 0.16);
+    const indicatorZ = scooter ? 0.475 : 0.57;
+    part(trim, 0.075, 0.052, 0.07, indicatorX, y - 0.11, indicatorZ);
+    lens(indicatorX, y - 0.11, indicatorZ + 0.035, 0.068, 0.043, '#ff9815');
+  }
+  if (!scooter) {
+    blob(paint, 0.31, 0.18, 0.24, 0, 1, 0.483, -0.36);
+    part(trim, 0.195, 0.064, 0.016, 0, 0.76, 0.602, -0.14);
+    lens(0, 0.755, 0.599, 0.176, 0.051, '#c1c2b7');
+    part(trim, 0.32, 0.024, 0.025, 0, 0.82, 0.55);
+    for (let j = 0; j < 5; j++) part(metal, 0.25, 0.014, 0.21, 0, 0.39 + j * 0.035, 0.06);
+    rod(trim, 0.035, [0, 0.32, 0.16], [0, 0.77, 0.38]);
+    rod(metal, 0.027, [0.09, 0.39, 0.22], [0.16, 0.3, -0.2]);
+    blob(trim, 0.22, 0.22, 0.19, 0, y, 0.55);
+  } else {
+    for (const side of [-1, 1]) {
+      rod(trim, 0.013, [side * 0.055, 0.51, 0.57], [side * 0.166, 0.755, 0.43]);
+      lens(side * 0.12, 0.684, 0.478, 0.043, 0.126, '#d6d6cd');
+    }
+    for (let j = 0; j < 4; j++) part(trim, 0.083 + 0.014 * j, 0.011, 0.024, 0, 0.613 + j * 0.022, 0.502 - j * 0.008);
+    blob(trim, 0.25, 0.135, 0.08, 0, y, 0.532);
+    part(trim, 0.3, 0.035, 0.4, 0, 0.335, 0.08);
+    rod(metal, 0.04, [0.12, 0.26, -0.18], [0.14, 0.29, -0.7]);
+  }
+  lens(0, y, scooter ? 0.572 : 0.64, scooter ? 0.215 : 0.17, scooter ? 0.104 : 0.17, '#95a1a1');
+  lens(0, y, scooter ? 0.59 : 0.657, scooter ? 0.15 : 0.115, 0.073, '#d6dace');
+  lens(0, scooter ? 0.61 : 0.71, scooter ? -0.78 : -0.88, 0.2, 0.074, '#db2431');
+  const guard = new THREE.CylinderGeometry(r + 0.048, r + 0.048, 0.15, 12, 1, true, -1.1, 2.15);
+  paint.push(guard.rotateX(-Math.PI / 2).rotateY(Math.PI / 2).translate(0, r, z));
+  return { paint: mergeGeometries(paint), trim: mergeGeometries(trim), metal: mergeGeometries(metal), lights: mergeGeometries(lights) };
 }
 
 // Local +Z is the front. Paint takes the per-instance colour; trim is rubber
@@ -23,22 +82,18 @@ function wheel(trim, metal, r, w, z) {
 function motorcycle() {
   const paint = [], trim = [], metal = [];
   for (const z of [-0.66, 0.66]) wheel(trim, metal, 0.3, 0.1, z);
-  part(metal, 0.2, 0.26, 0.42, 0, 0.42, 0.02);
+  part(trim, 0.22, 0.26, 0.39, 0, 0.42, 0.02);
   part(trim, 0.12, 0.08, 0.5, 0, 0.62, 0.05);
-  blob(paint, 0.27, 0.18, 0.46, 0, 0.8, 0.2, -0.12);
+  blob(paint, 0.36, 0.3, 0.54, 0, 0.8, 0.2, -0.12);
   part(paint, 0.26, 0.16, 0.3, 0, 0.64, -0.22);
-  blob(trim, 0.27, 0.11, 0.72, 0, 0.85, -0.3, 0.06);
+  blob(trim, 0.32, 0.14, 0.77, 0, 0.85, -0.3, 0.06);
   part(paint, 0.16, 0.05, 0.42, 0, 0.75, -0.68, -0.1);
   part(trim, 0.2, 0.12, 0.03, 0, 0.62, -0.88);
-  for (const x of [-0.07, 0.07]) rod(metal, 0.022, [x, 0.3, 0.66], [x, 0.97, 0.47]);
   rod(trim, 0.018, [-0.36, 1.02, 0.43], [0.36, 1.02, 0.43]);
-  for (const x of [-0.22, 0.22]) rod(trim, 0.01, [x, 1.02, 0.43], [x * 1.2, 1.24, 0.4]);
-  blob(paint, 0.18, 0.18, 0.12, 0, 0.92, 0.57);
-  part(paint, 0.12, 0.04, 0.4, 0, 0.64, 0.66, 0.15);
   part(paint, 0.13, 0.04, 0.4, 0, 0.66, -0.62, -0.25);
   rod(metal, 0.05, [0.16, 0.3, -0.15], [0.17, 0.4, -0.78]);
   rod(trim, 0.015, [-0.12, 0.3, 0], [-0.3, 0.05, 0.02]);
-  return { paint: mergeGeometries(paint), trim: mergeGeometries(trim), metal: mergeGeometries(metal) };
+  return bikeDetails(paint, trim, metal, false);
 }
 
 function scooter() {
@@ -46,51 +101,60 @@ function scooter() {
   for (const z of [-0.58, 0.6]) wheel(trim, metal, 0.23, 0.11, z);
   part(trim, 0.34, 0.06, 0.55, 0, 0.3, 0.05);
   blob(paint, 0.33, 0.34, 0.86, 0, 0.58, -0.36);
-  blob(paint, 0.38, 0.6, 0.14, 0, 0.6, 0.4, -0.32);
-  blob(paint, 0.12, 0.1, 0.08, 0, 0.9, 0.56);
+  blob(paint, 0.43, 0.64, 0.21, 0, 0.6, 0.4, -0.32);
   blob(paint, 0.44, 0.16, 0.24, 0, 0.98, 0.44);
   rod(trim, 0.018, [-0.33, 1.02, 0.44], [0.33, 1.02, 0.44]);
   blob(trim, 0.32, 0.12, 0.66, 0, 0.78, -0.33);
-  part(paint, 0.14, 0.08, 0.32, 0, 0.5, 0.6, 0.2);
-  rod(metal, 0.02, [0, 0.24, 0.6], [0, 0.92, 0.42]);
   rod(trim, 0.015, [-0.12, 0.3, 0], [-0.28, 0.05, 0.02]);
-  return { paint: mergeGeometries(paint), trim: mergeGeometries(trim), metal: mergeGeometries(metal) };
+  return bikeDetails(paint, trim, metal, true);
 }
 
 // R09 and R10 show two-wheelers parked in the shade beside the bus rows.
-// The row here sits under the tree belt off the college road.
+// One row sits under the tree belt off the college road. The rest park in the SEC court.
 function twoWheelers(scene, obbs) {
   const r = rng(515);
   const colours = ['#1b1c1e', '#1b1c1e', '#8f1d1f', '#24406e', '#c7c8c6', '#5b5f63', '#efefec', '#1b1c1e', '#6a2732'];
-  const bays = { motorcycle: [], scooter: [] };
+  const row = { motorcycle: [], scooter: [] };
+  const court = { motorcycle: [], scooter: [] };
   for (let u = BIKES.u0 + 0.7; u < BIKES.u1 - 0.5; u += 0.92) {
     if (r() < 0.24) continue;
     const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
     const p = blockToWorld(u, BIKES.v + (r() - 0.5) * 0.25);
-    bays[kind].push({ ...p, yaw: -BLOCK.a + 0.35 + (r() - 0.5) * 0.12, colour: colours[Math.floor(r() * colours.length)] });
+    row[kind].push({ ...p, yaw: -BLOCK.a + 0.35 + (r() - 0.5) * 0.12, colour: colours[Math.floor(r() * colours.length)] });
   }
+  for (const bay of secBikes) {
+    const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
+    court[kind].push({ ...bay, yaw: Math.PI + (r() - 0.5) * 0.26, colour: colours[Math.floor(r() * colours.length)] });
+    obbs.push(bay);
+  }
+  const lensMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16 });
   const trimMat = new THREE.MeshStandardMaterial({ color: '#1f2224', roughness: 0.6, metalness: 0.3 });
-  const paintMat = new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.35 });
-  const metalMat = new THREE.MeshStandardMaterial({ color: '#9a9c9a', roughness: 0.35, metalness: 0.8 });
+  // Only the SEC court bikes take the reflection captured over the bus lot.
+  const finishes = (reflect) => ({
+    paint: new THREE.MeshStandardMaterial({ roughness: 0.26, userData: reflect ? { parkingReflection: 0.26 } : {} }),
+    metal: new THREE.MeshStandardMaterial({ color: '#bdc2c4', roughness: 0.28, metalness: 0.64, userData: reflect ? { parkingReflection: 0.21 } : {} }),
+  });
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const one = new THREE.Vector3(1, 1, 1);
-  for (const [kind, make] of [['motorcycle', motorcycle], ['scooter', scooter]]) {
+  const geometry = { motorcycle: motorcycle(), scooter: scooter() };
+  // Separate batches keep each site's bounding sphere small enough to cull.
+  for (const [bays, finish] of [[row, finishes(false)], [court, finishes(true)]]) for (const kind of ['motorcycle', 'scooter']) {
     const list = bays[kind];
     if (!list.length) continue;
-    const g = make();
-    const paint = new THREE.InstancedMesh(g.paint, paintMat, list.length);
+    const g = geometry[kind];
+    const paint = new THREE.InstancedMesh(g.paint, finish.paint, list.length);
     const trim = new THREE.InstancedMesh(g.trim, trimMat, list.length);
-    const metal = new THREE.InstancedMesh(g.metal, metalMat, list.length);
+    const metal = new THREE.InstancedMesh(g.metal, finish.metal, list.length);
+    const lights = new THREE.InstancedMesh(g.lights, lensMat, list.length);
+    const batches = [paint, trim, metal, lights];
     list.forEach((b, i) => {
-      q.setFromEuler(new THREE.Euler(0, b.yaw, 0.07, 'YXZ'));
+      q.setFromEuler(new THREE.Euler(0, b.yaw, 0.095 + 0.038 * Math.sin(i * 3.7), 'YXZ'));
       m.compose(new THREE.Vector3(b.x, 0.05, b.z), q, one);
-      paint.setMatrixAt(i, m);
-      trim.setMatrixAt(i, m);
-      metal.setMatrixAt(i, m);
+      for (const batch of batches) batch.setMatrixAt(i, m);
       paint.setColorAt(i, new THREE.Color(b.colour));
     });
-    for (const im of [paint, trim, metal]) {
+    for (const im of batches) {
       im.castShadow = im.receiveShadow = true;
       im.computeBoundingSphere();
       im.name = 'two-wheelers';
@@ -98,7 +162,7 @@ function twoWheelers(scene, obbs) {
     }
   }
   obbs.push(blockObb(BIKES.u0, BIKES.u1, BIKES.v - 1.1, BIKES.v + 1.1));
-  return bays.motorcycle.length + bays.scooter.length;
+  return row.motorcycle.length + row.scooter.length + court.motorcycle.length + court.scooter.length;
 }
 
 function drawArrow(ctx, x, y, s, angle) {
