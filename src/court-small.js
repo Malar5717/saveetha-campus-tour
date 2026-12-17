@@ -75,7 +75,7 @@ export function buildSmallCourts(B, tex) {
     const up = new THREE.Vector3(0, 1, 0), uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
     pots.forEach((p, i) => {
       potMesh.setMatrixAt(i, m.compose(pos.set(p.u, .064, p.v), q.setFromAxisAngle(up, p.a), sc.setScalar(p.s)));
-      const h = (.55 + r() * .35) * p.s, y0 = .064 + .27 * p.s;
+      const h = (.38 + r() * .25) * p.s, y0 = .064 + .27 * p.s;
       // Strap leaves up a thin stem, then a ring of red bracts at the top.
       for (let k = 0; k < 16; k++) {
         const a = k * 2.4 + p.a, y = y0 + h * (.15 + .75 * (k / 16)), len = .17 + .1 * r();
@@ -90,9 +90,9 @@ export function buildSmallCourts(B, tex) {
       }
       leaves.quad([new THREE.Vector3(p.u - .008, y0, p.v), new THREE.Vector3(p.u + .008, y0, p.v), new THREE.Vector3(p.u + .008, y0 + h, p.v), new THREE.Vector3(p.u - .008, y0 + h, p.v)], new THREE.Vector3(0, 0, 1), uv);
       for (let k = 0; k < 9; k++) {
-        const a = k * .7 + r() * .3, len = .14 + .06 * r(), cx = p.u, cz = p.v, ty = y0 + h;
-        const base = new THREE.Vector3(cx, ty, cz), tip = new THREE.Vector3(cx + Math.cos(a) * len, ty + .04, cz + Math.sin(a) * len);
-        const px = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), w = .07;
+        const a = k * .7 + r() * .3, len = .09 + .05 * r(), cx = p.u, cz = p.v, ty = y0 + h;
+        const base = new THREE.Vector3(cx, ty, cz), tip = new THREE.Vector3(cx + Math.cos(a) * len, ty + .06 + .1 * r(), cz + Math.sin(a) * len);
+        const px = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), w = .045;
         bracts.quad([base.clone().addScaledVector(px, -.015), base.clone().addScaledVector(px, .015), tip.clone().addScaledVector(px, w), tip.clone().addScaledVector(px, -w)], up, uv);
       }
     });
