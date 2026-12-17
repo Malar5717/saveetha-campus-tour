@@ -809,9 +809,9 @@ export function planSite(q) {
     }
     // Rear plaza: palms stand in the stepped planters and one big tree fills a corner. The middle stays open.
     if(c===BLOCK.courts[REAR_COURT]) {
-      for(const {u,v} of rearPalmSpots(c)){
+      for(const {u,v,s:sp} of rearPalmSpots(c)){
         const p=blockToWorld(u,v);
-        plant(palms,p.x,p.z,.23,{s:.8+.05*Math.sin(v)},{force:true,gap:.65});
+        plant(palms,p.x,p.z,.23,{s:.9*sp},{force:true,gap:.65});
       }
       const t=rearTreeSpot(c), p=blockToWorld(t.u,t.v);
       plant(trees,p.x,p.z,.4,{s:1.5},{force:true});

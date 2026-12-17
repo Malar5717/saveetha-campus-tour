@@ -11,7 +11,8 @@
       ['8UjUCtYwEAo_0622_curved-glass-front.jpg','Orange end wall and entry drive']],
     entrance: [['YumWrTOYGYM_0160_lobby-entrance.jpg','Steps, handrails and glass doors'],['VOb93X4tP20_0220_entrance-porch.jpg','Centres of Excellence board and portico']],
     lobby: [['YumWrTOYGYM_0200_lobby-inside.jpg','Lobby finishes, seating and banner'],['YumWrTOYGYM_0160_lobby-entrance.jpg','Entrance glazing and threshold']],
-    greyCourt: [['VOb93X4tP20_0120_grey-wing-court.jpg','Grey galleries and railings'],['VOb93X4tP20_0148_court-arbor-corridor.jpg','Planted beds and hallway']],
+    rearCourt: [['VOb93X4tP20_0120_grey-wing-court.jpg','Grey galleries and brick-pattern railings · court not confirmed']],
+    greyCourt: [['VOb93X4tP20_0148_court-arbor-corridor.jpg','Planted beds and hallway']],
     orangeCourt: [['VOb93X4tP20_0170_orange-court.jpg','Orange walls and palms'],['curved-review/VOb93X4tP20-161.jpg','Circular red planting beds']],
     wing: [['YumWrTOYGYM_0862_inner-court-wings.jpg','Rectangular wing and open floors'],['round2/files/curved-college/R04-drone-roof-pond-wide.jpg','Roof and wing arrangement']],
     secGate: [['curved-review/college-gate.jpg','Confirmed entrance · pillars, grille and booth','VOb93X4tP20',3],['VOb93X4tP20_0008_side-gate-lodge.jpg','Gate leaves and boundary wall']],
@@ -114,7 +115,8 @@
     treeCanteen:'The red seats around trees identify Tree Canteen. The 2021 GPS stamp conflicts with the pond-side aerial. Exact location unverified.',
     lobby:'Reception faces the entrance. Trophy displays flank the hall and the linked seats follow the glass. Distances and routes to classrooms, the lab and upstairs remain unverified.',
     orangeCourt:'Which roof opening corresponds to this court remains uncertain.',
-    greyCourt:'Which roof opening corresponds to this court remains uncertain.',
+    greyCourt:'Court 2, confirmed by you. Which roof opening corresponds to it remains uncertain.',
+    rearCourt:'Court 5, confirmed by you from one flooded ground view. Paving, planters and the red band follow that view. Heights and spacing are estimates.',
     hostelFood:'Individual shop positions are unverified.',
     solai:'The location of this hall is unverified.'
   };
@@ -242,7 +244,8 @@
     if(names.some(n=>n.startsWith('lab-')))return 'lab';
     if(names.includes('college-interior') && y<4.3)return photos[room]?room:'lobby';
     if(u>=-62 && u<=-39 && Math.abs(v)<16 && y<25)
-      return u<-58.7 && y>3.9 && y<8.5?'upperGallery':'greyCourt';
+      return u<-58.7 && y>3.9 && y<8.5?'upperGallery':'rearCourt';
+    if(u>=-32 && u<=2 && v>11 && v<29 && y<25)return 'greyCourt';
     if(u>10 && u<25 && Math.abs(v)<17 && y<25)return 'orangeCourt';
     if(v<-40 && v>-46 && u>-28 && u<39 && y<4)return 'canteenPath';
     if(u>58 && u<73 && Math.abs(v)<9 && y<4.2)return 'entrance';
