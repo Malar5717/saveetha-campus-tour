@@ -6,7 +6,7 @@ import { rng } from './rng.js';
 
 // Middle row of the block, with the curved entrance at the bottom of a top
 // view. Index 2 is court #3 (open paving, stepped sides, confirmed from the
-// 15 December ground clip). Index 3 is court #4 (four leafy huts, count from
+// 15 December ground clip). Index 1 is court #4 (right of centre with the entrance at the bottom of a top view, so v is negative) (four leafy huts, count from
 // the user). Step counts, hut positions and sizes are estimates.
 const STEPS = { rise: .15, tread: .5, count: 3, platform: 1.4 };
 const HUT = { w: 5, d: 3.6, h: 2.55, wall: .3, wallH: .45 };
@@ -23,7 +23,7 @@ export function middleCourtHeight(u, v) {
 }
 
 export function middleCourtHuts() {
-  const c = BLOCK.courts[3];
+  const c = BLOCK.courts[1];
   const out = [];
   for (const du of [-7.5, 7.5]) for (const dv of [-3.6, 3.6]) out.push({ u: c.u + du, v: c.v + dv, sideV: -Math.sign(dv) });
   return out;
@@ -65,7 +65,7 @@ export function buildMiddleCourts(tex) {
       box(stairs, c3.u0, c3.u1, .05, .05 + STEPS.rise * k, a, b, { su: 2 });
     }
   }
-  const c4 = BLOCK.courts[3];
+  const c4 = BLOCK.courts[1];
   box(paving, c4.u0, c4.u1, .05, .064, c4.v0, c4.v1, { faces: 't', su: 2.3 });
 
   const { w, d, h, wall, wallH } = HUT;

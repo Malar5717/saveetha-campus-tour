@@ -819,7 +819,7 @@ export function planSite(q) {
         plant(palms,p.x,p.z,.25,{s:.8+.05*Math.sin(q.u)},{force:true,gap:.6});
       }
     }
-    if(c===BLOCK.courts[2]||c===BLOCK.courts[3]) continue;
+    if(c===BLOCK.courts[2]||c===BLOCK.courts[1]) continue;
     const du0=(c.u1-c.u0)*.24, dv0=(c.v1-c.v0)*.24;
     for (const [du, dv] of [[-du0, -dv0], [du0, dv0], [0, 0]]) {
       const p = blockToWorld(c.u + du, c.v + dv);
