@@ -502,8 +502,10 @@ test('no shrubs or flowers stand on the palm avenue road', () => {
 });
 
 test('both orange flanks beside the drum are solid and the lobby corridor stays open', async () => {
-  const { flankObbs } = await import('../src/block.js');
-  const world = { circles: [], boxes: [], obbs: flankObbs(), arcs: [] };
+  // The same colliders buildBlock registers, so dropping a flank there fails here.
+  const { blockColliders } = await import('../src/block.js');
+  const { obbs, circles } = blockColliders();
+  const world = { circles, boxes: [], obbs, arcs: [] };
   const flanks = BLOCK.flanks.filter((f) => f.kind === 'orange');
   assert.equal(flanks.length, 2, 'two orange flanks');
   for (const f of flanks) {
