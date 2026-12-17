@@ -245,7 +245,7 @@ test('college interior stops open at ground level in their intended rooms', () =
   });
   assert.equal(radii.size, 2);
   assert.ok(Math.abs(Math.max(...radii) + .16 - bed.r) < .001);
-  assert.equal(beds.length,3*BLOCK.courts.length);
+  assert.equal(beds.length,3*(BLOCK.courts.length-2)); // courts 3 and 4 are built in court-middle.js
   for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[0]]]) {
     const s=SPAWN[key], p=worldToBlock(s.x,s.z);
     assert.ok(VIEWS[key].walkFirst);
@@ -589,4 +589,13 @@ test('canStand accepts open ground and rejects colliders, the outer edge and roo
   const z = RING.rWall + 0.1;
   assert.equal(canStand(0, z, 0.42, { circles: [], boxes: [], bound: BOUND }), true);
   assert.equal(canStand(0, z, 0, { circles: [], boxes: [], bound: BOUND }), false);
+});
+
+test('court 3 steps rise to the platform on both sides', async () => {
+  const { middleCourtHeight } = await import('../src/court-middle.js');
+  const c = BLOCK.courts[2];
+  assert.equal(middleCourtHeight(c.u, c.v), 0);
+  assert.ok(Math.abs(middleCourtHeight(c.u, c.v1 - .3) - .45) < 1e-9);
+  assert.ok(Math.abs(middleCourtHeight(c.u, c.v0 + .3) - .45) < 1e-9);
+  assert.equal(middleCourtHeight(c.u0 - 1, c.v), 0);
 });
