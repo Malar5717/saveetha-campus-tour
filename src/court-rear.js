@@ -9,7 +9,7 @@ export const REAR_COURT = 0;
 
 // Stepped orange planters along the wall at u1. Heights step down toward +v.
 // Size, count and step heights are estimated from one flooded ground view.
-const PLANTER = { depth: 1.3, count: 7, length: 3.2, front: .45, rear: .95, step: .1 };
+const PLANTER = { depth: 1.3, count: 7, length: 3.2, front: .6, rear: 1.2, step: .12 };
 export function rearPlanterRun(c) {
   const half = PLANTER.count * PLANTER.length / 2;
   return { u0: c.u1 - 0.3 - PLANTER.depth, u1: c.u1 - 0.3, v0: c.v - half, v1: c.v + half };
@@ -90,12 +90,12 @@ export function buildRearCourt(B, tex) {
 
   const add = (b, color, name, paint = true) => group.add(mesh(b.build(), concreteMaterial(tex, color, { paint }), { name }));
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({
-    map: tex.courtPavers ?? null, color: '#e0a080', roughness: .97,
+    map: tex.courtPavers ?? null, color: '#d8b093', roughness: .97,
   }), { name: 'rear-court-paving', cast: false }));
   add(planters, '#c8642a', 'rear-court-planters');
   add(soil, '#51483a', 'rear-court-soil', false);
   add(spandrel, '#a9acb0', 'rear-court-spandrels');
-  add(band, '#6e1d22', 'rear-court-red-band');
+  add(band, '#7d1f27', 'rear-court-red-band');
   group.add(mesh(rails.build(), new THREE.MeshStandardMaterial({
     map: brickTexture(), color: '#f1eee6', roughness: .9,
   }), { name: 'rear-court-brick-rails', cast: false }));
