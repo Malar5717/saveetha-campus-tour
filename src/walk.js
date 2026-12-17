@@ -12,6 +12,20 @@ const KEYS = {
 const GRAVITY=9.81;
 const TAKEOFF=Math.sqrt(2*GRAVITY*.53);
 
+export function floorAt(x, z, upper = false) {
+  const {u,v} = worldToBlock(x,z);
+  let rise = upper ? GALLERY_FLOOR : 0;
+  rise = Math.max(rise, collegeEntryHeight(u,v), templeHeight(x,z));
+  if (interiorAt(u, v)) rise = LOBBY.floor;
+  for(let i=0;i<3;i++) {
+    if(Math.abs(x)<7+i*.6 && z>=RING.rWall && z<RING.porch.z0+1.6+i*.6) {
+      rise=.42-i*.14;
+      break;
+    }
+  }
+  return rise;
+}
+
 export class WalkControls {
   constructor(camera, dom, world, { stick, knob, eye = 1.65, radius = 0.35 }) {
     this.camera = camera;
@@ -192,16 +206,8 @@ export class WalkControls {
     const bobY = Math.sin(this.bob) * 0.035 * Math.min(1, Math.hypot(f, s));
     const {x,z} = this.pos;
     const {u,v} = worldToBlock(x,z);
-    let rise = this.upperGallery ? GALLERY_FLOOR : 0;
-    rise = Math.max(rise, collegeEntryHeight(u,v), templeHeight(x,z));
     this.room = interiorAt(u, v);
-    if (this.room) rise = LOBBY.floor;
-    for(let i=0;i<3;i++) {
-      if(Math.abs(x)<7+i*.6 && z>=RING.rWall && z<RING.porch.z0+1.6+i*.6) {
-        rise=.42-i*.14;
-        break;
-      }
-    }
+    const rise = floorAt(x, z, this.upperGallery);
     // Use world height so floor changes do not lift the player in midair.
     this.ground = rise;
     if (this.flight && dt > 0) {
