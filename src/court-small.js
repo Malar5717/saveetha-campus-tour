@@ -51,19 +51,19 @@ export function buildSmallCourts(B, tex) {
   }
   const add = (bl, color, name, paint = true) => group.add(mesh(bl.build(), concreteMaterial(tex, color, { paint }), { name }));
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: tex.courtPavers ?? null, roughness: .97 }), { name: 'small-court-paving', cast: false }));
-  add(wall, '#2f4a5c', 'small-court-walls');
+  add(wall, '#3f6a82', 'small-court-walls');
   add(trim, '#c9c7bf', 'small-court-slabs');
   add(frame, '#d8d5cc', 'small-court-window-frames');
   add(glass, '#26383f', 'small-court-glass', false);
   add(grate, '#3a2f2a', 'small-court-grates', false);
   if (pots.length) {
-    const potGeo = new THREE.CylinderGeometry(.14, .1, .26, 8), plantGeo = new THREE.IcosahedronGeometry(.22, 0);
+    const potGeo = new THREE.CylinderGeometry(.14, .1, .26, 8), plantGeo = new THREE.IcosahedronGeometry(.15, 0);
     const potMesh = new THREE.InstancedMesh(potGeo, new THREE.MeshStandardMaterial({ color: '#16181a', roughness: .8 }), pots.length);
     const plantMesh = new THREE.InstancedMesh(plantGeo, new THREE.MeshStandardMaterial({ color: '#c8283c', roughness: .85 }), pots.length);
     const m = new THREE.Matrix4();
     pots.forEach(([u, v], i) => {
       potMesh.setMatrixAt(i, m.makeTranslation(u, .064 + .13, v));
-      plantMesh.setMatrixAt(i, m.makeTranslation(u, .064 + .26 + .3 + .1 * Math.sin(i * 7), v));
+      plantMesh.setMatrixAt(i, m.makeTranslation(u, .064 + .26 + .4 + .1 * Math.sin(i * 7), v));
     });
     potMesh.name = 'small-court-pots'; plantMesh.name = 'small-court-poinsettias';
     group.add(potMesh, plantMesh);
