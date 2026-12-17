@@ -1,3 +1,4 @@
+import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.js';
@@ -309,10 +310,10 @@ test('college coordinates round trip including walk spawn', () => {
   assert.ok(u>BLOCK.drum.u+BLOCK.drum.r);
 });
 
-test('the roof encloses five open courtyards without filling their centres', () => {
+test('the roof encloses five courtyards and two small light wells without filling their centres', () => {
   const {cells, loops} = footprint([...BLOCK.flanks,...BLOCK.wings]);
   assert.equal(BLOCK.courts.length,5);
-  assert.equal(loops.length,6);
+  assert.equal(loops.length,6+SMALL_COURTS.length);
   for (const c of BLOCK.courts) {
     assert.ok(!cells.some(r=>c.u>r.u0 && c.u<r.u1 && c.v>r.v0 && c.v<r.v1));
   }

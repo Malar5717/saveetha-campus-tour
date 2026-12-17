@@ -13,7 +13,7 @@ export function buildCourtyards(B, tex, circles) {
   const planters = new MeshBuilder(), soil = new MeshBuilder();
   const fascia = new MeshBuilder(), bars = new MeshBuilder(), stone = new MeshBuilder();
   const recess = new MeshBuilder(), lawn = new MeshBuilder(), foliage = new MeshBuilder();
-  const paving = new MeshBuilder();
+  const paving = new MeshBuilder(), brick = new MeshBuilder(), band = new MeshBuilder();
   const battens = new MeshBuilder(), equipment = new MeshBuilder(), vents = new MeshBuilder();
   const put = (builder, edge, t0, t1, y0, y1, d0, d1, opts) => {
     const {axis, at, sign} = edge;
@@ -28,6 +28,8 @@ export function buildCourtyards(B, tex, circles) {
     if (ci === 0 || ci === 4) {
       box(paving, c.u0, c.u1, .05, .064, c.v0, c.v1, { faces: 't', su: 2.3 });
     }
+    // Full-height magenta band on the far wall of the orange court (u4 photo).
+    if (ci === 4) box(band, c.u0 - .04, c.u0, 0, B.height, c.v - 2.6, c.v + 2.6, { faces: 'ewns' });
     const edges = [
       {axis:'u',at:c.u0,sign:-1,start:c.v0,end:c.v1},
       {axis:'u',at:c.u1,sign:1,start:c.v0,end:c.v1},
@@ -186,7 +188,7 @@ export function buildCourtyards(B, tex, circles) {
         circles.push({...blockToWorld(u,v),r:2.45});
         continue;
       }
-      ringSolid({...bed,rIn:r-.12,rOut:r,y0:.04,y1:.53,faces:'oit'},planters);
+      ringSolid({...bed,rIn:r-.12,rOut:r,y0:.04,y1:.53,faces:'oit'},ci===4?brick:planters);
       ringSolid({...bed,rIn:r-.15,rOut:r+.035,y0:.53,y1:.6,faces:'oit'},rail);
       ringSolid({...bed,rOut:r-.12,y0:.44,y1:.45,faces:'t'},soil);
       circles.push({...blockToWorld(u,v),r:r+.035});
@@ -202,6 +204,8 @@ export function buildCourtyards(B, tex, circles) {
   add(glass,'#3d4a4b','gallery-room-fronts');
   add(rail,'#343c3d','gallery-railings');
   add(planters,'#a34638','court-raised-planters');
+  add(brick,'#d4552c','orange-brick-tree-rings');
+  add(band,'#c4154f','court-magenta-band');
   add(soil,'#51483a','court-soil',false);
   add(fascia,'#777f87','grey-gallery-fronts');
   add(bars,'#e0ddd2','gallery-staggered-rails');
