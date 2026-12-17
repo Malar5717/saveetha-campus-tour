@@ -96,13 +96,13 @@ export function buildMiddleCourts(tex) {
       bar(u1 - .02, u1 + .01, y, y + .03, v0, v1);
     }
     // Canopy leaves, then vines draping down the sides.
-    for (let i = 0; i < 260; i++)
-      leaf(leaves, u0 - .2 + r() * (w + .4), h + .06 + r() * .22, v0 - .2 + r() * (d + .4), .2 + r() * .12, r() * 6.28, .5 + r());
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 700; i++)
+      leaf(leaves, u0 - .2 + r() * (w + .4), h + .06 + r() * .22, v0 - .2 + r() * (d + .4), .1 + r() * .07, r() * 6.28, .5 + r());
+    for (let i = 0; i < 400; i++) {
       const side = i % 4, t = r();
       const x = side < 2 ? u0 + t * w : (side === 2 ? u0 : u1) + .03;
       const z = side < 2 ? (side === 0 ? v0 : v1) + .03 : v0 + t * d;
-      leaf(leaves, x, 1.0 + r() * 1.5, z, .15 + r() * .1, r() * 6.28, .8);
+      leaf(leaves, x, 1.0 + r() * 1.5, z, .09 + r() * .06, r() * 6.28, .8);
     }
     // Soil is hidden. A dark core keeps the canopy from reading as a sieve.
     box(dark, u0, u1, h - .01, h + .02, v0, v1);
