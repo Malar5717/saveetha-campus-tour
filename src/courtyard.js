@@ -136,6 +136,7 @@ export function buildCourtyards(B, tex, circles) {
     // Three separate raised beds align with the existing court trees.
     const du=(c.u1-c.u0)*.24, dv=(c.v1-c.v0)*.24;
     for(const [u,v] of [[c.u-du,c.v-dv],[c.u,c.v],[c.u+du,c.v+dv]]) {
+      if(ci===1||ci===2) continue; // court-middle.js builds courts 3 and 4
       const r=1.15;
       const bed={cx:u,cz:v,segments:24};
       if(ci===GREY_COURT) {

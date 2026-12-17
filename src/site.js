@@ -1,6 +1,7 @@
 import { FOOD_SPAWNS, inFoodSite } from './food-sites.js';
 import { rng } from './rng.js';
 import { GREY_COURT, REAR_COURT, rearPalmSpots, rearTreeSpot } from './court-rear.js';
+import { middleCourtPalms } from './court-middle.js';
 
 const DEG = Math.PI / 180;
 
@@ -826,6 +827,13 @@ export function planSite(q) {
         plant(palms,p.x,p.z,.23,{s:.52+.055*Math.cos(v)},{force:true,gap:.65});
       }
     }
+    if(c===BLOCK.courts[2]) {
+      for(const q of middleCourtPalms()) {
+        const p=blockToWorld(q.u,q.v);
+        plant(palms,p.x,p.z,.25,{s:.8+.05*Math.sin(q.u)},{force:true,gap:.6});
+      }
+    }
+    if(c===BLOCK.courts[2]||c===BLOCK.courts[1]) continue;
     const du0=(c.u1-c.u0)*.24, dv0=(c.v1-c.v0)*.24;
     for (const [du, dv] of [[-du0, -dv0], [du0, dv0], [0, 0]]) {
       const p = blockToWorld(c.u + du, c.v + dv);

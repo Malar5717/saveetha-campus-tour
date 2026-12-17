@@ -9,6 +9,7 @@ import { buildInterior } from './interior.js';
 import { buildCourtyards } from './courtyard.js';
 import { GREY_COURT, REAR_COURT, rearPlanterRun } from './court-rear.js';
 import { buildSmallCourts } from './court-small.js';
+import { buildMiddleCourts } from './court-middle.js';
 
 const PARAPET = 0.9;
 
@@ -130,6 +131,8 @@ export function buildBlock(tex) {
   const beds=[];
   group.add(buildCourtyards(B, tex, beds));
   group.add(buildSmallCourts(B, tex));
+  const middle = buildMiddleCourts(tex);
+  group.add(middle.group);
   const drum = buildDrum(B.drum, H, tex, roof);
   panels.push(...drum.panels);
 
@@ -150,5 +153,5 @@ export function buildBlock(tex) {
   const inside = buildInterior(tex);
   const shell = blockColliders();
   const circles=[...inside.colliders.circles,...beds,...shell.circles];
-  return { group, interior: inside.group, colliders: { obbs: [...shell.obbs, ...inside.colliders.obbs], circles, arcs: inside.colliders.arcs } };
+  return { group, interior: inside.group, colliders: { obbs: [...shell.obbs, ...inside.colliders.obbs, ...middle.colliders.obbs], circles, arcs: inside.colliders.arcs } };
 }
