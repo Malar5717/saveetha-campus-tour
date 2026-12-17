@@ -64,7 +64,7 @@ export function buildSmallCourts(B, tex) {
     // Rough square ring of one to three rows following the kerb, a few loose pots
     // inside and a gap in the middle. About 80 pots, positions seeded and jittered.
     const r = rng(46), inner = [c.u0 + g + kb + .35, c.u1 - g - kb - .35, c.v0 + g + kb + .35, c.v1 - g - kb - .35];
-    for (const [inset, skip] of [[0, .05], [.42, .1], [.84, .55]]) {
+    for (const [inset, skip] of [[0, .05], [.42, .1], [.84, .85]]) {
       const x0 = inner[0] + inset, x1 = inner[1] - inset, z0 = inner[2] + inset, z1 = inner[3] - inset;
       const side = (ax, az, bx, bz) => {
         const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / .4);
@@ -76,11 +76,11 @@ export function buildSmallCourts(B, tex) {
       };
       side(x0, z0, x1, z0); side(x1, z0, x1, z1); side(x1, z1, x0, z1); side(x0, z1, x0, z0);
     }
-    for (let i = 0; i < 7; i++) pots.push({ u: c.u0 + 2 + r() * 2, v: c.v0 + 2 + r() * 2, s: .9 + r() * .25, a: r() * 6.28 });
+    for (let i = 0; i < 3; i++) pots.push({ u: c.u0 + 2 + r() * 2, v: c.v0 + 2 + r() * 2, s: .9 + r() * .25, a: r() * 6.28 });
   }
   const add = (bl, color, name, paint = true) => group.add(mesh(bl.build(), concreteMaterial(tex, color, { paint }), { name }));
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: tex.courtPavers ?? null, roughness: .97 }), { name: 'small-court-paving', cast: false }));
-  add(wall, '#3d5866', 'small-court-walls');
+  add(wall, '#5a7a8c', 'small-court-walls');
   add(col, '#46606e', 'small-court-columns');
   add(kerb, '#bdb9ae', 'small-court-kerb');
   add(pipe, '#8d9293', 'small-court-downpipe', false);
