@@ -8,6 +8,7 @@ import { entryDoors } from './entry.js';
 import { buildInterior } from './interior.js';
 import { buildCourtyards } from './courtyard.js';
 import { GREY_COURT, REAR_COURT, rearPlanterRun } from './court-rear.js';
+import { buildSmallCourts } from './court-small.js';
 
 const PARAPET = 0.9;
 
@@ -128,6 +129,7 @@ export function buildBlock(tex) {
 
   const beds=[];
   group.add(buildCourtyards(B, tex, beds));
+  group.add(buildSmallCourts(B, tex));
   const drum = buildDrum(B.drum, H, tex, roof);
   panels.push(...drum.panels);
 
