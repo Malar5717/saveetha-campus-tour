@@ -50,7 +50,7 @@ export function buildMiddleCourts(tex) {
   const obbs = [];
   const paving = new MeshBuilder(), stairs = new MeshBuilder(), bed = new MeshBuilder();
   const base = new MeshBuilder(), seat = new MeshBuilder(), frame = new MeshBuilder();
-  const leaves = new MeshBuilder(), dark = new MeshBuilder();
+  const leafTones = [new MeshBuilder(), new MeshBuilder(), new MeshBuilder()], dark = new MeshBuilder();
   const r = rng(4403);
 
   const c3 = BLOCK.courts[2];
@@ -95,15 +95,26 @@ export function buildMiddleCourts(tex) {
       bar(u0 - .01, u0 + .02, y, y + .03, v0, v1);
       bar(u1 - .02, u1 + .01, y, y + .03, v0, v1);
     }
-    // Canopy leaves, then vines draping down the sides.
-    for (let i = 0; i < 700; i++)
-      leaf(leaves, u0 - .2 + r() * (w + .4), h + .06 + r() * .22, v0 - .2 + r() * (d + .4), .1 + r() * .07, r() * 6.28, .5 + r());
-    for (let i = 0; i < 400; i++) {
-      const side = i % 4, t = r();
-      const x = side < 2 ? u0 + t * w : (side === 2 ? u0 : u1) + .03;
-      const z = side < 2 ? (side === 0 ? v0 : v1) + .03 : v0 + t * d;
-      leaf(leaves, x, 1.0 + r() * 1.5, z, .09 + r() * .06, r() * 6.28, .8);
+    // Dense canopy in layered clumps, three green tones, ragged at the edges.
+    const pick = () => leafTones[(r() * 3) | 0];
+    for (let i = 0; i < 4200; i++) {
+      const edge = r() < .15 ? .3 : .05;
+      const ly = h + .04 + Math.pow(r(), 1.6) * .3;
+      leaf(pick(), u0 - edge + r() * (w + 2 * edge), ly, v0 - edge + r() * (d + 2 * edge), .06 + r() * .04, r() * 6.28, .3 + r() * 1.4);
     }
+    // Curtains of vine hang from the roof edge. The open seating side keeps only a short valance.
+    const curtain = (x0, z0, dx, dz, len, floor) => {
+      const n = Math.round(len / .1);
+      for (let k = 0; k <= n; k++) {
+        const x = x0 + dx * k / n, z = z0 + dz * k / n;
+        for (let y = h; y > h - (h - floor) * (.35 + .65 * r()); y -= .08)
+          leaf(pick(), x + (r() - .5) * .08, y, z + (r() - .5) * .08, .04 + r() * .03, r() * 6.28, .5 + r());
+      }
+    };
+    curtain(u0, v0, w, 0, w, open === -1 ? 1.95 : .75);
+    curtain(u0, v1, w, 0, w, open === 1 ? 1.95 : .75);
+    curtain(u0, v0, 0, d, d, 1.55);
+    curtain(u1, v0, 0, d, d, 1.55);
     // Soil is hidden. A dark core keeps the canopy from reading as a sieve.
     box(dark, u0, u1, h - .01, h + .02, v0, v1);
   }
@@ -114,7 +125,7 @@ export function buildMiddleCourts(tex) {
   add(base, '#a34638', 'court4-hut-bases');
   add(seat, '#e1d5bb', 'court4-hut-seats');
   group.add(mesh(frame.build(), new THREE.MeshStandardMaterial({ color: '#3f4a3d', roughness: .6, metalness: .3 }), { name: 'court4-hut-frames' }));
-  group.add(mesh(dark.build(), new THREE.MeshStandardMaterial({ color: '#2f4a2a', roughness: 1 }), { name: 'court4-hut-canopy-core', cast: false }));
-  group.add(mesh(leaves.build(), new THREE.MeshStandardMaterial({ color: '#4f7d3a', side: THREE.DoubleSide, roughness: .9 }), { name: 'court4-hut-leaves', cast: false }));
+  group.add(mesh(dark.build(), new THREE.MeshStandardMaterial({ color: '#3c6a2e', roughness: 1 }), { name: 'court4-hut-canopy-core', cast: false }));
+  ['#3f6e2c', '#55853a', '#2f5a25'].forEach((color, i) => group.add(mesh(leafTones[i].build(), new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: .9 }), { name: 'court4-hut-leaves-' + i, cast: false })));
   return { group, colliders: { obbs, circles: [] } };
 }
