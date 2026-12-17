@@ -450,6 +450,14 @@
       script.src = 'src/references.js';
       document.body.append(script);
     }
+    // Vercel serves its page view counter only on the hosted site. Skip files and local servers.
+    if (/^https?:$/.test(location.protocol) && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+      const script = document.createElement('script');
+      script.defer = true;
+      script.src = '/_vercel/insights/script.js';
+      document.body.append(script);
+    }
   </script>
 </body>
 </html>
