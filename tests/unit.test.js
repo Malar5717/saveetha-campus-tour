@@ -245,8 +245,8 @@ test('college interior stops open at ground level in their intended rooms', () =
   });
   assert.equal(radii.size, 2);
   assert.ok(Math.abs(Math.max(...radii) + .16 - bed.r) < .001);
-  assert.equal(beds.length,3*BLOCK.courts.length);
-  for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[0]]]) {
+  assert.equal(beds.length,3*(BLOCK.courts.length-1));
+  for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[3]]]) {
     const s=SPAWN[key], p=worldToBlock(s.x,s.z);
     assert.ok(VIEWS[key].walkFirst);
     assert.ok(p.u>court.u0 && p.u<court.u1 && p.v>court.v0 && p.v<court.v1);

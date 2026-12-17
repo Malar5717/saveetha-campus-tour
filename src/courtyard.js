@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBuilder, box, ringSolid, cyl, radial } from './geometry.js';
 import { blockToWorld } from './site.js';
 import { concreteMaterial, mesh } from './materials.js';
+import { GREY_COURT, REAR_COURT, buildRearCourt } from './court-rear.js';
 
 // Recessed corridors give the court-facing elevations a physical gallery depth.
 // Their exact circuit is inferred from the views in the courtyard tour.
@@ -25,7 +26,7 @@ export function buildCourtyards(B, tex, circles) {
   // already covers it, and two faces in one plane flicker from the air.
   const roofed = (y1) => (y1 >= B.height - 1e-6 ? { faces: 'bnsew' } : undefined);
   B.courts.forEach((c, ci) => {
-    if (ci === 0 || ci === 4) {
+    if (ci === 4) {
       box(paving, c.u0, c.u1, .05, .064, c.v0, c.v1, { faces: 't', su: 2.3 });
     }
     const edges = [
@@ -43,7 +44,7 @@ export function buildCourtyards(B, tex, circles) {
         // Leave the end of the lobby corridor clear of the gallery backing.
         const corridor=ci===4 && e.axis==='u' && e.sign===1 && k===0;
         const wall=terracotta?orange:back;
-        if(ci===0 && k>0) put(fascia,e,e.start,e.end,y+.20,y+.78,-.015,.13);
+        if(ci===GREY_COURT && k>0) put(fascia,e,e.start,e.end,y+.20,y+.78,-.015,.13);
         if(corridor) {
           for(const [a,b] of [[e.start,-1.6],[1.6,e.end]]) put(wall,e,a,b,y+.23,y+B.floorH-.22,2.2,2.36);
         } else put(wall,e,e.start,e.end,y+.23,y+B.floorH-.22,2.2,2.36);
@@ -51,7 +52,7 @@ export function buildCourtyards(B, tex, circles) {
         put(structure,e,e.start,e.end,y+B.floorH-.28,y+B.floorH,0,2.35,roofed(y+B.floorH));
         // The tour shows linear ceiling fittings and skirting in the covered
         // passage. Their spacing along this gallery is approximate.
-        const gallery = ci===0 && e.axis==='u' && e.sign===-1 && k===1;
+        const gallery = ci===GREY_COURT && e.axis==='u' && e.sign===-1 && k===1;
         if(gallery) put(fascia,e,e.start,e.end,y+.23,y+.36,2.16,2.2);
         for(let i=0;i<n;i++) {
           const a=e.start+i*pitch, b=a+pitch;
@@ -69,7 +70,8 @@ export function buildCourtyards(B, tex, circles) {
           }
           if(k===0) continue;
           // Alternating short uprights and pale horizontal rails in the grey courtyard.
-          if(ci===0){
+          if(ci===REAR_COURT) continue;
+          if(ci===GREY_COURT){
             for(let row=0;row<4;row++){
               const h=y+.78+row*.19;
               put(bars,e,a+.15,b-.15,h,h+.033,-.052,-.013);
@@ -100,37 +102,41 @@ export function buildCourtyards(B, tex, circles) {
       }
     });
     // Low red beds run alongside the grey galleries, clear of the centre.
-    if (ci===0) for (const u of [c.u0+.45,c.u1-.45]) {
-      box(planters,u-.42,u+.42,.04,.48,c.v0+1.0,c.v1-1.0);
-      box(rail,u-.44,u+.44,.48,.53,c.v0+1.0,c.v1-1.0);
-      box(soil,u-.32,u+.32,.53,.54,c.v0+1.08,c.v1-1.08);
+    // The court is longer along u, so the beds run along u beside the long walls.
+    if (ci===GREY_COURT) for (const w of [c.v0+.45,c.v1-.45]) {
+      const bed=(b,x,y0,y1,i)=>box(b,c.u0+i,c.u1-i,y0,y1,w-x,w+x);
+      bed(planters,.42,.04,.48,1.0);
+      bed(rail,.44,.48,.53,1.0);
+      bed(soil,.32,.53,.54,1.08);
       // Low strap leaves remain inside the existing bed footprint.
-      for (let v=c.v0+1.4;v<c.v1-1.2;v+=.65) {
+      for (let u=c.u0+1.4;u<c.u1-1.2;u+=.65) {
         for (let i = 0; i < 9; i++) {
-          const a = v * 7 + i * 2.4;
+          const a = u * 7 + i * 2.4;
           const h = .29 + (i % 4) * .07;
-          const leaf = (r, y, offset) => cyl(r, a, y, u, v).addScaledVector(radial(a + Math.PI / 2), offset);
+          const leaf = (r, y, offset) => cyl(r, a, y, u, w).addScaledVector(radial(a + Math.PI / 2), offset);
           foliage.quad([leaf(.03,.54,-.035),leaf(.03,.54,.035),leaf(.32,.54+h,.008),leaf(.32,.54+h,-.008)],
             new THREE.Vector3(-h*Math.sin(a),.29,-h*Math.cos(a)).normalize(), [[0,0],[1,0],[1,1],[0,1]]);
         }
       }
       // The 15 December ground-floor views also show occasional broad leaves
       // among the narrow planting. Exact spacing within the bed is estimated.
-      for (let v=c.v0+2.3;v<c.v1-1.5;v+=3.2) {
+      for (let u=c.u0+2.3;u<c.u1-1.5;u+=3.2) {
         for (let i=0;i<5;i++) {
           const a=i*Math.PI*2/5, h=.75+(i%2)*.18;
-          const p=(r,y,offset)=>cyl(r,a,y,u,v).addScaledVector(radial(a+Math.PI/2),offset);
+          const p=(r,y,offset)=>cyl(r,a,y,u,w).addScaledVector(radial(a+Math.PI/2),offset);
           foliage.quad([p(.02,.54,-.025),p(.02,.54,.025),p(.24,.54+h,.13),p(.24,.54+h,-.13)],
             new THREE.Vector3(-Math.sin(a),.3,-Math.cos(a)).normalize(), [[0,0],[1,0],[1,1],[0,1]]);
         }
       }
     }
+    // The rear court has its own module, with no diagonal beds.
+    if (ci===REAR_COURT) return;
     // Three separate raised beds align with the existing court trees.
     const du=(c.u1-c.u0)*.24, dv=(c.v1-c.v0)*.24;
     for(const [u,v] of [[c.u-du,c.v-dv],[c.u,c.v],[c.u+du,c.v+dv]]) {
       const r=1.15;
       const bed={cx:u,cz:v,segments:24};
-      if(ci===0) {
+      if(ci===GREY_COURT) {
         if(u===c.u) {
           // A tapered sandstone planter on a plinth. The recessed pattern
           // approximates the relief seen in the tour, without inventing text.
@@ -216,5 +222,6 @@ export function buildCourtyards(B, tex, circles) {
   group.add(mesh(battens.build(),new THREE.MeshBasicMaterial({color:'#fff9e6'}),{
     name:'gallery-ceiling-lights',cast:false,receive:false
   }));
+  for (const m of [...buildRearCourt(B, tex).children]) group.add(m);
   return group;
 }

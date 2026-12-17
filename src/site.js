@@ -1,5 +1,6 @@
 import { FOOD_SPAWNS, inFoodSite } from './food-sites.js';
 import { rng } from './rng.js';
+import { GREY_COURT, REAR_COURT, rearPalmSpots, rearTreeSpot } from './court-rear.js';
 
 const DEG = Math.PI / 180;
 
@@ -535,7 +536,8 @@ export const SPAWN = {
   lab:{...blockToWorld(36.8,-2.5),eye:1.65+LOBBY.floor,look:{...blockToWorld(36,-6),y:1.68}},
   upperGallery:{...blockToWorld(-60,-11.95),eye:1.65+GALLERY_FLOOR,look:{...blockToWorld(-57,-4),y:5.15}},
   lobby: { ...blockToWorld(59.35,.15), eye:1.65+LOBBY.floor, look:{...blockToWorld(52.55,0),y:2.75} },
-  greyCourt: { ...blockToWorld(-56,9), look:{...blockToWorld(-44,-5),y:7} },
+  greyCourt: { ...blockToWorld(-4,22), look:{...blockToWorld(-24,18),y:7} },
+  rearCourt: { ...blockToWorld(-47,-10), look:{...blockToWorld(-58,9),y:6} },
   orangeCourt: { ...blockToWorld(14,9), look:{...blockToWorld(21,-9),y:7} },
   ...FOOD_SPAWNS,
   clock: {x:44,z:256,look:{x:44,y:1,z:239}},
@@ -801,9 +803,19 @@ export function planSite(q) {
     (r() < 0.4 ? flowers : shrubs).push({ x: p.x, z: p.z, s: 0.7 + r() * 0.3 });
   }
   for (const c of BLOCK.courts) {
-    if(c===BLOCK.courts[0]) {
-      for(const u of [c.u0+.45,c.u1-.45]) for(let v=c.v0+1.5;v<c.v1-1.2;v+=.82)
-        shrubs.push({...blockToWorld(u,v),y:.49,s:.54+.06*Math.sin(v*2)});
+    if(c===BLOCK.courts[GREY_COURT]) {
+      for(const v of [c.v0+.45,c.v1-.45]) for(let u=c.u0+1.5;u<c.u1-1.2;u+=.82)
+        shrubs.push({...blockToWorld(u,v),y:.49,s:.54+.06*Math.sin(u*2)});
+    }
+    // Rear plaza: palms stand in the stepped planters and one big tree fills a corner. The middle stays open.
+    if(c===BLOCK.courts[REAR_COURT]) {
+      for(const {u,v} of rearPalmSpots(c)){
+        const p=blockToWorld(u,v);
+        plant(palms,p.x,p.z,.23,{s:.8+.05*Math.sin(v)},{force:true,gap:.65});
+      }
+      const t=rearTreeSpot(c), p=blockToWorld(t.u,t.v);
+      plant(trees,p.x,p.z,.4,{s:1.5},{force:true});
+      continue;
     }
     // Low palms along the orange wall frame the circular garden in the tour.
     if(c===BLOCK.courts[4]) {
@@ -820,7 +832,7 @@ export function planSite(q) {
         const a=i*Math.PI/3+c.u;
           const centre=du===0;
           const radius=centre && c===BLOCK.courts.at(-1)?1.46:.58;
-          const y=centre && c===BLOCK.courts[0]?1.98:centre && radius>1?.1:.5;
+          const y=centre && c===BLOCK.courts[GREY_COURT]?1.98:centre && radius>1?.1:.5;
           shrubs.push({x:p.x+radius*Math.cos(a),z:p.z+radius*Math.sin(a),y,s:.56+.08*Math.sin(3*a)});
       }
     }
