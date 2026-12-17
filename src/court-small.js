@@ -61,7 +61,7 @@ export function buildSmallCourts(B, tex) {
   }
   const add = (bl, color, name, paint = true) => group.add(mesh(bl.build(), concreteMaterial(tex, color, { paint }), { name }));
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: tex.courtPavers ?? null, roughness: .97 }), { name: 'small-court-paving', cast: false }));
-  add(wall, '#3a6378', 'small-court-walls');
+  add(wall, '#4f8196', 'small-court-walls');
   add(trim, '#c9c7bf', 'small-court-slabs');
   add(frame, '#d8d5cc', 'small-court-window-frames');
   group.add(mesh(glass.build(), new THREE.MeshStandardMaterial({ color: '#7e9aa6', metalness: .75, roughness: .12, emissive: '#1d2c33' }), { name: 'small-court-glass', cast: false }));
@@ -77,20 +77,20 @@ export function buildSmallCourts(B, tex) {
       potMesh.setMatrixAt(i, m.compose(pos.set(p.u, .064, p.v), q.setFromAxisAngle(up, p.a), sc.setScalar(p.s)));
       const h = (.55 + r() * .35) * p.s, y0 = .064 + .27 * p.s;
       // Strap leaves up a thin stem, then a ring of red bracts at the top.
-      for (let k = 0; k < 7; k++) {
-        const a = k * 2.4 + p.a, y = y0 + h * (.15 + .75 * (k / 7)), len = .2 + .08 * r();
+      for (let k = 0; k < 16; k++) {
+        const a = k * 2.4 + p.a, y = y0 + h * (.15 + .75 * (k / 16)), len = .17 + .1 * r();
         const ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca;
         const base = new THREE.Vector3(p.u, y, p.v);
         const tip = base.clone().add(new THREE.Vector3(ca * len, .09, sa * len));
-        const w = .06;
+        const w = .08;
         leaves.quad([base.clone().addScaledVector(new THREE.Vector3(px, 0, pz), -.012), base.clone().addScaledVector(new THREE.Vector3(px, 0, pz), .012),
           tip.clone().addScaledVector(new THREE.Vector3(px, 0, pz), w * .2), tip.clone().addScaledVector(new THREE.Vector3(px, 0, pz), -w * .2)].map((v, j) => j > 1 ? v : v), up, uv);
         leaves.quad([base.clone().addScaledVector(new THREE.Vector3(px, 0, pz), -w), base.clone().addScaledVector(new THREE.Vector3(px, 0, pz), w),
           tip.clone().addScaledVector(new THREE.Vector3(px, 0, pz), 0), tip.clone().addScaledVector(new THREE.Vector3(px, 0, pz), 0)], up, uv);
       }
       leaves.quad([new THREE.Vector3(p.u - .008, y0, p.v), new THREE.Vector3(p.u + .008, y0, p.v), new THREE.Vector3(p.u + .008, y0 + h, p.v), new THREE.Vector3(p.u - .008, y0 + h, p.v)], new THREE.Vector3(0, 0, 1), uv);
-      for (let k = 0; k < 6; k++) {
-        const a = k * 1.05 + r(), len = .14 + .06 * r(), cx = p.u, cz = p.v, ty = y0 + h;
+      for (let k = 0; k < 9; k++) {
+        const a = k * .7 + r() * .3, len = .14 + .06 * r(), cx = p.u, cz = p.v, ty = y0 + h;
         const base = new THREE.Vector3(cx, ty, cz), tip = new THREE.Vector3(cx + Math.cos(a) * len, ty + .04, cz + Math.sin(a) * len);
         const px = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), w = .07;
         bracts.quad([base.clone().addScaledVector(px, -.015), base.clone().addScaledVector(px, .015), tip.clone().addScaledVector(px, w), tip.clone().addScaledVector(px, -w)], up, uv);
