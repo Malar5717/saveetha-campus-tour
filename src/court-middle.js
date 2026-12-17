@@ -95,19 +95,11 @@ export function buildMiddleCourts(tex) {
       box(seat, a - .03, b + .03, .05 + wallH, .05 + wallH + .05, e - .03, f + .03);
       obbs.push(blockObb(a, b, e, f));
     }
-    // Posts at the corners and mid-span, plus a roof grid of slim bars.
+    // Corner posts and two slim top beams. The creeper core hides most of them.
     const post = .09;
-    for (const pu of [u0, hut.u, u1]) for (const pv of [v0, v1])
+    for (const pu of [u0, u1]) for (const pv of [v0, v1])
       bar(pu - post / 2, pu + post / 2, .05, h, pv - post / 2, pv + post / 2);
-    for (let u = u0; u <= u1 + 1e-6; u += w / 5) bar(u - .02, u + .02, h, h + .05, v0, v1);
-    for (let v = v0; v <= v1 + 1e-6; v += d / 4) bar(u0, u1, h, h + .05, v - .02, v + .02);
-    // Mesh sides as three horizontal rails per face.
-    for (const y of [1.0, 1.6, 2.2]) {
-      bar(u0, u1, y, y + .03, v0 - .01, v0 + .02);
-      bar(u0, u1, y, y + .03, v1 - .02, v1 + .01);
-      bar(u0 - .01, u0 + .02, y, y + .03, v0, v1);
-      bar(u1 - .02, u1 + .01, y, y + .03, v0, v1);
-    }
+    for (const pv of [v0, v1]) bar(u0, u1, h - .04, h + .02, pv - .03, pv + .03);
     // Creeper mound, as in the reel frame: an opaque lumpy core (rounded box,
     // seeded noise) skinned with small round leaf cards. Thickness is an estimate.
     const A = w / 2 + .35, B = d / 2 + .35, lo = 1, H = h + .8 - lo;
@@ -120,13 +112,13 @@ export function buildMiddleCourts(tex) {
       const n = new THREE.Vector3(Math.sign(x) * (x / A) ** 2 / A, (y / H) ** 2 / H, Math.sign(z) * (z / B) ** 2 / B).normalize();
       return { p: new THREE.Vector3(hut.u + x, lo + y, hut.v + z), n };
     };
-    const NP = 14, NT = 56, ring = [];
+    const NP = 28, NT = 96, ring = [];
     for (let i = 0; i <= NP; i++) for (let j = 0; j <= NT; j++) ring.push(surf(i / NP * Math.PI / 2, j / NT * Math.PI * 2));
     const clear = (v) => (v.p.z - hut.v) * open > 0 && v.p.y < 1.95;
     const tone = new THREE.Color();
     const vert = (v) => {
       core.pos.push(v.p.x, v.p.y, v.p.z); core.nor.push(v.n.x, v.n.y, v.n.z);
-      tone.setHSL(.27 + .03 * r(), .45, .18 + .08 * r());
+      tone.setHSL(.26 + .03 * r(), .5, .24 + .08 * r());
       core.col.push(tone.r, tone.g, tone.b);
     };
     for (let i = 0; i < NP; i++) for (let j = 0; j < NT; j++) {
@@ -134,13 +126,13 @@ export function buildMiddleCourts(tex) {
       if (q.some(clear)) continue;
       for (const k of [0, 1, 2, 0, 2, 3]) vert(q[k]);
     }
-    for (let i = 0; i < 9000; i++) {
+    for (let i = 0; i < 13000; i++) {
       const v = surf(Math.acos(1 - r() * .999), r() * Math.PI * 2);
-      const v2 = surf(r() < .55 ? Math.acos(r() * .9999) : (.55 + r() * .45) * Math.PI / 2, r() * Math.PI * 2);
+      const v2 = surf(r() < .4 ? Math.acos(r() * .9999) : r() < .5 ? (.3 + .45 * r()) * Math.PI / 2 : (.55 + r() * .45) * Math.PI / 2, r() * Math.PI * 2);
       const c = r() < .5 ? v : v2;
       if (clear(c)) continue;
       const t1 = new THREE.Vector3().crossVectors(c.n, Math.abs(c.n.y) > .9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
-      const t2 = new THREE.Vector3().crossVectors(c.n, t1), a0 = r() * 6.28, sz = .03 + r() * .02;
+      const t2 = new THREE.Vector3().crossVectors(c.n, t1), a0 = r() * 6.28, sz = .03 + r() * .025;
       const e1 = t1.clone().multiplyScalar(Math.cos(a0) * sz).addScaledVector(t2, Math.sin(a0) * sz);
       const e2 = new THREE.Vector3().crossVectors(c.n, e1);
       const o = c.p.clone().addScaledVector(c.n, .01 + r() * .03);
