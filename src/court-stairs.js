@@ -30,27 +30,28 @@ function tiled(cv, repeat = true) {
 
 const rgb = (r, g, b, k = 1, a = 1) => `rgba(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)},${a})`;
 
-// 12 by 24 pavers of 20 by 10 cm in running bond, one tone each, damp patches.
+// Zigzag interlocking pavers, 12 by 24 of 20 by 10 cm in running rows, warm beige with a tone each.
 function paverTexture() {
   const [cv, g] = canvasOf(768, 768);
   const q = rng(311);
-  g.fillStyle = '#5f584f';
+  g.fillStyle = '#6d6252';
   g.fillRect(0, 0, 768, 768);
-  for (let row = 0; row < 24; row++) for (let col = -1; col < 12; col++) {
-    const k = .92 + q() * .12, warm = q(), cool = q() < .15;
-    const x = col * 64 + (row % 2) * 32, y = row * 32;
-    g.fillStyle = cool ? rgb(165, 158, 148, k) : rgb(190 + warm * 12, 178 + warm * 6, 164 + warm * 3, k);
+  const shape = (x, y) => {
     g.beginPath();
-    g.roundRect(x + 1.5, y + 1.5, 61, 29, 3);
+    g.moveTo(x + 2, y + 2); g.lineTo(x + 24, y + 2); g.lineTo(x + 28, y + 6); g.lineTo(x + 36, y + 6); g.lineTo(x + 40, y + 2);
+    g.lineTo(x + 62, y + 2); g.lineTo(x + 62, y + 14); g.lineTo(x + 58, y + 17); g.lineTo(x + 62, y + 20); g.lineTo(x + 62, y + 30);
+    g.lineTo(x + 40, y + 30); g.lineTo(x + 36, y + 26); g.lineTo(x + 28, y + 26); g.lineTo(x + 24, y + 30); g.lineTo(x + 2, y + 30);
+    g.lineTo(x + 2, y + 20); g.lineTo(x + 6, y + 17); g.lineTo(x + 2, y + 14); g.closePath();
+  };
+  for (let row = 0; row < 24; row++) for (let col = -1; col < 12; col++) {
+    const k = .9 + q() * .2, warm = q(), dark = q() < .1;
+    const x = col * 64 + (row % 2) * 32, y = row * 32;
+    g.fillStyle = rgb(201 + warm * 8, 183 + warm * 4, 156, dark ? .8 : k);
+    shape(x, y);
     g.fill();
-    g.fillStyle = 'rgba(255,255,255,.09)';
-    g.fillRect(x + 3, y + 2, 57, 2);
-    g.fillStyle = 'rgba(0,0,0,.1)';
-    g.fillRect(x + 3, y + 27, 57, 2);
-    if (q() < .12) {
-      g.fillStyle = 'rgba(40,34,28,.16)';
-      g.fillRect(x + 2, y + 2, 20 + q() * 36, 27);
-    }
+    g.strokeStyle = 'rgba(255,248,230,.14)';
+    g.lineWidth = 1.5;
+    g.stroke();
   }
   for (let i = 0; i < 2600; i++) {
     g.fillStyle = q() < .5 ? 'rgba(255,250,240,.1)' : 'rgba(30,25,20,.12)';
@@ -172,18 +173,16 @@ function grateTexture() {
 
 function coverTexture() {
   const [cv, g] = canvasOf(128, 80);
-  g.fillStyle = '#e4b92a';
+  g.fillStyle = '#ffd512';
   g.fillRect(0, 0, 128, 80);
   const q = rng(351);
   for (let i = 0; i < 260; i++) {
-    g.fillStyle = q() < .5 ? 'rgba(255,240,150,.16)' : 'rgba(70,50,10,.2)';
+    g.fillStyle = q() < .5 ? 'rgba(255,250,170,.18)' : 'rgba(120,90,0,.1)';
     g.fillRect(q() * 128, q() * 80, 2 + q() * 5, 1 + q() * 3);
   }
-  g.strokeStyle = '#2a2316';
-  g.lineWidth = 5;
-  g.strokeRect(3, 3, 122, 74);
-  g.lineWidth = 2;
-  g.strokeRect(14, 14, 100, 52);
+  g.strokeStyle = '#3a3118';
+  g.lineWidth = 4;
+  g.strokeRect(2, 2, 124, 76);
   return tiled(cv, false);
 }
 
@@ -234,7 +233,7 @@ function arecaTemplate(r, stems, H) {
     const h = H * (.62 + r() * .3), fs = Math.min(2.1, .75 + .45 * H);
     const lean = .06 + r() * .16, la = baseA + (r() - .5) * 1.2;
     const bx = Math.cos(baseA) * off, bz = Math.sin(baseA) * off;
-    const rings = 5, radial = 5, pos = [], nor = [], uv = [], col = [], idx = [];
+    const rings = 3, radial = 4, pos = [], nor = [], uv = [], col = [], idx = [];
     const at = (t) => new THREE.Vector3(bx + Math.cos(la) * lean * h * t * t, h * t, bz + Math.sin(la) * lean * h * t * t);
     for (let i = 0; i <= rings; i++) {
       const t = i / rings, c = at(t), rad = (.011 + .004 * Math.min(H, 3)) * (1.25 - .35 * t) * (1 + .1 * (i % 2));
@@ -259,7 +258,7 @@ function arecaTemplate(r, stems, H) {
     sg.setIndex(idx);
     stemGeos.push(sg.toNonIndexed());
 
-    const top = at(1), count = 8 + Math.floor(r() * 4);
+    const top = at(1), count = 6 + Math.floor(r() * 3);
     for (let f = 0; f < count; f++) {
       const az = f * 2.39996 + r() * .5 + s;
       const old = f / count;
@@ -268,7 +267,7 @@ function arecaTemplate(r, stems, H) {
       const droop = .14 + old * .42 + r() * .12;
       const dir = new THREE.Vector3(Math.cos(az) * Math.cos(elev), Math.sin(elev), Math.sin(az) * Math.cos(elev));
       const side = new THREE.Vector3(-Math.sin(az), 0, Math.cos(az));
-      const segs = 5, fp = [], fu = [], fi = [], width = (.13 + .07 * fs) * (.9 + r() * .25);
+      const segs = 4, fp = [], fu = [], fi = [], width = (.17 + .09 * fs) * (.9 + r() * .25);
       for (let i = 0; i <= segs; i++) {
         const t = i / segs, p = top.clone().addScaledVector(dir, L * t * (1 - .2 * t * t));
         p.y -= droop * L * t * t;
@@ -288,7 +287,7 @@ function arecaTemplate(r, stems, H) {
       fg.setIndex(fi);
       fg.computeVertexNormals();
       const ng = fg.toNonIndexed();
-      const tint = [1.25 + r() * .3 - old * .1, 1.5 + r() * .35 - old * .12, .62 + r() * .2];
+      const tint = [1.7 + r() * .3 - old * .1, 1.55 + r() * .3 - old * .1, 1.05 + r() * .2];
       const cc = new Float32Array(ng.attributes.position.count * 3);
       for (let i = 0; i < cc.length; i += 3) cc.set(tint, i);
       ng.setAttribute('color', new THREE.BufferAttribute(cc, 3));
@@ -303,16 +302,14 @@ export function court3Clumps(c, S) {
   const q = rng(4411), out = [], top = c.v1 - c.v;
   const treadD = (k) => top - S.platform - (S.count - k + 1) * S.tread;
   for (const s of [-1, 1]) {
-    for (let u = c.u0 + .9; u < c.u1 - .5; u += 1.15 + q() * .6) {
-      if (q() < .1) continue;
-      out.push({ u, v: c.v + s * (top - .5 - q() * .25), y: FLOOR + S.rise * S.count, h: 2.9 + q() * 1.3, tall: true });
+    for (let u = c.u0 + .9; u < c.u1 - .5; u += 1.9 + q() * .9) {
+      out.push({ u, v: c.v + s * (top - .5 - q() * .25), y: FLOOR + S.rise * S.count, h: 2.2 + q() * 2.4, tall: true });
     }
-    for (let u = c.u0 + 1.7; u < c.u1 - .5; u += 1.7 + q() * .9) {
-      if (q() < .15) continue;
-      out.push({ u, v: c.v + s * (top - S.platform + .2 + q() * .45), y: FLOOR + S.rise * S.count, h: 1.9 + q() * 1.1, tall: true });
+    for (let u = c.u0 + 1.7; u < c.u1 - .5; u += 2.7 + q() * 1.2) {
+      out.push({ u, v: c.v + s * (top - S.platform + .2 + q() * .45), y: FLOOR + S.rise * S.count, h: 1.2 + q() * 2, tall: true });
     }
     for (const k of [S.count - 1, S.count - 2]) {
-      for (let u = c.u0 + 2 + q() * 2; u < c.u1 - 1; u += 3.2 + q() * 2.6) {
+      for (let u = c.u0 + 2 + q() * 2; u < c.u1 - 1; u += 4.4 + q() * 3) {
         out.push({ u, v: c.v + s * (treadD(k) + S.tread * .5), y: FLOOR + S.rise * k, h: .55 + q() * .75, tall: false });
       }
     }
@@ -329,7 +326,7 @@ export function buildCourt3Detail(c, S, tex) {
   const meshes = [];
 
   const std = (map, extra = {}) => new THREE.MeshStandardMaterial({ map, roughness: .9, color: '#f6ecdc', ...extra });
-  const paving = mesh(pavingGeometry(c, S, toes), new THREE.MeshStandardMaterial({ map: paverTexture(), color: '#fff6ea', vertexColors: true, roughness: .96 }), { name: 'court3-paving', cast: false });
+  const paving = mesh(pavingGeometry(c, S, toes), new THREE.MeshStandardMaterial({ map: paverTexture(), color: '#ffe9d2', vertexColors: true, roughness: .96 }), { name: 'court3-paving', cast: false });
   meshes.push(paving);
 
   const tread = new MeshBuilder(), platform = new MeshBuilder(), riser = new MeshBuilder(), stain = new MeshBuilder();
@@ -362,13 +359,13 @@ export function buildCourt3Detail(c, S, tex) {
     flat(grate, c.u0, c.u1, Math.min(ga, gb), Math.max(ga, gb), FLOOR + .02, [[0, 0], [(c.u1 - c.u0) / .8, 0], [(c.u1 - c.u0) / .8, 1], [0, 1]]);
   }
   // Yellow covers near the foot of the steps (positions estimated from the clip).
-  for (const [u, v, w, h] of [[-23.5, 2.1, .62, .4], [-10.5, 1.9, .62, .4], [-17.5, -2.3, .62, .4]]) {
+  for (const [u, v, w, h] of [[-23.5, 2.1, .8, .55], [-10.5, 1.9, .8, .55], [-17.5, -2.3, .8, .55]]) {
     flat(cover, u - w / 2, u + w / 2, v - h / 2, v + h / 2, FLOOR + .02, [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
 
   const clumps = court3Clumps(c, S), obbs = [];
   const heights = [.7, 1.1, 1.6, 2.1, 2.6, 3.1, 3.6, 4.1];
-  const templates = heights.flatMap((H, i) => [0, 1].map((j) => arecaTemplate(rng(500 + i * 2 + j), 3 + ((i + j) % 3), H)));
+  const templates = heights.flatMap((H, i) => [0, 1].map((j) => arecaTemplate(rng(500 + i * 2 + j), 2 + ((i + j) % 2), H)));
   const stemParts = [], frondParts = [];
   const m = new THREE.Matrix4(), rot = new THREE.Matrix4(), sc = new THREE.Matrix4();
   for (const p of clumps) {
@@ -402,7 +399,7 @@ export function buildCourt3Detail(c, S, tex) {
   lit(stain, stainTexture(), 'court3-stains', { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   lit(pocket, gravelTexture(), 'court3-gravel', { alphaTest: .35, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   lit(grate, grateTexture(), 'court3-drain', { roughness: .7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  lit(cover, coverTexture(), 'court3-covers', { roughness: .6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  lit(cover, coverTexture(), 'court3-covers', { roughness: .6, emissive: '#6a5000', emissiveIntensity: .5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   meshes.push(mesh(leaf.build(), new THREE.MeshStandardMaterial({ color: '#8d8a3e', roughness: 1, side: THREE.DoubleSide }), { name: 'court3-leaves', cast: false }));
   meshes.push(mesh(leaf2.build(), new THREE.MeshStandardMaterial({ color: '#6e5832', roughness: 1, side: THREE.DoubleSide }), { name: 'court3-dry-leaves', cast: false }));
   meshes.push(mesh(mergeGeometries(stemParts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }), { name: 'court3-palm-stems', cast: false }));
