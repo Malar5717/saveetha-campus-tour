@@ -11,14 +11,14 @@ import { leafCards } from './vegetation.js';
 // 15 December ground clip). Index 1 is court #4 (right of centre with the entrance at the bottom of a top view, so v is negative) (four leafy huts, count from
 // the user). Step counts, hut positions and sizes are estimates.
 const STEPS = { rise: .15, tread: .5, count: 3, platform: 1.4 };
-const ROOF_CLUMPS = 540, FRINGE_CLUMPS = 55, ARCH_CLUMPS = 40;
+const ROOF_CLUMPS = 450, FRINGE_CLUMPS = 55, ARCH_CLUMPS = 80;
 const LEAF_TONES = [
   { tint: [1, 1, 1], light: 1.05 },
   { tint: [1, 1, 1], light: 1.4 },
   { tint: [1, 1, 1], light: 1.75 },
 ];
-const MESH_CELL = .08;
-const HUT = { w: 6.5, d: 4.4, eave: 2.4, ridge: 3.3, planterD: .85, planterH: .6, post: .1 };
+const MESH_CELL = .05;
+const HUT = { w: 6.5, d: 4.4, eave: 2.3, ridge: 3.5, planterD: .85, planterH: .6, benchD: .4, benchH: .42, post: .1 };
 
 // Walk height inside court #3. Mirrors the visible steps in buildMiddleCourts.
 export function middleCourtHeight(u, v) {
@@ -67,8 +67,8 @@ function chainLinkTexture() {
       g.moveTo(x0 + dx, y0), g.lineTo(x1 + dx, y1);
     g.stroke();
   };
-  diamond('rgba(70,74,74,.9)', 2.6, .6);
-  diamond('rgba(176,182,180,.95)', 1.4);
+  diamond('rgba(60,64,64,.75)', 1.7, .5);
+  diamond('rgba(176,182,180,.9)', .9);
   return tiled(cv);
 }
 
@@ -102,7 +102,7 @@ export function buildMiddleCourts(tex) {
   const obbs = [];
   const paving = new MeshBuilder(), stairs = new MeshBuilder(), bed = new MeshBuilder();
   const base = new MeshBuilder(), seat = new MeshBuilder(), frame = new MeshBuilder();
-  const meshPanel = new MeshBuilder(), litter = new MeshBuilder(), steelFoot = new MeshBuilder(), leafGeos = [];
+  const meshPanel = new MeshBuilder(), soil = new MeshBuilder(), litter = new MeshBuilder(), steelFoot = new MeshBuilder(), leafGeos = [];
   const r = rng(4403);
 
   const c3 = BLOCK.courts[2];
@@ -120,7 +120,7 @@ export function buildMiddleCourts(tex) {
   const c4 = BLOCK.courts[1];
   box(paving, c4.u0, c4.u1, .05, .064, c4.v0, c4.v1, { faces: 't', su: 2.3 });
 
-  const { w, d, eave, ridge, planterD, planterH, post } = HUT;
+  const { w, d, eave, ridge, planterD, planterH, benchD, benchH, post } = HUT;
   const bar = (u0, u1, y0, y1, v0, v1) => box(frame, u0, u1, y0, y1, v0, v1, { su: 1 });
   // A slanted square bar in the v-y plane, `t` thick and `t` wide along u.
   const rafter = (u, va, ya, vb, yb, t) => {
@@ -134,14 +134,20 @@ export function buildMiddleCourts(tex) {
     }
   };
   for (const hut of middleCourtHuts()) {
+    const benchStems = [];
     const u0 = hut.u - w / 2, u1 = hut.u + w / 2, v0 = hut.v - d / 2, v1 = hut.v + d / 2;
-    // Planter boxes with grey bench tops face each other along both long sides.
-    // The ends are open and the aisle between them stays walkable.
-    for (const [e, f] of [[v0 + .04, v0 + .04 + planterD], [v1 - .04 - planterD, v1 - .04]]) {
+    // Red planters hold soil and vine stems. A grey concrete seat slab runs along
+    // the aisle side of each. The ends stay open and the aisle stays walkable.
+    for (const sv of [-1, 1]) {
+      const wallV = hut.v + sv * (d / 2 - .04), aisleV = wallV - sv * planterD, benchV = aisleV - sv * benchD;
+      const [e, f] = [Math.min(wallV, aisleV), Math.max(wallV, aisleV)], [be, bf] = [Math.min(aisleV, benchV), Math.max(aisleV, benchV)];
       box(base, u0 + .35, u1 - .35, .05, .05 + planterH, e, f);
-      box(seat, u0 + .32, u1 - .32, .05 + planterH, .05 + planterH + .04, e - .03, f + .03);
-      box(seat, u0 + .34, u1 - .34, .05 + planterH + .04, .05 + planterH + .06, e - .01, f + .01);
-      obbs.push(blockObb(u0 + .32, u1 - .32, e - .03, f + .03));
+      box(soil, u0 + .4, u1 - .4, .05 + planterH, .05 + planterH + .035, e + .06, f - .06, { faces: 't' });
+      box(seat, u0 + .35, u1 - .35, .05, .05 + benchH, be, bf);
+      box(seat, u0 + .33, u1 - .33, .05 + benchH, .05 + benchH + .035, be - .015, bf + .015);
+      const cuts = Math.min(e, be), cute = Math.max(f, bf);
+      obbs.push(blockObb(u0 + .33, u1 - .33, cuts, cute));
+      for (let i = 0; i < 14; i++) benchStems.push({ x: hut.u + (r() * 2 - 1) * (w / 2 - .6), z: wallV - sv * (.15 + r() * (planterD - .3)) });
     }
     // Green steel frame: six posts, eave beams, a ridge and three gable rafters.
     for (const pu of [u0, hut.u, u1]) for (const pv of [v0, v1]) {
@@ -162,7 +168,7 @@ export function buildMiddleCourts(tex) {
 
     // Vine: leaf clumps over both roof slopes, fringes hanging from the eaves,
     // an arch over each gable opening and a few patches climbing the mesh.
-    const Be = d / 2 + .15, Ae = w / 2 + .2, run = ridge - eave;
+    const Be = d / 2 + .08, Ae = w / 2 + .1, run = ridge - eave;
     const slope = (sv, t) => ({ v: hut.v + sv * Be * (1 - t), y: eave + t * run });
     const nSlope = (sv) => new THREE.Vector3(0, Be, sv * run).normalize();
     const lump = (x, z) => .5 + .5 * Math.sin(x * 2.1 + z * 1.3 + hut.u) * Math.sin(z * 2.9 - x * .7);
@@ -171,17 +177,19 @@ export function buildMiddleCourts(tex) {
     const put = (x, y, z, rad = .3, bi = (r() * batches.length) | 0, into = batches) => into[bi].push({ p: new THREE.Vector3(x, y, z), rad: new THREE.Vector3(rad, rad * .85, rad) });
     for (let i = 0; i < ROOF_CLUMPS; i++) {
       const sv = r() < .5 ? -1 : 1, x = (r() * 2 - 1) * Ae, t = r() ** .9, sp = slope(sv, t), n = nSlope(sv);
-      const off = -.1 + (.15 + .35 * lump(x, t * 5 + sv)) * (.6 + .4 * r());
+      const off = -.05 + (.08 + .22 * lump(x, t * 5 + sv)) * (.6 + .4 * r());
       // The underside of the roof is shaded; the sunlit top takes the paler tones.
-      put(hut.u + x + n.x * off, sp.y + n.y * off, sp.v + n.z * off, .3, off < .12 ? 0 : 1 + (r() < .6 ? 1 : 0));
+      put(hut.u + x + n.x * off, sp.y + n.y * off, sp.v + n.z * off, .3, off < .08 ? 0 : 1 + (r() < .6 ? 1 : 0));
     }
     for (const sv of [-1, 1]) for (let i = 0; i < FRINGE_CLUMPS; i++) {
       const x = (r() * 2 - 1) * Ae;
       put(hut.u + x, eave + .1 - r() ** 1.6 * 1.1 * (.5 + lump(x, sv)), hut.v + sv * (Be + r() * .15), .26);
     }
+    // The vine edges both gable ends along the rafters, a pointed arch that
+    // hangs a little inside the opening.
     for (const e of [-1, 1]) for (const sv of [-1, 1]) for (let i = 0; i < ARCH_CLUMPS; i++) {
-      const sp = slope(sv, r());
-      put(hut.u + e * (Ae - .1 + (r() - .5) * .5), sp.y - .1 - r() ** 1.5 * .5, hut.v + (sp.v - hut.v) * .95, .26, r() < .6 ? 0 : 1);
+      const sp = slope(sv, (i + r()) / ARCH_CLUMPS);
+      put(hut.u + e * (Ae - .05 + (r() - .5) * .12), sp.y - .02 - r() ** 2 * .14, hut.v + (sp.v - hut.v) * .97, .15, r() < .6 ? 0 : 1);
     }
     // Vines climb the mesh from the planters, thinning with height.
     for (const sv of [-1, 1]) for (let k = 0; k < 6; k++) {
@@ -195,21 +203,24 @@ export function buildMiddleCourts(tex) {
       for (let y = eave - .1; y > eave - .1 - len; y -= .2)
         put(su + (r() - .5) * .08, y, hut.v + sv * (Be + .02 + r() * .08), .12, (r() * 3) | 0, small);
     }
-    // Dust and leaf litter on the bench tops.
+    // Vine stems rise from the planter soil.
+    for (const p of benchStems) put(p.x, .05 + planterH + .1 + r() * .22, p.z, .13, (r() * 3) | 0, small);
+    // Dust and leaf litter on the seat slabs.
     for (let i = 0; i < 14; i++) {
-      const e = r() < .5 ? v0 + .04 : v1 - .04 - planterD, x = u0 + .45 + r() * (w - .9), z = e + .05 + r() * (planterD - .1), sz = .03 + r() * .06;
-      box(litter, x - sz, x + sz, .05 + planterH + .061, .05 + planterH + .066, z - sz * .6, z + sz * .6, { faces: 't' });
+      const sv = r() < .5 ? -1 : 1, z = hut.v + sv * (d / 2 - .04 - planterD - .05 - r() * (benchD - .1)), x = u0 + .5 + r() * (w - 1), sz = .03 + r() * .05;
+      box(litter, x - sz, x + sz, .05 + benchH + .037, .05 + benchH + .041, z - sz * .6, z + sz * .6, { faces: 't' });
     }
     const crown = { center: new THREE.Vector3(hut.u, 1.9, hut.v), radii: new THREE.Vector3(Ae, 1.5, Be + .2) };
-    LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, batches[i], crown, { cards: 12, size: .4, cells: [3, 3, 3, 0], upBias: .35, facing: .75, innerShade: .2, ...tone })));
-    LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, small[i], crown, { cards: 7, size: .3, cells: [3, 3, 0], upBias: .2, facing: .7, innerShade: .3, ...tone })));
+    LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, batches[i], crown, { cards: 14, size: .3, cells: [3, 3, 3, 0], upBias: .35, facing: .75, innerShade: .2, ...tone })));
+    LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, small[i], crown, { cards: 7, size: .24, cells: [3, 3, 0], upBias: .2, facing: .7, innerShade: .3, ...tone })));
   }
 
   const add = (b, color, name, paint = true) => group.add(mesh(b.build(), concreteMaterial(tex, color, { paint }), { name }));
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: tex.courtPavers ?? null, roughness: .97 }), { name: 'middle-court-paving', cast: false }));
   add(stairs, '#c9c4b8', 'court3-steps');
   add(base, '#c8281c', 'court4-hut-bases');
-  add(seat, '#d9d3c3', 'court4-hut-seats', false);
+  add(seat, '#e6e0d2', 'court4-hut-seats', false);
+  group.add(mesh(soil.build(), new THREE.MeshStandardMaterial({ color: '#54442f', roughness: 1 }), { name: 'court4-hut-soil', cast: false }));
   group.add(mesh(litter.build(), new THREE.MeshStandardMaterial({ color: '#6a5d44', roughness: 1 }), { name: 'court4-hut-litter', cast: false }));
   group.add(mesh(frame.build(), new THREE.MeshStandardMaterial({ map: steelTexture(), roughness: .6, metalness: .2 }), { name: 'court4-hut-frames' }));
   group.add(mesh(steelFoot.build(), new THREE.MeshStandardMaterial({ color: '#2b4533', roughness: .8, metalness: .1 }), { name: 'court4-hut-frame-feet', cast: false }));
