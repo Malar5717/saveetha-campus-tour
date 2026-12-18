@@ -174,7 +174,7 @@ export function buildCampusFeatures(tex) {
   const letters = new THREE.Mesh(new THREE.PlaneGeometry(9.5,2.35), new THREE.MeshStandardMaterial({ map:label, transparent:true, side:THREE.DoubleSide, roughness:.8, alphaTest:.05 }));
   letters.position.y=1.58; sign.add(letters); group.add(sign);
   const c = Math.cos(BLOCK.a), s = Math.sin(BLOCK.a);
-  colliders.obbs.push({ x:SEC_SIGN.x,z:SEC_SIGN.z,hu:.55,hv:5,ux:c,uz:s });
+  colliders.obbs.push({ x:SEC_SIGN.x,z:SEC_SIGN.z,hu:.55,hv:5,ux:c,uz:s,maxY:.46,surface:true });
   const fountain = buildFountain(tex);
   group.add(fountain);
   colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: SEC_FOUNTAIN.r, maxY: .85 });
