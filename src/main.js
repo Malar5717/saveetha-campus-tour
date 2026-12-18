@@ -102,6 +102,7 @@ function boot() {
     frond: T.palmFrond(),
     leaves: T.leafCluster(71, false),
     flowers: T.leafCluster(72, true),
+    creeper: T.leafCluster(71, false, true),
     blades: T.grassBlades(),
     palmBark: T.palmBark(),
     treeBark: T.treeBark(),
@@ -115,7 +116,7 @@ function boot() {
   const campusStart = scene.children.length;
   const ring = buildRing(tex);
   scene.add(ring.group);
-  const block = buildBlock(tex);
+  const block = buildBlock(tex, q);
   scene.add(block.group);
   scene.add(block.interior);
   const ahs = buildAhs(scene, tex);

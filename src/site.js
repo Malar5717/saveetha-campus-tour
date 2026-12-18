@@ -1,5 +1,6 @@
 import { FOOD_SPAWNS, inFoodSite } from './food-sites.js';
 import { rng } from './rng.js';
+import { GREY_COURT, REAR_COURT, rearTreeSpot } from './court-rear.js';
 
 const DEG = Math.PI / 180;
 
@@ -51,7 +52,9 @@ export const BLOCK = {
   wings: [
     [-70,-59,-26,26], [-59,-42,-26,-14], [-59,-42,14,26],
     [-42,-30,-40,40], [-30,0,-40,-27], [-30,0,-13,-6],
-    [-30,0,6,13], [-30,0,27,40], [0,12,-40,40],
+    [-30,0,6,13], [-30,0,27,40],
+    // Light wells #7 and #6 cut the wing at u 3..9, v -20..-14 and 14..20 (estimates).
+    [0,12,-40,-20], [0,3,-20,-14], [9,12,-20,-14], [0,12,-14,14], [0,3,14,20], [9,12,14,20], [0,12,20,40],
     [12,24,-40,-24], [12,24,24,40],
     [23,41,-24,24,'orange'], [24,39,-28,-24,'orange'], [24,39,24,28,'orange'], [12,23,-24,-15,'orange'], [12,23,15,24,'orange'],
   ].map(([u0,u1,v0,v1,kind='white'])=>({u0,u1,v0,v1,kind,solar:true})),
@@ -535,7 +538,8 @@ export const SPAWN = {
   lab:{...blockToWorld(36.8,-2.5),eye:1.65+LOBBY.floor,look:{...blockToWorld(36,-6),y:1.68}},
   upperGallery:{...blockToWorld(-60,-11.95),eye:1.65+GALLERY_FLOOR,look:{...blockToWorld(-57,-4),y:5.15}},
   lobby: { ...blockToWorld(59.35,.15), eye:1.65+LOBBY.floor, look:{...blockToWorld(52.55,0),y:2.75} },
-  greyCourt: { ...blockToWorld(-56,9), look:{...blockToWorld(-44,-5),y:7} },
+  greyCourt: { ...blockToWorld(-4,22), look:{...blockToWorld(-24,18),y:7} },
+  rearCourt: { ...blockToWorld(-47,-10), look:{...blockToWorld(-58,9),y:6} },
   orangeCourt: { ...blockToWorld(14,9), look:{...blockToWorld(21,-9),y:7} },
   ...FOOD_SPAWNS,
   clock: {x:44,z:256,look:{x:44,y:1,z:239}},
@@ -686,7 +690,7 @@ export function planSite(q) {
     if (!force && blocked(x, z, pad)) return false;
     if (!spaced(x, z, trunkR + gap)) return false;
     list.push({ x, z, ...extra });
-    trunks.push({ x, z, r: trunkR });
+    trunks.push({ x, z, r: trunkR, hidden: extra.hidden });
     return true;
   };
 
@@ -800,13 +804,22 @@ export function planSite(q) {
     if (Math.abs(l.v) < 3.5 && l.u > 60) continue;
     (r() < 0.4 ? flowers : shrubs).push({ x: p.x, z: p.z, s: 0.7 + r() * 0.3 });
   }
-  for (const c of BLOCK.courts) {
-    if(c===BLOCK.courts[0]) {
+  // Every court keeps the entries, order and spacing it had before the courts were rebuilt, so
+  // plants elsewhere keep their variant, scale and random sequence. Courts that draw their own
+  // planting hide these entries. New court plants go in courtPlants, after all random draws.
+  const courtPlants = { trees: [], shrubs: [], trunks: [] };
+  const orange = BLOCK.courts[4];
+  for (const [ci, c] of BLOCK.courts.entries()) {
+    const own = ci === REAR_COURT || ci === 1 || ci === 2;
+    if(ci===REAR_COURT) {
       for(const u of [c.u0+.45,c.u1-.45]) for(let v=c.v0+1.5;v<c.v1-1.2;v+=.82)
-        shrubs.push({...blockToWorld(u,v),y:.49,s:.54+.06*Math.sin(v*2)});
+        shrubs.push({...blockToWorld(u,v),y:.49,s:.54+.06*Math.sin(v*2),hidden:true});
+      const t=rearTreeSpot(c), p=blockToWorld(t.u,t.v);
+      courtPlants.trees.push({x:p.x,z:p.z,s:1.5,rot:1.9});
+      courtPlants.trunks.push({x:p.x,z:p.z,r:.4});
     }
     // Low palms along the orange wall frame the circular garden in the tour.
-    if(c===BLOCK.courts[4]) {
+    if(c===orange) {
       for(const v of [-11,-7,-3,3,7,11]){
         const p=blockToWorld(c.u1-1.35,v);
         plant(palms,p.x,p.z,.23,{s:.52+.055*Math.cos(v)},{force:true,gap:.65});
@@ -815,13 +828,26 @@ export function planSite(q) {
     const du0=(c.u1-c.u0)*.24, dv0=(c.v1-c.v0)*.24;
     for (const [du, dv] of [[-du0, -dv0], [du0, dv0], [0, 0]]) {
       const p = blockToWorld(c.u + du, c.v + dv);
-      plant(du === 0 ? trees : palms, p.x, p.z, 0.35, { s: 0.85 }, { force: true });
+      const centre=du===0;
+      // The orange court's centre is an open lawn. Its tree and shrubs move to the second brick bed.
+      const moved = c === orange && centre;
+      const hidden = own || moved;
+      plant(centre ? trees : palms, p.x, p.z, 0.35, { s: 0.85, ...(hidden && { hidden }) }, { force: true });
+      if (moved) {
+        const q = blockToWorld(c.u + du0, c.v + dv0), tx = q.x + .5, tz = q.z + .3;
+        courtPlants.trees.push({ x: tx, z: tz, s: 0.85, rot: 0.6 });
+        courtPlants.trunks.push({ x: tx, z: tz, r: 0.35 });
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3 + c.u;
+          courtPlants.shrubs.push({ x: q.x + .85 * Math.cos(a), z: q.z + .85 * Math.sin(a), y: .5, s: .56 + .08 * Math.sin(3 * a), rot: a });
+        }
+      }
       for(let i=0;i<6;i++) {
         const a=i*Math.PI/3+c.u;
-          const centre=du===0;
-          const radius=centre && c===BLOCK.courts.at(-1)?1.46:.58;
-          const y=centre && c===BLOCK.courts[0]?1.98:centre && radius>1?.1:.5;
-          shrubs.push({x:p.x+radius*Math.cos(a),z:p.z+radius*Math.sin(a),y,s:.56+.08*Math.sin(3*a)});
+        const radius=centre && c===BLOCK.courts.at(-1)?1.46:.58;
+        const y=centre && ci===REAR_COURT?1.98:centre && radius>1?.1:.5;
+        const hide = hidden || ci === GREY_COURT;
+        shrubs.push({x:p.x+radius*Math.cos(a),z:p.z+radius*Math.sin(a),y,s:.56+.08*Math.sin(3*a),...(hide && {hidden:true})});
       }
     }
   }
@@ -954,5 +980,5 @@ export function planSite(q) {
   }
   // Some decorative rows bypass plant(), including the courtyard flower beds.
   const clear = p => !reservedForLandmark(p.x,p.z,.35);
-  return { palms, trees, columns, shrubs: shrubs.filter(clear), flowers: flowers.filter(clear), grass, far, trunks };
+  return { palms, trees, columns, shrubs: shrubs.filter(clear), flowers: flowers.filter(clear), grass, far, courtPlants, trunks: [...trunks.filter((t) => !t.hidden), ...courtPlants.trunks] };
 }

@@ -1,4 +1,6 @@
+import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
@@ -7,6 +9,7 @@ import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
+import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
 import { treePoint, inFoodSite } from '../src/food-sites.js';
@@ -227,26 +230,27 @@ test('college interior stops open at ground level in their intended rooms', () =
   const beds=[];
   const untextured={map:null,bump:null};
   const group=buildCourtyards(BLOCK,{paint:untextured,concrete:untextured},beds);
-  for(const name of ['court-sandstone','court-relief','court-bed-leaves','court-paving','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
+  for(const name of ['court-sandstone','court-bed-plants','court-ground-grime','court-paving','grey-court-paving','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
     const positions=group.getObjectByName(name).geometry.getAttribute('position');
     assert.ok(positions.count>0 && positions.array.every(Number.isFinite),name);
   }
-  const garden = group.getObjectByName('orange-court-garden').geometry.attributes.position;
+  const garden = group.getObjectByName('orange-court-edging').geometry.attributes.position;
   const center = BLOCK.courts.at(-1);
   const radii = new Set();
   for (let i = 0; i < garden.count; i++) {
     const r = Math.hypot(garden.getX(i) - center.u, garden.getZ(i) - center.v);
     if (r > .01) radii.add(r.toFixed(2));
   }
-  // Both zigzag radii, including the 16 cm border, fit the planter collider.
+  // Both zigzag radii, with and without the 16 cm border, fit the planter collider.
   const bed = beds.find(b => {
     const p = worldToBlock(b.x, b.z);
     return Math.hypot(p.u - center.u, p.v - center.v) < .01;
   });
-  assert.equal(radii.size, 2);
-  assert.ok(Math.abs(Math.max(...radii) + .16 - bed.r) < .001);
-  assert.equal(beds.length,3*BLOCK.courts.length);
-  for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[0]]]) {
+  assert.equal(radii.size, 4);
+  assert.ok(Math.abs(Math.max(...radii) - bed.r) < .001);
+  // Three raised beds in each of the two gardens, plus the rear plaza tree ring.
+  assert.equal(beds.length,3*(BLOCK.courts.length-3)+1);
+  for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[3]],['rearCourt',BLOCK.courts[0]]]) {
     const s=SPAWN[key], p=worldToBlock(s.x,s.z);
     assert.ok(VIEWS[key].walkFirst);
     assert.ok(p.u>court.u0 && p.u<court.u1 && p.v>court.v0 && p.v<court.v1);
@@ -309,10 +313,10 @@ test('college coordinates round trip including walk spawn', () => {
   assert.ok(u>BLOCK.drum.u+BLOCK.drum.r);
 });
 
-test('the roof encloses five open courtyards without filling their centres', () => {
+test('the roof encloses five courtyards and two small light wells without filling their centres', () => {
   const {cells, loops} = footprint([...BLOCK.flanks,...BLOCK.wings]);
   assert.equal(BLOCK.courts.length,5);
-  assert.equal(loops.length,6);
+  assert.equal(loops.length,6+SMALL_COURTS.length);
   for (const c of BLOCK.courts) {
     assert.ok(!cells.some(r=>c.u>r.u0 && c.u<r.u1 && c.v>r.v0 && c.v<r.v1));
   }
@@ -590,3 +594,101 @@ test('canStand accepts open ground and rejects colliders, the outer edge and roo
   assert.equal(canStand(0, z, 0.42, { circles: [], boxes: [], bound: BOUND }), true);
   assert.equal(canStand(0, z, 0, { circles: [], boxes: [], bound: BOUND }), false);
 });
+
+test('hut aisles stay open and seat edges block walking at every detail level', () => {
+  const tex = { paint: { map: null, bump: null }, leaves: null };
+  const counts = [];
+  for (const override of ['low', 'mid', 'high']) {
+    const { group, colliders } = buildMiddleCourts(tex, pickQuality({ override }));
+    const world = { ...colliders, boxes: [] };
+    counts.push(group.getObjectByName('court4-hut-leaves').geometry.attributes.position.count);
+    const seats = group.getObjectByName('court4-hut-seat-slabs').geometry.attributes.position;
+    for (const { u, v } of middleCourtHuts()) {
+      for (const side of [-1, 1]) {
+        const start = blockToWorld(u - side * 3.5, v);
+        const end = blockToWorld(u + side * 3.5, v);
+        move(start, end.x - start.x, end.z - start.z, .3, world);
+        assert.ok(Math.hypot(start.x - end.x, start.z - end.z) < 1e-6);
+        // Approach the outer edge of the first slab from the side passage.
+        let edge = 0;
+        for (let i = 0; i < seats.count; i++) {
+          const offset = side * (seats.getZ(i) - v);
+          if (Math.abs(seats.getX(i) - u) < 3 && offset < 3) edge = Math.max(edge, offset);
+        }
+        const p = blockToWorld(u - 2, v + side * (edge + .28));
+        resolve(p, .3, world);
+        assert.ok(Math.abs(worldToBlock(p.x, p.z).v - v - side * (edge + .3)) < 1e-5);
+      }
+    }
+  }
+  assert.ok(counts[0] < counts[1] && counts[1] < counts[2]);
+});
+
+test('court 3 steps rise to the platform on both sides', async () => {
+  const { middleCourtHeight } = await import('../src/court-middle.js');
+  const c = BLOCK.courts[2];
+  assert.equal(middleCourtHeight(c.u, c.v), 0);
+  assert.ok(Math.abs(middleCourtHeight(c.u, c.v1 - .3) - .45) < 1e-9);
+  assert.ok(Math.abs(middleCourtHeight(c.u, c.v0 + .3) - .45) < 1e-9);
+  assert.equal(middleCourtHeight(c.u0 - 1, c.v), 0);
+});
+
+// Fingerprints of the campus planting on main, outside the five courts. Courts may change
+// their own plants, but every other plant must keep its position, scale and list index,
+// because variants and random draws follow list order.
+const MAIN_PLANTS = {
+  low: {
+    palms: { len: 373, hash: '17ab6a4fd1e1ca52', inside: [[154,168]] },
+    trees: { len: 568, hash: 'a2f346171c75297c', inside: [[162,166]] },
+    shrubs: { len: 803, hash: 'c456b4b9ee9dec7d', inside: [[189,340]] },
+    flowers: { len: 41, hash: '22c1e07c6b47ba91', inside: [] },
+    grass: { len: 905, hash: 'd76bed1bfff33497', inside: [] },
+    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
+    far: { len: 357, hash: '9a4584970b7ef16a', inside: [] },
+    trunks: { len: 1126, hash: 'ad1c5d59d1ee35af', inside: [[501,520]] },
+  },
+  mid: {
+    palms: { len: 392, hash: '1a17703d8ce33d12', inside: [[159,173]] },
+    trees: { len: 613, hash: '8933db082c4b1fcc', inside: [[162,166]] },
+    shrubs: { len: 804, hash: '21486dd0b57bf0b7', inside: [[189,340]] },
+    flowers: { len: 40, hash: 'bb6e229b6b264554', inside: [] },
+    grass: { len: 2203, hash: '41f5a4a6c1c9f08b', inside: [] },
+    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
+    far: { len: 512, hash: '9614bde730c82719', inside: [] },
+    trunks: { len: 1190, hash: '7ecb828ec8e0fe65', inside: [[506,525]] },
+  },
+  high: {
+    palms: { len: 421, hash: 'ff9bcbbf7521e318', inside: [[166,180]] },
+    trees: { len: 665, hash: '5c82a7a9db7cde17', inside: [[162,166]] },
+    shrubs: { len: 804, hash: 'e7c02669b52c47c6', inside: [[189,340]] },
+    flowers: { len: 40, hash: 'bb6e229b6b264554', inside: [] },
+    grass: { len: 4005, hash: '7b87108f36d4dff2', inside: [] },
+    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
+    far: { len: 630, hash: '2b0294b76b898550', inside: [] },
+    trunks: { len: 1271, hash: '7dcee582355c22f8', inside: [[513,532]] },
+  },
+};
+
+const plantKey = (p) => [p.x, p.z, p.s, p.y, p.royal, p.r].map((n) => n === undefined ? '' : typeof n === 'number' ? n.toFixed(3) : n).join(',');
+const plantHash = (list) => createHash('sha1').update(list.map(plantKey).join('|')).digest('hex').slice(0, 16);
+const nearCourt = (p) => {
+  const l = worldToBlock(p.x, p.z);
+  return BLOCK.courts.some((c) => l.u > c.u0 - 3 && l.u < c.u1 + 3 && l.v > c.v0 - 3 && l.v < c.v1 + 3);
+};
+
+for (const tier of ['low', 'mid', 'high']) {
+  test(`planting outside the courts matches main at ${tier} quality`, () => {
+    const site = planSite(pickQuality({ override: tier }));
+    for (const [name, want] of Object.entries(MAIN_PLANTS[tier])) {
+      const list = site[name];
+      assert.ok(list.length >= (name === 'trunks' ? 0 : want.len), `${name} list shrank`);
+      if (name === 'trunks') {
+        assert.equal(plantHash(list.filter((p) => !nearCourt(p))), want.hash, name);
+        continue;
+      }
+      const inside = new Set(want.inside.flatMap(([a, b = a]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)));
+      assert.equal(plantHash(list.slice(0, want.len).filter((_, i) => !inside.has(i))), want.hash, name);
+      assert.ok(list.slice(want.len).every(nearCourt), `${name} gained plants outside the courts`);
+    }
+  });
+}

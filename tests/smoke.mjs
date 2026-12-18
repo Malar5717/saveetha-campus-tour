@@ -103,7 +103,7 @@ try {
   const shots = [
     ['entry-ramp',`mode=walk&q=high&focus=entrance&at=${rampEye.x},${rampEye.z},${rampTarget.x},1.52,${rampTarget.z}`,'1060,600'],
     ...['classroom','lab','upperGallery'].map(f=>[f+'-walk','mode=walk&q=high&focus='+f,'1100,640']),
-    ['garden-edge','mode=walk&q=high&focus=greyCourt&at=223.63,-296.4,213,3,-306','960,540'],
+    ['garden-edge','mode=walk&q=high&focus=greyCourt&at=248.3,-248.7,225.8,3,-261.7','960,540'],
     ['secFood-mobile','mode=walk&q=low&focus=secFood','390,844'],
     ['tree-canteen-walk','mode=walk&q=high&focus=treeCanteen','1100,640'],
     ['tree-canteen-aerial','intro=0&q=high&focus=treeCanteen','1100,640'],

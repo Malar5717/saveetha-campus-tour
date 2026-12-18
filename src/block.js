@@ -7,6 +7,9 @@ import { buildDrum } from './drum.js';
 import { entryDoors } from './entry.js';
 import { buildInterior } from './interior.js';
 import { buildCourtyards } from './courtyard.js';
+import { GREY_COURT, REAR_COURT, rearPlanterRun } from './court-rear.js';
+import { buildSmallCourts } from './court-small.js';
+import { buildMiddleCourts } from './court-middle.js';
 
 const PARAPET = 0.9;
 
@@ -60,13 +63,15 @@ function wingWindows(group, loop, B) {
 // The block's own colliders: walls, flanks, garden rails, ramp rails, entrance
 // pots and drum columns. They need no DOM, so tests check the set buildBlock uses.
 export function blockColliders() {
-  const B = BLOCK, D = B.drum, garden = B.courts[0];
+  const B = BLOCK, D = B.drum, garden = B.courts[GREY_COURT];
   // The wing behind the drum holds the walkable corridor; the interior supplies its walls.
   const obbs = B.wings.filter((w) => !(w.u0 === 23 && w.u1 === 41))
     .flatMap(w=>w.u0===-70 ? galleryObbs() : [blockObb(w.u0,w.u1,w.v0,w.v1)]);
   obbs.push(...flankObbs());
-  for(const u of [garden.u0+.45,garden.u1-.45])
-    obbs.push(blockObb(u-.42,u+.42,garden.v0+1,garden.v1-1));
+  for(const v of [garden.v0+.45,garden.v1-.45])
+    obbs.push(blockObb(garden.u0+1,garden.u1-1,v-.42,v+.42));
+  const rearRun=rearPlanterRun(B.courts[REAR_COURT]);
+  obbs.push(blockObb(rearRun.u0,rearRun.u1,rearRun.v0,rearRun.v1));
   for (const x of [COLLEGE_ENTRY.rampX0,COLLEGE_ENTRY.rampX1]) {
     const v=D.v-x;
     obbs.push(blockObb(COLLEGE_ENTRY.originU+COLLEGE_ENTRY.landingEnd,COLLEGE_ENTRY.originU+COLLEGE_ENTRY.outerEnd,v-.05,v+.05));
@@ -82,7 +87,7 @@ export function blockColliders() {
   return { obbs, circles };
 }
 
-export function buildBlock(tex) {
+export function buildBlock(tex, quality) {
   const B = BLOCK;
   const H = B.height;
   const group = new THREE.Group();
@@ -124,7 +129,10 @@ export function buildBlock(tex) {
   }
 
   const beds=[];
-  group.add(buildCourtyards(B, tex, beds));
+  group.add(buildCourtyards(B, tex, beds, quality));
+  group.add(buildSmallCourts(B, tex, quality));
+  const middle = buildMiddleCourts(tex, quality);
+  group.add(middle.group);
   const drum = buildDrum(B.drum, H, tex, roof);
   panels.push(...drum.panels);
 
@@ -145,5 +153,5 @@ export function buildBlock(tex) {
   const inside = buildInterior(tex);
   const shell = blockColliders();
   const circles=[...inside.colliders.circles,...beds,...shell.circles];
-  return { group, interior: inside.group, colliders: { obbs: [...shell.obbs, ...inside.colliders.obbs], circles, arcs: inside.colliders.arcs } };
+  return { group, interior: inside.group, colliders: { obbs: [...shell.obbs, ...inside.colliders.obbs, ...middle.colliders.obbs], circles, arcs: inside.colliders.arcs } };
 }

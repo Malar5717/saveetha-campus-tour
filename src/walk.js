@@ -1,6 +1,7 @@
 import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight } from './site.js';
 import * as THREE from 'three';
 import { move } from './collision.js';
+import { middleCourtHeight } from './court-middle.js';
 
 const KEYS = {
   KeyW: 'f', ArrowUp: 'f',
@@ -15,7 +16,7 @@ const TAKEOFF=Math.sqrt(2*GRAVITY*.53);
 export function floorAt(x, z, upper = false) {
   const {u,v} = worldToBlock(x,z);
   let rise = upper ? GALLERY_FLOOR : 0;
-  rise = Math.max(rise, collegeEntryHeight(u,v), templeHeight(x,z));
+  rise = Math.max(rise, collegeEntryHeight(u,v), templeHeight(x,z), upper ? 0 : middleCourtHeight(u,v));
   if (interiorAt(u, v)) rise = LOBBY.floor;
   for(let i=0;i<3;i++) {
     if(Math.abs(x)<7+i*.6 && z>=RING.rWall && z<RING.porch.z0+1.6+i*.6) {
