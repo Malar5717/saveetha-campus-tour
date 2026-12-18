@@ -139,7 +139,7 @@ function randomUnit(r, out = new THREE.Vector3()) {
 // Leaf cards clustered around branch tips. Each card mostly faces out of the
 // crown, so few are seen edge-on, and its normals bend toward the crown shell
 // so the whole tree shades as one soft mass while each clump stays visible.
-function leafCards(r, clumps, crown, { cards, size, cells, upBias = 0.5, tint = [1, 1, 1], facing = 0.65, light = 1, innerShade = 0.42, low = false }) {
+export function leafCards(r, clumps, crown, { cards, size, cells, upBias = 0.5, tint = [1, 1, 1], facing = 0.65, light = 1, innerShade = 0.42, low = false }) {
   const parts = [];
   const p = new THREE.Vector3();
   const d = new THREE.Vector3();
