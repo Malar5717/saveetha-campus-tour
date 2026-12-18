@@ -183,15 +183,23 @@ function boot() {
   const avatar = createWalkerAvatar('male');
   scene.add(avatar.group);
 
-  const walkOpts = $('walk-opts');
+  const walkPad = $('walk-pad');
   const camViewBtn = $('cam-view');
+  const camLabel = $('cam-label');
+  const camIcon1st = $('cam-icon-1st');
+  const camIcon3rd = $('cam-icon-3rd');
   const genderBtn = $('avatar-gender');
+  const genderLabel = $('gender-label');
+  const genderIconMale = $('gender-icon-male');
+  const genderIconFemale = $('gender-icon-female');
   const rollBtn = $('roll');
   const dizzyEl = $('dizzy-stars');
   const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
 
   const syncWalkUi = (thirdPerson) => {
-    camViewBtn.textContent = thirdPerson ? '3rd person' : '1st person';
+    camLabel.textContent = thirdPerson ? '3rd' : '1st';
+    camIcon1st.hidden = thirdPerson;
+    camIcon3rd.hidden = !thirdPerson;
     camViewBtn.setAttribute('aria-pressed', String(thirdPerson));
   };
   const updateDizzyOverlay = (timer, thirdPerson) => {
@@ -240,8 +248,11 @@ function boot() {
   camViewBtn.addEventListener('click', () => walk.toggleThirdPerson());
   genderBtn.addEventListener('click', () => {
     const next = avatar.setGender(avatar.gender === 'male' ? 'female' : 'male');
-    genderBtn.textContent = next === 'female' ? 'Female' : 'Male';
-    genderBtn.setAttribute('aria-pressed', String(next === 'female'));
+    const isFemale = next === 'female';
+    genderLabel.textContent = isFemale ? 'Female' : 'Male';
+    genderIconMale.hidden = isFemale;
+    genderIconFemale.hidden = !isFemale;
+    genderBtn.setAttribute('aria-pressed', String(isFemale));
   });
 
   const walkBtn = $('walk');
@@ -305,9 +316,9 @@ function boot() {
     walkBtn.hidden = m !== 'aerial' || view !== 'solai';
     dropWalker.setActive(m === 'aerial' && view !== 'solai');
     aerialBtn.hidden = m !== 'walk';
+    walkPad.hidden = m !== 'walk';
     jumpBtn.hidden = m !== 'walk';
     rollBtn.hidden = m !== 'walk';
-    walkOpts.hidden = m !== 'walk';
     orbit.enabled = m === 'aerial';
     block.interior.visible = m === 'walk' || m === 'flying';
     $('places').value = ['ring','both','block','free'].includes(view) ? '' : view;
