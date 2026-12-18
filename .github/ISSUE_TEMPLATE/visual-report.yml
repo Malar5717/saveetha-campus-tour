@@ -34,4 +34,4 @@ body:
   - type: markdown
     attributes:
       value: |
-        Reporting takes no claim. Want to change the 3D world yourself? After submitting, comment `/claim` on its own and [confirm assignment and scope](https://github.com/Visalan-H/saveetha-campus-tour/blob/main/CONTRIBUTING.md#reserve-one-task) before starting.
+        Reporting takes no claim. Want to change the 3D world yourself? Check for a similar issue first. Use the matching issue or submit this one if none exists. Post `/claim` as a separate comment. [Start once you are the sole assignee](https://github.com/Visalan-H/saveetha-campus-tour/blob/main/CONTRIBUTING.md#reserve-one-task).

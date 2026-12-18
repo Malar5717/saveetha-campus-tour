@@ -39,7 +39,8 @@ test('two queued requests with stale event data leave a single owner', async () 
   await f.send('Ana', '/claim');
   assert.deepEqual(f.owners(), ['Ana']);
   assert.deepEqual(f.writes, ['assign']);
-  assert.match(f.replies[1], /Ana/);
+  assert.match(f.replies[0], /@Ana.*you can start/i);
+  assert.match(f.replies[1], /Already assigned to @Ana/);
 });
 
 test('only the current owner can release a task for handoff', async () => {
