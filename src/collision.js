@@ -218,6 +218,35 @@ export function hasOverhead(p, radius, world, minY, maxY) {
   return false;
 }
 
+// Returns the highest walkable surface (seat, bench, tabletop) beneath (p.x, p.z)
+// whose top is at or below maxHeight, so a walker can jump onto seats and tables.
+export function surfaceHeightAt(p, radius, world, maxHeight) {
+  let top = 0;
+  for (const b of world.boxes || []) {
+    if (!b.surface || b.maxY === undefined || b.maxY > maxHeight || b.maxY <= top) continue;
+    if (p.x >= b.minX - radius && p.x <= b.maxX + radius && p.z >= b.minZ - radius && p.z <= b.maxZ + radius) {
+      top = b.maxY;
+    }
+  }
+  for (const o of world.obbs || []) {
+    if (!o.surface || o.maxY === undefined || o.maxY > maxHeight || o.maxY <= top) continue;
+    const dx = p.x - o.x;
+    const dz = p.z - o.z;
+    const lu = dx * o.ux + dz * o.uz;
+    const lv = -dx * o.uz + dz * o.ux;
+    if (Math.abs(lu) <= o.hu + radius && Math.abs(lv) <= o.hv + radius) {
+      top = o.maxY;
+    }
+  }
+  for (const c of world.circles || []) {
+    if (!c.surface || c.maxY === undefined || c.maxY > maxHeight || c.maxY <= top) continue;
+    if (Math.hypot(p.x - c.x, p.z - c.z) <= c.r + radius) {
+      top = c.maxY;
+    }
+  }
+  return top;
+}
+
 // Steps along a horizontal ray behind the walker and returns the furthest
 // unobstructed distance so a 3rd-person camera pulls in before walls.
 export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, span, step = 0.2) {

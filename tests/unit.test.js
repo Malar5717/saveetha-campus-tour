@@ -818,3 +818,46 @@ test('randomized jumps, 360 roll, 1st/3rd-person toggle, avatars and 0.5s dizzy 
   assert.equal(avatar.dizzyHalo.visible, false);
   assert.ok(ROLL_DURATION > 0);
 });
+
+test('walker can jump from ground onto a canteen seat, then from the seat onto the table', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const seat = { x: 0, z: -1.1, hu: 1.45, hv: 0.17, ux: 1, uz: 0, maxY: 0.53, surface: true };
+  const table = { x: 0, z: -1.88, hu: 1.45, hv: 0.38, ux: 1, uz: 0, maxY: 0.84, surface: true };
+  const world = { circles: [], boxes: [], obbs: [seat, table], arcs: [] };
+  const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } } });
+
+  camera.position.set(0, 1.65, -0.35);
+  w.enable();
+  assert.equal(w.ground, 0);
+
+  // Step 1: jump from ground onto the canteen seat (0.53 m).
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 24; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -1.05) w.held.clear();
+  }
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(Math.abs(w.ground - 0.53) < 1e-6, `expected to land on seat 0.53m, got ${w.ground}`);
+
+  // Step 2: jump from the seat onto the canteen tabletop (0.84 m).
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 24; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -1.85) w.held.clear();
+  }
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(Math.abs(w.ground - 0.84) < 1e-6, `expected to land on table 0.84m, got ${w.ground}`);
+
+  // Step 3: walk off the table and drop back smoothly to ground level (0 m).
+  w.held.add('f');
+  for (let i = 0; i < 45; i++) w.update(1 / 60);
+  w.held.clear();
+  for (let i = 0; i < 45; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.equal(w.ground, 0);
+});

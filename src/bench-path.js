@@ -296,13 +296,13 @@ export function buildBenchPath(scene, obbs) {
     // Matte stone slab on two short pale concrete posts.
     add(stone, u, .54, -41.72, 2.5, .075, .68);
     add(edge, u, .49, -41.72, 2.46, .03, .64);
-    obbs.push({ ...blockObb(u - 1.25, u + 1.25, -42.06, -41.38), maxY: 0.58 });
+    obbs.push({ ...blockObb(u - 1.25, u + 1.25, -42.06, -41.38), maxY: 0.58, surface: true });
   }
   // The entrance seats run along v, so slab length and depth swap axes.
   for (const v of E.v) {
     add(stone, E.u, .54, v, .68, .075, 2.5);
     add(edge, E.u, .49, v, .64, .03, 2.46);
-    obbs.push({ ...blockObb(E.u - .34, E.u + .34, v - 1.25, v + 1.25), maxY: 0.58 });
+    obbs.push({ ...blockObb(E.u - .34, E.u + .34, v - 1.25, v + 1.25), maxY: 0.58, surface: true });
   }
 
   // Drain grates interrupt the ledge between seats. Bars run along the walk and

@@ -1,6 +1,6 @@
 import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight } from './site.js';
 import * as THREE from 'three';
-import { moveAndDetect, hasOverhead, cameraClearDistance } from './collision.js';
+import { moveAndDetect, hasOverhead, cameraClearDistance, surfaceHeightAt } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 
 const KEYS = {
@@ -338,7 +338,16 @@ export class WalkControls {
     const { x, z } = this.pos;
     const { u, v } = worldToBlock(x, z);
     this.room = interiorAt(u, v);
-    const rise = floorAt(x, z, this.upperGallery);
+    const prevGround = this.ground;
+    const baseRise = floorAt(x, z, this.upperGallery);
+    const surfaceCap = this.flight
+      ? Math.max(this.flight.height, feetBefore) + 0.14
+      : prevGround + 0.08;
+    const rise = Math.max(baseRise, surfaceHeightAt(this.pos, 0.12, this.world, surfaceCap));
+    // Stepping off an elevated bench or tabletop lets gravity drop the walker smoothly.
+    if (!this.flight && dt > 0 && prevGround - rise > 0.08) {
+      this.flight = { height: prevGround, speed: 0, style: 'tucked' };
+    }
     // Use world height so floor changes do not lift the player in midair.
     this.ground = rise;
     if (this.flight && dt > 0) {
