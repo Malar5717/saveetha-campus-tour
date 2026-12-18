@@ -4,7 +4,7 @@ import { concreteMaterial, mesh } from './materials.js';
 import { rng } from './rng.js';
 import {
   paverTexture, contactTexture, streakTexture, redPaintTexture, soilTexture,
-  contactQuad, contactRing, streakBand, decalMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
+  contactQuad, contactRing, streakBand, blobQuad, decalMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
 } from './court-weather.js';
 
 // Court numbering from the 17 December notes. Facing inward from the entrance,
@@ -35,7 +35,7 @@ export function buildRearCourt(B, tex) {
   const group = new THREE.Group();
   group.name = 'rear-court';
   const paving = new MeshBuilder(), planters = new MeshBuilder(), soil = new MeshBuilder();
-  const contact = new MeshBuilder(), streaks = new MeshBuilder(), fronds = new FrondBuilder(), stems = [], rp = rng(55);
+  const contact = new MeshBuilder(), pools = new MeshBuilder(), streaks = new MeshBuilder(), fronds = new FrondBuilder(), stems = [], rp = rng(55);
   const rails = new MeshBuilder(), spandrel = new MeshBuilder(), band = new MeshBuilder();
   box(paving, c.u0, c.u1, .05, .064, c.v0, c.v1, { faces: 't', su: 1.6 });
   // Dirt gathers along the galleries and along the foot of the planters.
@@ -60,6 +60,7 @@ export function buildRearCourt(B, tex) {
   // Areca palms and broad-leaf plants sit in the tier soil. Sizes are estimates from the flooded view.
   for (const { u, v, y, s } of rearPalmSpots(c)) {
     arecaClump(fronds, stems, u, y, v, 1.9 + 1.9 * s, rp, { spread: .9 });
+    arecaClump(fronds, stems, u + (rp() - .5) * .4, y, v + (rp() < .5 ? -1 : 1) * (.9 + rp() * .5), 1.5 + 1.2 * s, rp, { spread: .8 });
     broadleafClump(fronds, u + (rp() - .5) * .8, y, v + (rp() - .5) * 2.4, .6 + rp() * .5, rp);
     broadleafClump(fronds, u + (rp() - .5) * .8, y, v + 1 + rp() * 1.2, .5 + rp() * .4, rp, { tone: .9 });
   }
@@ -100,6 +101,13 @@ export function buildRearCourt(B, tex) {
       }
     }
   }
+  for (const e of edges) {
+    const len = e.end - e.start, n = Math.max(2, Math.round(len / 4.1));
+    for (let i = 0; i <= n; i++) {
+      const t = e.start + i * len / n;
+      blobQuad(pools, e.axis === 'u' ? e.at - e.sign * .2 : t, e.axis === 'u' ? t : e.at - e.sign * .2, 1.1);
+    }
+  }
   // Rain streaks below every slab on the grey spandrels.
   for (const e of edges) for (let k = 1; k < B.floors; k++) streakBand(streaks, e, e.start, e.end, k * B.floorH - .5, k * B.floorH + .23, .05);
   // One maroon band, one structural bay wide, full height at the u0 end of the v1 wall.
@@ -107,7 +115,7 @@ export function buildRearCourt(B, tex) {
   put(band, edges[3], c.u0, c.u0 + bay, 0, B.height, -.21, 0, { faces: 'bnsew' });
   streakBand(streaks, edges[3], c.u0, c.u0 + bay, 0, B.height, .22);
 
-  const paverMap = paverTexture({ seed: 7, base: [196, 140, 100], tone: .1, warm: 16, dirt: .16, joint: '#6a5546' });
+  const paverMap = paverTexture({ seed: 7, base: [186, 136, 104], tone: .1, warm: 16, dirt: .16, joint: '#6a5546' });
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: paverMap, roughness: .93 }), { name: 'rear-court-paving', cast: false }));
   group.add(mesh(planters.build(), new THREE.MeshStandardMaterial({ map: redPaintTexture(4, [205, 100, 40]), roughness: .6 }), { name: 'rear-court-planters' }));
   group.add(mesh(soil.build(), new THREE.MeshStandardMaterial({ map: soilTexture(), roughness: 1 }), { name: 'rear-court-soil', cast: false }));
@@ -119,12 +127,13 @@ export function buildRearCourt(B, tex) {
   add(spandrel, '#a3a7ad', 'rear-court-spandrels');
   add(band, '#a3162a', 'rear-court-red-band');
   add(rails, '#e8e2d4', 'rear-court-brick-rails');
-  const decals = (bld, map, name) => {
-    const m = mesh(bld.build(), decalMaterial(map), { name, cast: false, receive: false });
+  const decals = (bld, map, name, alphaMap = null) => {
+    const m = mesh(bld.build(), decalMaterial(map, alphaMap ? { alphaMap, color: '#241c16', opacity: .5 } : {}), { name, cast: false, receive: false });
     m.renderOrder = 2;
     group.add(m);
   };
   decals(contact, contactTexture(), 'rear-court-ground-grime');
+  decals(pools, null, 'rear-court-column-pools', tex.blob);
   decals(streaks, streakTexture(9), 'rear-court-rain-streaks');
   return group;
 }

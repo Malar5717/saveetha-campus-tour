@@ -16,7 +16,7 @@ function wrapped(S, x, y, rad, draw) {
 }
 
 // Running-bond pavers with a tone per paver, grit, dirty joints and large damp or dusty patches.
-export function paverTexture({ seed = 7, base = [200, 188, 178], cols = 8, rows = 16, tone = .08, warm = 10, dirt = .22, joint = '#6f675f' } = {}) {
+export function paverTexture({ seed = 7, base = [200, 188, 178], cols = 8, rows = 16, tone = .08, warm = 10, dirt = .22, joint = '#6f675f', jointDirt = .35 } = {}) {
   if (!hasDom()) return null;
   const S = 512, c = makeCanvas(S, S), g = c.getContext('2d'), r = rng(seed);
   g.fillStyle = joint; g.fillRect(0, 0, S, S);
@@ -34,7 +34,7 @@ export function paverTexture({ seed = 7, base = [200, 188, 178], cols = 8, rows 
     if (r() < .3) { g.fillStyle = 'rgba(40,34,30,.1)'; g.fillRect(x, y + ch - 5, cw - 2.4, 2.4); }
   }
   // Dirt packed into the joints, then big soft patches of damp, dust and old stains.
-  g.strokeStyle = `rgba(52,44,38,${.35 + dirt})`; g.lineWidth = 1;
+  g.strokeStyle = `rgba(52,44,38,${jointDirt + dirt})`; g.lineWidth = 1;
   for (let row = 0; row <= rows; row++) { g.beginPath(); g.moveTo(0, row * ch); g.lineTo(S, row * ch); g.stroke(); }
   for (let i = 0; i < 46; i++) {
     const x = r() * S, y = r() * S, rad = 24 + r() * 70, dark = r() < .65;
@@ -68,7 +68,7 @@ export function streakTexture(seed = 5, tint = [58, 50, 42]) {
   if (!hasDom()) return null;
   const W = 256, H = 128, c = makeCanvas(W, H), g = c.getContext('2d'), r = rng(seed);
   for (let i = 0; i < 70; i++) {
-    const x = r() * W, w = .8 + r() * 3.2, len = H * (.25 + r() * .75), a = .1 + r() * .3;
+    const x = r() * W, w = .8 + r() * 3.2, len = H * (.25 + r() * .75), a = .16 + r() * .4;
     const grad = g.createLinearGradient(0, H, 0, H - len);
     grad.addColorStop(0, `rgba(${tint},${a})`);
     grad.addColorStop(1, `rgba(${tint},0)`);
@@ -77,7 +77,7 @@ export function streakTexture(seed = 5, tint = [58, 50, 42]) {
   }
   // A faint continuous band where water drips off the slab.
   const lip = g.createLinearGradient(0, H, 0, H - 14);
-  lip.addColorStop(0, `rgba(${tint},.3)`); lip.addColorStop(1, `rgba(${tint},0)`);
+  lip.addColorStop(0, `rgba(${tint},.45)`); lip.addColorStop(1, `rgba(${tint},0)`);
   g.fillStyle = lip; g.fillRect(0, H - 14, W, 14);
   const t = canvasTexture(c, { aniso: 4 });
   return t;
@@ -185,6 +185,12 @@ export function streakBand(b, e, t0, t1, y0, y1, d) {
   const n = e.axis === 'u' ? new THREE.Vector3(-e.sign, 0, 0) : new THREE.Vector3(0, 0, -e.sign);
   const rep = (t1 - t0) / 3, o = (t0 * 7.3) % 1;
   b.quad([P(t0, y0), P(t1, y0), P(t1, y1), P(t0, y1)], n, [[o, 0], [o + rep, 0], [o + rep, 1], [o, 1]]);
+}
+
+// Soft dark pool under a column or post foot. Size s in metres.
+export function blobQuad(b, x, z, s, y = .068) {
+  const p = (dx, dz) => new THREE.Vector3(x + dx * s / 2, y, z + dz * s / 2);
+  b.quad([p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], new THREE.Vector3(0, 1, 0), [[0, 0], [1, 0], [1, 1], [0, 1]]);
 }
 
 // Decal material that sits over a lit surface without writing depth.

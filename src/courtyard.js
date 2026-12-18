@@ -6,7 +6,7 @@ import { GREY_COURT, REAR_COURT, buildRearCourt } from './court-rear.js';
 import { rng } from './rng.js';
 import {
   paverTexture, contactTexture, streakTexture, redPaintTexture, carvedStoneTextures, soilTexture,
-  contactQuad, contactRing, streakBand, decalMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
+  contactQuad, contactRing, streakBand, blobQuad, decalMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
 } from './court-weather.js';
 
 // Court #4, with the creeper huts, has the same grey galleries as the grey court.
@@ -22,7 +22,7 @@ export function buildCourtyards(B, tex, circles) {
   const planters = new MeshBuilder(), soil = new MeshBuilder();
   const fascia = new MeshBuilder(), bars = new MeshBuilder(), stone = new MeshBuilder();
   const lawn = new MeshBuilder(), coping = new MeshBuilder(), greyPaving = new MeshBuilder();
-  const contact = new MeshBuilder(), streaks = new MeshBuilder(), fronds = new FrondBuilder(), stems = [];
+  const contact = new MeshBuilder(), pools = new MeshBuilder(), streaks = new MeshBuilder(), fronds = new FrondBuilder(), stems = [];
   const paving = new MeshBuilder(), brick = new MeshBuilder(), band = new MeshBuilder();
   const battens = new MeshBuilder(), equipment = new MeshBuilder(), vents = new MeshBuilder();
   const put = (builder, edge, t0, t1, y0, y1, d0, d1, opts) => {
@@ -111,6 +111,7 @@ export function buildCourtyards(B, tex, circles) {
       for(let i=0;i<=n;i++) {
         const t=e.start+i*pitch;
         put(structure,e,t-.18,t+.18,0,B.height,-.18,.22,roofed(B.height));
+        if(ci===GREY_COURT) blobQuad(pools,e.axis==='u'?e.at-e.sign*.2:t,e.axis==='u'?t:e.at-e.sign*.2,1.1);
       }
     });
     if (ci===GREY_COURT) {
@@ -222,18 +223,19 @@ export function buildCourtyards(B, tex, circles) {
   group.add(mesh(stone.build(), new THREE.MeshStandardMaterial({ map: carved.map, bumpMap: carved.bump, bumpScale: 1.4, roughness: .92 }), { name: 'court-sandstone' }));
   add(lawn,'#71924a','orange-court-garden',false);
   group.add(mesh(greyPaving.build(), new THREE.MeshStandardMaterial({
-    map: paverTexture({ seed: 21, base: [232, 212, 200], tone: .06, dirt: .12, joint: '#8a7d72' }), roughness: .94,
+    map: paverTexture({ seed: 21, base: [240, 208, 192], tone: .05, dirt: .1, joint: '#b4a498', jointDirt: .12 }), roughness: .94,
   }), { name: 'grey-court-paving', cast: false }));
   group.add(mesh(fronds.build(), new THREE.MeshStandardMaterial({
     map: tex.frond, alphaTest: .31, side: THREE.DoubleSide, vertexColors: true, roughness: .75, envMapIntensity: .5,
   }), { name: 'court-bed-plants', cast: false }));
   group.add(mesh(stemGeometry(stems), new THREE.MeshStandardMaterial({ color: '#6c8548', side: THREE.DoubleSide, roughness: .85 }), { name: 'court-bed-stems', cast: false }));
-  const decals = (b, map, name, order) => {
-    const m = mesh(b.build(), decalMaterial(map), { name, cast: false, receive: false });
+  const decals = (b, map, name, order, alphaMap = null) => {
+    const m = mesh(b.build(), decalMaterial(map, alphaMap ? { alphaMap, color: '#241c16', opacity: .5 } : {}), { name, cast: false, receive: false });
     m.renderOrder = order;
     group.add(m);
   };
   decals(contact, contactTexture(), 'court-ground-grime', 2);
+  decals(pools, null, 'court-column-pools', 2, tex.blob);
   decals(streaks, streakTexture(), 'court-rain-streaks', 2);
   add(equipment,'#c9c9c1','court-condenser-housings');
   add(vents,'#515a59','court-condenser-vents');
