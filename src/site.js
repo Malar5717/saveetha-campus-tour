@@ -836,6 +836,8 @@ export function planSite(q) {
     if(c===BLOCK.courts[2]||c===BLOCK.courts[1]) continue;
     const du0=(c.u1-c.u0)*.24, dv0=(c.v1-c.v0)*.24;
     for (const [du, dv] of [[-du0, -dv0], [du0, dv0], [0, 0]]) {
+      // The orange court's centre is an open lawn, with no tree or shrubs on it.
+      if (c === BLOCK.courts[4] && du === 0) continue;
       const p = blockToWorld(c.u + du, c.v + dv);
       plant(du === 0 ? trees : palms, p.x, p.z, 0.35, { s: 0.85 }, { force: true });
       for(let i=0;i<6;i++) {

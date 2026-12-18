@@ -137,7 +137,7 @@ export function buildSmallCourts(B, tex) {
   group.add(mesh(col.build(), slate('#b4c2cc'), { name: 'small-court-columns' }));
   add(kerb, '#bdb9ae', 'small-court-kerb');
   add(pipe, '#8d9293', 'small-court-downpipe', false);
-  add(recess, '#0c0f11', 'small-court-passage', false);
+  group.add(mesh(recess.build(), new THREE.MeshStandardMaterial({ color: '#232b30', emissive: '#0d1215', roughness: 1 }), { name: 'small-court-passage', cast: false }));
   add(trim, '#c9c7bf', 'small-court-slabs');
   add(frame, '#b9bcbd', 'small-court-window-frames');
   group.add(mesh(glass.build(), new THREE.MeshStandardMaterial({ color: '#9fb0b3', metalness: .1, roughness: .82, emissive: '#1f2c31' }), { name: 'small-court-glass', cast: false }));

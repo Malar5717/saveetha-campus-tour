@@ -119,13 +119,13 @@ function paverPath(ctx, x, y, w, h, dog) {
 // joints and soft stains across the tile. Returns colour and bump maps.
 function pavers({ size = 1024, cols, rows, dog, base, seed, joint = [112, 102, 86], stain = .2 }) {
   const c = makeCanvas(size, size), ctx = c.getContext('2d'), h = makeCanvas(size, size), hx = h.getContext('2d'), r = rng(seed);
-  const cw = size / cols, ch = size / rows;
+  const cw = size / cols, ch = size / rows, spread = dog ? .22 : .14;
   ctx.fillStyle = rgb(joint, .8); ctx.fillRect(0, 0, size, size);
   hx.fillStyle = '#1c1c1c'; hx.fillRect(0, 0, size, size);
   for (let row = -1; row <= rows; row++) {
     const off = (row & 1) ? cw / 2 : 0;
     for (let col = -1; col <= cols; col++) {
-      const x = col * cw + off, y = row * ch, tone = .86 + r() * .22, warm = (r() - .5) * .08, grey = r() < .15 ? .93 : 1;
+      const x = col * cw + off, y = row * ch, tone = .93 - spread / 2 + r() * spread, warm = (r() - .5) * .08, grey = r() < .15 ? .93 : 1;
       for (const [dx, dy] of [[0, 0], [size, 0], [-size, 0], [0, size], [0, -size]]) {
         if (dx && (x + dx > size || x + dx + cw < 0)) continue;
         if (dy && (y + dy > size || y + dy + ch < 0)) continue;
@@ -237,7 +237,7 @@ function plantAtlas() {
     for (let i = 0; i < 7; i++) {
       const a = (i - 3) * .24 + (r() - .5) * .1, len = S * (.55 + r() * .35);
       ctx.save(); ctx.translate(S / 2 + (i - 3) * 5, S - 4); ctx.rotate(a);
-      paintLeaf(ctx, 0, 0, len, S * .17, ['#8a4a8c', '#6a3470', '#3e1f48'], 'rgba(230,150,220,.4)', r);
+      paintLeaf(ctx, 0, 0, len, S * .17, ['#7b4a6e', '#5e3258', '#3a2336'], 'rgba(200,140,180,.3)', r);
       ctx.restore();
     }
   });
@@ -258,7 +258,7 @@ export function courtTextures() {
   cache = {
     wall: slateWall(), damp: dampStrip(), streaks: streaks(), grate: grate(), atlas: plantAtlas(), brick: brickRing(),
     wellPavers: pavers({ cols: 12, rows: 24, dog: true, base: [200, 188, 168], seed: 371, joint: [146, 134, 116] }),
-    courtPavers: pavers({ cols: 20, rows: 40, dog: false, base: [190, 181, 166], seed: 379, joint: [120, 112, 98], stain: .28 }),
+    courtPavers: pavers({ cols: 20, rows: 40, dog: false, base: [206, 196, 178], seed: 379, joint: [120, 112, 98], stain: .28 }),
   };
   return cache;
 }
