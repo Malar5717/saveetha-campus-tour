@@ -183,24 +183,23 @@ function boot() {
   const avatar = createWalkerAvatar('male');
   scene.add(avatar.group);
 
-  const walkPad = $('walk-pad');
-  const camViewBtn = $('cam-view');
-  const camLabel = $('cam-label');
-  const camIcon1st = $('cam-icon-1st');
-  const camIcon3rd = $('cam-icon-3rd');
-  const genderBtn = $('avatar-gender');
-  const genderLabel = $('gender-label');
-  const genderIconMale = $('gender-icon-male');
-  const genderIconFemale = $('gender-icon-female');
+  const walkActions = $('walk-actions');
+  const walkToggles = $('walk-toggles');
+  const cam1stBtn = $('cam-1st');
+  const cam3rdBtn = $('cam-3rd');
+  const maleBtn = $('avatar-male');
+  const femaleBtn = $('avatar-female');
   const rollBtn = $('roll');
   const dizzyEl = $('dizzy-stars');
   const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
 
   const syncWalkUi = (thirdPerson) => {
-    camLabel.textContent = thirdPerson ? '3rd' : '1st';
-    camIcon1st.hidden = thirdPerson;
-    camIcon3rd.hidden = !thirdPerson;
-    camViewBtn.setAttribute('aria-pressed', String(thirdPerson));
+    cam1stBtn.setAttribute('aria-pressed', String(!thirdPerson));
+    cam3rdBtn.setAttribute('aria-pressed', String(thirdPerson));
+  };
+  const syncGenderUi = (gender) => {
+    maleBtn.setAttribute('aria-pressed', String(gender === 'male'));
+    femaleBtn.setAttribute('aria-pressed', String(gender === 'female'));
   };
   const updateDizzyOverlay = (timer, thirdPerson) => {
     const show = timer > 0 && !thirdPerson;
@@ -245,15 +244,10 @@ function boot() {
     walk.roll();
   });
   rollBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.roll(); });
-  camViewBtn.addEventListener('click', () => walk.toggleThirdPerson());
-  genderBtn.addEventListener('click', () => {
-    const next = avatar.setGender(avatar.gender === 'male' ? 'female' : 'male');
-    const isFemale = next === 'female';
-    genderLabel.textContent = isFemale ? 'Female' : 'Male';
-    genderIconMale.hidden = isFemale;
-    genderIconFemale.hidden = !isFemale;
-    genderBtn.setAttribute('aria-pressed', String(isFemale));
-  });
+  cam1stBtn.addEventListener('click', () => walk.setThirdPerson(false));
+  cam3rdBtn.addEventListener('click', () => walk.setThirdPerson(true));
+  maleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('male')));
+  femaleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('female')));
 
   const walkBtn = $('walk');
   const aerialBtn = $('aerial');
@@ -316,7 +310,8 @@ function boot() {
     walkBtn.hidden = m !== 'aerial' || view !== 'solai';
     dropWalker.setActive(m === 'aerial' && view !== 'solai');
     aerialBtn.hidden = m !== 'walk';
-    walkPad.hidden = m !== 'walk';
+    walkActions.hidden = m !== 'walk';
+    walkToggles.hidden = m !== 'walk';
     jumpBtn.hidden = m !== 'walk';
     rollBtn.hidden = m !== 'walk';
     orbit.enabled = m === 'aerial';
