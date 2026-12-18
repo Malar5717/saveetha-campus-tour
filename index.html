@@ -98,11 +98,38 @@
   }
 
   #loader {
-    position: fixed; inset: 0; display: grid; place-items: center; background: var(--ink); color: var(--paper);
+    position: fixed; inset: 0; display: grid; align-content: end; color: white;
+    padding: 0 max(6vw, env(safe-area-inset-right)) max(7vh, env(safe-area-inset-bottom)) max(6vw, env(safe-area-inset-left));
+    background: linear-gradient(0deg, rgba(4,13,15,.94), rgba(4,13,15,.53) 17%, transparent 42%),
+      var(--campus-cover, none) center / cover, linear-gradient(#345668, #123a2b);
     transition: opacity 700ms ease, visibility 0s linear 700ms;
   }
-  #loader p { margin: 0; font-size: 16px; max-width: 32ch; text-align: center; padding: 0 16px; line-height: 1.5; }
-  #loader.done { opacity: 0; visibility: hidden; }
+  #loader footer {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    border-top: 1px solid #ffffff70; padding-top: max(14px, 2.2vmin);
+  }
+  #loader strong { font-size: clamp(19px, 3.65vw, 42px); line-height: 1.1; letter-spacing: -.045em; font-weight: 600; }
+  #loader p { margin: 0; font-size: clamp(12px, 1.95vw, 22px); max-width: 42ch; line-height: 1.5; }
+  #loader .trail { height: 2px; margin-bottom: -1px; background: white; transform: translateX(-60%); position: relative; }
+  #loader .track { overflow: hidden; padding-top: clamp(48px, 7vw, 88px); }
+  #loader svg { position: absolute; bottom: 0; right: 0; width: clamp(22px, 4vw, 48px); transform: translateX(50%); }
+  @media (max-aspect-ratio: 1/1) {
+    #loader { background-position: center, 36% center, center; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #loader .trail { animation: crossCampus 15s linear -5s infinite; }
+    #loader .leg, #loader .arm { animation: stride .92s ease-in-out infinite; transform-origin: 13px 23px; }
+    #loader .arm { transform-origin: 14px 12px; }
+    #loader .shin { animation: bendKnee .92s ease-in-out infinite; transform-origin: 13px 32px; }
+    #loader .back, #loader .back .shin { animation-delay: -.46s; }
+    #loader .torso { animation: walkBob .46s ease-in-out infinite; }
+    #loader.done * { animation-play-state: paused; }
+  }
+  @keyframes crossCampus { from { transform: translateX(-97%); } to { transform: translateX(-3%); } }
+  @keyframes stride { 0%, 100% { transform: rotate(-28deg); } 50% { transform: rotate(28deg); } }
+  @keyframes bendKnee { 0%, 45%, 100% { transform: rotate(0); } 75% { transform: rotate(42deg); } }
+  @keyframes walkBob { 50% { transform: translateY(-1.2px); } }
+  #loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
 
   body:not([data-mode="aerial"]) .note { display: none; }
   @media (max-width: 900px) {
@@ -126,7 +153,7 @@
   .tag p{text-transform:uppercase;letter-spacing:.09em;font-weight:650;font-size:11px;opacity:1;margin-bottom:8px}
   body:before{content:'';position:fixed;inset:0 0 auto;height:122px;pointer-events:none;background:linear-gradient(#10252799,transparent);z-index:1}
   .tag,.views,.tools,#loader,#walk,#aerial,#hint{z-index:2}
-  #loader{z-index:4}
+  #loader{z-index:6}
   .views{top:auto;left:50%;right:auto;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#122e2bef;backdrop-filter:blur(14px);padding:6px}
   .views button{padding:14px 20px}
   #aerial{bottom:95px}
@@ -443,7 +470,37 @@
     <p>This virtual reconstruction is approximate and is not officially affiliated with or endorsed by Saveetha Engineering College or SIMATS.</p>
   </section>
   <div id="stick" aria-hidden="true"><div id="knob"></div></div>
-  <div id="loader"><p>Loading the campus</p></div>
+  <div id="loader" role="status">
+    <div class="track">
+      <div class="trail">
+        <svg aria-hidden="true" viewBox="0 0 28 44" fill="none" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+          <g class="leg back" stroke="#c4cfce">
+            <path d="M13 23V32"/><path class="shin" d="M13 32V41H16"/>
+          </g>
+          <g class="leg">
+            <path d="M13 23V32"/><path class="shin" d="M13 32V41H16"/>
+          </g>
+          <g class="torso">
+            <path class="arm" stroke="#c4cfce" stroke-width="3" d="M14 12V19L18 24"/>
+            <circle cx="16" cy="5" r="4.1" fill="white" stroke="none"/>
+            <path d="M14.5 13L13 22" stroke-width="7"/><path d="M8 12L6.5 20" stroke-width="5"/>
+            <path class="arm back" stroke-width="3" d="M14 12V19L18 24"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <footer>
+      <strong>Saveetha Campus Tour</strong>
+      <p>Loading&hellip;</p>
+    </footer>
+  </div>
+  <script>
+    // Local builds can reuse the Palm Avenue smoke capture without shipping an image.
+    if (new URLSearchParams(location.search).get('walk') !== '1') {
+      const cover = location.protocol === 'file:' ? 'tests/out/drive-walk.png' : '/api/cover';
+      document.getElementById('loader').style.setProperty('--campus-cover', 'url(' + cover + ')');
+    }
+  </script>
   <script>
 if (new URLSearchParams(location.search).get('walk') === '1') {
   document.addEventListener('DOMContentLoaded', () => {
