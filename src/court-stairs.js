@@ -39,7 +39,7 @@ function paverTexture() {
   for (let row = 0; row < 24; row++) for (let col = -1; col < 12; col++) {
     const k = .92 + q() * .12, warm = q(), cool = q() < .15;
     const x = col * 64 + (row % 2) * 32, y = row * 32;
-    g.fillStyle = cool ? rgb(165, 158, 148, k) : rgb(172 + warm * 12, 160 + warm * 6, 146 + warm * 3, k);
+    g.fillStyle = cool ? rgb(165, 158, 148, k) : rgb(190 + warm * 12, 178 + warm * 6, 164 + warm * 3, k);
     g.beginPath();
     g.roundRect(x + 1.5, y + 1.5, 61, 29, 3);
     g.fill();
@@ -288,7 +288,7 @@ function arecaTemplate(r, stems, H) {
       fg.setIndex(fi);
       fg.computeVertexNormals();
       const ng = fg.toNonIndexed();
-      const tint = [1.05 + r() * .3 - old * .1, 1.45 + r() * .35 - old * .12, .62 + r() * .2];
+      const tint = [1.25 + r() * .3 - old * .1, 1.5 + r() * .35 - old * .12, .62 + r() * .2];
       const cc = new Float32Array(ng.attributes.position.count * 3);
       for (let i = 0; i < cc.length; i += 3) cc.set(tint, i);
       ng.setAttribute('color', new THREE.BufferAttribute(cc, 3));
@@ -329,7 +329,7 @@ export function buildCourt3Detail(c, S, tex) {
   const meshes = [];
 
   const std = (map, extra = {}) => new THREE.MeshStandardMaterial({ map, roughness: .9, color: '#f6ecdc', ...extra });
-  const paving = mesh(pavingGeometry(c, S, toes), new THREE.MeshStandardMaterial({ map: paverTexture(), color: '#f4ebe0', vertexColors: true, roughness: .96 }), { name: 'court3-paving', cast: false });
+  const paving = mesh(pavingGeometry(c, S, toes), new THREE.MeshStandardMaterial({ map: paverTexture(), color: '#fff6ea', vertexColors: true, roughness: .96 }), { name: 'court3-paving', cast: false });
   meshes.push(paving);
 
   const tread = new MeshBuilder(), platform = new MeshBuilder(), riser = new MeshBuilder(), stain = new MeshBuilder();
