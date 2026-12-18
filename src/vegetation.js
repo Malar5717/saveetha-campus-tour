@@ -353,7 +353,10 @@ export function buildVegetation(scene, tex, layout, q) {
   for (let v = 0; v < variants; v++) palmVariants.push(palmGeometry(r, 9 + v * 1.6));
   const palmBuckets = Array.from({ length: variants }, () => []);
   const royals = [];
-  layout.palms.forEach((p, i) => (p.royal ? royals : palmBuckets[i % variants]).push({ ...p, rot: r() * Math.PI * 2, s: p.s || 0.85 + r() * 0.35 }));
+  layout.palms.forEach((p, i) => {
+    const palm = { ...p, rot: r() * Math.PI * 2, s: p.s || 0.85 + r() * 0.35 };
+    if (!p.hidden) (p.royal ? royals : palmBuckets[i % variants]).push(palm);
+  });
   const royal = palmGeometry(r, 11.2, true);
   const avenue = royals.map((p) => ({ ...p, sy: p.s * (0.92 + r() * 0.16), rot: r() * Math.PI * 2 }));
   forest.add(royal.trunk, palmBarkMat, avenue);
@@ -404,7 +407,8 @@ export function buildVegetation(scene, tex, layout, q) {
   const coreMat = new THREE.MeshStandardMaterial({ color: '#2b4120', roughness: 0.95 });
   const shrubCore = core(new THREE.Vector3(0, 0.48, 0), new THREE.Vector3(0.6, 0.4, 0.6));
   const tallCore = core(new THREE.Vector3(0, 0.78, 0), new THREE.Vector3(0.46, 0.64, 0.46));
-  const withRot = (list) => list.map((p) => ({ ...p, rot: r() * Math.PI * 2, s: p.s || 0.8 + r() * 0.5 }));
+  // Hidden entries still take their random draws, so plants elsewhere keep their scale and rotation.
+  const withRot = (list) => list.map((p) => ({ ...p, rot: r() * Math.PI * 2, s: p.s || 0.8 + r() * 0.5 })).filter((p) => !p.hidden);
   const lowShrubs = withRot(layout.shrubs.filter((_, i) => i % 2));
   const tallShrubs = withRot(layout.shrubs.filter((_, i) => !(i % 2)));
   forest.add(shrub, leafMat, lowShrubs, { depth: leafDepth });
@@ -426,9 +430,9 @@ export function buildVegetation(scene, tex, layout, q) {
   const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const blobMat = new THREE.MeshBasicMaterial({ color: '#141a0c', alphaMap: tex.blob, transparent: true, opacity: 0.38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -20 });
   const blobs = [
-    ...layout.shrubs.map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2.1 * (p.s || 1), sy: 1 })),
+    ...layout.shrubs.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2.1 * (p.s || 1), sy: 1 })),
     ...layout.flowers.map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * (p.s || 1), sy: 1 })),
-    ...layout.palms.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 1.5 * (p.s || 1), sy: 1 })),
+    ...layout.palms.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 1.5 * (p.s || 1), sy: 1 })),
     ...layout.trees.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * (p.s || 1), sy: 1 })),
     ...layout.columns.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.4 * (p.s || 1), sy: 1 })),
   ];

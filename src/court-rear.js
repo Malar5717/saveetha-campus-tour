@@ -115,7 +115,7 @@ export function buildRearCourt(B, tex) {
   put(band, edges[3], c.u0, c.u0 + bay, 0, B.height, -.21, 0, { faces: 'bnsew' });
   streakBand(streaks, edges[3], c.u0, c.u0 + bay, 0, B.height, .22);
 
-  const paverMap = paverTexture({ seed: 7, base: [186, 136, 104], tone: .1, warm: 16, dirt: .16, joint: '#6a5546' });
+  const paverMap = paverTexture({ seed: 7, base: [192, 158, 134], tone: .09, warm: 12, dirt: .14, joint: '#7a6a5d' });
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: paverMap, roughness: .93 }), { name: 'rear-court-paving', cast: false }));
   group.add(mesh(planters.build(), new THREE.MeshStandardMaterial({ map: redPaintTexture(4, [205, 100, 40]), roughness: .6 }), { name: 'rear-court-planters' }));
   group.add(mesh(soil.build(), new THREE.MeshStandardMaterial({ map: soilTexture(), roughness: 1 }), { name: 'rear-court-soil', cast: false }));
