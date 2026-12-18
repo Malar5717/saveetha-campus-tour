@@ -5,12 +5,13 @@ import { concreteMaterial, mesh } from './materials.js';
 import { rng } from './rng.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { leafCards } from './vegetation.js';
+import { buildCourt3Detail } from './court-stairs.js';
 
 // Middle row of the block, with the curved entrance at the bottom of a top
 // view. Index 2 is court #3 (open paving, stepped sides, confirmed from the
 // 15 December ground clip). Index 1 is court #4 (right of centre with the entrance at the bottom of a top view, so v is negative) (four leafy huts, count from
 // the user). Step counts, hut positions and sizes are estimates.
-const STEPS = { rise: .15, tread: .5, count: 3, platform: 1.4 };
+const STEPS = { rise: .1125, tread: .45, count: 4, platform: 1.4 };
 const ROOF_CLUMPS = 450, FRINGE_CLUMPS = 55, ARCH_CLUMPS = 80;
 const LEAF_TONES = [
   { tint: [1, 1, 1], light: 1.05 },
@@ -35,14 +36,6 @@ export function middleCourtHuts() {
   const c = BLOCK.courts[1];
   const out = [];
   for (const du of [-7.5, 7.5]) for (const dv of [-3.8, 3.8]) out.push({ u: c.u + du, v: c.v + dv, sideV: -Math.sign(dv) });
-  return out;
-}
-
-// Palm positions in court #3, along both step platforms.
-export function middleCourtPalms() {
-  const c = BLOCK.courts[2], out = [];
-  for (let u = c.u0 + 2.5; u < c.u1; u += 5) for (const s of [-1, 1])
-    out.push({ u, v: c.v + s * (c.v1 - c.v - STEPS.platform / 2) });
   return out;
 }
 
@@ -124,7 +117,9 @@ export function buildMiddleCourts(tex) {
   const r = rng(4403);
 
   const c3 = BLOCK.courts[2];
-  box(paving, c3.u0, c3.u1, .05, .064, c3.v0, c3.v1, { faces: 't', su: 2.3 });
+  const detail = buildCourt3Detail(c3, STEPS, tex);
+  for (const m of detail.meshes) group.add(m);
+  obbs.push(...detail.obbs);
   const top = c3.v1 - c3.v;
   for (const s of [-1, 1]) {
     const edge = (d) => c3.v + s * d;
