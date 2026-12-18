@@ -11,7 +11,7 @@ export const VIEWS = {
   lobby: collegeStop('College lobby','Reception and trophy displays / Estimated layout',55,0),
   classroom: collegeStop('Classroom','Engineering College · Estimated layout',28,5),
   lab: collegeStop('Computer lab','Engineering College · Estimated layout',37,-5),
-  upperGallery: collegeStop('First-floor gallery','Garden courtyard · Access route unverified',-60,-6),
+  upperGallery: collegeStop('First-floor gallery','Overlooks the rear plaza · Access route unverified',-60,-6),
   greyCourt: collegeStop('Grey garden courtyard','Engineering College · Court 2',-15,20),
   rearCourt: collegeStop('Rear plaza','Engineering College · Court 5',-50.5,0),
   orangeCourt: collegeStop('Orange courtyard','Engineering College · Orange wing',17.5,0),

@@ -4,14 +4,14 @@
   const photos = {
     classroom:[['vlog-research/sec-youtube/frames/QW2qcydUQK4_81.jpg','Classroom fittings and seating','QW2qcydUQK4',81]],
     lab:[['vlog-research/sec-youtube/frames/QW2qcydUQK4_65.jpg','Computer desks and displays','QW2qcydUQK4',65],['vlog-research/sec-youtube/frames/QW2qcydUQK4_69.jpg','Lab layout','QW2qcydUQK4',69]],
-    upperGallery:[['VOb93X4tP20_0120_grey-wing-court.jpg','Open gallery and garden court'],['VOb93X4tP20_0148_court-arbor-corridor.jpg','Court-facing passage']],
+    upperGallery:[['VOb93X4tP20_0120_grey-wing-court.jpg','Open gallery and rear plaza'],['VOb93X4tP20_0148_court-arbor-corridor.jpg','Court-facing passage']],
     block: [
       ['round2/files/curved-college/R01-front-close-palms.jpg','Curved glazing, columns and palms'],
       ['round2/files/curved-college/R04-drone-roof-pond-wide.jpg','Roof outline, courtyards and pond'],
       ['8UjUCtYwEAo_0622_curved-glass-front.jpg','Orange end wall and entry drive']],
     entrance: [['YumWrTOYGYM_0160_lobby-entrance.jpg','Steps, handrails and glass doors'],['VOb93X4tP20_0220_entrance-porch.jpg','Centres of Excellence board and portico']],
     lobby: [['YumWrTOYGYM_0200_lobby-inside.jpg','Lobby finishes, seating and banner'],['YumWrTOYGYM_0160_lobby-entrance.jpg','Entrance glazing and threshold']],
-    rearCourt: [['VOb93X4tP20_0120_grey-wing-court.jpg','Grey galleries and brick-pattern railings · court not confirmed']],
+    rearCourt: [['VOb93X4tP20_0120_grey-wing-court.jpg','Grey galleries and brick-pattern railings · Court number unverified']],
     greyCourt: [['VOb93X4tP20_0148_court-arbor-corridor.jpg','Planted beds and hallway']],
     orangeCourt: [['VOb93X4tP20_0170_orange-court.jpg','Orange walls and palms'],['curved-review/VOb93X4tP20-161.jpg','Circular red planting beds']],
     wing: [['YumWrTOYGYM_0862_inner-court-wings.jpg','Rectangular wing and open floors'],['round2/files/curved-college/R04-drone-roof-pond-wide.jpg','Roof and wing arrangement']],
@@ -107,7 +107,7 @@
     both:'The aerial and plan help locate buildings. The plan includes historical labels.',
     classroom:'The classroom location and furniture arrangement are estimates.',
     lab:'The computer lab location and layout are estimates.',
-    upperGallery:'The footage shows the gallery overlooking the garden. The route between floors is unverified.',
+    upperGallery:'The footage shows the gallery overlooking the rear plaza. The route between floors is unverified.',
     entrance:'The steps and side ramp are visible in the entrance footage. Their dimensions are estimated.',
     secGate:'Entrance confirmed by you. The distance and opening angle are estimates.',
     canteenPath:'Bench design confirmed by you. The number and spacing are estimates.',
@@ -115,8 +115,8 @@
     treeCanteen:'The red seats around trees identify Tree Canteen. The 2021 GPS stamp conflicts with the pond-side aerial. Exact location unverified.',
     lobby:'Reception faces the entrance. Trophy displays flank the hall and the linked seats follow the glass. Distances and routes to classrooms, the lab and upstairs remain unverified.',
     orangeCourt:'Which roof opening corresponds to this court remains uncertain.',
-    greyCourt:'Court 2, confirmed by you. Which roof opening corresponds to it remains uncertain.',
-    rearCourt:'Court 5, confirmed by you from one flooded ground view. Paving, planters and the red band follow that view. Heights and spacing are estimates.',
+    greyCourt:'Court 2. Which roof opening corresponds to it remains uncertain.',
+    rearCourt:'Court 5, modelled from one ground photo. Paving, planters and the red band follow that photo. Heights and spacing are estimates.',
     hostelFood:'Individual shop positions are unverified.',
     solai:'The location of this hall is unverified.'
   };
@@ -197,7 +197,7 @@
     archive.target='_blank';archive.rel='noopener';archive.textContent='Search all local references ↗';
     footer.append(archive);
     if(notes[key]) {const p=document.createElement('p');p.textContent=notes[key];content.append(p);}
-    if(['secGate','drive','block','entrance','wing','lobby','classroom','lab','greyCourt','upperGallery','orangeCourt','canteenPath','secFood','cafe','treeCanteen'].includes(key)){
+    if(['secGate','drive','block','entrance','wing','lobby','classroom','lab','greyCourt','rearCourt','upperGallery','orangeCourt','canteenPath','secFood','cafe','treeCanteen'].includes(key)){
       const details=document.createElement('details'),row=document.createElement('div');
       const summary=document.createElement('summary');summary.textContent='Compare model revisions';
       details.append(summary,row,comparison);
