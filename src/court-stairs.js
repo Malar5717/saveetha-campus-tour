@@ -34,7 +34,7 @@ const rgb = (r, g, b, k = 1, a = 1) => `rgba(${Math.round(r * k)},${Math.round(g
 function paverTexture() {
   const [cv, g] = canvasOf(768, 768);
   const q = rng(311);
-  g.fillStyle = '#6d6252';
+  g.fillStyle = '#8f877a';
   g.fillRect(0, 0, 768, 768);
   const shape = (x, y) => {
     g.beginPath();
@@ -44,17 +44,17 @@ function paverTexture() {
     g.lineTo(x + 2, y + 20); g.lineTo(x + 6, y + 17); g.lineTo(x + 2, y + 14); g.closePath();
   };
   for (let row = 0; row < 24; row++) for (let col = -1; col < 12; col++) {
-    const k = .9 + q() * .2, warm = q(), dark = q() < .1;
+    const k = .95 + q() * .1, warm = q(), dark = q() < .06;
     const x = col * 64 + (row % 2) * 32, y = row * 32;
-    g.fillStyle = rgb(201 + warm * 8, 183 + warm * 4, 156, dark ? .8 : k);
+    g.fillStyle = rgb(226 + warm * 6, 216 + warm * 3, 198, dark ? .88 : k);
     shape(x, y);
     g.fill();
     g.strokeStyle = 'rgba(255,248,230,.14)';
     g.lineWidth = 1.5;
     g.stroke();
   }
-  for (let i = 0; i < 2600; i++) {
-    g.fillStyle = q() < .5 ? 'rgba(255,250,240,.1)' : 'rgba(30,25,20,.12)';
+  for (let i = 0; i < 500; i++) {
+    g.fillStyle = q() < .5 ? 'rgba(255,250,240,.06)' : 'rgba(30,25,20,.06)';
     g.fillRect(q() * 768, q() * 768, 1 + q() * 2, 1 + q() * 2);
   }
   return tiled(cv);
@@ -195,8 +195,8 @@ function pavingGeometry(c, steps, toes) {
   const y = FLOOR + .014;
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
     const u = c.u0 + (c.u1 - c.u0) * i / nu, v = c.v0 + (c.v1 - c.v0) * j / nv;
-    let k = .95 + .09 * noise2(u, v, 3.4) + .05 * noise2(u + 9, v - 4, 1.1);
-    for (const t of toes) k *= 1 - .22 * Math.max(0, 1 - Math.abs(v - t) / .9);
+    let k = .97 + .05 * noise2(u, v, 3.4) + .03 * noise2(u + 9, v - 4, 1.1);
+    for (const t of toes) k *= 1 - .12 * Math.max(0, 1 - Math.abs(v - t) / .9);
     pos.push(u, y, v);
     uv.push((u - c.u0) / PAVER_TILE, (v - c.v0) / PAVER_TILE);
     col.push(k, k * .99, k * .97);
@@ -302,10 +302,10 @@ export function court3Clumps(c, S) {
   const q = rng(4411), out = [], top = c.v1 - c.v;
   const treadD = (k) => top - S.platform - (S.count - k + 1) * S.tread;
   for (const s of [-1, 1]) {
-    for (let u = c.u0 + .9; u < c.u1 - .5; u += 1.9 + q() * .9) {
+    for (let u = c.u0 + .9; u < c.u1 - .5; u += 1 + q() * .55) {
       out.push({ u, v: c.v + s * (top - .5 - q() * .25), y: FLOOR + S.rise * S.count, h: 2.2 + q() * 2.4, tall: true });
     }
-    for (let u = c.u0 + 1.7; u < c.u1 - .5; u += 2.7 + q() * 1.2) {
+    for (let u = c.u0 + 1.7; u < c.u1 - .5; u += 2 + q() * .9) {
       out.push({ u, v: c.v + s * (top - S.platform + .2 + q() * .45), y: FLOOR + S.rise * S.count, h: 1.2 + q() * 2, tall: true });
     }
     for (const k of [S.count - 1, S.count - 2]) {
@@ -326,7 +326,7 @@ export function buildCourt3Detail(c, S, tex) {
   const meshes = [];
 
   const std = (map, extra = {}) => new THREE.MeshStandardMaterial({ map, roughness: .9, color: '#f6ecdc', ...extra });
-  const paving = mesh(pavingGeometry(c, S, toes), new THREE.MeshStandardMaterial({ map: paverTexture(), color: '#ffe9d2', vertexColors: true, roughness: .96 }), { name: 'court3-paving', cast: false });
+  const paving = mesh(pavingGeometry(c, S, toes), new THREE.MeshStandardMaterial({ map: paverTexture(), color: '#fff1e0', vertexColors: true, roughness: .96 }), { name: 'court3-paving', cast: false });
   meshes.push(paving);
 
   const tread = new MeshBuilder(), platform = new MeshBuilder(), riser = new MeshBuilder(), stain = new MeshBuilder();

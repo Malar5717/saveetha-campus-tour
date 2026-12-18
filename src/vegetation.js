@@ -353,7 +353,10 @@ export function buildVegetation(scene, tex, layout, q) {
   for (let v = 0; v < variants; v++) palmVariants.push(palmGeometry(r, 9 + v * 1.6));
   const palmBuckets = Array.from({ length: variants }, () => []);
   const royals = [];
-  layout.palms.forEach((p, i) => (p.royal ? royals : palmBuckets[i % variants]).push({ ...p, rot: r() * Math.PI * 2, s: p.s || 0.85 + r() * 0.35 }));
+  layout.palms.forEach((p, i) => {
+    const palm = { ...p, rot: r() * Math.PI * 2, s: p.s || 0.85 + r() * 0.35 };
+    if (!p.hidden) (p.royal ? royals : palmBuckets[i % variants]).push(palm);
+  });
   const royal = palmGeometry(r, 11.2, true);
   const avenue = royals.map((p) => ({ ...p, sy: p.s * (0.92 + r() * 0.16), rot: r() * Math.PI * 2 }));
   forest.add(royal.trunk, palmBarkMat, avenue);
@@ -428,7 +431,7 @@ export function buildVegetation(scene, tex, layout, q) {
   const blobs = [
     ...layout.shrubs.map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2.1 * (p.s || 1), sy: 1 })),
     ...layout.flowers.map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * (p.s || 1), sy: 1 })),
-    ...layout.palms.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 1.5 * (p.s || 1), sy: 1 })),
+    ...layout.palms.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 1.5 * (p.s || 1), sy: 1 })),
     ...layout.trees.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * (p.s || 1), sy: 1 })),
     ...layout.columns.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.4 * (p.s || 1), sy: 1 })),
   ];
