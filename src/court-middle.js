@@ -18,7 +18,7 @@ const LEAF_TONES = [
   { tint: [1, 1, 1], light: 1.75 },
 ];
 const MESH_CELL = .05;
-const HUT = { w: 6.5, d: 4.4, eave: 2.3, ridge: 3.5, seatD: .55, seatH: .45, slab: .06, seatLen: 1.7, seatGap: .3, post: .1 };
+const HUT = { w: 6.5, d: 4.4, eave: 2.3, ridge: 3.5, seatD: .55, seatH: .45, slab: .08, seatLen: 1.7, seatGap: .3, post: .1 };
 
 // Walk height inside court #3. Mirrors the visible steps in buildMiddleCourts.
 export function middleCourtHeight(u, v) {
@@ -69,6 +69,24 @@ function chainLinkTexture() {
   };
   diamond('rgba(60,64,64,.75)', 1.7, .5);
   diamond('rgba(176,182,180,.9)', .9);
+  return tiled(cv);
+}
+
+// Charcoal granite with black, grey and white flecks. The base tone is neutral.
+function graniteTexture() {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#434341';
+  g.fillRect(0, 0, 128, 128);
+  const q = rng(91);
+  for (let i = 0; i < 700; i++) {
+    const k = q();
+    g.fillStyle = k < .4 ? 'rgba(10,10,10,.55)' : k < .8 ? 'rgba(120,120,116,.4)' : 'rgba(225,225,218,.5)';
+    const z = .6 + q() * 1.6;
+    g.fillRect(q() * 128, q() * 128, z, z);
+  }
   return tiled(cv);
 }
 
@@ -215,7 +233,7 @@ export function buildMiddleCourts(tex) {
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: tex.courtPavers ?? null, roughness: .97 }), { name: 'middle-court-paving', cast: false }));
   add(stairs, '#c9c4b8', 'court3-steps');
   add(base, '#c8281c', 'court4-hut-bases');
-  group.add(mesh(seat.build(), new THREE.MeshStandardMaterial({ color: '#45474a', roughness: .3, metalness: .15, envMapIntensity: 1.2 }), { name: 'court4-hut-seat-slabs' }));
+  group.add(mesh(seat.build(), new THREE.MeshStandardMaterial({ map: graniteTexture(), color: '#e0d6c0', roughness: .45, metalness: 0, envMapIntensity: .25 }), { name: 'court4-hut-seat-slabs' }));
   group.add(mesh(frame.build(), new THREE.MeshStandardMaterial({ map: steelTexture(), roughness: .6, metalness: .2 }), { name: 'court4-hut-frames' }));
   group.add(mesh(steelFoot.build(), new THREE.MeshStandardMaterial({ color: '#2b4533', roughness: .8, metalness: .1 }), { name: 'court4-hut-frame-feet', cast: false }));
   group.add(mesh(meshPanel.build(), new THREE.MeshStandardMaterial({ map: chainLinkTexture(), transparent: true, alphaTest: .05, side: THREE.DoubleSide, depthWrite: false, roughness: .5, metalness: .5 }), { name: 'court4-hut-mesh', cast: false, receive: false }));
