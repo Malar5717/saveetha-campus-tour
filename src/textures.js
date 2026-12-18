@@ -652,7 +652,7 @@ export function treeBark(seed = 95) {
   return tex(c);
 }
 
-export { canvas as makeCanvas, tex as canvasTexture };
+export { canvas as makeCanvas, tex as canvasTexture, cutout };
 
 const rgb = (c, k = 1) => `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`;
 

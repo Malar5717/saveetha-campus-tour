@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MeshBuilder, box, ringSolid, radial } from './geometry.js';
+import { MeshBuilder, box, ringSolid, radial, cyl } from './geometry.js';
 import { blockToWorld } from './site.js';
 import { concreteMaterial, mesh } from './materials.js';
 import { GREY_COURT, REAR_COURT, buildRearCourt } from './court-rear.js';
@@ -8,6 +8,8 @@ import {
   paverTexture, contactTexture, streakTexture, redPaintTexture, carvedStoneTextures, soilTexture,
   contactQuad, contactRing, streakBand, blobQuad, decalMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
 } from './court-weather.js';
+import { courtTextures, CELL } from './court-textures.js';
+import { LeafBuilder } from './court-plants.js';
 
 // Court #4, with the creeper huts, has the same grey galleries as the grey court.
 const HUT_COURT = 1;
@@ -25,6 +27,7 @@ export function buildCourtyards(B, tex, circles) {
   const contact = new MeshBuilder(), pools = new MeshBuilder(), streaks = new MeshBuilder(), fronds = new FrondBuilder(), stems = [];
   const paving = new MeshBuilder(), brick = new MeshBuilder(), band = new MeshBuilder();
   const battens = new MeshBuilder(), equipment = new MeshBuilder(), vents = new MeshBuilder();
+  const edging = new MeshBuilder(), granite = new MeshBuilder(), tufts = new LeafBuilder(), ct = courtTextures(), tr = rng(47);
   const put = (builder, edge, t0, t1, y0, y1, d0, d1, opts) => {
     const {axis, at, sign} = edge;
     const a = at + sign*d0, b = at + sign*d1;
@@ -36,7 +39,7 @@ export function buildCourtyards(B, tex, circles) {
   const roofed = (y1) => (y1 >= B.height - 1e-6 ? { faces: 'bnsew' } : undefined);
   B.courts.forEach((c, ci) => {
     if (ci === 4) {
-      box(paving, c.u0, c.u1, .05, .064, c.v0, c.v1, { faces: 't', su: 2.3 });
+      box(paving, c.u0, c.u1, .05, .064, c.v0, c.v1, { faces: 't', su: 4.6 });
     }
     // Full-height magenta band on the far wall of the orange court (u4 photo).
     if (ci === 4) box(band, c.u0 - .04, c.u0, 0, B.height, c.v - 2.6, c.v + 2.6, { faces: 'ewns' });
@@ -184,28 +187,48 @@ export function buildCourtyards(B, tex, circles) {
         continue;
       }
       if(ci===4 && u===c.u) {
-        // The low zigzag edging stays inside the existing collision boundary.
+        // A flat mown lawn in a zigzag, bordered by a wide cream concrete strip.
         const up=new THREE.Vector3(0,1,0), uv=[[0,0],[1,0],[1,1],[0,1]];
         const point=(r,a,y)=>new THREE.Vector3(u+r*Math.sin(a),y,v+r*Math.cos(a));
+        const wuv=(...p)=>p.map((q)=>[q.x/1.2,q.z/1.2]);
+        const W=.25;
         for(let i=0;i<24;i++) {
           const a=i*Math.PI/12, b=(i+1)*Math.PI/12;
           const ra=i%2?2.18:2.45, rb=i%2?2.45:2.18;
-          lawn.quad([point(0,a,.105),point(ra-.16,a,.105),point(rb-.16,b,.105),point(0,b,.105)],up,uv);
-          structure.quad([point(ra,a,.04),point(rb,b,.04),point(rb,b,.114),point(ra,a,.114)],radial((a+b)/2),uv);
-          structure.quad([point(ra-.16,a,.114),point(ra,a,.114),point(rb,b,.114),point(rb-.16,b,.114)],up,uv);
+          const f=[point(0,a,.105),point(ra-W,a,.105),point(rb-W,b,.105),point(0,b,.105)];
+          lawn.quad(f,up,wuv(...f));
+          edging.quad([point(ra,a,.04),point(rb,b,.04),point(rb,b,.125),point(ra,a,.125)],radial((a+b)/2),uv);
+          edging.quad([point(ra-W,a,.125),point(ra,a,.125),point(rb,b,.125),point(rb-W,b,.125)],up,uv);
+          edging.quad([point(ra-W,a,.105),point(rb-W,b,.105),point(rb-W,b,.125),point(ra-W,a,.125)],radial((a+b)/2).negate(),uv);
+          for(let k=0;k<4;k++) {
+            const t=(k+tr()*.8)/4, rr=ra+(rb-ra)*t-W-.04, an=a+(b-a)*t, p=point(rr,an,.105), cell=CELL.tuft+Math.floor(tr()*3);
+            tufts.card({x:p.x,y:p.y-.004,z:p.z,az:tr()*3.14,len:.05+tr()*.03,wid:.14,pitch:1.1,droop:.4,cell,tint:[1,1,.95],base:.65,n:2});
+          }
         }
         circles.push({...blockToWorld(u,v),r:2.45});
         continue;
       }
-      ringSolid({...bed,rIn:r-.12,rOut:r,y0:.04,y1:.53,faces:'oit'},ci===4?brick:planters);
-      ringSolid({...bed,rIn:r-.15,rOut:r+.035,y0:.53,y1:.6,faces:'oit'},rail);
+      ringSolid({...bed,rIn:r-.12,rOut:r,y0:.04,y1:.53,faces:'oit',su:1.76,sv:.64},ci===4?brick:planters);
+      ringSolid({...bed,rIn:r-.15,rOut:r+.035,y0:.53,y1:.6,faces:'oit'},ci===4?granite:rail);
       ringSolid({...bed,rOut:r-.12,y0:.44,y1:.45,faces:'t'},soil);
+      if(ci===4) {
+        // Mown grass fills each ring up to the coping.
+        const up=new THREE.Vector3(0,1,0);
+        for(let i=0;i<24;i++) {
+          const a=i*Math.PI/12, b=(i+1)*Math.PI/12, f=[cyl(0,a,.575,u,v),cyl(r-.14,a,.575,u,v),cyl(r-.14,b,.575,u,v),cyl(0,b,.575,u,v)];
+          lawn.quad(f,up,f.map((q)=>[q.x/1.2,q.z/1.2]));
+        }
+        for(let i=0;i<14;i++) {
+          const a=i*.45, p=cyl(r-.2,a,.575,u,v), cell=CELL.tuft+i%3;
+          tufts.card({x:p.x,y:p.y-.004,z:p.z,az:a+1.5,len:.06,wid:.16,pitch:1.1,droop:.4,cell,tint:[1,1,.95],base:.65,n:2});
+        }
+      }
       circles.push({...blockToWorld(u,v),r:r+.035});
     }
   });
   const add=(b,color,name,paint=true)=>group.add(mesh(b.build(),concreteMaterial(tex,color,{paint}),{name}));
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({
-    map: tex.courtPavers ?? null, roughness: .97,
+    map: ct?.courtPavers.map ?? tex.courtPavers ?? null, bumpMap: ct?.courtPavers.bump ?? null, bumpScale: .6, roughness: .97,
   }), { name: 'court-paving', cast: false }));
   add(structure,'#e9e7df','gallery-slabs-and-columns');
   add(back,'#aaa9a2','gallery-recesses');
@@ -214,14 +237,15 @@ export function buildCourtyards(B, tex, circles) {
   add(rail,'#343c3d','gallery-railings');
   group.add(mesh(planters.build(), new THREE.MeshStandardMaterial({ map: redPaintTexture(), roughness: .5 }), { name: 'court-raised-planters' }));
   group.add(mesh(coping.build(), new THREE.MeshStandardMaterial({ color: '#2a2c30', roughness: .38, metalness: 0 }), { name: 'court-bed-coping' }));
-  add(brick,'#d4552c','orange-brick-tree-rings');
+  group.add(mesh(brick.build(), ct
+    ? new THREE.MeshStandardMaterial({ map: ct.brick.map, bumpMap: ct.brick.bump, bumpScale: 1.2, roughness: .88 })
+    : concreteMaterial(tex,'#d4552c',{paint:true}), { name: 'orange-brick-tree-rings' }));
   add(band,'#c4154f','court-magenta-band');
   group.add(mesh(soil.build(), new THREE.MeshStandardMaterial({ map: soilTexture(), roughness: 1 }), { name: 'court-soil', cast: false }));
   add(fascia,'#777f87','grey-gallery-fronts');
   add(bars,'#e0ddd2','gallery-staggered-rails');
   const carved = carvedStoneTextures();
   group.add(mesh(stone.build(), new THREE.MeshStandardMaterial({ map: carved.map, bumpMap: carved.bump, bumpScale: 1.4, roughness: .92 }), { name: 'court-sandstone' }));
-  add(lawn,'#71924a','orange-court-garden',false);
   group.add(mesh(greyPaving.build(), new THREE.MeshStandardMaterial({
     map: paverTexture({ seed: 21, base: [240, 208, 192], tone: .05, dirt: .1, joint: '#b4a498', jointDirt: .12 }), roughness: .94,
   }), { name: 'grey-court-paving', cast: false }));
@@ -237,6 +261,10 @@ export function buildCourtyards(B, tex, circles) {
   decals(contact, contactTexture(), 'court-ground-grime', 2);
   decals(pools, null, 'court-column-pools', 2, tex.blob);
   decals(streaks, streakTexture(), 'court-rain-streaks', 2);
+  group.add(mesh(lawn.build(), new THREE.MeshStandardMaterial(ct ? { map: ct.lawn, roughness: 1 } : { color: '#71924a', roughness: 1 }), { name: 'orange-court-garden', cast: false }));
+  group.add(mesh(granite.build(), new THREE.MeshStandardMaterial({ color: '#1a1e21', roughness: .22, metalness: .15 }), { name: 'orange-brick-ring-caps' }));
+  group.add(mesh(edging.build(), new THREE.MeshStandardMaterial({ color: '#f1e6c9', roughness: .95 }), { name: 'orange-court-edging' }));
+  if (!tufts.empty) group.add(mesh(tufts.build(), new THREE.MeshStandardMaterial({ map: ct?.atlas ?? null, alphaTest: .4, vertexColors: true, side: THREE.DoubleSide, roughness: .9 }), { name: 'orange-court-tufts', cast: false }));
   add(equipment,'#c9c9c1','court-condenser-housings');
   add(vents,'#515a59','court-condenser-vents');
   group.add(mesh(battens.build(),new THREE.MeshBasicMaterial({color:'#fff9e6'}),{
