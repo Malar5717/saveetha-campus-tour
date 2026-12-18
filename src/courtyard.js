@@ -1,8 +1,13 @@
 import * as THREE from 'three';
-import { MeshBuilder, box, ringSolid, cyl, radial } from './geometry.js';
+import { MeshBuilder, box, ringSolid, radial } from './geometry.js';
 import { blockToWorld } from './site.js';
 import { concreteMaterial, mesh } from './materials.js';
 import { GREY_COURT, REAR_COURT, buildRearCourt } from './court-rear.js';
+import { rng } from './rng.js';
+import {
+  paverTexture, contactTexture, streakTexture, redPaintTexture, carvedStoneTextures, soilTexture,
+  contactQuad, contactRing, streakBand, decalMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
+} from './court-weather.js';
 
 // Court #4, with the creeper huts, has the same grey galleries as the grey court.
 const HUT_COURT = 1;
@@ -16,7 +21,8 @@ export function buildCourtyards(B, tex, circles) {
   const back = new MeshBuilder(), glass = new MeshBuilder(), rail = new MeshBuilder();
   const planters = new MeshBuilder(), soil = new MeshBuilder();
   const fascia = new MeshBuilder(), bars = new MeshBuilder(), stone = new MeshBuilder();
-  const recess = new MeshBuilder(), lawn = new MeshBuilder(), foliage = new MeshBuilder();
+  const lawn = new MeshBuilder(), coping = new MeshBuilder(), greyPaving = new MeshBuilder();
+  const contact = new MeshBuilder(), streaks = new MeshBuilder(), fronds = new FrondBuilder(), stems = [];
   const paving = new MeshBuilder(), brick = new MeshBuilder(), band = new MeshBuilder();
   const battens = new MeshBuilder(), equipment = new MeshBuilder(), vents = new MeshBuilder();
   const put = (builder, edge, t0, t1, y0, y1, d0, d1, opts) => {
@@ -107,32 +113,29 @@ export function buildCourtyards(B, tex, circles) {
         put(structure,e,t-.18,t+.18,0,B.height,-.18,.22,roofed(B.height));
       }
     });
+    if (ci===GREY_COURT) {
+      box(greyPaving, c.u0, c.u1, .05, .064, c.v0, c.v1, { faces: 't', su: 2.4 });
+      // Dirt gathers where the floor meets the galleries and where it meets the beds.
+      for (const [dark, rect] of [['u0',{u0:c.u0,u1:c.u0+.9,v0:c.v0,v1:c.v1}],['u1',{u0:c.u1-.9,u1:c.u1,v0:c.v0,v1:c.v1}],
+        ['v0',{u0:c.u0,u1:c.u1,v0:c.v0,v1:c.v0+.9}],['v1',{u0:c.u0,u1:c.u1,v0:c.v1-.9,v1:c.v1}]]) contactQuad(contact, { ...rect, dark, y: .068 });
+      // Rain runs down the grey fascia and slab edges of the upper floors.
+      for (const e of edges) for (let k=1;k<B.floors;k++) streakBand(streaks,e,e.start,e.end,k*B.floorH,k*B.floorH+.78,.03);
+    }
     // Low red beds run alongside the grey galleries, clear of the centre.
     // The court is longer along u, so the beds run along u beside the long walls.
     if (ci===GREY_COURT) for (const w of [c.v0+.45,c.v1-.45]) {
-      const bed=(b,x,y0,y1,i)=>box(b,c.u0+i,c.u1-i,y0,y1,w-x,w+x);
-      bed(planters,.42,.04,.48,1.0);
-      bed(rail,.44,.48,.53,1.0);
-      bed(soil,.32,.53,.54,1.08);
-      // Low strap leaves remain inside the existing bed footprint.
-      for (let u=c.u0+1.4;u<c.u1-1.2;u+=.65) {
-        for (let i = 0; i < 9; i++) {
-          const a = u * 7 + i * 2.4;
-          const h = .29 + (i % 4) * .07;
-          const leaf = (r, y, offset) => cyl(r, a, y, u, w).addScaledVector(radial(a + Math.PI / 2), offset);
-          foliage.quad([leaf(.03,.54,-.035),leaf(.03,.54,.035),leaf(.32,.54+h,.008),leaf(.32,.54+h,-.008)],
-            new THREE.Vector3(-h*Math.sin(a),.29,-h*Math.cos(a)).normalize(), [[0,0],[1,0],[1,1],[0,1]]);
-        }
-      }
-      // The 15 December ground-floor views also show occasional broad leaves
-      // among the narrow planting. Exact spacing within the bed is estimated.
-      for (let u=c.u0+2.3;u<c.u1-1.5;u+=3.2) {
-        for (let i=0;i<5;i++) {
-          const a=i*Math.PI*2/5, h=.75+(i%2)*.18;
-          const p=(r,y,offset)=>cyl(r,a,y,u,w).addScaledVector(radial(a+Math.PI/2),offset);
-          foliage.quad([p(.02,.54,-.025),p(.02,.54,.025),p(.24,.54+h,.13),p(.24,.54+h,-.13)],
-            new THREE.Vector3(-Math.sin(a),.3,-Math.cos(a)).normalize(), [[0,0],[1,0],[1,1],[0,1]]);
-        }
+      const bed=(b,x,y0,y1,i,opts)=>box(b,c.u0+i,c.u1-i,y0,y1,w-x,w+x,opts);
+      bed(planters,.42,.04,.48,1.0,{su:1.6});
+      bed(coping,.44,.48,.53,1.0);
+      bed(soil,.32,.53,.54,1.08,{su:1.2});
+      contactRing(contact,{u0:c.u0+1,u1:c.u1-1,v0:w-.42,v1:w+.42},.45,.068);
+      // Areca palms and broad-leaf plants alternate along the bed, as in the 15 December views.
+      const r=rng(Math.round(w*10));
+      for (let u=c.u0+1.9;u<c.u1-1.4;u+=1.7+r()*.7) {
+        const z=w+(r()-.5)*.16;
+        if (r()<.45) arecaClump(fronds,stems,u,.53,z,1.6+r()*1.2,r,{spread:.5});
+        else broadleafClump(fronds,u,.53,z,.8+r()*.45,r);
+        broadleafClump(fronds,u+.8+r()*.3,.53,w+(r()-.5)*.2,.4+r()*.25,r,{tone:.9});
       }
     }
     // The rear court has its own module, with no diagonal beds.
@@ -145,42 +148,36 @@ export function buildCourtyards(B, tex, circles) {
       const bed={cx:u,cz:v,segments:24};
       if(ci===GREY_COURT) {
         if(u===c.u) {
-          // A tapered sandstone planter on a plinth. The recessed pattern
-          // approximates the relief seen in the tour, without inventing text.
-          box(planters,u-1.44,u+1.44,.04,.49,v-1.44,v+1.44);
-          box(rail,u-1.47,u+1.47,.49,.56,v-1.47,v+1.47);
+          // A tapered sandstone planter on a dark granite-topped red plinth. The carved
+          // script on the sides is an abstract texture, not readable text.
+          box(planters,u-1.44,u+1.44,.04,.49,v-1.44,v+1.44,{su:1.6});
+          box(coping,u-1.47,u+1.47,.49,.56,v-1.47,v+1.47);
+          contactRing(contact,{u0:u-1.47,u1:u+1.47,v0:v-1.47,v1:v+1.47},.55,.068);
           for(let side=0;side<4;side++){
             const a=side*Math.PI/2;
             const p=(x,y,d=0)=>new THREE.Vector3(x,y,1.02-(y-.56)*.105+d)
               .applyAxisAngle(new THREE.Vector3(0,1,0),a).add(new THREE.Vector3(u,0,v));
             const normal=new THREE.Vector3(Math.sin(a),.105,Math.cos(a)).normalize();
-            const uv=[[0,0],[1,0],[1,1],[0,1]];
-            stone.quad([p(-1.02,.56),p(1.02,.56),p(.873,1.96),p(-.873,1.96)],normal,uv);
-            // Abstract marks suggest the relief without inventing readable text.
-            const mark=(x,y,w,h)=>recess.quad([p(x-w,y,.006),p(x+w,y,.006),
-              p(x+w,y+h,.006),p(x-w,y+h,.006)],normal,uv);
-            for(let i=-5;i<=5;i++) for(let j=0;j<7;j++) {
-              const y=.65+j*.18, x=i*(.164-j*.0025), kind=((i+6)*7+j*3)%4;
-              if(kind===0) { mark(x,y,.014,.12); mark(x,y+.095,.045,.017); }
-              else if(kind===1) { mark(x,y+.025,.046,.018); mark(x,y+.07,.035,.018); }
-              else if(kind===2) { mark(x-.03,y,.012,.11); mark(x+.03,y,.012,.11); mark(x,y+.045,.04,.014); }
-              else { mark(x,y,.025,.075); mark(x,y+.09,.013,.025); }
-            }
+            stone.quad([p(-1.02,.56),p(1.02,.56),p(.873,1.96),p(-.873,1.96)],normal,[[0,0],[1,0],[1,1],[0,1]]);
           }
-          box(rail,u-.91,u+.91,1.95,2,v-.91,v+.91);
-          box(soil,u-.79,u+.79,2,2.01,v-.79,v+.79);
-          // Taper the leaves around the trunk within the upper rim.
-          for (let i=0; i<36; i++) {
-            const a = i*2.4, h = .24 + (i%5)*.05;
-            const leaf = (r,y,w) => cyl(r,a,y,u,v).addScaledVector(radial(a+Math.PI/2),w);
-            foliage.quad([leaf(.32,2,-.06),leaf(.32,2,.06),leaf(.68,2+h,.012),leaf(.68,2+h,-.012)],
-              new THREE.Vector3(-h*Math.sin(a),.36,-h*Math.cos(a)).normalize(), [[0,0],[1,0],[1,1],[0,1]]);
+          box(stone,u-.91,u+.91,1.95,2,v-.91,v+.91);
+          box(soil,u-.79,u+.79,2,2.01,v-.79,v+.79,{su:1.2});
+          // Plants overflow the top rim.
+          const rp=rng(77);
+          for (let i=0;i<7;i++) {
+            const a=i*Math.PI*2/7+rp();
+            broadleafClump(fronds,u+Math.sin(a)*.5,2,v+Math.cos(a)*.5,.7+rp()*.35,rp);
           }
+          arecaClump(fronds,stems,u,2,v,1.3,rp,{spread:.6});
           circles.push({...blockToWorld(u,v),r:1.77});
         } else {
-          box(planters,u-1.65,u+1.65,.04,.52,v-1.1,v+1.1);
-          box(rail,u-1.69,u+1.69,.52,.58,v-1.13,v+1.13);
-          box(soil,u-1.54,u+1.54,.58,.59,v-.98,v+.98);
+          box(planters,u-1.65,u+1.65,.04,.52,v-1.1,v+1.1,{su:1.6});
+          box(coping,u-1.69,u+1.69,.52,.58,v-1.13,v+1.13);
+          box(soil,u-1.54,u+1.54,.58,.59,v-.98,v+.98,{su:1.2});
+          contactRing(contact,{u0:u-1.69,u1:u+1.69,v0:v-1.13,v1:v+1.13},.5,.068);
+          const rb=rng(Math.round(u*13));
+          for (let i=0;i<6;i++) broadleafClump(fronds,u+(rb()-.5)*2.4,.58,v+(rb()-.5)*1.5,.6+rb()*.5,rb);
+          for (const du of [-.9,.9]) arecaClump(fronds,stems,u+du,.58,v+(rb()-.5)*.8,1.5+rb(),rb,{spread:.6});
           circles.push({...blockToWorld(u,v),r:1.88});
         }
         continue;
@@ -214,18 +211,30 @@ export function buildCourtyards(B, tex, circles) {
   add(orange,'#c9673b','orange-court-walls');
   add(glass,'#3d4a4b','gallery-room-fronts');
   add(rail,'#343c3d','gallery-railings');
-  add(planters,'#a34638','court-raised-planters');
+  group.add(mesh(planters.build(), new THREE.MeshStandardMaterial({ map: redPaintTexture(), roughness: .5 }), { name: 'court-raised-planters' }));
+  group.add(mesh(coping.build(), new THREE.MeshStandardMaterial({ color: '#2a2c30', roughness: .38, metalness: 0 }), { name: 'court-bed-coping' }));
   add(brick,'#d4552c','orange-brick-tree-rings');
   add(band,'#c4154f','court-magenta-band');
-  add(soil,'#51483a','court-soil',false);
+  group.add(mesh(soil.build(), new THREE.MeshStandardMaterial({ map: soilTexture(), roughness: 1 }), { name: 'court-soil', cast: false }));
   add(fascia,'#777f87','grey-gallery-fronts');
   add(bars,'#e0ddd2','gallery-staggered-rails');
-  add(stone,'#d4a877','court-sandstone',false);
-  add(recess,'#805635','court-relief',false);
+  const carved = carvedStoneTextures();
+  group.add(mesh(stone.build(), new THREE.MeshStandardMaterial({ map: carved.map, bumpMap: carved.bump, bumpScale: 1.4, roughness: .92 }), { name: 'court-sandstone' }));
   add(lawn,'#71924a','orange-court-garden',false);
-  group.add(mesh(foliage.build(), new THREE.MeshStandardMaterial({
-    color: '#66834a', side: THREE.DoubleSide, roughness: .92,
-  }), { name: 'court-bed-leaves', cast: false }));
+  group.add(mesh(greyPaving.build(), new THREE.MeshStandardMaterial({
+    map: paverTexture({ seed: 21, base: [204, 190, 182], tone: .07 }), roughness: .94,
+  }), { name: 'grey-court-paving', cast: false }));
+  group.add(mesh(fronds.build(), new THREE.MeshStandardMaterial({
+    map: tex.frond, alphaTest: .31, side: THREE.DoubleSide, vertexColors: true, roughness: .75, envMapIntensity: .5,
+  }), { name: 'court-bed-plants', cast: false }));
+  group.add(mesh(stemGeometry(stems), new THREE.MeshStandardMaterial({ color: '#6c8548', side: THREE.DoubleSide, roughness: .85 }), { name: 'court-bed-stems', cast: false }));
+  const decals = (b, map, name, order) => {
+    const m = mesh(b.build(), decalMaterial(map), { name, cast: false, receive: false });
+    m.renderOrder = order;
+    group.add(m);
+  };
+  decals(contact, contactTexture(), 'court-ground-grime', 2);
+  decals(streaks, streakTexture(), 'court-rain-streaks', 2);
   add(equipment,'#c9c9c1','court-condenser-housings');
   add(vents,'#515a59','court-condenser-vents');
   group.add(mesh(battens.build(),new THREE.MeshBasicMaterial({color:'#fff9e6'}),{

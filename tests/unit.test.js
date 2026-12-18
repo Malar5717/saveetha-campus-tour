@@ -228,7 +228,7 @@ test('college interior stops open at ground level in their intended rooms', () =
   const beds=[];
   const untextured={map:null,bump:null};
   const group=buildCourtyards(BLOCK,{paint:untextured,concrete:untextured},beds);
-  for(const name of ['court-sandstone','court-relief','court-bed-leaves','court-paving','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
+  for(const name of ['court-sandstone','court-bed-plants','court-ground-grime','court-paving','grey-court-paving','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
     const positions=group.getObjectByName(name).geometry.getAttribute('position');
     assert.ok(positions.count>0 && positions.array.every(Number.isFinite),name);
   }

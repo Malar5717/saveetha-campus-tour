@@ -1,6 +1,6 @@
 import { FOOD_SPAWNS, inFoodSite } from './food-sites.js';
 import { rng } from './rng.js';
-import { GREY_COURT, REAR_COURT, rearPalmSpots, rearTreeSpot } from './court-rear.js';
+import { GREY_COURT, REAR_COURT, rearTreeSpot } from './court-rear.js';
 import { middleCourtPalms } from './court-middle.js';
 
 const DEG = Math.PI / 180;
@@ -806,16 +806,8 @@ export function planSite(q) {
     (r() < 0.4 ? flowers : shrubs).push({ x: p.x, z: p.z, s: 0.7 + r() * 0.3 });
   }
   for (const c of BLOCK.courts) {
-    if(c===BLOCK.courts[GREY_COURT]) {
-      for(const v of [c.v0+.45,c.v1-.45]) for(let u=c.u0+1.5;u<c.u1-1.2;u+=.82)
-        shrubs.push({...blockToWorld(u,v),y:.49,s:.54+.06*Math.sin(u*2)});
-    }
     // Rear plaza: palms stand in the stepped planters and one big tree fills a corner. The middle stays open.
     if(c===BLOCK.courts[REAR_COURT]) {
-      for(const {u,v,s:sp} of rearPalmSpots(c)){
-        const p=blockToWorld(u,v);
-        plant(palms,p.x,p.z,.23,{s:.9*sp},{force:true,gap:.65});
-      }
       const t=rearTreeSpot(c), p=blockToWorld(t.u,t.v);
       plant(trees,p.x,p.z,.4,{s:1.5},{force:true});
       continue;
@@ -838,7 +830,8 @@ export function planSite(q) {
     for (const [du, dv] of [[-du0, -dv0], [du0, dv0], [0, 0]]) {
       const p = blockToWorld(c.u + du, c.v + dv);
       plant(du === 0 ? trees : palms, p.x, p.z, 0.35, { s: 0.85 }, { force: true });
-      for(let i=0;i<6;i++) {
+      // The grey garden's beds carry their own leaf cards, so round shrubs would double them.
+      for(let i=0;i<6 && c!==BLOCK.courts[GREY_COURT];i++) {
         const a=i*Math.PI/3+c.u;
           const centre=du===0;
           const radius=centre && c===BLOCK.courts.at(-1)?1.46:.58;
