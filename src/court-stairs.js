@@ -3,9 +3,12 @@ import { MeshBuilder } from './geometry.js';
 import { blockObb } from './site.js';
 import { mesh } from './materials.js';
 import { rng } from './rng.js';
+import { makeCanvas, canvasTexture } from './textures.js';
+import { frondMaterial } from './court-weather.js';
+import { courtTexScale } from './quality.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// Court #3 surface detail from the 15 December ground clip: stone treads with
+// Court #3 surface detail from ground footage: stone treads with
 // a dark shadow line under each nosing, areca palms in gravel pockets, a slotted
 // drain at the foot of the steps, yellow covers and warm grey pavers.
 // Palm heights, counts and cover positions are estimates.
@@ -14,25 +17,12 @@ const FLOOR = .05;
 const PAVER_TILE = 2.4;
 const SLAB = 2.4;
 
-function canvasOf(w, h) {
-  const cv = document.createElement('canvas');
-  cv.width = w; cv.height = h;
-  return [cv, cv.getContext('2d')];
-}
-
-function tiled(cv, repeat = true) {
-  const t = new THREE.CanvasTexture(cv);
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
 const rgb = (r, g, b, k = 1, a = 1) => `rgba(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)},${a})`;
 
 // Zigzag interlocking pavers, 12 by 24 of 20 by 10 cm in running rows, warm beige with a tone each.
-function paverTexture() {
-  const [cv, g] = canvasOf(768, 768);
+function paverTexture(k = 1) {
+  const cv = makeCanvas(768 * k, 768 * k), g = cv.getContext('2d');
+  g.scale(k, k);
   const q = rng(311);
   g.fillStyle = '#8f877a';
   g.fillRect(0, 0, 768, 768);
@@ -57,12 +47,13 @@ function paverTexture() {
     g.fillStyle = q() < .5 ? 'rgba(255,250,240,.06)' : 'rgba(30,25,20,.06)';
     g.fillRect(q() * 768, q() * 768, 1 + q() * 2, 1 + q() * 2);
   }
-  return tiled(cv);
+  return canvasTexture(cv, { aniso: 8 });
 }
 
 // Stone slab. Front edge at v = 0, riser side at v = 1. Joints every 1.2 m.
-function treadTexture({ nosing }) {
-  const [cv, g] = canvasOf(1024, 256);
+function treadTexture({ nosing, k = 1 }) {
+  const cv = makeCanvas(1024 * k, 256 * k), g = cv.getContext('2d');
+  g.scale(k, k);
   const q = rng(nosing ? 321 : 322);
   for (let s = 0; s < 2; s++) {
     const k = .94 + q() * .1;
@@ -98,12 +89,13 @@ function treadTexture({ nosing }) {
       g.fillRect(q() * 1024, 0, 6 + q() * 22, 3 + q() * 5);
     }
   }
-  return tiled(cv);
+  return canvasTexture(cv, { aniso: 8 });
 }
 
 // Riser: stone face darkened under the nosing, with grime at the foot and rain streaks.
-function riserTexture() {
-  const [cv, g] = canvasOf(1024, 96);
+function riserTexture(k = 1) {
+  const cv = makeCanvas(1024 * k, 96 * k), g = cv.getContext('2d');
+  g.scale(k, k);
   const q = rng(331);
   g.fillStyle = rgb(188, 174, 152);
   g.fillRect(0, 0, 1024, 96);
@@ -127,24 +119,24 @@ function riserTexture() {
   }
   g.fillStyle = 'rgba(56,50,42,.7)';
   for (const x of [0, 512]) g.fillRect(x - 2, 0, 4, 96);
-  return tiled(cv);
+  return canvasTexture(cv, { aniso: 8 });
 }
 
 // Soft dark band, opaque at v = 0 fading to clear at v = 1, for contact stains.
 function stainTexture() {
-  const [cv, g] = canvasOf(8, 64);
+  const cv = makeCanvas(8, 64), g = cv.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 0, 64);
   grad.addColorStop(0, 'rgba(28,24,20,.62)');
   grad.addColorStop(.4, 'rgba(28,24,20,.26)');
   grad.addColorStop(1, 'rgba(28,24,20,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 8, 64);
-  return tiled(cv, false);
+  return canvasTexture(cv, { repeat: false, aniso: 8 });
 }
 
 // Dark grey chippings with a ragged edge, cut out by alpha.
 function gravelTexture() {
-  const [cv, g] = canvasOf(128, 128);
+  const cv = makeCanvas(128, 128), g = cv.getContext('2d');
   const q = rng(341);
   for (let i = 0; i < 900; i++) {
     const a = q() * Math.PI * 2, d = Math.sqrt(q()) * 60 * (.85 + .2 * Math.sin(a * 5 + 1));
@@ -153,12 +145,12 @@ function gravelTexture() {
     g.fillStyle = `rgb(${k},${k - 2},${k - 8})`;
     g.fillRect(x, y, 2 + q() * 3, 2 + q() * 2.4);
   }
-  return tiled(cv, false);
+  return canvasTexture(cv, { repeat: false, aniso: 8 });
 }
 
 // Slotted steel drain cover, bars across the channel.
 function grateTexture() {
-  const [cv, g] = canvasOf(64, 64);
+  const cv = makeCanvas(64, 64), g = cv.getContext('2d');
   g.fillStyle = '#121211';
   g.fillRect(0, 0, 64, 64);
   for (let i = 0; i < 8; i++) {
@@ -168,11 +160,11 @@ function grateTexture() {
   g.fillStyle = '#5b5a55';
   g.fillRect(0, 0, 64, 3);
   g.fillRect(0, 61, 64, 3);
-  return tiled(cv);
+  return canvasTexture(cv, { aniso: 8 });
 }
 
 function coverTexture() {
-  const [cv, g] = canvasOf(128, 80);
+  const cv = makeCanvas(128, 80), g = cv.getContext('2d');
   g.fillStyle = '#ffd512';
   g.fillRect(0, 0, 128, 80);
   const q = rng(351);
@@ -183,7 +175,7 @@ function coverTexture() {
   g.strokeStyle = '#3a3118';
   g.lineWidth = 4;
   g.strokeRect(2, 2, 124, 76);
-  return tiled(cv, false);
+  return canvasTexture(cv, { repeat: false, aniso: 8 });
 }
 
 const noise2 = (u, v, s) => Math.sin(u * 1.7 / s + Math.sin(v * 1.3 / s)) * Math.sin(v * 2.1 / s - Math.sin(u * .9 / s));
@@ -317,16 +309,16 @@ export function court3Clumps(c, S) {
   return out;
 }
 
-export function buildCourt3Detail(c, S, tex) {
+export function buildCourt3Detail(c, S, tex, quality) {
   if (typeof document === 'undefined') return { meshes: [], obbs: [] };
-  const q = rng(4421);
+  const q = rng(4421), k = courtTexScale(quality);
   const top = c.v1 - c.v, hTop = FLOOR + S.rise * S.count;
   const treadD = (k) => top - S.platform - (S.count - k + 1) * S.tread;
   const toes = [c.v - (top - S.platform - S.count * S.tread) - .3, c.v + (top - S.platform - S.count * S.tread) + .3];
   const meshes = [];
 
   const std = (map, extra = {}) => new THREE.MeshStandardMaterial({ map, roughness: .9, color: '#f6ecdc', ...extra });
-  const paving = mesh(pavingGeometry(c, S, toes), new THREE.MeshStandardMaterial({ map: paverTexture(), color: '#fff1e0', vertexColors: true, roughness: .96 }), { name: 'court3-paving', cast: false });
+  const paving = mesh(pavingGeometry(c, S, toes), new THREE.MeshStandardMaterial({ map: paverTexture(k), color: '#fff1e0', vertexColors: true, roughness: .96 }), { name: 'court3-paving', cast: false });
   meshes.push(paving);
 
   const tread = new MeshBuilder(), platform = new MeshBuilder(), riser = new MeshBuilder(), stain = new MeshBuilder();
@@ -358,7 +350,7 @@ export function buildCourt3Detail(c, S, tex) {
     const ga = V(treadD(1) - .62), gb = V(treadD(1) - .34);
     flat(grate, c.u0, c.u1, Math.min(ga, gb), Math.max(ga, gb), FLOOR + .02, [[0, 0], [(c.u1 - c.u0) / .8, 0], [(c.u1 - c.u0) / .8, 1], [0, 1]]);
   }
-  // Yellow covers near the foot of the steps (positions estimated from the clip).
+  // Yellow covers near the foot of the steps (positions estimated from ground footage).
   for (const [u, v, w, h] of [[-23.5, 2.1, .8, .55], [-10.5, 1.9, .8, .55], [-17.5, -2.3, .8, .55]]) {
     flat(cover, u - w / 2, u + w / 2, v - h / 2, v + h / 2, FLOOR + .02, [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
@@ -393,9 +385,9 @@ export function buildCourt3Detail(c, S, tex) {
   }
 
   const lit = (b, map, name, extra) => { const g = b.build(); meshes.push(mesh(g, std(map, extra), { name, cast: false })); };
-  lit(tread, treadTexture({ nosing: true }), 'court3-treads', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  lit(platform, treadTexture({ nosing: false }), 'court3-platform', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  lit(riser, riserTexture(), 'court3-risers', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  lit(tread, treadTexture({ nosing: true, k }), 'court3-treads', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  lit(platform, treadTexture({ nosing: false, k }), 'court3-platform', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  lit(riser, riserTexture(k), 'court3-risers', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   lit(stain, stainTexture(), 'court3-stains', { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   lit(pocket, gravelTexture(), 'court3-gravel', { alphaTest: .35, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   lit(grate, grateTexture(), 'court3-drain', { roughness: .7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
@@ -403,8 +395,7 @@ export function buildCourt3Detail(c, S, tex) {
   meshes.push(mesh(leaf.build(), new THREE.MeshStandardMaterial({ color: '#8d8a3e', roughness: 1, side: THREE.DoubleSide }), { name: 'court3-leaves', cast: false }));
   meshes.push(mesh(leaf2.build(), new THREE.MeshStandardMaterial({ color: '#6e5832', roughness: 1, side: THREE.DoubleSide }), { name: 'court3-dry-leaves', cast: false }));
   meshes.push(mesh(mergeGeometries(stemParts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }), { name: 'court3-palm-stems', cast: false }));
-  const frondMat = new THREE.MeshStandardMaterial({ map: tex.frond, alphaTest: .31, side: THREE.DoubleSide, vertexColors: true, roughness: .75, envMapIntensity: .5 });
-  meshes.push(mesh(mergeGeometries(frondParts), frondMat, { name: 'court3-palm-fronds', cast: false }));
+  meshes.push(mesh(mergeGeometries(frondParts), frondMaterial(tex.frond), { name: 'court3-palm-fronds', cast: false }));
   return { meshes, obbs };
 }
 

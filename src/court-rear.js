@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { MeshBuilder, box, ringSolid } from './geometry.js';
 import { concreteMaterial, mesh } from './materials.js';
 import { rng } from './rng.js';
+import { blockToWorld } from './site.js';
 import {
   paverTexture, contactTexture, streakTexture, redPaintTexture, soilTexture,
-  contactQuad, contactRing, streakBand, blobQuad, decalMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
+  contactQuad, contactRing, streakBand, blobQuad, decalMaterial, frondMaterial, stemMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
 } from './court-weather.js';
 
-// Court numbering from the 17 December notes. Facing inward from the entrance,
+// Court numbering from the site notes. Facing inward from the entrance,
 // +v is left, so #2 (grey garden) is courts[3] and #5 (rear plaza) is courts[0].
 export const GREY_COURT = 3;
 export const REAR_COURT = 0;
@@ -30,7 +31,7 @@ export function rearPalmSpots(c) {
 // One large leafy tree beside the red band end, clear of the open middle.
 export const rearTreeSpot = (c) => ({ u: c.u0 + 4.2, v: c.v1 - 5.5 });
 
-export function buildRearCourt(B, tex) {
+export function buildRearCourt(B, tex, circles = []) {
   const c = B.courts[REAR_COURT];
   const group = new THREE.Group();
   group.name = 'rear-court';
@@ -66,6 +67,7 @@ export function buildRearCourt(B, tex) {
   }
   const tree = rearTreeSpot(c);
   ringSolid({ cx: tree.u, cz: tree.v, segments: 20, rIn: .85, rOut: 1.0, y0: .05, y1: .22, faces: 'oit' }, planters);
+  circles.push({ ...blockToWorld(tree.u, tree.v), r: 1.0 });
 
   const edges = [
     { axis: 'u', at: c.u0, sign: -1, start: c.v0, end: c.v1 },
@@ -97,7 +99,7 @@ export function buildRearCourt(B, tex) {
         const a = e.start + i * pitch + .18, b = e.start + (i + 1) * pitch - .18;
         // Pale running-bond railing above a grey slab-edge panel on every upper floor.
         openRail(e, a, b, y);
-        put(spandrel, e, a, b, y - .5, y + .23, -.04, -.0);
+        put(spandrel, e, a, b, y - .5, y + .23, -.04, 0);
       }
     }
   }
@@ -119,14 +121,12 @@ export function buildRearCourt(B, tex) {
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: paverMap, roughness: .93 }), { name: 'rear-court-paving', cast: false }));
   group.add(mesh(planters.build(), new THREE.MeshStandardMaterial({ map: redPaintTexture(4, [205, 100, 40]), roughness: .6 }), { name: 'rear-court-planters' }));
   group.add(mesh(soil.build(), new THREE.MeshStandardMaterial({ map: soilTexture(), roughness: 1 }), { name: 'rear-court-soil', cast: false }));
-  group.add(mesh(fronds.build(), new THREE.MeshStandardMaterial({
-    map: tex.frond, alphaTest: .31, side: THREE.DoubleSide, vertexColors: true, roughness: .75, envMapIntensity: .5,
-  }), { name: 'rear-court-plants', cast: false }));
-  group.add(mesh(stemGeometry(stems), new THREE.MeshStandardMaterial({ color: '#6c8548', side: THREE.DoubleSide, roughness: .85 }), { name: 'rear-court-stems', cast: false }));
+  group.add(mesh(fronds.build(), frondMaterial(tex.frond), { name: 'rear-court-plants', cast: false }));
+  group.add(mesh(stemGeometry(stems), stemMaterial(), { name: 'rear-court-stems', cast: false }));
   const add = (bld, color, name, paint = true) => group.add(mesh(bld.build(), concreteMaterial(tex, color, { paint }), { name }));
   add(spandrel, '#a3a7ad', 'rear-court-spandrels');
   add(band, '#a3162a', 'rear-court-red-band');
-  add(rails, '#e8e2d4', 'rear-court-brick-rails');
+  group.add(mesh(rails.build(), concreteMaterial(tex, '#e8e2d4', { paint: true }), { name: 'rear-court-brick-rails', cast: false }));
   const decals = (bld, map, name, alphaMap = null) => {
     const m = mesh(bld.build(), decalMaterial(map, alphaMap ? { alphaMap, color: '#241c16', opacity: .5 } : {}), { name, cast: false, receive: false });
     m.renderOrder = 2;

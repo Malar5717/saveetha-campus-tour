@@ -3,6 +3,7 @@ import { MeshBuilder, box } from './geometry.js';
 import { concreteMaterial, groundShade, mesh } from './materials.js';
 import { rng } from './rng.js';
 import { courtTextures } from './court-textures.js';
+import { decalMaterial } from './court-weather.js';
 import { LeafBuilder, poinsettia } from './court-plants.js';
 
 // Two small open light wells between the middle row and the front court (#6 left,
@@ -25,16 +26,10 @@ function wallDecal(builder, axis, at, n, t0, t1, y0, y1, uvLen, off = .012) {
   builder.quad([p(t0, y0), p(t1, y0), p(t1, y1), p(t0, y1)], normal, [[0, 0], [len, 0], [len, 1], [0, 1]]);
 }
 
-function decalMaterial(map, extra = {}) {
-  return new THREE.MeshStandardMaterial({
-    map, transparent: true, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...extra,
-  });
-}
-
-export function buildSmallCourts(B, tex) {
+export function buildSmallCourts(B, tex, quality) {
   const group = new THREE.Group();
   group.name = 'small-courts';
-  const H = B.height, T = .3, ct = courtTextures();
+  const H = B.height, T = .3, ct = courtTextures(quality);
   const wall = new MeshBuilder(), trim = new MeshBuilder(), glass = new MeshBuilder();
   const frame = new MeshBuilder(), grate = new MeshBuilder(), paving = new MeshBuilder(), slots = new MeshBuilder();
   const kerb = new MeshBuilder(), pipe = new MeshBuilder(), col = new MeshBuilder(), recess = new MeshBuilder();
@@ -145,8 +140,8 @@ export function buildSmallCourts(B, tex) {
     ? { map: ct.grate, alphaTest: .4, side: THREE.DoubleSide, roughness: .55, metalness: .25 }
     : { color: '#2a211c', roughness: .8 }), { name: 'small-court-grates', cast: false }));
   if (ct) {
-    group.add(mesh(damp.build(), decalMaterial(ct.damp), { name: 'small-court-damp', cast: false, receive: false }));
-    group.add(mesh(streaks.build(), decalMaterial(ct.streaks), { name: 'small-court-streaks', cast: false, receive: false }));
+    group.add(mesh(damp.build(), decalMaterial(ct.damp, { lit: true }), { name: 'small-court-damp', cast: false, receive: false }));
+    group.add(mesh(streaks.build(), decalMaterial(ct.streaks, { lit: true }), { name: 'small-court-streaks', cast: false, receive: false }));
   }
   if (pots.length) group.add(...potGroup(pots, tex, ct));
   return group;

@@ -6,7 +6,7 @@ import { GREY_COURT, REAR_COURT, buildRearCourt } from './court-rear.js';
 import { rng } from './rng.js';
 import {
   paverTexture, contactTexture, streakTexture, redPaintTexture, carvedStoneTextures, soilTexture,
-  contactQuad, contactRing, streakBand, blobQuad, decalMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
+  contactQuad, contactRing, streakBand, blobQuad, decalMaterial, frondMaterial, stemMaterial, FrondBuilder, arecaClump, broadleafClump, stemGeometry,
 } from './court-weather.js';
 import { courtTextures, CELL } from './court-textures.js';
 import { LeafBuilder } from './court-plants.js';
@@ -16,7 +16,7 @@ const HUT_COURT = 1;
 
 // Recessed corridors give the court-facing elevations a physical gallery depth.
 // Their exact circuit is inferred from the views in the courtyard tour.
-export function buildCourtyards(B, tex, circles) {
+export function buildCourtyards(B, tex, circles, quality) {
   const group = new THREE.Group();
   group.name = 'court-galleries';
   const structure = new MeshBuilder(), orange = new MeshBuilder();
@@ -27,7 +27,7 @@ export function buildCourtyards(B, tex, circles) {
   const contact = new MeshBuilder(), pools = new MeshBuilder(), streaks = new MeshBuilder(), fronds = new FrondBuilder(), stems = [];
   const paving = new MeshBuilder(), brick = new MeshBuilder(), band = new MeshBuilder();
   const battens = new MeshBuilder(), equipment = new MeshBuilder(), vents = new MeshBuilder();
-  const edging = new MeshBuilder(), granite = new MeshBuilder(), tufts = new LeafBuilder(), ct = courtTextures(), tr = rng(47);
+  const edging = new MeshBuilder(), granite = new MeshBuilder(), tufts = new LeafBuilder(), ct = courtTextures(quality), tr = rng(47);
   const put = (builder, edge, t0, t1, y0, y1, d0, d1, opts) => {
     const {axis, at, sign} = edge;
     const a = at + sign*d0, b = at + sign*d1;
@@ -41,7 +41,7 @@ export function buildCourtyards(B, tex, circles) {
     if (ci === 4) {
       box(paving, c.u0, c.u1, .05, .064, c.v0, c.v1, { faces: 't', su: 4.6 });
     }
-    // Full-height magenta band on the far wall of the orange court (u4 photo).
+    // Full-height magenta band on the far wall of the orange court (reference photo).
     if (ci === 4) box(band, c.u0 - .04, c.u0, 0, B.height, c.v - 2.6, c.v + 2.6, { faces: 'ewns' });
     const edges = [
       {axis:'u',at:c.u0,sign:-1,start:c.v0,end:c.v1},
@@ -133,7 +133,7 @@ export function buildCourtyards(B, tex, circles) {
       bed(coping,.44,.48,.53,1.0);
       bed(soil,.32,.53,.54,1.08,{su:1.2});
       contactRing(contact,{u0:c.u0+1,u1:c.u1-1,v0:w-.42,v1:w+.42},.45,.068);
-      // Areca palms and broad-leaf plants alternate along the bed, as in the 15 December views.
+      // Areca palms and broad-leaf plants alternate along the bed, as in the ground photos.
       const r=rng(Math.round(w*10));
       for (let u=c.u0+1.6;u<c.u1-1.2;u+=1.3+r()*.5) {
         const z=w+(r()-.5)*.16;
@@ -244,15 +244,13 @@ export function buildCourtyards(B, tex, circles) {
   group.add(mesh(soil.build(), new THREE.MeshStandardMaterial({ map: soilTexture(), roughness: 1 }), { name: 'court-soil', cast: false }));
   add(fascia,'#777f87','grey-gallery-fronts');
   add(bars,'#e0ddd2','gallery-staggered-rails');
-  const carved = carvedStoneTextures();
+  const carved = carvedStoneTextures(9, quality);
   group.add(mesh(stone.build(), new THREE.MeshStandardMaterial({ map: carved.map, bumpMap: carved.bump, bumpScale: 1.4, roughness: .92 }), { name: 'court-sandstone' }));
   group.add(mesh(greyPaving.build(), new THREE.MeshStandardMaterial({
     map: paverTexture({ seed: 21, base: [240, 208, 192], tone: .05, dirt: .1, joint: '#b4a498', jointDirt: .12 }), roughness: .94,
   }), { name: 'grey-court-paving', cast: false }));
-  group.add(mesh(fronds.build(), new THREE.MeshStandardMaterial({
-    map: tex.frond, alphaTest: .31, side: THREE.DoubleSide, vertexColors: true, roughness: .75, envMapIntensity: .5,
-  }), { name: 'court-bed-plants', cast: false }));
-  group.add(mesh(stemGeometry(stems), new THREE.MeshStandardMaterial({ color: '#6c8548', side: THREE.DoubleSide, roughness: .85 }), { name: 'court-bed-stems', cast: false }));
+  group.add(mesh(fronds.build(), frondMaterial(tex.frond), { name: 'court-bed-plants', cast: false }));
+  group.add(mesh(stemGeometry(stems), stemMaterial(), { name: 'court-bed-stems', cast: false }));
   const decals = (b, map, name, order, alphaMap = null) => {
     const m = mesh(b.build(), decalMaterial(map, alphaMap ? { alphaMap, color: '#241c16', opacity: .5 } : {}), { name, cast: false, receive: false });
     m.renderOrder = order;
@@ -270,6 +268,6 @@ export function buildCourtyards(B, tex, circles) {
   group.add(mesh(battens.build(),new THREE.MeshBasicMaterial({color:'#fff9e6'}),{
     name:'gallery-ceiling-lights',cast:false,receive:false
   }));
-  for (const m of [...buildRearCourt(B, tex).children]) group.add(m);
+  for (const m of [...buildRearCourt(B, tex, circles).children]) group.add(m);
   return group;
 }

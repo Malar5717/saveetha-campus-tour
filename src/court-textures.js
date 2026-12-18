@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng } from './rng.js';
 import { valueNoise, makeCanvas, canvasTexture, cutout } from './textures.js';
+import { courtTexScale } from './quality.js';
 
 // Canvas textures for the small wells (#6, #7) and the orange court (#1). They
 // are built on first use, once per page, and only where a document exists.
@@ -30,8 +31,8 @@ function pixelMap(w, h, fn) {
 const rgb = (c, k = 1) => `rgb(${c.map((v) => Math.max(0, Math.min(255, Math.round(v * k)))).join(',')})`;
 
 // Roughcast slate-blue paint: fine grain, soft blotches, a few trowel marks.
-function slateWall() {
-  const S = 512, n1 = valueNoise(301), n2 = valueNoise(307), n3 = valueNoise(311);
+function slateWall(k) {
+  const S = 512 * k, n1 = valueNoise(301), n2 = valueNoise(307), n3 = valueNoise(311);
   const heights = new Float32Array(S * S);
   const map = pixelMap(S, S, (u, v, o, x, y) => {
     const blotch = fbm(n1, u, v, 3, 3, 4), grain = n2(u * 160, v * 160, 160, 160), fine = fbm(n2, u, v, 48, 48, 2);
@@ -42,7 +43,7 @@ function slateWall() {
     heights[y * S + x] = .5 + (grain - .5) * .55 + (fine - .5) * .3;
   });
   const bump = pixelMap(S, S, (u, v, o, x, y) => { o[0] = o[1] = o[2] = Math.max(0, Math.min(1, heights[y * S + x])) * 255; });
-  return { map: canvasTexture(map), bump: canvasTexture(bump, { srgb: false }) };
+  return { map: canvasTexture(map), bump: k === 1 ? canvasTexture(bump, { srgb: false }) : null };
 }
 
 // Dark rising damp with a ragged salt tide line. Used on a decal strip.
@@ -117,7 +118,7 @@ function paverPath(ctx, x, y, w, h, dog) {
 
 // Pavers with a tone of their own each, sand-and-dirt joints, algae in a few
 // joints and soft stains across the tile. Returns colour and bump maps.
-function pavers({ size = 1024, cols, rows, dog, base, seed, joint = [112, 102, 86], stain = .2, spread: tones }) {
+function pavers({ k = 1, size = 1024 * k, cols, rows, dog, base, seed, joint = [112, 102, 86], stain = .2, spread: tones }) {
   const c = makeCanvas(size, size), ctx = c.getContext('2d'), h = makeCanvas(size, size), hx = h.getContext('2d'), r = rng(seed);
   const cw = size / cols, ch = size / rows, spread = tones ?? (dog ? .22 : .14);
   ctx.fillStyle = rgb(joint, .8); ctx.fillRect(0, 0, size, size);
@@ -156,12 +157,12 @@ function pavers({ size = 1024, cols, rows, dog, base, seed, joint = [112, 102, 8
     d[i] *= s; d[i + 1] *= s * (1 - Math.max(0, m - .62) * .1); d[i + 2] *= s * (1 - Math.max(0, m - .5) * .12);
   }
   ctx.putImageData(img, 0, 0);
-  return { map: canvasTexture(c), bump: canvasTexture(h, { srgb: false }) };
+  return { map: canvasTexture(c), bump: k === 1 ? canvasTexture(h, { srgb: false }) : null };
 }
 
 // Fine, evenly mown grass: soft patches, no visible blades.
-function lawn() {
-  const S = 512, n = valueNoise(383), n2 = valueNoise(389);
+function lawn(k) {
+  const S = 512 * k, n = valueNoise(383), n2 = valueNoise(389);
   const map = pixelMap(S, S, (u, v, o) => {
     const patch = fbm(n, u, v, 3, 3, 4), fine = n2(u * 220, v * 220, 220, 220), mid = fbm(n2, u, v, 40, 40, 2);
     const L = .9 + (patch - .5) * .22 + (fine - .5) * .16 + (mid - .5) * .1;
@@ -171,8 +172,8 @@ function lawn() {
 }
 
 // Orange painted brick in running bond with pale mortar, for the tree rings.
-function brickRing() {
-  const S = 512, cols = 8, rows = 8, cw = S / cols, ch = S / rows, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = rng(359);
+function brickRing(k) {
+  const S = 512 * k, cols = 8, rows = 8, cw = S / cols, ch = S / rows, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = rng(359);
   const bump = makeCanvas(S, S), bx = bump.getContext('2d');
   ctx.fillStyle = '#c9bfae'; ctx.fillRect(0, 0, S, S);
   bx.fillStyle = '#202020'; bx.fillRect(0, 0, S, S);
@@ -190,7 +191,7 @@ function brickRing() {
     d[i] *= s; d[i + 1] *= s; d[i + 2] *= s;
   }
   ctx.putImageData(img, 0, 0);
-  return { map: canvasTexture(c), bump: canvasTexture(bump, { srgb: false }) };
+  return { map: canvasTexture(c), bump: k === 1 ? canvasTexture(bump, { srgb: false }) : null };
 }
 
 // Atlas of 4x2 cells, each leaf pointing up from the bottom edge of its cell.
@@ -264,13 +265,14 @@ function plantAtlas() {
   return cutout(c, .4);
 }
 
-export function courtTextures() {
+export function courtTextures(q) {
   if (cache || typeof document === 'undefined') return cache;
+  const k = courtTexScale(q);
   cache = {
-    wall: slateWall(), damp: dampStrip(), streaks: streaks(), grate: grate(), atlas: plantAtlas(), brick: brickRing(),
-    wellPavers: pavers({ cols: 12, rows: 24, dog: true, base: [212, 200, 178], seed: 371, joint: [146, 134, 116] }),
-    courtPavers: pavers({ cols: 20, rows: 40, dog: false, base: [228, 218, 196], seed: 379, joint: [186, 176, 156], stain: .07, spread: .07 }),
-    lawn: lawn(),
+    wall: slateWall(k), damp: dampStrip(), streaks: streaks(), grate: grate(), atlas: plantAtlas(), brick: brickRing(k),
+    wellPavers: pavers({ k, cols: 12, rows: 24, dog: true, base: [212, 200, 178], seed: 371, joint: [146, 134, 116] }),
+    courtPavers: pavers({ k, cols: 20, rows: 40, dog: false, base: [228, 218, 196], seed: 379, joint: [186, 176, 156], stain: .07, spread: .07 }),
+    lawn: lawn(k),
   };
   return cache;
 }

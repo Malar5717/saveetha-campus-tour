@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBuilder } from './geometry.js';
 import { rng, makeCanvas, canvasTexture } from './textures.js';
 import { drawGlyphs } from './court-glyphs.js';
+import { courtTexScale } from './quality.js';
 
 // Shared weathering and planting helpers for the grey garden (#2) and the rear plaza (#5).
 // Every texture is drawn once on a canvas, so tests without a DOM get null maps.
@@ -114,16 +115,18 @@ export function redPaintTexture(seed = 3, base = [196, 26, 44]) {
   return canvasTexture(c, { aniso: 4 });
 }
 
-// Sandstone for the tapered planter with the Egyptian hieroglyphs seen in the 15 December photo,
-// drawn as vector glyphs (see court-glyphs.js). Returns the colour map and a matching bump map.
-export function carvedStoneTextures(seed = 9) {
+// Sandstone for the tapered planter with the Egyptian hieroglyphs, drawn as vector glyphs
+// (see court-glyphs.js). Returns the colour map and a matching bump map. Low quality
+// halves the size and skips the bump map.
+export function carvedStoneTextures(seed = 9, q) {
   if (!hasDom()) return { map: null, bump: null };
-  const W = 1536, H = 1152, r = rng(seed);
-  const map = makeCanvas(W, H), bump = makeCanvas(W, H), g = map.getContext('2d'), b = bump.getContext('2d');
+  const k = courtTexScale(q), W = 1536, H = 1152, r = rng(seed);
+  const map = makeCanvas(W * k, H * k), bump = k === 1 ? makeCanvas(W, H) : null, g = map.getContext('2d'), b = bump?.getContext('2d');
+  g.scale(k, k);
   const sand = g.createLinearGradient(0, 0, 0, H);
   sand.addColorStop(0, '#c6a56f'); sand.addColorStop(1, '#a98456');
   g.fillStyle = sand; g.fillRect(0, 0, W, H);
-  b.fillStyle = '#b4b4b4'; b.fillRect(0, 0, W, H);
+  if (b) { b.fillStyle = '#b4b4b4'; b.fillRect(0, 0, W, H); }
   for (let i = 0; i < 9000; i++) {
     g.fillStyle = r() < .5 ? 'rgba(110,78,46,.09)' : 'rgba(255,236,196,.08)';
     g.fillRect(r() * W, r() * H, 1 + r() * 4, 1 + r() * 3);
@@ -143,12 +146,12 @@ export function carvedStoneTextures(seed = 9) {
   g.fillStyle = 'rgba(70,48,30,.5)'; g.fillRect(0, H * .32, W, 3);
   g.fillStyle = 'rgba(255,236,196,.25)'; g.fillRect(0, H * .32 + 3, W, 2);
   drawGlyphs(g, W, H, '#241a12', rng(seed + 1));
-  drawGlyphs(b, W, H, '#3c3c3c', rng(seed + 1), { stains: false });
+  if (b) drawGlyphs(b, W, H, '#3c3c3c', rng(seed + 1), { stains: false });
   // Worn ink: scatter pale specks over the carving.
   for (let i = 0; i < 6000; i++) { g.fillStyle = 'rgba(190,150,100,.35)'; g.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); }
   return {
     map: canvasTexture(map, { repeat: false, aniso: 8 }),
-    bump: canvasTexture(bump, { srgb: false, repeat: false, aniso: 8 }),
+    bump: bump && canvasTexture(bump, { srgb: false, repeat: false, aniso: 8 }),
   };
 }
 
@@ -196,13 +199,25 @@ export function blobQuad(b, x, z, s, y = .068) {
   b.quad([p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], new THREE.Vector3(0, 1, 0), [[0, 0], [1, 0], [1, 1], [0, 1]]);
 }
 
-// Decal material that sits over a lit surface without writing depth.
-export function decalMaterial(map, { opacity = 1, color = '#ffffff', alphaMap = null } = {}) {
-  return new THREE.MeshBasicMaterial({
-    map, alphaMap, color, transparent: true, opacity, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
-  });
+// Decal material that sits over a surface without writing depth. Unlit by default; lit decals
+// take the court lighting and sit closer to the surface.
+export function decalMaterial(map, { opacity = 1, color = '#ffffff', alphaMap = null, lit = false } = {}) {
+  const shared = { map, alphaMap, color, transparent: true, opacity, depthWrite: false, polygonOffset: true };
+  return lit
+    ? new THREE.MeshStandardMaterial({ ...shared, roughness: .9, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    : new THREE.MeshBasicMaterial({ ...shared, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
 }
+
+// One alpha-cut frond material and one stem material for every court plant mesh.
+const frondMaterials = new Map();
+export function frondMaterial(map) {
+  if (!frondMaterials.has(map)) {
+    frondMaterials.set(map, new THREE.MeshStandardMaterial({ map, alphaTest: .31, side: THREE.DoubleSide, vertexColors: true, roughness: .75, envMapIntensity: .5 }));
+  }
+  return frondMaterials.get(map);
+}
+let stemMat = null;
+export const stemMaterial = () => (stemMat ??= new THREE.MeshStandardMaterial({ color: '#6c8548', side: THREE.DoubleSide, roughness: .85 }));
 
 // Ribbon geometry with vertex colours, for fronds.
 export class FrondBuilder {

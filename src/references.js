@@ -4,7 +4,7 @@
   const photos = {
     classroom:[['vlog-research/sec-youtube/frames/QW2qcydUQK4_81.jpg','Classroom fittings and seating','QW2qcydUQK4',81]],
     lab:[['vlog-research/sec-youtube/frames/QW2qcydUQK4_65.jpg','Computer desks and displays','QW2qcydUQK4',65],['vlog-research/sec-youtube/frames/QW2qcydUQK4_69.jpg','Lab layout','QW2qcydUQK4',69]],
-    upperGallery:[['VOb93X4tP20_0120_grey-wing-court.jpg','Open gallery and rear plaza'],['VOb93X4tP20_0148_court-arbor-corridor.jpg','Court-facing passage']],
+    upperGallery:[['VOb93X4tP20_0120_grey-wing-court.jpg','Open gallery - Court number unverified']],
     block: [
       ['round2/files/curved-college/R01-front-close-palms.jpg','Curved glazing, columns and palms'],
       ['round2/files/curved-college/R04-drone-roof-pond-wide.jpg','Roof outline, courtyards and pond'],
@@ -12,7 +12,7 @@
     entrance: [['YumWrTOYGYM_0160_lobby-entrance.jpg','Steps, handrails and glass doors'],['VOb93X4tP20_0220_entrance-porch.jpg','Centres of Excellence board and portico']],
     lobby: [['YumWrTOYGYM_0200_lobby-inside.jpg','Lobby finishes, seating and banner'],['YumWrTOYGYM_0160_lobby-entrance.jpg','Entrance glazing and threshold']],
     rearCourt: [['VOb93X4tP20_0120_grey-wing-court.jpg','Grey galleries and brick-pattern railings · Court number unverified']],
-    greyCourt: [['VOb93X4tP20_0148_court-arbor-corridor.jpg','Planted beds and hallway']],
+    greyCourt: [],
     orangeCourt: [['VOb93X4tP20_0170_orange-court.jpg','Orange walls and palms'],['curved-review/VOb93X4tP20-161.jpg','Circular red planting beds']],
     wing: [['YumWrTOYGYM_0862_inner-court-wings.jpg','Rectangular wing and open floors'],['round2/files/curved-college/R04-drone-roof-pond-wide.jpg','Roof and wing arrangement']],
     secGate: [['curved-review/college-gate.jpg','Confirmed entrance · pillars, grille and booth','VOb93X4tP20',3],['VOb93X4tP20_0008_side-gate-lodge.jpg','Gate leaves and boundary wall']],
@@ -47,7 +47,7 @@
     ['vlog-research/sec-reels/fb_cover_glassblock.jpg','College cover photo · curtains, round columns and orange end wall']);
   photos.drive.push(['ALlQaSZVbis_0165_curved-block-palms.jpg','Royal palm trunks and clipped planting at the forecourt','ALlQaSZVbis',165]);
   photos.drive.push(['VOb93X4tP20_0316_palm-road-buses.jpg','Smooth drive, planted verges and yellow buses','VOb93X4tP20',316]);
-  photos.upperGallery.push(['vlog-research/sec-youtube/frames/QW2qcydUQK4_61.jpg','Staggered railing bars, grey fascia and planted court','QW2qcydUQK4',61]);
+  photos.wing.push(['VOb93X4tP20_0148_court-arbor-corridor.jpg','Court 4 - Passage beside the vine-covered seats']);
   photos.wing.unshift(
     ['vlog-research/sec-youtube/frames/-4wFy9ub8e8_20.jpg','Opposite angle · open courts and pond','-4wFy9ub8e8',20]);
   photos.secFood.unshift(
@@ -107,7 +107,7 @@
     both:'The aerial and plan help locate buildings. The plan includes historical labels.',
     classroom:'The classroom location and furniture arrangement are estimates.',
     lab:'The computer lab location and layout are estimates.',
-    upperGallery:'The footage shows the gallery overlooking the rear plaza. The route between floors is unverified.',
+    upperGallery:'The model places the gallery above the rear plaza. The route between floors is unverified.',
     entrance:'The steps and side ramp are visible in the entrance footage. Their dimensions are estimated.',
     secGate:'Entrance confirmed by you. The distance and opening angle are estimates.',
     canteenPath:'Bench design confirmed by you. The number and spacing are estimates.',
@@ -115,7 +115,7 @@
     treeCanteen:'The red seats around trees identify Tree Canteen. The 2021 GPS stamp conflicts with the pond-side aerial. Exact location unverified.',
     lobby:'Reception faces the entrance. Trophy displays flank the hall and the linked seats follow the glass. Distances and routes to classrooms, the lab and upstairs remain unverified.',
     orangeCourt:'Which roof opening corresponds to this court remains uncertain.',
-    greyCourt:'Court 2. Which roof opening corresponds to it remains uncertain.',
+    greyCourt:'Court 2. The square tree seat and corner beds follow campus photos. Dimensions are estimates.',
     rearCourt:'Court 5, modelled from one ground photo. Paving, planters and the red band follow that photo. Heights and spacing are estimates.',
     hostelFood:'Individual shop positions are unverified.',
     solai:'The location of this hall is unverified.'

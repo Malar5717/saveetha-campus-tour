@@ -9,6 +9,7 @@ import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
+import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
 import { treePoint, inFoodSite } from '../src/food-sites.js';
@@ -247,7 +248,8 @@ test('college interior stops open at ground level in their intended rooms', () =
   });
   assert.equal(radii.size, 4);
   assert.ok(Math.abs(Math.max(...radii) - bed.r) < .001);
-  assert.equal(beds.length,3*(BLOCK.courts.length-3));
+  // Three raised beds in each of the two gardens, plus the rear plaza tree ring.
+  assert.equal(beds.length,3*(BLOCK.courts.length-3)+1);
   for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[3]],['rearCourt',BLOCK.courts[0]]]) {
     const s=SPAWN[key], p=worldToBlock(s.x,s.z);
     assert.ok(VIEWS[key].walkFirst);
@@ -591,6 +593,35 @@ test('canStand accepts open ground and rejects colliders, the outer edge and roo
   const z = RING.rWall + 0.1;
   assert.equal(canStand(0, z, 0.42, { circles: [], boxes: [], bound: BOUND }), true);
   assert.equal(canStand(0, z, 0, { circles: [], boxes: [], bound: BOUND }), false);
+});
+
+test('hut aisles stay open and seat edges block walking at every detail level', () => {
+  const tex = { paint: { map: null, bump: null }, leaves: null };
+  const counts = [];
+  for (const override of ['low', 'mid', 'high']) {
+    const { group, colliders } = buildMiddleCourts(tex, pickQuality({ override }));
+    const world = { ...colliders, boxes: [] };
+    counts.push(group.getObjectByName('court4-hut-leaves').geometry.attributes.position.count);
+    const seats = group.getObjectByName('court4-hut-seat-slabs').geometry.attributes.position;
+    for (const { u, v } of middleCourtHuts()) {
+      for (const side of [-1, 1]) {
+        const start = blockToWorld(u - side * 3.5, v);
+        const end = blockToWorld(u + side * 3.5, v);
+        move(start, end.x - start.x, end.z - start.z, .3, world);
+        assert.ok(Math.hypot(start.x - end.x, start.z - end.z) < 1e-6);
+        // Approach the outer edge of the first slab from the side passage.
+        let edge = 0;
+        for (let i = 0; i < seats.count; i++) {
+          const offset = side * (seats.getZ(i) - v);
+          if (Math.abs(seats.getX(i) - u) < 3 && offset < 3) edge = Math.max(edge, offset);
+        }
+        const p = blockToWorld(u - 2, v + side * (edge + .28));
+        resolve(p, .3, world);
+        assert.ok(Math.abs(worldToBlock(p.x, p.z).v - v - side * (edge + .3)) < 1e-5);
+      }
+    }
+  }
+  assert.ok(counts[0] < counts[1] && counts[1] < counts[2]);
 });
 
 test('court 3 steps rise to the platform on both sides', async () => {

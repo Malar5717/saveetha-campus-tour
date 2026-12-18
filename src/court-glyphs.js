@@ -1,8 +1,10 @@
+import { rng } from './rng.js';
+
 // Vector hieroglyphs for the tapered sandstone planter in court #2. Each glyph is a
-// silhouette drawn with path commands in a unit box (-.5..+.5), then placed where the
-// user's 15 December photo shows it. Placement coordinates are photo pixels of the
-// planter face (see FACE), rectified to the texture; identities are read by eye, so
-// small glyphs may differ from the carving.
+// silhouette drawn with path commands in a unit box (-.5..+.5), then placed where a ground
+// photo shows it. Placement coordinates are photo pixels of the planter face (see FACE),
+// rectified to the texture; identities are read by eye, so small glyphs may differ from the
+// carving.
 
 // Face outline in photo pixels: left edge x at the top row, slant per pixel of height, size.
 const FACE = { top: 2630, bottom: 3930, xl: 300, xr: 1720, slant: .17 };
@@ -211,7 +213,7 @@ export function drawGlyphs(g, W, H, ink, rngFn, { stains = true } = {}) {
   }
   // The right-hand and lower columns are read less clearly, so empty grid cells take a
   // glyph from the common set. Placement stays on the carving's 11 by 12 grid.
-  const fill = rng2(77), cols = 11, rows = 12;
+  const fill = rng(77), cols = 11, rows = 12;
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     const u = (i + .5) / cols, v = (j + .5) / rows;
     if (list.some(([, pu, pv]) => Math.abs(pu - u) < .5 / cols && Math.abs(pv - v) < .5 / rows)) continue;
@@ -232,9 +234,4 @@ export function drawGlyphs(g, W, H, ink, rngFn, { stains = true } = {}) {
     draw(g, W);
     g.restore();
   }
-}
-
-function rng2(seed) {
-  let s = seed >>> 0;
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }

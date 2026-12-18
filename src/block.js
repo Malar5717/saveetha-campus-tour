@@ -87,7 +87,7 @@ export function blockColliders() {
   return { obbs, circles };
 }
 
-export function buildBlock(tex) {
+export function buildBlock(tex, quality) {
   const B = BLOCK;
   const H = B.height;
   const group = new THREE.Group();
@@ -129,9 +129,9 @@ export function buildBlock(tex) {
   }
 
   const beds=[];
-  group.add(buildCourtyards(B, tex, beds));
-  group.add(buildSmallCourts(B, tex));
-  const middle = buildMiddleCourts(tex);
+  group.add(buildCourtyards(B, tex, beds, quality));
+  group.add(buildSmallCourts(B, tex, quality));
+  const middle = buildMiddleCourts(tex, quality);
   group.add(middle.group);
   const drum = buildDrum(B.drum, H, tex, roof);
   panels.push(...drum.panels);

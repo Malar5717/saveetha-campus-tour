@@ -116,7 +116,7 @@ function boot() {
   const campusStart = scene.children.length;
   const ring = buildRing(tex);
   scene.add(ring.group);
-  const block = buildBlock(tex);
+  const block = buildBlock(tex, q);
   scene.add(block.group);
   scene.add(block.interior);
   const ahs = buildAhs(scene, tex);
