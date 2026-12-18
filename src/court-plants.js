@@ -65,9 +65,9 @@ export function stem(builder, pts, r0, r1) {
 // along the upper half and a drooping rosette of bracts at each top. Every
 // plant draws from the seeded generator, so no two are alike.
 export function poinsettia(leaves, bracts, stems, x, y, z, r, s = 1) {
-  const n = 2 + Math.floor(r() * 3), main = r() < .72 ? CELL.bract : CELL.pink;
+  const n = 1 + Math.floor(r() * 3), main = r() < .72 ? CELL.bract : CELL.pink;
   for (let k = 0; k < n; k++) {
-    const a0 = r() * 6.283, lean = .03 + r() * .09, h = (.3 + r() * .32) * s, lx = Math.cos(a0) * lean, lz = Math.sin(a0) * lean;
+    const a0 = r() * 6.283, lean = .03 + r() * .1, h = (.5 + r() * .4) * s, lx = Math.cos(a0) * lean, lz = Math.sin(a0) * lean;
     const base = new THREE.Vector3(x + (r() - .5) * .03, y, z + (r() - .5) * .03);
     const path = [0, .35, .7, 1].map((t) => new THREE.Vector3(base.x + lx * t * t * 3 + (r() - .5) * .006, base.y + h * t, base.z + lz * t * t * 3 + (r() - .5) * .006));
     stem(stems, path, .004, .0028);
@@ -76,16 +76,16 @@ export function poinsettia(leaves, bracts, stems, x, y, z, r, s = 1) {
       const p = path[Math.min(3, Math.floor(t * 3))].clone().lerp(path[Math.min(3, Math.floor(t * 3) + 1)], t * 3 % 1);
       leaves.card({ x: p.x, y: p.y, z: p.z, az, len, wid: len * (.5 + r() * .15), pitch: .35 + r() * .4, droop: .6 + r() * .6, roll: (r() - .5) * .8, cell: r() < .25 ? CELL.bronze : CELL.leaf, tint: [.9 + r() * .15, .9 + r() * .15, .9], base: .6 });
     };
-    const lc = 2 + Math.floor(r() * 3);
-    for (let i = 0; i < lc; i++) leafAt(.3 + (i / lc) * .6 + r() * .08, a0 + i * 2.4 + r(), (.09 + r() * .05) * s);
-    const nb = 9 + Math.floor(r() * 4), cell = main;
+    const lc = 2 + Math.floor(r() * 2);
+    for (let i = 0; i < lc; i++) leafAt(.45 + (i / lc) * .45 + r() * .08, a0 + i * 2.4 + r(), (.09 + r() * .05) * s);
+    const nb = 6 + Math.floor(r() * 3), cell = main;
     for (let i = 0; i < nb; i++) {
-      const outer = i < nb - 4, az = a0 + i * 6.283 / nb + (r() - .5) * .5, len = (outer ? .12 + r() * .06 : .08 + r() * .04) * s;
+      const outer = i < nb - 2, az = a0 + i * 6.283 / nb + (r() - .5) * .5, len = (outer ? .12 + r() * .06 : .08 + r() * .04) * s;
       bracts.card({
         x: top.x, y: top.y - (outer ? .005 : 0), z: top.z, az, len, wid: len * (.62 + r() * .16), pitch: outer ? .3 + r() * .3 : .9 + r() * .3,
         droop: outer ? .5 + r() * .8 : .2, roll: (r() - .5) * .7, cell: r() < .12 ? (cell === CELL.bract ? CELL.pink : CELL.bract) : cell, tint: [1.05 + r() * .12, .95 + r() * .12, .98 + r() * .1], base: .8,
       });
     }
-    for (let i = 0; i < 3; i++) leaves.card({ x: top.x, y: top.y - .035, z: top.z, az: a0 + i * 2.1 + r(), len: (.09 + r() * .04) * s, wid: .06 * s, pitch: .2, droop: .7, roll: (r() - .5) * .6, cell: CELL.leaf, base: .6, tint: [.95, .95, .9] });
+    for (let i = 0; i < 2; i++) leaves.card({ x: top.x, y: top.y - .035, z: top.z, az: a0 + i * 2.1 + r(), len: (.09 + r() * .04) * s, wid: .06 * s, pitch: .2, droop: .7, roll: (r() - .5) * .6, cell: CELL.leaf, base: .6, tint: [.95, .95, .9] });
   }
 }

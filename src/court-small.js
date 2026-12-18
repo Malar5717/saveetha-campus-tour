@@ -110,7 +110,7 @@ export function buildSmallCourts(B, tex) {
     // Rough square ring of one to three rows following the kerb, a few loose pots
     // inside and a gap in the middle. About 80 pots, positions seeded and jittered.
     const r = rng(46), inner = [c.u0 + g + kb + .35, c.u1 - g - kb - .35, c.v0 + g + kb + .35, c.v1 - g - kb - .35];
-    for (const [inset, skip] of [[0, .05], [.45, .15]]) {
+    for (const [inset, skip] of [[0, .04], [.42, .38]]) {
       const x0 = inner[0] + inset, x1 = inner[1] - inset, z0 = inner[2] + inset, z1 = inner[3] - inset;
       const side = (ax, az, bx, bz) => {
         const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / .4);
@@ -122,7 +122,6 @@ export function buildSmallCourts(B, tex) {
       };
       side(x0, z0, x1, z0); side(x1, z0, x1, z1); side(x1, z1, x0, z1); side(x0, z1, x0, z0);
     }
-    for (let i = 0; i < 3; i++) pots.push({ u: c.u0 + 2 + r() * 2, v: c.v0 + 2 + r() * 2, s: .9 + r() * .25, a: r() * 6.28 });
   }
   const slate = (color) => {
     if (!ct) return concreteMaterial(tex, color, { paint: true });
@@ -133,8 +132,8 @@ export function buildSmallCourts(B, tex) {
     ? { map: ct.wellPavers.map, bumpMap: ct.wellPavers.bump, bumpScale: .6, roughness: .95 }
     : { map: tex.courtPavers ?? null, color: '#cdbfa8', roughness: .97 });
   group.add(mesh(paving.build(), pavingMat, { name: 'small-court-paving', cast: false }));
-  group.add(mesh(wall.build(), slate('#ffffff'), { name: 'small-court-walls' }));
-  group.add(mesh(col.build(), slate('#b4c2cc'), { name: 'small-court-columns' }));
+  group.add(mesh(wall.build(), slate('#7a8c8c'), { name: 'small-court-walls' }));
+  group.add(mesh(col.build(), slate('#667878'), { name: 'small-court-columns' }));
   add(kerb, '#bdb9ae', 'small-court-kerb');
   add(pipe, '#8d9293', 'small-court-downpipe', false);
   group.add(mesh(recess.build(), new THREE.MeshStandardMaterial({ color: '#232b30', emissive: '#0d1215', roughness: 1 }), { name: 'small-court-passage', cast: false }));

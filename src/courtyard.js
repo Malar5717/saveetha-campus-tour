@@ -22,7 +22,7 @@ export function buildCourtyards(B, tex, circles) {
   const recess = new MeshBuilder(), lawn = new MeshBuilder(), foliage = new MeshBuilder();
   const paving = new MeshBuilder(), brick = new MeshBuilder(), band = new MeshBuilder();
   const battens = new MeshBuilder(), equipment = new MeshBuilder(), vents = new MeshBuilder();
-  const edging = new MeshBuilder(), earth = new MeshBuilder(), tufts = new LeafBuilder(), ct = courtTextures(), tr = rng(47);
+  const edging = new MeshBuilder(), granite = new MeshBuilder(), tufts = new LeafBuilder(), ct = courtTextures(), tr = rng(47);
   const put = (builder, edge, t0, t1, y0, y1, d0, d1, opts) => {
     const {axis, at, sign} = edge;
     const a = at + sign*d0, b = at + sign*d1;
@@ -190,47 +190,40 @@ export function buildCourtyards(B, tex, circles) {
         continue;
       }
       if(ci===4 && u===c.u) {
-        // A round lawn inside a zigzag stone edging, ringed by low purple planting.
+        // A flat mown lawn in a zigzag, bordered by a wide cream concrete strip.
         const up=new THREE.Vector3(0,1,0), uv=[[0,0],[1,0],[1,1],[0,1]];
         const point=(r,a,y)=>new THREE.Vector3(u+r*Math.sin(a),y,v+r*Math.cos(a));
         const wuv=(...p)=>p.map((q)=>[q.x/1.2,q.z/1.2]);
-        const R=1.75;
-        for(let i=0;i<48;i++) {
-          const a=i*Math.PI/24, b=(i+1)*Math.PI/24, f=[point(0,a,.105),point(R,a,.105),point(R,b,.105),point(0,b,.105)];
-          lawn.quad(f,up,wuv(...f));
-        }
+        const W=.25;
         for(let i=0;i<24;i++) {
           const a=i*Math.PI/12, b=(i+1)*Math.PI/12;
           const ra=i%2?2.18:2.45, rb=i%2?2.45:2.18;
-          const ring=[point(R-.02,a,.106),point(ra-.16,a,.106),point(rb-.16,b,.106),point(R-.02,b,.106)];
-          earth.quad(ring,up,uv);
-          edging.quad([point(ra,a,.04),point(rb,b,.04),point(rb,b,.114),point(ra,a,.114)],radial((a+b)/2),uv);
-          edging.quad([point(ra-.16,a,.114),point(ra,a,.114),point(rb,b,.114),point(rb-.16,b,.114)],up,uv);
-        }
-        for(let i=0;i<520;i++) {
-          const rr=Math.sqrt(tr())*(R-.04), a=tr()*6.283, p=point(rr,a,.105), az=tr()*3.14, cell=CELL.tuft+Math.floor(tr()*3), k=.9+tr()*.2;
-          for(let j=0;j<3;j++) tufts.card({x:p.x,y:p.y-.005,z:p.z,az:az+j*1.047,len:.07+tr()*.06,wid:.2,pitch:1.2,droop:.35+tr()*.3,cell,tint:[k,k,k*.95],base:.6,n:2});
-        }
-        for(let i=0;i<130;i++) {
-          const rr=R+.04+tr()*.3, a=tr()*6.283, p=point(rr,a,.105), az=tr()*3.14, k=.7+tr()*.25;
-          for(let j=0;j<2;j++) tufts.card({x:p.x,y:p.y-.005,z:p.z,az:az+j*1.57,len:.13+tr()*.08,wid:.26,pitch:1.0,droop:.5,cell:CELL.purple,tint:[k,k*.95,k*.9],base:.6,n:2});
+          const f=[point(0,a,.105),point(ra-W,a,.105),point(rb-W,b,.105),point(0,b,.105)];
+          lawn.quad(f,up,wuv(...f));
+          edging.quad([point(ra,a,.04),point(rb,b,.04),point(rb,b,.125),point(ra,a,.125)],radial((a+b)/2),uv);
+          edging.quad([point(ra-W,a,.125),point(ra,a,.125),point(rb,b,.125),point(rb-W,b,.125)],up,uv);
+          edging.quad([point(ra-W,a,.105),point(rb-W,b,.105),point(rb-W,b,.125),point(ra-W,a,.125)],radial((a+b)/2).negate(),uv);
+          for(let k=0;k<4;k++) {
+            const t=(k+tr()*.8)/4, rr=ra+(rb-ra)*t-W-.04, an=a+(b-a)*t, p=point(rr,an,.105), cell=CELL.tuft+Math.floor(tr()*3);
+            tufts.card({x:p.x,y:p.y-.004,z:p.z,az:tr()*3.14,len:.05+tr()*.03,wid:.14,pitch:1.1,droop:.4,cell,tint:[1,1,.95],base:.65,n:2});
+          }
         }
         circles.push({...blockToWorld(u,v),r:2.45});
         continue;
       }
       ringSolid({...bed,rIn:r-.12,rOut:r,y0:.04,y1:.53,faces:'oit',su:1.76,sv:.64},ci===4?brick:planters);
-      ringSolid({...bed,rIn:r-.15,rOut:r+.035,y0:.53,y1:.6,faces:'oit'},rail);
+      ringSolid({...bed,rIn:r-.15,rOut:r+.035,y0:.53,y1:.6,faces:'oit'},ci===4?granite:rail);
       ringSolid({...bed,rOut:r-.12,y0:.44,y1:.45,faces:'t'},soil);
       if(ci===4) {
         // Mown grass fills each ring up to the coping.
         const up=new THREE.Vector3(0,1,0);
         for(let i=0;i<24;i++) {
-          const a=i*Math.PI/12, b=(i+1)*Math.PI/12, f=[cyl(0,a,.52,u,v),cyl(r-.14,a,.52,u,v),cyl(r-.14,b,.52,u,v),cyl(0,b,.52,u,v)];
-          lawn.quad(f,up,f.map((q)=>[q.x/1.5,q.z/1.5]));
+          const a=i*Math.PI/12, b=(i+1)*Math.PI/12, f=[cyl(0,a,.575,u,v),cyl(r-.14,a,.575,u,v),cyl(r-.14,b,.575,u,v),cyl(0,b,.575,u,v)];
+          lawn.quad(f,up,f.map((q)=>[q.x/1.2,q.z/1.2]));
         }
-        for(let i=0;i<140;i++) {
-          const rr=Math.sqrt(tr())*(r-.2), a=tr()*6.283, p=cyl(rr,a,.52,u,v), az=tr()*3.14, cell=CELL.tuft+Math.floor(tr()*3), k=.9+tr()*.2;
-          for(let j=0;j<3;j++) tufts.card({x:p.x,y:p.y-.005,z:p.z,az:az+j*1.047,len:.07+tr()*.06,wid:.2,pitch:1.2,droop:.35,cell,tint:[k,k,k*.95],base:.6,n:2});
+        for(let i=0;i<14;i++) {
+          const a=i*.45, p=cyl(r-.2,a,.575,u,v), cell=CELL.tuft+i%3;
+          tufts.card({x:p.x,y:p.y-.004,z:p.z,az:a+1.5,len:.06,wid:.16,pitch:1.1,droop:.4,cell,tint:[1,1,.95],base:.65,n:2});
         }
       }
       circles.push({...blockToWorld(u,v),r:r+.035});
@@ -251,13 +244,13 @@ export function buildCourtyards(B, tex, circles) {
     : concreteMaterial(tex,'#d4552c',{paint:true}), { name: 'orange-brick-tree-rings' }));
   add(band,'#c4154f','court-magenta-band');
   add(soil,'#51483a','court-soil',false);
-  add(earth,'#6a5742','orange-court-earth',false);
   add(fascia,'#777f87','grey-gallery-fronts');
   add(bars,'#e0ddd2','gallery-staggered-rails');
   add(stone,'#d4a877','court-sandstone',false);
   add(recess,'#805635','court-relief',false);
-  group.add(mesh(lawn.build(), new THREE.MeshStandardMaterial(tex.grass ? { map: tex.grass, roughness: 1 } : { color: '#71924a', roughness: 1 }), { name: 'orange-court-garden', cast: false }));
-  add(edging,'#d6ccb4','orange-court-edging',false);
+  group.add(mesh(lawn.build(), new THREE.MeshStandardMaterial(ct ? { map: ct.lawn, roughness: 1 } : { color: '#71924a', roughness: 1 }), { name: 'orange-court-garden', cast: false }));
+  group.add(mesh(granite.build(), new THREE.MeshStandardMaterial({ color: '#1a1e21', roughness: .22, metalness: .15 }), { name: 'orange-brick-ring-caps' }));
+  group.add(mesh(edging.build(), new THREE.MeshStandardMaterial({ color: '#f1e6c9', roughness: .95 }), { name: 'orange-court-edging' }));
   if (!tufts.empty) group.add(mesh(tufts.build(), new THREE.MeshStandardMaterial({ map: ct?.atlas ?? null, alphaTest: .4, vertexColors: true, side: THREE.DoubleSide, roughness: .9 }), { name: 'orange-court-tufts', cast: false }));
   group.add(mesh(foliage.build(), new THREE.MeshStandardMaterial({
     color: '#66834a', side: THREE.DoubleSide, roughness: .92,
