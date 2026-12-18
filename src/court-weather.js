@@ -245,38 +245,38 @@ export class FrondBuilder {
 }
 
 // An areca-style clump: several thin stems, each topped by a fan of arching fronds.
-export function arecaClump(fb, stems, x, y, z, height, r, { spread = .5, tone = 1 } = {}) {
+export function arecaClump(fb, stems, x, y, z, height, r, { spread = .5, tone = 1.25 } = {}) {
   const base = new THREE.Vector3(x, y, z);
-  const n = 2 + ((r() * 3) | 0);
+  const n = 3 + ((r() * 3) | 0);
   for (let s = 0; s < n; s++) {
     const a = r() * Math.PI * 2, d = r() * spread * .45;
     const h = height * (.62 + r() * .38);
     const top = new THREE.Vector3(x + Math.cos(a) * d * 1.4, y + h, z + Math.sin(a) * d * 1.4);
     stems.push({ from: base.clone().add(new THREE.Vector3(Math.cos(a) * d * .3, 0, Math.sin(a) * d * .3)), to: top });
-    const count = 7 + ((r() * 3) | 0);
+    const count = 10 + ((r() * 4) | 0);
     for (let f = 0; f < count; f++) {
       const az = f * 2.39996 + r() * .3;
       const lift = .55 + r() * .75 - (f / count) * .35;
-      const len = (.5 + r() * .28) * Math.min(2.2, 1.1 + h * .45);
+      const len = (.6 + r() * .35) * Math.min(2.4, 1.2 + h * .5);
       const k = tone * (.72 + r() * .38);
-      fb.frond(top, az, lift, len, len * .17, .42 + r() * .3, [k * .86, k * 1.04, k * .6]);
+      fb.frond(top, az, lift, len, len * .2, .42 + r() * .3, [k * .86, k * 1.04, k * .6]);
     }
   }
 }
 
 // Low broad-leaf plants (canna, colocasia style) from single large blades.
-export function broadleafClump(fb, x, y, z, height, r, { tone = 1 } = {}) {
+export function broadleafClump(fb, x, y, z, height, r, { tone = 1.2 } = {}) {
   const base = new THREE.Vector3(x, y, z);
-  const count = 5 + ((r() * 4) | 0);
+  const count = 8 + ((r() * 5) | 0);
   for (let f = 0; f < count; f++) {
     const az = f * 2.39996 + r() * .5;
     const k = tone * (.7 + r() * .4);
-    fb.frond(base, az, .75 + r() * .5, height * (.65 + r() * .5), height * .17, .5 + r() * .4, [k * .85, k * 1.05, k * .58], 4);
+    fb.frond(base, az, .75 + r() * .5, height * (.65 + r() * .5), height * .22, .5 + r() * .4, [k * .85, k * 1.05, k * .58], 4);
   }
 }
 
 // Thin stems in one mesh. Uses a shared prism so the clump stays cheap.
-export function stemGeometry(stems, radius = .014) {
+export function stemGeometry(stems, radius = .02) {
   const b = new MeshBuilder();
   const dirs = [[1, 0], [0, 1]];
   for (const { from, to } of stems) {

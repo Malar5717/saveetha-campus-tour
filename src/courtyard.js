@@ -131,7 +131,7 @@ export function buildCourtyards(B, tex, circles) {
       contactRing(contact,{u0:c.u0+1,u1:c.u1-1,v0:w-.42,v1:w+.42},.45,.068);
       // Areca palms and broad-leaf plants alternate along the bed, as in the 15 December views.
       const r=rng(Math.round(w*10));
-      for (let u=c.u0+1.9;u<c.u1-1.4;u+=1.7+r()*.7) {
+      for (let u=c.u0+1.6;u<c.u1-1.2;u+=1.3+r()*.5) {
         const z=w+(r()-.5)*.16;
         if (r()<.45) arecaClump(fronds,stems,u,.53,z,1.6+r()*1.2,r,{spread:.5});
         else broadleafClump(fronds,u,.53,z,.8+r()*.45,r);
@@ -222,7 +222,7 @@ export function buildCourtyards(B, tex, circles) {
   group.add(mesh(stone.build(), new THREE.MeshStandardMaterial({ map: carved.map, bumpMap: carved.bump, bumpScale: 1.4, roughness: .92 }), { name: 'court-sandstone' }));
   add(lawn,'#71924a','orange-court-garden',false);
   group.add(mesh(greyPaving.build(), new THREE.MeshStandardMaterial({
-    map: paverTexture({ seed: 21, base: [204, 190, 182], tone: .07 }), roughness: .94,
+    map: paverTexture({ seed: 21, base: [232, 212, 200], tone: .06, dirt: .12, joint: '#8a7d72' }), roughness: .94,
   }), { name: 'grey-court-paving', cast: false }));
   group.add(mesh(fronds.build(), new THREE.MeshStandardMaterial({
     map: tex.frond, alphaTest: .31, side: THREE.DoubleSide, vertexColors: true, roughness: .75, envMapIntensity: .5,

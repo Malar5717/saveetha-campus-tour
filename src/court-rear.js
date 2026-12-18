@@ -53,12 +53,13 @@ export function buildRearCourt(B, tex) {
       const a = run.u0 + t * tier, b = a + tier;
       box(planters, a, b, .05, h, v0, v1, { su: 1.6 });
       box(soil, a + .06, b - .06, h, h + .01, v0 + .08, v1 - .08, { su: 1.2 });
+      for (let k = 0; k < 2; k++) broadleafClump(fronds, (a + b) / 2 + (rp() - .5) * .3, h, v0 + .5 + (k + rp() * .6) * (PLANTER.length - 1) / 2, .5 + rp() * .45, rp);
     });
   }
   contactRing(contact, { u0: run.u0, u1: run.u1, v0: run.v0, v1: run.v1 }, .6, .068);
   // Areca palms and broad-leaf plants sit in the tier soil. Sizes are estimates from the flooded view.
   for (const { u, v, y, s } of rearPalmSpots(c)) {
-    arecaClump(fronds, stems, u, y, v, 1.5 + 1.7 * s, rp, { spread: .8 });
+    arecaClump(fronds, stems, u, y, v, 1.9 + 1.9 * s, rp, { spread: .9 });
     broadleafClump(fronds, u + (rp() - .5) * .8, y, v + (rp() - .5) * 2.4, .6 + rp() * .5, rp);
     broadleafClump(fronds, u + (rp() - .5) * .8, y, v + 1 + rp() * 1.2, .5 + rp() * .4, rp, { tone: .9 });
   }
@@ -106,7 +107,7 @@ export function buildRearCourt(B, tex) {
   put(band, edges[3], c.u0, c.u0 + bay, 0, B.height, -.21, 0, { faces: 'bnsew' });
   streakBand(streaks, edges[3], c.u0, c.u0 + bay, 0, B.height, .22);
 
-  const paverMap = paverTexture({ seed: 7, base: [168, 134, 116], tone: .1, warm: 18, dirt: .28, joint: '#5a4c42' });
+  const paverMap = paverTexture({ seed: 7, base: [196, 140, 100], tone: .1, warm: 16, dirt: .16, joint: '#6a5546' });
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: paverMap, roughness: .93 }), { name: 'rear-court-paving', cast: false }));
   group.add(mesh(planters.build(), new THREE.MeshStandardMaterial({ map: redPaintTexture(4, [205, 100, 40]), roughness: .6 }), { name: 'rear-court-planters' }));
   group.add(mesh(soil.build(), new THREE.MeshStandardMaterial({ map: soilTexture(), roughness: 1 }), { name: 'rear-court-soil', cast: false }));
