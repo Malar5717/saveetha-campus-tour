@@ -133,7 +133,7 @@ export function buildCampusFeatures(tex) {
     for (const [th0, th1] of sectors) {
       ringSolid({ rIn: inner, rOut: outer, y0: 0, y1: y, th0, th1, faces: 'tiose', su: 1.3, sv: .5 }, stone);
       ringSolid({ rIn: inner, rOut: inner + .12, y0: y + .006, y1: y + .006, th0, th1, faces: 't' }, band);
-      if (row >= 2) colliders.arcs.push({ x: 0, z: 0, rIn: inner, rOut: outer, mid: (th0 + th1) / 2, half: (th1 - th0) / 2 });
+      if (row >= 2) colliders.arcs.push({ x: 0, z: 0, rIn: inner, rOut: outer, mid: (th0 + th1) / 2, half: (th1 - th0) / 2, maxY: y });
     }
   }
   group.add(mesh(stone.build(), concreteMaterial(tex, '#a7a49b', { roughness: .97 }), { name: 'inner-stone-seating' }));
@@ -177,6 +177,6 @@ export function buildCampusFeatures(tex) {
   colliders.obbs.push({ x:SEC_SIGN.x,z:SEC_SIGN.z,hu:.55,hv:5,ux:c,uz:s });
   const fountain = buildFountain(tex);
   group.add(fountain);
-  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: SEC_FOUNTAIN.r });
+  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: SEC_FOUNTAIN.r, maxY: .85 });
   return { group, colliders };
 }

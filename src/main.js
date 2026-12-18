@@ -16,7 +16,8 @@ import { buildCampusFeatures } from './campus-features.js';
 import { buildTemple, buildEntranceArch } from './temple.js';
 import { buildVegetation, windTime } from './vegetation.js';
 import { setupReport } from './report.js';
-import { WalkControls, floorAt } from './walk.js';
+import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
+import { createWalkerAvatar } from './avatar.js';
 import { createDropWalker } from './drop.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
@@ -179,14 +180,69 @@ function boot() {
   orbit.autoRotateSpeed = 0.15;
   orbit.addEventListener('start', () => (orbit.autoRotate = false));
 
-  const walk = new WalkControls(camera, canvas, world, { stick: $('stick'), knob: $('knob') });
-  const jumpBtn=$('jump');
-  jumpBtn.addEventListener('pointerdown',e=>{
-    if(e.button!==0) return;
+  const avatar = createWalkerAvatar('male');
+  scene.add(avatar.group);
+
+  const walkOpts = $('walk-opts');
+  const camViewBtn = $('cam-view');
+  const genderBtn = $('avatar-gender');
+  const rollBtn = $('roll');
+  const dizzyEl = $('dizzy-stars');
+  const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
+
+  const syncWalkUi = (thirdPerson) => {
+    camViewBtn.textContent = thirdPerson ? '3rd person' : '1st person';
+    camViewBtn.setAttribute('aria-pressed', String(thirdPerson));
+  };
+  const updateDizzyOverlay = (timer, thirdPerson) => {
+    const show = timer > 0 && !thirdPerson;
+    dizzyEl.hidden = !show;
+    if (!show) return;
+    const progress = 1 - timer / STUN_DURATION;
+    const fade = progress > 0.72 ? (1 - progress) / 0.28 : 1;
+    const spin = progress * Math.PI * 5.5;
+    const rx = Math.min(340, window.innerWidth * 0.44);
+    dizzyEl.style.opacity = fade.toFixed(2);
+    for (let i = 0; i < dizzyStars.length; i++) {
+      const a = spin + (i * Math.PI * 2) / dizzyStars.length;
+      // Front arc (sin > 0) sweeps low and large across the upper brow;
+      // back arc (sin < 0) shrinks and fades as it orbits behind the head.
+      const depth = Math.sin(a);
+      const x = Math.cos(a) * rx;
+      const y = depth * 30;
+      const scale = 0.55 + 0.65 * ((depth + 1) / 2);
+      const alpha = 0.28 + 0.72 * ((depth + 1) / 2);
+      dizzyStars[i].style.opacity = alpha.toFixed(2);
+      dizzyStars[i].style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${(a * 110).toFixed(0)}deg) scale(${scale.toFixed(2)})`;
+    }
+  };
+
+  const walk = new WalkControls(camera, canvas, world, {
+    stick: $('stick'),
+    knob: $('knob'),
+    avatar,
+    onViewChange: syncWalkUi,
+    onDizzy: updateDizzyOverlay,
+  });
+  const jumpBtn = $('jump');
+  jumpBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     walk.jump();
   });
-  jumpBtn.addEventListener('click',e=>{ if(e.detail===0) walk.jump(); });
+  jumpBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.jump(); });
+  rollBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    walk.roll();
+  });
+  rollBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.roll(); });
+  camViewBtn.addEventListener('click', () => walk.toggleThirdPerson());
+  genderBtn.addEventListener('click', () => {
+    const next = avatar.setGender(avatar.gender === 'male' ? 'female' : 'male');
+    genderBtn.textContent = next === 'female' ? 'Female' : 'Male';
+    genderBtn.setAttribute('aria-pressed', String(next === 'female'));
+  });
 
   const walkBtn = $('walk');
   const aerialBtn = $('aerial');
@@ -250,6 +306,8 @@ function boot() {
     dropWalker.setActive(m === 'aerial' && view !== 'solai');
     aerialBtn.hidden = m !== 'walk';
     jumpBtn.hidden = m !== 'walk';
+    rollBtn.hidden = m !== 'walk';
+    walkOpts.hidden = m !== 'walk';
     orbit.enabled = m === 'aerial';
     block.interior.visible = m === 'walk' || m === 'flying';
     $('places').value = ['ring','both','block','free'].includes(view) ? '' : view;
@@ -263,7 +321,9 @@ function boot() {
     applyFog();
     if (m === 'walk') {
       canvas.focus({preventScroll:true});
-      const how = mobile ? 'Move on the left. Look on the right. Tap Jump to hop.' : 'WASD or arrows to move. Shift to run. Space to jump.';
+      const how = mobile
+        ? 'Move on the left. Look on the right. Tap Jump, Roll, or 1st/3rd person.'
+        : 'WASD or arrows to move. Shift to run. Space to jump, C to roll, V for 3rd person.';
       // A dropped walker can stand anywhere, so only the spawn faces the entrance doors.
       showHint(['block', 'entrance'].includes(view) && !dropped ? how + ' The entrance doors are open; walk straight ahead to go inside.' : how);
     } else hint.classList.remove('show');
@@ -504,7 +564,6 @@ function boot() {
   aerialBtn.addEventListener('click', enterAerial);
   for (const b of viewBtns) b.addEventListener('click', () => goToView(b.dataset.view));
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyV' && mode === 'walk') enterAerial();
     const k = { Digit1: 'both', Digit2: 'ring', Digit3: 'block', Digit4: 'entrance', Digit0: 'free' }[e.code];
     if (k && !e.repeat) goToView(k);
   });
