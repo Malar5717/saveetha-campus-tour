@@ -164,7 +164,7 @@ export function buildCourtyards(B, tex, circles) {
             const normal=new THREE.Vector3(Math.sin(a),.105,Math.cos(a)).normalize();
             stone.quad([p(-1.02,.56),p(1.02,.56),p(.873,1.96),p(-.873,1.96)],normal,[[0,0],[1,0],[1,1],[0,1]]);
           }
-          box(stone,u-.91,u+.91,1.95,2,v-.91,v+.91);
+          box(coping,u-.91,u+.91,1.95,2,v-.91,v+.91);
           box(soil,u-.79,u+.79,2,2.01,v-.79,v+.79,{su:1.2});
           // Plants overflow the top rim.
           const rp=rng(77);

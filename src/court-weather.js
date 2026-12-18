@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MeshBuilder } from './geometry.js';
 import { rng, makeCanvas, canvasTexture } from './textures.js';
+import { drawGlyphs } from './court-glyphs.js';
 
 // Shared weathering and planting helpers for the grey garden (#2) and the rear plaza (#5).
 // Every texture is drawn once on a canvas, so tests without a DOM get null maps.
@@ -113,36 +114,38 @@ export function redPaintTexture(seed = 3, base = [196, 26, 44]) {
   return canvasTexture(c, { aniso: 4 });
 }
 
-// Sandstone for the tapered planter, with columns of carved script. The marks are abstract
-// strokes, not readable text. Returns the colour map and a matching bump map.
-export function carvedStoneTextures(seed = 9, cols = 13, rows = 8) {
+// Sandstone for the tapered planter with the Egyptian hieroglyphs seen in the 15 December photo,
+// drawn as vector glyphs (see court-glyphs.js). Returns the colour map and a matching bump map.
+export function carvedStoneTextures(seed = 9) {
   if (!hasDom()) return { map: null, bump: null };
-  const W = 512, H = 384, r = rng(seed);
+  const W = 1536, H = 1152, r = rng(seed);
   const map = makeCanvas(W, H), bump = makeCanvas(W, H), g = map.getContext('2d'), b = bump.getContext('2d');
-  g.fillStyle = '#cba878'; g.fillRect(0, 0, W, H);
+  const sand = g.createLinearGradient(0, 0, 0, H);
+  sand.addColorStop(0, '#c6a56f'); sand.addColorStop(1, '#a98456');
+  g.fillStyle = sand; g.fillRect(0, 0, W, H);
   b.fillStyle = '#b4b4b4'; b.fillRect(0, 0, W, H);
-  for (let i = 0; i < 2200; i++) {
-    const x = r() * W, y = r() * H, a = r() < .5;
-    g.fillStyle = a ? 'rgba(120,86,52,.1)' : 'rgba(255,236,196,.1)';
-    g.fillRect(x, y, 1 + r() * 3, 1 + r() * 2);
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = r() < .5 ? 'rgba(110,78,46,.09)' : 'rgba(255,236,196,.08)';
+    g.fillRect(r() * W, r() * H, 1 + r() * 4, 1 + r() * 3);
   }
-  // Sandstone beds, stained by water at the base.
-  for (let y = 0; y < H; y += 22 + r() * 30) { g.fillStyle = 'rgba(112,80,48,.07)'; g.fillRect(0, y, W, 2 + r() * 4); }
-  const wet = g.createLinearGradient(0, H, 0, H * .6);
-  wet.addColorStop(0, 'rgba(70,50,34,.3)'); wet.addColorStop(1, 'rgba(70,50,34,0)');
-  g.fillStyle = wet; g.fillRect(0, H * .6, W, H * .4);
-  const cw = W / (cols + 1), rh = (H * .86) / rows;
-  const stroke = (x, y, w, h) => {
-    g.fillStyle = 'rgba(82,52,28,.9)'; g.fillRect(x, y, w, h);
-    b.fillStyle = '#4a4a4a'; b.fillRect(x, y, w, h);
-  };
-  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-    const x = (i + 1) * cw, y = H * .07 + j * rh, k = (i * 7 + j * 3 + ((r() * 3) | 0)) % 4;
-    if (k === 0) { stroke(x, y, 3, rh * .7); stroke(x - 8, y + rh * .5, 18, 3); }
-    else if (k === 1) { stroke(x - 9, y + 3, 18, 3); stroke(x - 6, y + rh * .4, 13, 3); }
-    else if (k === 2) { stroke(x - 6, y, 3, rh * .66); stroke(x + 4, y, 3, rh * .66); stroke(x - 7, y + rh * .3, 15, 3); }
-    else { stroke(x - 4, y + 2, 9, rh * .5); stroke(x - 2, y + rh * .6, 5, 4); }
+  // Large soft blotches of weathering, then rain streaks running down from the rim.
+  for (let i = 0; i < 40; i++) {
+    const x = r() * W, y = r() * H, rad = 50 + r() * 150, grad = g.createRadialGradient(x, y, 0, x, y, rad);
+    grad.addColorStop(0, `rgba(96,66,38,${.06 + r() * .1})`); grad.addColorStop(1, 'rgba(96,66,38,0)');
+    g.fillStyle = grad; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
+  for (let i = 0; i < 90; i++) {
+    const x = r() * W, len = 80 + r() * 380, grad = g.createLinearGradient(0, 0, 0, len);
+    grad.addColorStop(0, 'rgba(70,48,30,.2)'); grad.addColorStop(1, 'rgba(70,48,30,0)');
+    g.save(); g.translate(0, r() * H * .8); g.fillStyle = grad; g.fillRect(x, 0, 1 + r() * 3, len); g.restore();
+  }
+  // Panel seam across the face.
+  g.fillStyle = 'rgba(70,48,30,.5)'; g.fillRect(0, H * .32, W, 3);
+  g.fillStyle = 'rgba(255,236,196,.25)'; g.fillRect(0, H * .32 + 3, W, 2);
+  drawGlyphs(g, W, H, '#241a12', rng(seed + 1));
+  drawGlyphs(b, W, H, '#3c3c3c', rng(seed + 1), { stains: false });
+  // Worn ink: scatter pale specks over the carving.
+  for (let i = 0; i < 6000; i++) { g.fillStyle = 'rgba(190,150,100,.35)'; g.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); }
   return {
     map: canvasTexture(map, { repeat: false, aniso: 8 }),
     bump: canvasTexture(bump, { srgb: false, repeat: false, aniso: 8 }),
