@@ -174,7 +174,11 @@ export function buildCampusFeatures(tex) {
   const letters = new THREE.Mesh(new THREE.PlaneGeometry(9.5,2.35), new THREE.MeshStandardMaterial({ map:label, transparent:true, side:THREE.DoubleSide, roughness:.8, alphaTest:.05 }));
   letters.position.y=1.58; sign.add(letters); group.add(sign);
   const c = Math.cos(BLOCK.a), s = Math.sin(BLOCK.a);
+  // Low concrete plinth is jumpable; the two standing lettering panels block walking through the text.
   colliders.obbs.push({ x:SEC_SIGN.x,z:SEC_SIGN.z,hu:.55,hv:5,ux:c,uz:s,maxY:.46,surface:true });
+  for (const [offset, halfW] of [[-2.5, 2.05], [2.55, 2.0]]) {
+    colliders.obbs.push({ x:SEC_SIGN.x+s*offset,z:SEC_SIGN.z-c*offset,hu:.06,hv:halfW,ux:c,uz:s,minY:.46,maxY:2.76 });
+  }
   const fountain = buildFountain(tex);
   group.add(fountain);
   colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: SEC_FOUNTAIN.r, maxY: .85 });
