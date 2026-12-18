@@ -31,5 +31,5 @@ export async function handleClaim(issues, repo, { issue, comment }) {
   await issues.addAssignees(change);
   const after = await read();
   if (after.state !== 'open' || !owns(after)) return reply(conflict);
-  return reply('@' + user + ' claimed this task. Confirm the agreed scope before starting.');
+  return reply('@' + user + ' claimed this task. You can start now. Please share your branch name here.');
 }

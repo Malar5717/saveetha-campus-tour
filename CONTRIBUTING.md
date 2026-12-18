@@ -8,7 +8,7 @@
 
 Only code changes to the 3D world require a claim. This includes geometry, placement, materials, lighting, vegetation, movement and collisions. Reports, photo contributions, documentation, interface work, tests alone and repository tooling need no claim. If a change grows to include the world, reserve that part before starting it.
 
-1. For 3D world code, pick an existing issue or open your own. [Reserve the task](#reserve-one-task) and confirm scope with the maintainer. For other contributions, skip this step.
+1. For 3D world code, search for similar issues first. [Claim the matching issue](#reserve-one-task) or open and claim one if none exists. For other contributions, skip this step.
 2. Start a task branch from the latest main. Use a fork if you lack write access. Keep the diff focused and follow the code standards below.
 3. Run the relevant checks and open a pull request for review. Link the claimed issue for world changes. Only maintainers merge or deploy. Never push directly to main or rewrite shared history.
 
@@ -18,7 +18,7 @@ Search [open issues](https://github.com/Visalan-H/saveetha-campus-tour/issues) f
 
 1. If nothing matches, open an issue with a short scope, expected result and likely files. Announce your plan before starting. Never include private photos or personal data.
 2. On an open issue with no owner, post `/claim` as the entire comment from your own account. The workflow processes requests one at a time per issue. If you use an assistant, it must have your permission before it posts.
-3. Refresh the issue and verify that **only your name** appears under Assignees. Wait for maintainer agreement on scope. A comment alone does not reserve the task. If the bot is unavailable, the issue has several owners or the request gets no reply, ask the maintainer to assign one lead manually. Do not begin until ownership is clear.
+3. Refresh the open issue. Start as soon as **only your name** appears under Assignees. You do not need separate maintainer approval. If the issue stays unassigned or has several owners, ask the maintainer to assign one lead before you start.
 4. Share your branch name on the issue. Keep the assignment during review. For a handoff, leave progress, branch and remaining work in a comment, then post `/release` separately. Verify the assignment cleared. A maintainer can resolve an abandoned task. Close completed issues after merge.
 
 The bot coordinates claims on one issue. It cannot detect duplicate tickets or block an edit on a student's computer. Only the assignee should use the task branch. Split independent work into distinct issues with agreed boundaries.
@@ -89,7 +89,7 @@ When you have write access, publish only your task branch with `git push -u orig
 
 ## How the team reviews work
 
-For 3D world code, check ownership before starting. Reproduce an existing report and add evidence there when possible. Keep each submission focused on one problem. Get agreement before adding a feature or changing a shared interface. Students can help by reproducing bugs and testing fixes even without write access.
+For 3D world code, check ownership before starting. Reproduce an existing report and add evidence there when possible. Keep each submission focused on one problem. Get agreement before adding a feature or changing a shared interface outside the claimed scope. Students can help by reproducing bugs and testing fixes even without write access.
 
 Use any editor or assistant, or work by hand. No personal skills or paid tools are required. The [shared workflow](AGENTS.md#shared-skills) includes four short guides in this repository. If your assistant does not discover them, ask it to read AGENTS.md before starting. Explain your own changes and remove unused code, speculative features, duplicate helpers and unrelated edits before review.
 
