@@ -837,6 +837,18 @@ export function planSite(q) {
     if(c===BLOCK.courts[2]||c===BLOCK.courts[1]) continue;
     const du0=(c.u1-c.u0)*.24, dv0=(c.v1-c.v0)*.24;
     for (const [du, dv] of [[-du0, -dv0], [du0, dv0], [0, 0]]) {
+      // The orange court's centre is an open lawn. Its tree and shrubs move to the
+      // second brick bed with the same list entries, so no other plant shifts.
+      if (c === BLOCK.courts[4] && du === 0) {
+        const q = blockToWorld(c.u + du0, c.v + dv0), tx = q.x + .5, tz = q.z + .3;
+        trees.push({ x: tx, z: tz, s: 0.85 });
+        trunks.push({ x: tx, z: tz, r: 0.35 });
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3 + c.u;
+          shrubs.push({ x: q.x + .85 * Math.cos(a), z: q.z + .85 * Math.sin(a), y: .5, s: .56 + .08 * Math.sin(3 * a) });
+        }
+        continue;
+      }
       const p = blockToWorld(c.u + du, c.v + dv);
       plant(du === 0 ? trees : palms, p.x, p.z, 0.35, { s: 0.85 }, { force: true });
       for(let i=0;i<6;i++) {
