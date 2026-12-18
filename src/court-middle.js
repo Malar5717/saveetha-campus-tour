@@ -13,9 +13,9 @@ import { leafCards } from './vegetation.js';
 const STEPS = { rise: .15, tread: .5, count: 3, platform: 1.4 };
 const CLUMPS = 520;
 const LEAF_TONES = [
-  { tint: [.72, .92, .58], light: 1.45 },
-  { tint: [.9, 1.05, .66], light: 1.75 },
-  { tint: [1.08, 1.12, .6], light: 2 },
+  { tint: [.74, .9, .64], light: 1.2 },
+  { tint: [.92, 1.02, .74], light: 1.75 },
+  { tint: [1.04, 1.08, .7], light: 2 },
 ];
 const HUT = { w: 6.5, d: 4.4, h: 2.55, wall: .3, wallH: .45 };
 
@@ -91,7 +91,7 @@ export function buildMiddleCourts(tex) {
     // Creeper mound, as in the reel frame: many leaf-spray clumps over a lumpy
     // mound, shaded like the tree crowns (dark inside, sunlit outside), above a
     // small dark core that only blocks see-through gaps. Thickness is an estimate.
-    const A = w / 2 + .3, B = d / 2 + .3, lo = 1, H = h + .8 - lo;
+    const A = w / 2 + .3, B = d / 2 + .3, lo = .8, H = h + .8 - lo;
     const phase = r() * 6.28;
     const surf = (phi, th, k0 = 1) => {
       const dx = Math.sin(phi) * Math.cos(th), dy = Math.cos(phi), dz = Math.sin(phi) * Math.sin(th);
@@ -115,7 +115,7 @@ export function buildMiddleCourts(tex) {
       if (!clear(c)) batches[(r() * batches.length) | 0].push({ p: c.p, rad: new THREE.Vector3(.34, .3, .34) });
     }
     const crown = { center: new THREE.Vector3(hut.u, lo + H * .4, hut.v), radii: new THREE.Vector3(A, H * 1.1, B) };
-    LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, batches[i], crown, { cards: 14, size: .46, cells: [3, 3, 0, 1], upBias: .35, facing: .75, innerShade: .3, ...tone })));
+    LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, batches[i], crown, { cards: 18, size: .38, cells: [3, 3, 0, 1], upBias: .35, facing: .75, innerShade: .3, ...tone })));
     // Fine black mesh between the red base and the creeper, closed sides only.
     const meshQuad = (x0, z0, x1, z1) => meshPanel.quad([new THREE.Vector3(x0, .55, z0), new THREE.Vector3(x1, .55, z1), new THREE.Vector3(x1, lo, z1), new THREE.Vector3(x0, lo, z0)],
       new THREE.Vector3(z1 - z0, 0, x0 - x1).normalize(), [[0, 0], [1, 0], [1, 1], [0, 1]]);
