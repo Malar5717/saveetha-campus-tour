@@ -11,12 +11,14 @@ import { leafCards } from './vegetation.js';
 // 15 December ground clip). Index 1 is court #4 (right of centre with the entrance at the bottom of a top view, so v is negative) (four leafy huts, count from
 // the user). Step counts, hut positions and sizes are estimates.
 const STEPS = { rise: .15, tread: .5, count: 3, platform: 1.4 };
-const CLUMPS = 520;
+const CLUMPS = 760;
+const INNER_CLUMPS = 160;
 const LEAF_TONES = [
-  { tint: [.74, .9, .64], light: 1.2 },
-  { tint: [.92, 1.02, .74], light: 1.75 },
-  { tint: [1.04, 1.08, .7], light: 2 },
+  { tint: [.9, .78, .86], light: 1.35 },
+  { tint: [1.02, .88, .94], light: 1.85 },
+  { tint: [1.2, 1.02, 1.08], light: 2.3 },
 ];
+const MESH_CELL = .05;
 const HUT = { w: 6.5, d: 4.4, h: 2.55, wall: .3, wallH: .45 };
 
 // Walk height inside court #3. Mirrors the visible steps in buildMiddleCourts.
@@ -45,13 +47,27 @@ export function middleCourtPalms() {
   return out;
 }
 
+// One cell of fine black wire mesh, tiled by the panel uvs.
+function meshGridTexture() {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 16;
+  const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(8,8,8,.85)';
+  g.fillRect(0, 0, 16, 2); g.fillRect(0, 0, 2, 16);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export function buildMiddleCourts(tex) {
   const group = new THREE.Group();
   group.name = 'middle-courts';
   const obbs = [];
   const paving = new MeshBuilder(), stairs = new MeshBuilder(), bed = new MeshBuilder();
   const base = new MeshBuilder(), seat = new MeshBuilder(), frame = new MeshBuilder();
-  const meshPanel = new MeshBuilder(), core = { pos: [], nor: [] }, leafGeos = [];
+  const meshPanel = new MeshBuilder(), leafGeos = [];
   const r = rng(4403);
 
   const c3 = BLOCK.courts[2];
@@ -88,37 +104,44 @@ export function buildMiddleCourts(tex) {
     for (const pu of [u0, u1]) for (const pv of [v0, v1])
       bar(pu - post / 2, pu + post / 2, .05, h, pv - post / 2, pv + post / 2);
     for (const pv of [v0, v1]) bar(u0, u1, h - .04, h + .02, pv - .03, pv + .03);
-    // Creeper mound, as in the reel frame: many leaf-spray clumps over a lumpy
-    // mound, shaded like the tree crowns (dark inside, sunlit outside), above a
-    // small dark core that only blocks see-through gaps. Thickness is an estimate.
-    const A = w / 2 + .3, B = d / 2 + .3, lo = .8, H = h + .8 - lo;
-    const phase = r() * 6.28;
-    const surf = (phi, th, k0 = 1) => {
-      const dx = Math.sin(phi) * Math.cos(th), dy = Math.cos(phi), dz = Math.sin(phi) * Math.sin(th);
-      const k = k0 / Math.cbrt(Math.abs(dx) ** 3 + dy ** 3 + Math.abs(dz) ** 3);
-      const lump = 1 + .13 * Math.sin(th * 5 + phase) * Math.sin(phi * 7 + phase * 2) + .06 * Math.sin(th * 13 + phi * 9 + phase);
-      const x = dx * k * lump * A, y = dy * k * lump * H, z = dz * k * lump * B;
-      const n = new THREE.Vector3(Math.sign(x) * (x / A) ** 2 / A, (y / H) ** 2 / H, Math.sign(z) * (z / B) ** 2 / B).normalize();
-      return { p: new THREE.Vector3(hut.u + x, lo + y, hut.v + z), n };
+    // Creeper mass, as in the reel frame: a boxy hedge of leaf-spray clumps over
+    // the whole footprint, flat lumpy top, near-vertical sides down to lo, shaded
+    // like a tree crown (dark inside, sunlit outside). Thickness is an estimate.
+    const A = w / 2 + .25, B = d / 2 + .25, lo = .95, top = h + .7, H = top - lo;
+    const ph = r() * 6.28, ph2 = r() * 6.28;
+    const lump = (x, z) => .3 * Math.sin(x * 1.3 + ph) * Math.sin(z * 1.7 + ph2) + .12 * Math.sin(x * 3.1 + z * 2.3 + ph2);
+    const clumpAt = () => {
+      let x, y, z;
+      const pick = r() * (4 * A * B + 4 * A * H + 4 * B * H), inset = r() < .3 ? .55 : r() * .12;
+      if (pick < 4 * A * B) { x = (r() * 2 - 1) * A; z = (r() * 2 - 1) * B; y = top + lump(x, z) - inset; }
+      else {
+        y = lo + (1 - r() ** 1.4) * H;
+        const bulge = .12 * Math.sin(y * 2.2 + ph) - inset;
+        if (pick < 4 * A * B + 4 * A * H) { x = (r() * 2 - 1) * A; z = (r() < .5 ? -1 : 1) * (B + bulge); }
+        else { z = (r() * 2 - 1) * B; x = (r() < .5 ? -1 : 1) * (A + bulge); }
+        y += .5 * lump(x, z) * ((y - lo) / H) ** 2;
+      }
+      return new THREE.Vector3(hut.u + x, y, hut.v + z);
     };
-    const clear = (v) => (v.p.z - hut.v) * open > 0 && v.p.y < 1.95;
-    const NP = 12, NT = 40, ring = [];
-    for (let i = 0; i <= NP; i++) for (let j = 0; j <= NT; j++) ring.push(surf(i / NP * Math.PI / 2, j / NT * Math.PI * 2, .9));
-    for (let i = 0; i < NP; i++) for (let j = 0; j < NT; j++) {
-      const q = [i * (NT + 1) + j, (i + 1) * (NT + 1) + j, (i + 1) * (NT + 1) + j + 1, i * (NT + 1) + j + 1].map((k) => ring[k]);
-      if (q.some(clear)) continue;
-      for (const k of [0, 1, 2, 0, 2, 3]) core.pos.push(q[k].p.x, q[k].p.y, q[k].p.z), core.nor.push(q[k].n.x, q[k].n.y, q[k].n.z);
-    }
     const batches = LEAF_TONES.map(() => []);
     for (let i = 0; i < CLUMPS; i++) {
-      const c = surf(Math.acos(1 - r() * .999), r() * Math.PI * 2, r() < .3 ? .72 : .86 + .14 * r());
-      if (!clear(c)) batches[(r() * batches.length) | 0].push({ p: c.p, rad: new THREE.Vector3(.34, .3, .34) });
+      const p = clumpAt();
+      if ((p.z - hut.v) * open > B - 1.3 && p.y < 1.95) continue;
+      batches[(r() * batches.length) | 0].push({ p, rad: new THREE.Vector3(.34, .3, .34) });
     }
-    const crown = { center: new THREE.Vector3(hut.u, lo + H * .4, hut.v), radii: new THREE.Vector3(A, H * 1.1, B) };
-    LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, batches[i], crown, { cards: 18, size: .38, cells: [3, 3, 0, 1], upBias: .35, facing: .75, innerShade: .3, ...tone })));
+    // Dark leafy back wall inside the doorway, so the opening is not see-through.
+    for (let i = 0; i < INNER_CLUMPS; i++) {
+      const x = (r() * 2 - 1) * (A - .5), y = lo + .3 + r() * (H - 1);
+      batches[0].push({ p: new THREE.Vector3(hut.u + x, y, hut.v - open * (B - .5 - r() * .3)), rad: new THREE.Vector3(.34, .3, .34) });
+    }
+    const crown = { center: new THREE.Vector3(hut.u, lo + H * .4, hut.v), radii: new THREE.Vector3(A * 1.05, H * .75, B * 1.05) };
+    LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, batches[i], crown, { cards: 14, size: .38, cells: [3, 3, 0, 1], upBias: .35, facing: .75, innerShade: .3, ...tone })));
     // Fine black mesh between the red base and the creeper, closed sides only.
-    const meshQuad = (x0, z0, x1, z1) => meshPanel.quad([new THREE.Vector3(x0, .55, z0), new THREE.Vector3(x1, .55, z1), new THREE.Vector3(x1, lo, z1), new THREE.Vector3(x0, lo, z0)],
-      new THREE.Vector3(z1 - z0, 0, x0 - x1).normalize(), [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    const meshQuad = (x0, z0, x1, z1) => {
+      const len = Math.hypot(x1 - x0, z1 - z0) / MESH_CELL, rows = (lo - .5) / MESH_CELL;
+      meshPanel.quad([new THREE.Vector3(x0, .5, z0), new THREE.Vector3(x1, .5, z1), new THREE.Vector3(x1, lo, z1), new THREE.Vector3(x0, lo, z0)],
+        new THREE.Vector3(z1 - z0, 0, x0 - x1).normalize(), [[0, 0], [len, 0], [len, rows], [0, rows]]);
+    };
     if (open !== -1) meshQuad(u0, v0, u1, v0);
     if (open !== 1) meshQuad(u1, v1, u0, v1);
     meshQuad(u0, v1, u0, v0);
@@ -131,11 +154,7 @@ export function buildMiddleCourts(tex) {
   add(base, '#c8281c', 'court4-hut-bases');
   add(seat, '#e1d5bb', 'court4-hut-seats');
   group.add(mesh(frame.build(), new THREE.MeshStandardMaterial({ color: '#3f4a3d', roughness: .6, metalness: .3 }), { name: 'court4-hut-frames' }));
-  const coreGeo = new THREE.BufferGeometry();
-  coreGeo.setAttribute('position', new THREE.Float32BufferAttribute(core.pos, 3));
-  coreGeo.setAttribute('normal', new THREE.Float32BufferAttribute(core.nor, 3));
-  group.add(mesh(coreGeo, new THREE.MeshStandardMaterial({ color: '#1e2f18', roughness: 1, side: THREE.DoubleSide }), { name: 'court4-hut-canopy-core', cast: false }));
-  group.add(mesh(meshPanel.build(), new THREE.MeshBasicMaterial({ color: '#050505', transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false }), { name: 'court4-hut-mesh', cast: false, receive: false }));
+  group.add(mesh(meshPanel.build(), new THREE.MeshBasicMaterial({ map: meshGridTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false }), { name: 'court4-hut-mesh', cast: false, receive: false }));
   const leafMat = new THREE.MeshStandardMaterial({ map: tex.leaves, alphaTest: .4, side: THREE.DoubleSide, vertexColors: true, roughness: .85, envMapIntensity: .5 });
   group.add(mesh(mergeGeometries(leafGeos), leafMat, { name: 'court4-hut-leaves', cast: false }));
   return { group, colliders: { obbs, circles: [] } };
