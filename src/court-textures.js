@@ -257,7 +257,7 @@ export function courtTextures() {
   if (cache || typeof document === 'undefined') return cache;
   cache = {
     wall: slateWall(), damp: dampStrip(), streaks: streaks(), grate: grate(), atlas: plantAtlas(), brick: brickRing(),
-    wellPavers: pavers({ cols: 12, rows: 24, dog: true, base: [200, 188, 168], seed: 371, joint: [146, 134, 116] }),
+    wellPavers: pavers({ cols: 12, rows: 24, dog: true, base: [212, 200, 178], seed: 371, joint: [146, 134, 116] }),
     courtPavers: pavers({ cols: 20, rows: 40, dog: false, base: [206, 196, 178], seed: 379, joint: [120, 112, 98], stain: .28 }),
   };
   return cache;

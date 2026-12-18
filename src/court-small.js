@@ -158,7 +158,7 @@ export function buildSmallCourts(B, tex) {
 function potGroup(pots, tex, ct) {
   const profile = [[.088, 0], [.12, .004], [.15, .27], [.168, .281], [.176, .292], [.17, .302], [.158, .298], [.152, .284], [.148, .27], [.116, .02], [.001, .016]]
     .map(([x, y]) => new THREE.Vector2(x, y));
-  const potMesh = new THREE.InstancedMesh(new THREE.LatheGeometry(profile, 14), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .5, side: THREE.DoubleSide }), pots.length);
+  const potMesh = new THREE.InstancedMesh(new THREE.LatheGeometry(profile, 14), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .68, side: THREE.DoubleSide }), pots.length);
   const dome = [[.001, .026], [.06, .022], [.12, .01], [.148, -.02], [.001, -.02]].map(([x, y]) => new THREE.Vector2(x, y));
   const soilMesh = new THREE.InstancedMesh(new THREE.LatheGeometry(dome, 10), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), pots.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
@@ -169,8 +169,8 @@ function potGroup(pots, tex, ct) {
     const soilY = .1 + .262 * p.s;
     soilMesh.setMatrixAt(i, m.compose(pos.set(p.u, soilY, p.v), q, sc.setScalar(p.s)));
     const dust = .55 + r() * .5;
-    potMesh.setColorAt(i, col.setRGB(.1 * dust, .105 * dust, .11 * dust));
-    soilMesh.setColorAt(i, col.setRGB(.3 + r() * .12, .17 + r() * .07, .11 + r() * .04));
+    potMesh.setColorAt(i, col.setRGB(.07 * dust, .072 * dust, .075 * dust));
+    soilMesh.setColorAt(i, col.setRGB(.1 + r() * .06, .055 + r() * .03, .036 + r() * .02));
     poinsettia(plants, plants, stems, p.u, soilY + .01, p.v, r, p.s);
   });
   potMesh.name = 'small-court-pots';
