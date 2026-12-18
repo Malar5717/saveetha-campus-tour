@@ -1,6 +1,6 @@
 import { FOOD_SPAWNS, inFoodSite } from './food-sites.js';
 import { rng } from './rng.js';
-import { GREY_COURT, REAR_COURT, rearPalmSpots, rearTreeSpot } from './court-rear.js';
+import { GREY_COURT, REAR_COURT, rearTreeSpot } from './court-rear.js';
 
 const DEG = Math.PI / 180;
 
@@ -804,60 +804,50 @@ export function planSite(q) {
     if (Math.abs(l.v) < 3.5 && l.u > 60) continue;
     (r() < 0.4 ? flowers : shrubs).push({ x: p.x, z: p.z, s: 0.7 + r() * 0.3 });
   }
-  for (const c of BLOCK.courts) {
-    if(c===BLOCK.courts[GREY_COURT]) {
-      // Hidden: the old bed shrubs keep their draws and spacing, but the court draws its own plants.
-      for(const v of [c.v0+.45,c.v1-.45]) for(let u=c.u0+1.5;u<c.u1-1.2;u+=.82)
-        shrubs.push({...blockToWorld(u,v),y:.49,s:.54+.06*Math.sin(u*2),hidden:true});
-    }
-    // Rear plaza: palms stand in the stepped planters and one big tree fills a corner. The middle stays open.
-    if(c===BLOCK.courts[REAR_COURT]) {
-      for(const {u,v,s:sp} of rearPalmSpots(c)){
-        const p=blockToWorld(u,v);
-        plant(palms,p.x,p.z,.23,{s:.9*sp,hidden:true},{force:true,gap:.65});
-      }
+  // Every court keeps the entries, order and spacing it had before the courts were rebuilt, so
+  // plants elsewhere keep their variant, scale and random sequence. Courts that draw their own
+  // planting hide these entries. New court plants go in courtPlants, after all random draws.
+  const courtPlants = { trees: [], shrubs: [], trunks: [] };
+  const orange = BLOCK.courts[4];
+  for (const [ci, c] of BLOCK.courts.entries()) {
+    const own = ci === REAR_COURT || ci === 1 || ci === 2;
+    if(ci===REAR_COURT) {
+      for(const u of [c.u0+.45,c.u1-.45]) for(let v=c.v0+1.5;v<c.v1-1.2;v+=.82)
+        shrubs.push({...blockToWorld(u,v),y:.49,s:.54+.06*Math.sin(v*2),hidden:true});
       const t=rearTreeSpot(c), p=blockToWorld(t.u,t.v);
-      plant(trees,p.x,p.z,.4,{s:1.5},{force:true});
-      continue;
+      courtPlants.trees.push({x:p.x,z:p.z,s:1.5,rot:1.9});
+      courtPlants.trunks.push({x:p.x,z:p.z,r:.4});
     }
     // Low palms along the orange wall frame the circular garden in the tour.
-    if(c===BLOCK.courts[4]) {
+    if(c===orange) {
       for(const v of [-11,-7,-3,3,7,11]){
         const p=blockToWorld(c.u1-1.35,v);
         plant(palms,p.x,p.z,.23,{s:.52+.055*Math.cos(v)},{force:true,gap:.65});
       }
     }
-    // Court #3 draws its own areca palms. These entries only keep the shared
-    // spacing and random sequence of the rest of the campus unchanged.
-    if(c===BLOCK.courts[2]) {
-      for(let u=c.u0+2.5;u<c.u1;u+=5) for(const sd of [-1,1]) {
-        const p=blockToWorld(u,c.v+sd*(c.v1-c.v-.7));
-        plant(palms,p.x,p.z,.25,{s:.8+.05*Math.sin(u),hidden:true},{force:true,gap:.6});
-      }
-    }
-    if(c===BLOCK.courts[2]||c===BLOCK.courts[1]) continue;
     const du0=(c.u1-c.u0)*.24, dv0=(c.v1-c.v0)*.24;
     for (const [du, dv] of [[-du0, -dv0], [du0, dv0], [0, 0]]) {
-      // The orange court's centre is an open lawn. Its tree and shrubs move to the
-      // second brick bed with the same list entries, so no other plant shifts.
-      if (c === BLOCK.courts[4] && du === 0) {
+      const p = blockToWorld(c.u + du, c.v + dv);
+      const centre=du===0;
+      // The orange court's centre is an open lawn. Its tree and shrubs move to the second brick bed.
+      const moved = c === orange && centre;
+      const hidden = own || moved;
+      plant(centre ? trees : palms, p.x, p.z, 0.35, { s: 0.85, ...(hidden && { hidden }) }, { force: true });
+      if (moved) {
         const q = blockToWorld(c.u + du0, c.v + dv0), tx = q.x + .5, tz = q.z + .3;
-        trees.push({ x: tx, z: tz, s: 0.85 });
-        trunks.push({ x: tx, z: tz, r: 0.35 });
+        courtPlants.trees.push({ x: tx, z: tz, s: 0.85, rot: 0.6 });
+        courtPlants.trunks.push({ x: tx, z: tz, r: 0.35 });
         for (let i = 0; i < 6; i++) {
           const a = i * Math.PI / 3 + c.u;
-          shrubs.push({ x: q.x + .85 * Math.cos(a), z: q.z + .85 * Math.sin(a), y: .5, s: .56 + .08 * Math.sin(3 * a) });
+          courtPlants.shrubs.push({ x: q.x + .85 * Math.cos(a), z: q.z + .85 * Math.sin(a), y: .5, s: .56 + .08 * Math.sin(3 * a), rot: a });
         }
-        continue;
       }
-      const p = blockToWorld(c.u + du, c.v + dv);
-      plant(du === 0 ? trees : palms, p.x, p.z, 0.35, { s: 0.85 }, { force: true });
       for(let i=0;i<6;i++) {
         const a=i*Math.PI/3+c.u;
-          const centre=du===0;
-          const radius=centre && c===BLOCK.courts.at(-1)?1.46:.58;
-          const y=centre && c===BLOCK.courts[GREY_COURT]?1.98:centre && radius>1?.1:.5;
-          shrubs.push({x:p.x+radius*Math.cos(a),z:p.z+radius*Math.sin(a),y,s:.56+.08*Math.sin(3*a),hidden:c===BLOCK.courts[GREY_COURT]});
+        const radius=centre && c===BLOCK.courts.at(-1)?1.46:.58;
+        const y=centre && ci===REAR_COURT?1.98:centre && radius>1?.1:.5;
+        const hide = hidden || ci === GREY_COURT;
+        shrubs.push({x:p.x+radius*Math.cos(a),z:p.z+radius*Math.sin(a),y,s:.56+.08*Math.sin(3*a),...(hide && {hidden:true})});
       }
     }
   }
@@ -990,5 +980,5 @@ export function planSite(q) {
   }
   // Some decorative rows bypass plant(), including the courtyard flower beds.
   const clear = p => !reservedForLandmark(p.x,p.z,.35);
-  return { palms, trees, columns, shrubs: shrubs.filter(clear), flowers: flowers.filter(clear), grass, far, trunks: trunks.filter((t) => !t.hidden) };
+  return { palms, trees, columns, shrubs: shrubs.filter(clear), flowers: flowers.filter(clear), grass, far, courtPlants, trunks: [...trunks.filter((t) => !t.hidden), ...courtPlants.trunks] };
 }

@@ -368,7 +368,12 @@ export function buildVegetation(scene, tex, layout, q) {
 
   const treeVariants = SPECIES.map((sp) => shadeTree(r, { ...sp, levels: low ? 3 : 4, low }));
   const treeBuckets = treeVariants.map(() => []);
-  layout.trees.forEach((p, i) => treeBuckets[i % treeBuckets.length].push({ ...p, rot: r() * Math.PI * 2, s: (p.s || 0.8 + r() * 0.5) * (0.9 + r() * 0.2) }));
+  layout.trees.forEach((p, i) => {
+    const tree = { ...p, rot: r() * Math.PI * 2, s: (p.s || 0.8 + r() * 0.5) * (0.9 + r() * 0.2) };
+    if (!p.hidden) treeBuckets[i % treeBuckets.length].push(tree);
+  });
+  // Court plants carry their own rotation, so they take no random draws and move nothing else.
+  layout.courtPlants?.trees.forEach((p, i) => treeBuckets[i % treeBuckets.length].push(p));
   treeBuckets.forEach((list, v) => {
     forest.add(treeVariants[v].trunk, barkMat, list);
     forest.add(treeVariants[v].canopy, leafMat, list, { depth: leafDepth });
@@ -409,7 +414,7 @@ export function buildVegetation(scene, tex, layout, q) {
   const tallCore = core(new THREE.Vector3(0, 0.78, 0), new THREE.Vector3(0.46, 0.64, 0.46));
   // Hidden entries still take their random draws, so plants elsewhere keep their scale and rotation.
   const withRot = (list) => list.map((p) => ({ ...p, rot: r() * Math.PI * 2, s: p.s || 0.8 + r() * 0.5 })).filter((p) => !p.hidden);
-  const lowShrubs = withRot(layout.shrubs.filter((_, i) => i % 2));
+  const lowShrubs = withRot(layout.shrubs.filter((_, i) => i % 2)).concat(layout.courtPlants?.shrubs ?? []);
   const tallShrubs = withRot(layout.shrubs.filter((_, i) => !(i % 2)));
   forest.add(shrub, leafMat, lowShrubs, { depth: leafDepth });
   forest.add(shrubTall, leafMat, tallShrubs, { depth: leafDepth });
@@ -433,8 +438,9 @@ export function buildVegetation(scene, tex, layout, q) {
     ...layout.shrubs.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2.1 * (p.s || 1), sy: 1 })),
     ...layout.flowers.map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * (p.s || 1), sy: 1 })),
     ...layout.palms.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 1.5 * (p.s || 1), sy: 1 })),
-    ...layout.trees.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * (p.s || 1), sy: 1 })),
+    ...layout.trees.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * (p.s || 1), sy: 1 })),
     ...layout.columns.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.4 * (p.s || 1), sy: 1 })),
+    ...(layout.courtPlants?.trees ?? []).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * p.s, sy: 1 })),
   ];
   forest.add(blobGeo, blobMat, blobs, { shadow: false, receive: false });
   for (const m of forest.meshes) if (m.material === blobMat) m.renderOrder = 3;
