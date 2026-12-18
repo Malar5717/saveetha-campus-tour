@@ -4,6 +4,9 @@ import { blockToWorld } from './site.js';
 import { concreteMaterial, mesh } from './materials.js';
 import { GREY_COURT, REAR_COURT, buildRearCourt } from './court-rear.js';
 
+// Court #4, with the creeper huts, has the same grey galleries as the grey court.
+const HUT_COURT = 1;
+
 // Recessed corridors give the court-facing elevations a physical gallery depth.
 // Their exact circuit is inferred from the views in the courtyard tour.
 export function buildCourtyards(B, tex, circles) {
@@ -40,13 +43,14 @@ export function buildCourtyards(B, tex, circles) {
     edges.forEach((e) => {
       const len=e.end-e.start, n=Math.max(2,Math.round(len/4.1)), pitch=len/n;
       const terracotta=ci===4 && e.axis==='u';
+      const greyGallery=ci===GREY_COURT || ci===HUT_COURT;
       for(let k=0;k<B.floors;k++) {
         const y=k*B.floorH;
         put(structure,e,e.start,e.end,y,y+.23,0,2.35);
         // Leave the end of the lobby corridor clear of the gallery backing.
         const corridor=ci===4 && e.axis==='u' && e.sign===1 && k===0;
         const wall=terracotta?orange:back;
-        if(ci===GREY_COURT && k>0) put(fascia,e,e.start,e.end,y+.20,y+.78,-.015,.13);
+        if(greyGallery && k>0) put(fascia,e,e.start,e.end,y+.20,y+.78,-.015,.13);
         if(corridor) {
           for(const [a,b] of [[e.start,-1.6],[1.6,e.end]]) put(wall,e,a,b,y+.23,y+B.floorH-.22,2.2,2.36);
         } else put(wall,e,e.start,e.end,y+.23,y+B.floorH-.22,2.2,2.36);
@@ -73,7 +77,7 @@ export function buildCourtyards(B, tex, circles) {
           if(k===0) continue;
           // Alternating short uprights and pale horizontal rails in the grey courtyard.
           if(ci===REAR_COURT) continue;
-          if(ci===GREY_COURT){
+          if(greyGallery){
             for(let row=0;row<4;row++){
               const h=y+.78+row*.19;
               put(bars,e,a+.15,b-.15,h,h+.033,-.052,-.013);

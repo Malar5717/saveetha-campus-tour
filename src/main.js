@@ -102,6 +102,7 @@ function boot() {
     frond: T.palmFrond(),
     leaves: T.leafCluster(71, false),
     flowers: T.leafCluster(72, true),
+    creeper: T.leafCluster(71, false, true),
     blades: T.grassBlades(),
     palmBark: T.palmBark(),
     treeBark: T.treeBark(),

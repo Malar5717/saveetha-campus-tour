@@ -547,7 +547,8 @@ export function palmFrond(seed = 61) {
 
 // A 2x2 atlas: two broadleaf sprays, a fine rain-tree spray and a dense hedge.
 // With flowers, every cell is a hedge in a different bloom.
-export function leafCluster(seed = 71, flowers = false) {
+// With dusty, leaf tones are remapped to a pale grey-green ramp, for creeper.
+export function leafCluster(seed = 71, flowers = false, dusty = false) {
   const S = 256;
   const c = canvas(S * 2, S * 2);
   const ctx = c.getContext('2d');
@@ -585,6 +586,18 @@ export function leafCluster(seed = 71, flowers = false) {
       }
     }
     ctx.restore();
+  }
+  if (dusty) {
+    const img = ctx.getImageData(0, 0, S * 2, S * 2);
+    const d = img.data;
+    for (let k = 0; k < d.length; k += 4) {
+      if (!d[k + 3]) continue;
+      const t = Math.min(1, Math.max(0, (d[k] * 0.3 + d[k + 1] * 0.59 + d[k + 2] * 0.11 - 35) / 95));
+      d[k] = 82 + 70 * t;
+      d[k + 1] = 90 + 70 * t;
+      d[k + 2] = 58 + 48 * t;
+    }
+    ctx.putImageData(img, 0, 0);
   }
   return cutout(c);
 }
