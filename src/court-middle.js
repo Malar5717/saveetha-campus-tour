@@ -18,7 +18,7 @@ const LEAF_TONES = [
   { tint: [1, 1, 1], light: 1.75 },
 ];
 const MESH_CELL = .05;
-const HUT = { w: 6.5, d: 4.4, eave: 2.3, ridge: 3.5, planterD: .85, planterH: .6, benchD: .4, benchH: .42, post: .1 };
+const HUT = { w: 6.5, d: 4.4, eave: 2.3, ridge: 3.5, seatD: .55, seatH: .45, slab: .06, seatLen: 1.7, seatGap: .3, post: .1 };
 
 // Walk height inside court #3. Mirrors the visible steps in buildMiddleCourts.
 export function middleCourtHeight(u, v) {
@@ -102,7 +102,7 @@ export function buildMiddleCourts(tex) {
   const obbs = [];
   const paving = new MeshBuilder(), stairs = new MeshBuilder(), bed = new MeshBuilder();
   const base = new MeshBuilder(), seat = new MeshBuilder(), frame = new MeshBuilder();
-  const meshPanel = new MeshBuilder(), soil = new MeshBuilder(), litter = new MeshBuilder(), steelFoot = new MeshBuilder(), leafGeos = [];
+  const meshPanel = new MeshBuilder(), steelFoot = new MeshBuilder(), leafGeos = [];
   const r = rng(4403);
 
   const c3 = BLOCK.courts[2];
@@ -120,7 +120,7 @@ export function buildMiddleCourts(tex) {
   const c4 = BLOCK.courts[1];
   box(paving, c4.u0, c4.u1, .05, .064, c4.v0, c4.v1, { faces: 't', su: 2.3 });
 
-  const { w, d, eave, ridge, planterD, planterH, benchD, benchH, post } = HUT;
+  const { w, d, eave, ridge, seatD, seatH, slab, seatLen, seatGap, post } = HUT;
   const bar = (u0, u1, y0, y1, v0, v1) => box(frame, u0, u1, y0, y1, v0, v1, { su: 1 });
   // A slanted square bar in the v-y plane, `t` thick and `t` wide along u.
   const rafter = (u, va, ya, vb, yb, t) => {
@@ -134,20 +134,19 @@ export function buildMiddleCourts(tex) {
     }
   };
   for (const hut of middleCourtHuts()) {
-    const benchStems = [];
     const u0 = hut.u - w / 2, u1 = hut.u + w / 2, v0 = hut.v - d / 2, v1 = hut.v + d / 2;
-    // Red planters hold soil and vine stems. A grey concrete seat slab runs along
-    // the aisle side of each. The ends stay open and the aisle stays walkable.
+    // Short seat units face each other across the aisle: a red block with a dark
+    // granite slab. The gable ends stay open and the aisle stays walkable.
     for (const sv of [-1, 1]) {
-      const wallV = hut.v + sv * (d / 2 - .04), aisleV = wallV - sv * planterD, benchV = aisleV - sv * benchD;
-      const [e, f] = [Math.min(wallV, aisleV), Math.max(wallV, aisleV)], [be, bf] = [Math.min(aisleV, benchV), Math.max(aisleV, benchV)];
-      box(base, u0 + .35, u1 - .35, .05, .05 + planterH, e, f);
-      box(soil, u0 + .4, u1 - .4, .05 + planterH, .05 + planterH + .035, e + .06, f - .06, { faces: 't' });
-      box(seat, u0 + .35, u1 - .35, .05, .05 + benchH, be, bf);
-      box(seat, u0 + .33, u1 - .33, .05 + benchH, .05 + benchH + .035, be - .015, bf + .015);
-      const cuts = Math.min(e, be), cute = Math.max(f, bf);
-      obbs.push(blockObb(u0 + .33, u1 - .33, cuts, cute));
-      for (let i = 0; i < 14; i++) benchStems.push({ x: hut.u + (r() * 2 - 1) * (w / 2 - .6), z: wallV - sv * (.15 + r() * (planterD - .3)) });
+      const wallV = hut.v + sv * (d / 2 - .04), inner = wallV - sv * seatD;
+      const [e, f] = [Math.min(wallV, inner), Math.max(wallV, inner)];
+      const n = 3, start = hut.u - (n * seatLen + (n - 1) * seatGap) / 2;
+      for (let k = 0; k < n; k++) {
+        const a = start + k * (seatLen + seatGap), b = a + seatLen;
+        box(base, a, b, .05, .05 + seatH, e, f);
+        box(seat, a - .04, b + .04, .05 + seatH, .05 + seatH + slab, e - (sv > 0 ? .0 : .04), f + (sv > 0 ? .04 : .0));
+        obbs.push(blockObb(a - .04, b + .04, e, f + (sv > 0 ? .04 : 0)));
+      }
     }
     // Green steel frame: six posts, eave beams, a ridge and three gable rafters.
     for (const pu of [u0, hut.u, u1]) for (const pv of [v0, v1]) {
@@ -203,13 +202,10 @@ export function buildMiddleCourts(tex) {
       for (let y = eave - .1; y > eave - .1 - len; y -= .2)
         put(su + (r() - .5) * .08, y, hut.v + sv * (Be + .02 + r() * .08), .12, (r() * 3) | 0, small);
     }
-    // Vine stems rise from the planter soil.
-    for (const p of benchStems) put(p.x, .05 + planterH + .1 + r() * .22, p.z, .13, (r() * 3) | 0, small);
-    // Dust and leaf litter on the seat slabs.
-    for (let i = 0; i < 14; i++) {
-      const sv = r() < .5 ? -1 : 1, z = hut.v + sv * (d / 2 - .04 - planterD - .05 - r() * (benchD - .1)), x = u0 + .5 + r() * (w - 1), sz = .03 + r() * .05;
-      box(litter, x - sz, x + sz, .05 + benchH + .037, .05 + benchH + .041, z - sz * .6, z + sz * .6, { faces: 't' });
-    }
+    // Vine stems climb from the ground along each post and the mesh beside it.
+    for (const pu of [u0, hut.u, u1]) for (const pv of [v0, v1])
+      for (let y = .15; y < 1.5 + r() * .8; y += .2 + r() * .1)
+        put(pu + (r() - .5) * .2, y, pv + (pv > hut.v ? .08 : -.08), .14, (r() * 3) | 0, small);
     const crown = { center: new THREE.Vector3(hut.u, 1.9, hut.v), radii: new THREE.Vector3(Ae, 1.5, Be + .2) };
     LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, batches[i], crown, { cards: 14, size: .3, cells: [3, 3, 3, 0], upBias: .35, facing: .75, innerShade: .2, ...tone })));
     LEAF_TONES.forEach((tone, i) => leafGeos.push(leafCards(r, small[i], crown, { cards: 7, size: .24, cells: [3, 3, 0], upBias: .2, facing: .7, innerShade: .3, ...tone })));
@@ -219,9 +215,7 @@ export function buildMiddleCourts(tex) {
   group.add(mesh(paving.build(), new THREE.MeshStandardMaterial({ map: tex.courtPavers ?? null, roughness: .97 }), { name: 'middle-court-paving', cast: false }));
   add(stairs, '#c9c4b8', 'court3-steps');
   add(base, '#c8281c', 'court4-hut-bases');
-  add(seat, '#e6e0d2', 'court4-hut-seats', false);
-  group.add(mesh(soil.build(), new THREE.MeshStandardMaterial({ color: '#54442f', roughness: 1 }), { name: 'court4-hut-soil', cast: false }));
-  group.add(mesh(litter.build(), new THREE.MeshStandardMaterial({ color: '#6a5d44', roughness: 1 }), { name: 'court4-hut-litter', cast: false }));
+  group.add(mesh(seat.build(), new THREE.MeshStandardMaterial({ color: '#45474a', roughness: .3, metalness: .15, envMapIntensity: 1.2 }), { name: 'court4-hut-seat-slabs' }));
   group.add(mesh(frame.build(), new THREE.MeshStandardMaterial({ map: steelTexture(), roughness: .6, metalness: .2 }), { name: 'court4-hut-frames' }));
   group.add(mesh(steelFoot.build(), new THREE.MeshStandardMaterial({ color: '#2b4533', roughness: .8, metalness: .1 }), { name: 'court4-hut-frame-feet', cast: false }));
   group.add(mesh(meshPanel.build(), new THREE.MeshStandardMaterial({ map: chainLinkTexture(), transparent: true, alphaTest: .05, side: THREE.DoubleSide, depthWrite: false, roughness: .5, metalness: .5 }), { name: 'court4-hut-mesh', cast: false, receive: false }));
