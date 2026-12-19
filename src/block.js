@@ -74,11 +74,11 @@ export function blockColliders() {
   obbs.push(blockObb(rearRun.u0,rearRun.u1,rearRun.v0,rearRun.v1));
   for (const x of [COLLEGE_ENTRY.rampX0,COLLEGE_ENTRY.rampX1]) {
     const v=D.v-x;
-    obbs.push(blockObb(COLLEGE_ENTRY.originU+COLLEGE_ENTRY.landingEnd,COLLEGE_ENTRY.originU+COLLEGE_ENTRY.outerEnd,v-.05,v+.05));
+    obbs.push({ ...blockObb(COLLEGE_ENTRY.originU+COLLEGE_ENTRY.landingEnd,COLLEGE_ENTRY.originU+COLLEGE_ENTRY.outerEnd,v-.05,v+.05), maxY: .55 });
   }
   const circles=[];
   for (const x of COLLEGE_ENTRY.potCenters) {
-    circles.push({ ...blockToWorld(COLLEGE_ENTRY.originU + COLLEGE_ENTRY.potDepth, -x), r: .235 });
+    circles.push({ ...blockToWorld(COLLEGE_ENTRY.originU + COLLEGE_ENTRY.potDepth, -x), r: .235, maxY: .62 });
   }
   for(let i=0;i<D.columns;i++){
     const phi=-D.half+.06+i*(2*D.half-.12)/(D.columns-1);

@@ -133,7 +133,7 @@ export function buildCampusFeatures(tex) {
     for (const [th0, th1] of sectors) {
       ringSolid({ rIn: inner, rOut: outer, y0: 0, y1: y, th0, th1, faces: 'tiose', su: 1.3, sv: .5 }, stone);
       ringSolid({ rIn: inner, rOut: inner + .12, y0: y + .006, y1: y + .006, th0, th1, faces: 't' }, band);
-      if (row >= 2) colliders.arcs.push({ x: 0, z: 0, rIn: inner, rOut: outer, mid: (th0 + th1) / 2, half: (th1 - th0) / 2 });
+      if (row >= 2) colliders.arcs.push({ x: 0, z: 0, rIn: inner, rOut: outer, mid: (th0 + th1) / 2, half: (th1 - th0) / 2, maxY: y });
     }
   }
   group.add(mesh(stone.build(), concreteMaterial(tex, '#a7a49b', { roughness: .97 }), { name: 'inner-stone-seating' }));
@@ -174,9 +174,13 @@ export function buildCampusFeatures(tex) {
   const letters = new THREE.Mesh(new THREE.PlaneGeometry(9.5,2.35), new THREE.MeshStandardMaterial({ map:label, transparent:true, side:THREE.DoubleSide, roughness:.8, alphaTest:.05 }));
   letters.position.y=1.58; sign.add(letters); group.add(sign);
   const c = Math.cos(BLOCK.a), s = Math.sin(BLOCK.a);
-  colliders.obbs.push({ x:SEC_SIGN.x,z:SEC_SIGN.z,hu:.55,hv:5,ux:c,uz:s });
+  // Low concrete plinth is jumpable; the two standing lettering panels block walking through the text.
+  colliders.obbs.push({ x:SEC_SIGN.x,z:SEC_SIGN.z,hu:.55,hv:5,ux:c,uz:s,maxY:.46,surface:true });
+  for (const [offset, halfW] of [[-2.5, 2.05], [2.55, 2.0]]) {
+    colliders.obbs.push({ x:SEC_SIGN.x+s*offset,z:SEC_SIGN.z-c*offset,hu:.06,hv:halfW,ux:c,uz:s,minY:.46,maxY:2.76 });
+  }
   const fountain = buildFountain(tex);
   group.add(fountain);
-  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: SEC_FOUNTAIN.r });
+  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: SEC_FOUNTAIN.r, maxY: .85 });
   return { group, colliders };
 }
