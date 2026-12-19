@@ -26,12 +26,12 @@ export function earthTexture({ x0, x1, z0, z1 }, { trodden, heaps, marks }) {
   const ctx = c.getContext('2d'), s = c.width / w;
   const px = (x, z) => [(x - x0) * s, (z - z0) * s];
   const random = rng(5402);
-  ctx.fillStyle = '#9b6243';
+  ctx.fillStyle = '#7d6149';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.filter = 'blur(8px)';
   for (let i = 0; i < 300; i++) {
     const r = random();
-    ctx.fillStyle = r < .4 ? 'rgba(206,134,88,0.24)' : r < .75 ? 'rgba(104,56,38,0.22)' : 'rgba(176,86,48,0.18)';
+    ctx.fillStyle = r < .4 ? 'rgba(176,142,108,0.22)' : r < .75 ? 'rgba(58,42,32,0.26)' : 'rgba(128,86,58,0.12)';
     ctx.beginPath();
     ctx.arc(random() * c.width, random() * c.height, 8 + random() * 34, 0, Math.PI * 2);
     ctx.fill();
@@ -67,14 +67,14 @@ export function earthTexture({ x0, x1, z0, z1 }, { trodden, heaps, marks }) {
   for (let i = 0; i < 260; i++) {
     const z = trodden.zEnd - 5 + random() * (z1 - trodden.zEnd + 5), x = trodden.x + (random() - .5) * 3.4;
     const [fx, fz] = px(x, z);
-    ctx.fillStyle = random() < .5 ? 'rgba(78,44,30,0.3)' : 'rgba(214,150,106,0.26)';
+    ctx.fillStyle = random() < .5 ? 'rgba(78,44,30,0.3)' : 'rgba(168,138,106,0.22)';
     ctx.beginPath();
     ctx.ellipse(fx, fz, .07 * s, .16 * s, random() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
   // Fine grit, then angular gravel and slate chips.
   for (let i = 0; i < 16000; i++) {
-    ctx.fillStyle = random() < .5 ? 'rgba(232,176,128,0.32)' : 'rgba(70,40,28,0.3)';
+    ctx.fillStyle = random() < .5 ? 'rgba(210,184,150,0.3)' : 'rgba(70,40,28,0.3)';
     ctx.fillRect(random() * c.width, random() * c.height, 1.5, 1.5);
   }
   for (let i = 0; i < 3200; i++) {
@@ -93,7 +93,7 @@ export function earthTexture({ x0, x1, z0, z1 }, { trodden, heaps, marks }) {
     for (let i = 0; i < 20; i++) {
       const a = dust() * Math.PI * 2, r = hr * (.6 + dust() * 1.3);
       const [dx, dz] = px(hx + Math.cos(a) * r, hz + Math.sin(a) * r);
-      ctx.fillStyle = `rgba(176,84,40,${(.08 + dust() * .1).toFixed(2)})`;
+      ctx.fillStyle = `rgba(150,98,66,${(.08 + dust() * .1).toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(dx, dz, 3 + dust() * 10, 0, Math.PI * 2);
       ctx.fill();
@@ -105,7 +105,7 @@ export function earthTexture({ x0, x1, z0, z1 }, { trodden, heaps, marks }) {
   ctx.quadraticCurveTo(...px(trodden.x, trodden.zc), ...px(trodden.x, trodden.zEnd));
   ctx.lineTo(...px(trodden.x, z1));
   ctx.filter = 'blur(10px)';
-  ctx.strokeStyle = 'rgba(214,150,106,0.26)';
+  ctx.strokeStyle = 'rgba(168,138,106,0.22)';
   ctx.lineWidth = 3.2 * s;
   ctx.stroke();
   ctx.filter = 'blur(6px)';
@@ -172,7 +172,7 @@ export function blockTexture(width, height) {
 
 // Woven net or wire mesh. White with an alpha mask, tinted per vertex. `line` is
 // the share of each cell that stays solid.
-export function weaveTexture(line = .14) {
+export function weaveTexture(line = .28) {
   const c = sheet(64, 64), ctx = c.getContext('2d');
   ctx.clearRect(0, 0, 64, 64);
   ctx.fillStyle = '#fff';

@@ -34,7 +34,7 @@ const BEAMS = (() => {
   }));
 })();
 const STACK = { x: -12.3, z: 17.6, len: 3.8 };
-const NETS = [[-11.8, 16.2, 2.6, 1.4, 0], [-12.9, 16.8, 1.4, .9, .4], [-11, 15.7, .9, .6, -.5]];
+const NETS = [[-21.6, 14.2, 2.8, 1.7, .3, 0], [-22.3, 15.9, 1.6, 1, -.5, 2], [-20.5, 13.2, 1.1, .8, .9, 4]];
 const COIL = { x: -15.5, z: 15.2 };
 const TONES = [0xa8553a, 0xb96a3c, 0x8a8782, 0x9c4a30, 0xc07a48, 0x74716c, 0xaaa59a];
 
@@ -291,31 +291,36 @@ function works({ box, tube, add, transform, circles, world }) {
   skirt.computeVertexNormals();
   add('net', tint(transform(skirt.translate(mid + .3, h - 1.4, z - 1.25)), 0x2f8a3a));
 
-  // Heaps of broken brick: jittered low-poly lumps plus loose brick-sized boxes.
-  // Kept east of x -19 so the trodden path at x -21 stays clear.
-  const lump = new THREE.IcosahedronGeometry(1, 1);
-  const heap = (cx, cz, r, ph, lumps) => {
-    for (let i = 0; i < lumps; i++) {
-      const a = random() * Math.PI * 2, d = Math.sqrt(random()) * r * .75;
-      const k = 1 - d / (r * 1.1), s = r * (.35 + .35 * random());
-      const g = lump.clone();
-      const p = g.attributes.position;
-      for (let v = 0; v < p.count; v++) {
-        const j = 1 + .3 * Math.sin(7 * p.getX(v) + 4 * p.getZ(v) + i);
-        p.setXYZ(v, p.getX(v) * j, Math.max(p.getY(v) * j, -.25), p.getZ(v) * j);
-      }
-      g.scale(s * (1 + random() * .5), ph * (.3 + .5 * k) * (.7 + random() * .4), s * (1 + random() * .5));
-      g.rotateY(random() * Math.PI);
-      g.translate(cx + Math.cos(a) * d, ph * .25 * k, cz + Math.sin(a) * d * .8);
-      g.computeVertexNormals();
-      add('site', tint(transform(g), TONES[i % TONES.length]));
+  // Heaps of broken brick and concrete: a dusty grey core under many angular pieces,
+  // each up to about 0.3 m with its own tone. Kept east of x -19 so the trodden path at
+  // x -21 stays clear.
+  const dust = new THREE.ConeGeometry(1, 1, 9, 1, true);
+  const tone = new THREE.Color(), grey = [0x8a8780, 0x77736c, 0xa09a8e];
+  const shard = (x, y, z, size) => {
+    const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, seed = random() * 9;
+    for (let v = 0; v < p.count; v++) {
+      const j = .72 + .5 * Math.abs(Math.sin(p.getX(v) * 12.9 + p.getY(v) * 78.2 + p.getZ(v) * 37.7 + seed));
+      p.setXYZ(v, p.getX(v) * j, p.getY(v) * j, p.getZ(v) * j);
     }
-    for (let i = 0; i < lumps * 3; i++) {
-      const a = random() * Math.PI * 2, d = Math.sqrt(random()) * r;
-      const k = Math.max(0, 1 - d / (r * 1.1)), s = .12 + random() * .2;
-      const g = new THREE.BoxGeometry(s * 1.6, s * .6, s).rotateY(random() * 3).rotateZ((random() - .5) * .8);
-      g.translate(cx + Math.cos(a) * d, ph * .85 * k + s * .3, cz + Math.sin(a) * d * .8);
-      add('site', tint(transform(g.toNonIndexed()), TONES[Math.floor(random() * TONES.length)]));
+    g.scale(size * (1 + random()), size * (.35 + .5 * random()), size * (.6 + .7 * random()));
+    g.rotateX(random() * 6.3).rotateY(random() * 6.3).rotateZ(random() * 6.3).translate(x, y, z);
+    g.computeVertexNormals();
+    const base = random() < .3 ? grey[Math.floor(random() * grey.length)] : TONES[Math.floor(random() * TONES.length)];
+    const colors = new Float32Array(p.count * 3);
+    for (let v = 0; v < p.count; v += 3) {
+      tone.set(base).multiplyScalar(.7 + .45 * random());
+      for (let k = 0; k < 3; k++) tone.toArray(colors, (v + k) * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    add('site', transform(g));
+  };
+  const heap = (cx, cz, r, ph, lumps) => {
+    const core = dust.clone().scale(r * 1.05, ph * .7, r * .85).translate(cx, ph * .35, cz);
+    add('site', tint(transform(core.toNonIndexed()), 0x8a8478));
+    for (let i = 0; i < lumps * 16; i++) {
+      const a = random() * Math.PI * 2, d = Math.sqrt(random()) * r * .98;
+      const top = ph * .75 * Math.max(0, 1 - (d / (r * 1.05)) ** 1.6);
+      shard(cx + Math.cos(a) * d, top * .9 + .04 + random() * .1, cz + Math.sin(a) * d * .8, .07 + random() ** 2 * .18);
     }
     // Several circles follow the heap so the walker climbs gradually, not onto one disc.
     circles.push({ ...world(cx, cz), r: r * .7, maxY: ph * .9 });
@@ -324,12 +329,9 @@ function works({ box, tube, add, transform, circles, world }) {
     }
   };
   for (const pile of HEAPS) heap(...pile);
-  lump.dispose();
+  dust.dispose();
   // Scattered brick and paver chips spreading toward the path edge.
-  for (let i = 0; i < 40; i++) {
-    const x = -19.2 + random() * 8.5, zz = 18.5 + random() * 8, s = .1 + random() * .12;
-    add('brick', transform(new THREE.BoxGeometry(s * 1.8, s * .6, s).rotateY(random() * 3).translate(x, SAND_Y + s * .3, zz).toNonIndexed()));
-  }
+  for (let i = 0; i < 40; i++) shard(-19.2 + random() * 8.5, SAND_Y + .02, 18.5 + random() * 8, .04 + random() * .06);
 
   // Loose I-beams lying in the sand, and a bound stack of beams near the gate side.
   for (const { len, x, y, z: depth, yaw, tilt } of BEAMS) {
@@ -342,15 +344,24 @@ function works({ box, tube, add, transform, circles, world }) {
   for (let r = 0; r < 3; r++) {
     for (let c = 0; c < 4 - r; c++) box('iron', .05, .1, STACK.len, STACK.x + c * .06 + r * .03, SAND_Y + .05 + r * .1, STACK.z);
   }
-  for (const [x, depth, w, d, yaw] of NETS) {
-    const net = new THREE.PlaneGeometry(w, d, 20, 10).rotateX(-Math.PI / 2);
-    const { position, uv } = net.attributes;
+  // Green safety net lying crumpled in thick folds, with a yellow edge.
+  const green = new THREE.Color(0x2f8f45), yellow = new THREE.Color(0xd8bb2a);
+  for (const [x, depth, w, d, yaw, phase] of NETS) {
+    const nx = 26, nz = 14, net = new THREE.PlaneGeometry(w, d, nx, nz).rotateX(-Math.PI / 2);
+    const { position, uv } = net.attributes, colors = new Float32Array(position.count * 3);
     for (let i = 0; i < position.count; i++) {
-      position.setY(i, .08 + .07 * Math.sin(position.getX(i) * 16 + position.getZ(i) * 4));
-      uv.setXY(i, uv.getX(i) * w * 16, uv.getY(i) * d * 16);
+      const px = position.getX(i), pz = position.getZ(i);
+      const fold = .1 * Math.abs(Math.sin(px * 5.2 + pz * 2.1 + phase)) + .09 * Math.abs(Math.sin(px * 2.3 - pz * 6.1 + phase * 2)) + .05 * Math.sin(px * 11 + pz * 9);
+      position.setY(i, .04 + fold);
+      uv.setXY(i, uv.getX(i) * w * 14, uv.getY(i) * d * 14);
+      const col = i % (nx + 1), row = Math.floor(i / (nx + 1));
+      const edge = col === 0 || col === nx || row === 0 || row === nz;
+      tone.copy(edge ? yellow : green).multiplyScalar(edge ? 1 : .55 + 3 * fold);
+      tone.toArray(colors, i * 3);
     }
+    net.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     net.computeVertexNormals();
-    add('net', tint(transform(net.rotateY(yaw).translate(x, SAND_Y, depth)), 0x23795b));
+    add('net', transform(net.rotateY(yaw).translate(x, SAND_Y, depth)));
   }
   // A coil about 0.7 m across and 0.5 m tall, wound in layers.
   for (let i = 0; i < 6; i++) {
