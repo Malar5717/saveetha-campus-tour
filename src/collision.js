@@ -312,6 +312,32 @@ export function surfaceHeightAt(p, radius, world, maxHeight) {
   return top;
 }
 
+// Returns the strongest overlapping soft foliage zone (shrub or flower bush)
+// for a walker at (p.x, p.z) with vertical span [minY, maxY], or null when clear.
+export function foliageAt(p, radius, world, span) {
+  let best = null;
+  for (const f of world.foliage || []) {
+    const baseY = f.y || 0;
+    if (span && (span.minY >= f.maxY || span.maxY <= baseY)) continue;
+    const dx = p.x - f.x;
+    const dz = p.z - f.z;
+    const reach = f.r + radius;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= reach * reach) continue;
+    const d = Math.sqrt(d2);
+    const depth = 1 - d / reach;
+    if (!best || depth > best.depth) {
+      best = {
+        bush: f,
+        depth,
+        nx: d > 1e-6 ? dx / d : 1,
+        nz: d > 1e-6 ? dz / d : 0,
+      };
+    }
+  }
+  return best;
+}
+
 // Steps along a horizontal ray behind the walker and returns the furthest
 // unobstructed distance so a 3rd-person camera pulls in before walls.
 export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, span, step = 0.2) {
