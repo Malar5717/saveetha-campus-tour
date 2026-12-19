@@ -51,7 +51,7 @@ Select **Help us improve this place** in the [tour](https://campus.visalan.me/?r
 
 ### Contribute code
 
-Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim. For those changes, [find an issue](https://github.com/Visalan-H/saveetha-campus-tour/issues) or open your own, then [claim it](CONTRIBUTING.md#reserve-one-task) and confirm scope. You can report a mismatch and fix it yourself. Submit a pull request with tests and matching before and after views for visual changes.
+Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim. For those changes, [search for similar issues](https://github.com/Visalan-H/saveetha-campus-tour/issues) first. Use the matching issue or open one if none exists. [Claim it](CONTRIBUTING.md#reserve-one-task) and start once you are the sole assignee. You can report a mismatch and fix it yourself. Submit a pull request with tests and matching before and after views for visual changes.
 
 ## Controls
 
@@ -61,8 +61,9 @@ Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim
 | Pan | Right-drag or Shift-drag | Slide two fingers |
 | Go to ground level | Select **Walk here** or **Walk to entrance** | Tap the same button |
 | Move and look | WASD or arrows to move, mouse to look | Drag on the left to move and on the right to look |
-| Run or jump | Hold Shift to run, press Space to jump | Tap **Jump** |
-| Return to the sky | Press V or select **Aerial view** | Tap **Aerial view** |
+| Run, jump or roll | Hold Shift to run, Space to jump, C or Ctrl to roll | Tap **Jump** or **Roll** |
+| Switch 1st / 3rd person | Press V or select **1st** / **3rd** | Tap **1st** / **3rd** |
+| Return to the sky | Select **Aerial view** | Tap **Aerial view** |
 
 ## Run it offline
 

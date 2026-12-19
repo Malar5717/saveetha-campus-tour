@@ -69,3 +69,13 @@ test('the aerial tour links to the student disclaimer and a close control', () =
   assert.match(info, /popovertarget="tour-info" popovertargetaction="hide"/);
   assert.match(info, /not officially affiliated with or endorsed by Saveetha Engineering College or SIMATS/);
 });
+
+test('the tour loader keeps the walker decorative and the startup status readable', () => {
+  const page = readFileSync('src/index.html', 'utf8');
+  const loader = page.match(/<div id="loader" role="status">([\s\S]*?)<\/footer>/)?.[1];
+  assert.ok(loader);
+  assert.match(loader, /<strong>Saveetha Campus Tour<\/strong>/);
+  assert.match(loader, /<p>Loading&hellip;<\/p>/);
+  assert.match(loader, /<svg aria-hidden="true"/);
+  assert.match(page, /@media \(prefers-reduced-motion: no-preference\)\s*{\s*#loader/);
+});

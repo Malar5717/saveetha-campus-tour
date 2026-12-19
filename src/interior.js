@@ -538,7 +538,7 @@ export function buildInterior(tex) {
       box(steel, u + 0.06, u + 0.1, Y0, Y0 + 0.72, z, z + 0.04);
       box(steel, u + 0.96, u + 1.0, Y0, Y0 + 0.44, z, z + 0.04);
     }
-    furnitureObbs.push(blockObb(u, u + 1.12, v, v + 1.95));
+    furnitureObbs.push({ ...blockObb(u, u + 1.12, v, v + 1.95), maxY: Y0 + 0.93 });
   }
   // Lobed pale teacher table as seen in the smart-class footage.
   const topShape = new THREE.Shape();
@@ -561,7 +561,7 @@ export function buildInterior(tex) {
   teacherTop.name = 'teacher-table-top';
   teacherTop.receiveShadow = true;
   group.add(teacherTop);
-  furnitureObbs.push(blockObb(25.82,26.68,8.37,9.43));
+  furnitureObbs.push({ ...blockObb(25.82,26.68,8.37,9.43), maxY: Y0 + 0.78 });
   box(laminate, 26.05, 26.45, Y0, Y0 + 0.73, 8.70, 9.10);
   box(laminate, 25.91, 26.59, Y0 + 0.04, Y0 + 0.10, 8.72, 9.08);
   box(porcelain, 30.8, 32.25, Y0 + 2.66, Y0 + 2.96, 9.65, 9.88);
@@ -596,7 +596,7 @@ export function buildInterior(tex) {
       }
       for(const dx of [.04,.46]) box(dark,x+dx,x+dx+.04,Y0,Y0+.06,v+1.02,v+1.45);
     }
-    furnitureObbs.push(blockObb(u, u + 1.8, v, v + 1.5));
+    furnitureObbs.push({ ...blockObb(u, u + 1.8, v, v + 1.5), maxY: Y0 + 1.35 });
   }
   const win = { v: 1.05, y0: 1.3, y1: 2.85 };
   const end = C.u0;

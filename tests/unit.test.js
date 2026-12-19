@@ -1,16 +1,22 @@
+import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, move, resolve, hasOverhead, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
+import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
+import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
 import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
-import { WalkControls } from '../src/walk.js';
+import { WalkControls, floorAt, ROLL_EYE, ROLL_DURATION, STUN_DURATION, THIRD_PERSON_DIST } from '../src/walk.js';
+import { createWalkerAvatar } from '../src/avatar.js';
+import { canStand } from '../src/stand.js';
 import { PerspectiveCamera } from 'three';
 import { valueNoise } from '../src/textures.js';
 import { rng } from '../src/rng.js';
@@ -244,26 +250,27 @@ test('college interior stops open at ground level in their intended rooms', () =
   const beds=[];
   const untextured={map:null,bump:null};
   const group=buildCourtyards(BLOCK,{paint:untextured,concrete:untextured},beds);
-  for(const name of ['court-sandstone','court-relief','court-bed-leaves','court-paving','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
+  for(const name of ['court-sandstone','court-bed-plants','court-ground-grime','court-paving','grey-court-paving','grey-gallery-fronts','orange-court-garden','court-condenser-housings','court-condenser-vents']){
     const positions=group.getObjectByName(name).geometry.getAttribute('position');
     assert.ok(positions.count>0 && positions.array.every(Number.isFinite),name);
   }
-  const garden = group.getObjectByName('orange-court-garden').geometry.attributes.position;
+  const garden = group.getObjectByName('orange-court-edging').geometry.attributes.position;
   const center = BLOCK.courts.at(-1);
   const radii = new Set();
   for (let i = 0; i < garden.count; i++) {
     const r = Math.hypot(garden.getX(i) - center.u, garden.getZ(i) - center.v);
     if (r > .01) radii.add(r.toFixed(2));
   }
-  // Both zigzag radii, including the 16 cm border, fit the planter collider.
+  // Both zigzag radii, with and without the 16 cm border, fit the planter collider.
   const bed = beds.find(b => {
     const p = worldToBlock(b.x, b.z);
     return Math.hypot(p.u - center.u, p.v - center.v) < .01;
   });
-  assert.equal(radii.size, 2);
-  assert.ok(Math.abs(Math.max(...radii) + .16 - bed.r) < .001);
-  assert.equal(beds.length,3*BLOCK.courts.length);
-  for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[0]]]) {
+  assert.equal(radii.size, 4);
+  assert.ok(Math.abs(Math.max(...radii) - bed.r) < .001);
+  // Three raised beds in each of the two gardens, plus the rear plaza tree ring.
+  assert.equal(beds.length,3*(BLOCK.courts.length-3)+1);
+  for(const [key,court] of [['orangeCourt',BLOCK.courts.at(-1)],['greyCourt',BLOCK.courts[3]],['rearCourt',BLOCK.courts[0]]]) {
     const s=SPAWN[key], p=worldToBlock(s.x,s.z);
     assert.ok(VIEWS[key].walkFirst);
     assert.ok(p.u>court.u0 && p.u<court.u1 && p.v>court.v0 && p.v<court.v1);
@@ -326,10 +333,10 @@ test('college coordinates round trip including walk spawn', () => {
   assert.ok(u>BLOCK.drum.u+BLOCK.drum.r);
 });
 
-test('the roof encloses five open courtyards without filling their centres', () => {
+test('the roof encloses five courtyards and two small light wells without filling their centres', () => {
   const {cells, loops} = footprint([...BLOCK.flanks,...BLOCK.wings]);
   assert.equal(BLOCK.courts.length,5);
-  assert.equal(loops.length,6);
+  assert.equal(loops.length,6+SMALL_COURTS.length);
   for (const c of BLOCK.courts) {
     assert.ok(!cells.some(r=>c.u>r.u0 && c.u<r.u1 && c.v>r.v0 && c.v<r.v1));
   }
@@ -581,4 +588,295 @@ test('temple and arch colliders keep spawns, the steps and the temple path clear
   for (const x of [a.x - a.lane, a.x + a.lane]) for (let z = a.z - 12; z <= a.z + 12; z += 0.5) assert.ok(clear(x, z), 'gate lane blocked at ' + x + ',' + z);
   assert.ok(!clear(a.x, a.z), 'the divider is solid');
   for (const x of [a.x - a.lane, a.x + a.lane]) assert.ok(onRoad(x, a.z, 0), 'no road under the lane at ' + x);
+});
+
+test('floorAt gives the porch step, lobby, temple and gallery heights and 0 on open ground', () => {
+  const z = RING.rWall + 0.1;
+  assert.equal(floorAt(0, z), 0.42);
+  assert.ok(Math.abs(floorAt(7.3, z) - 0.28) < 1e-9);
+  assert.equal(interiorAt(BLOCK.drum.u, BLOCK.drum.v), 'lobby');
+  const lobby = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
+  assert.equal(floorAt(lobby.x, lobby.z), LOBBY.floor);
+  assert.equal(floorAt(TEMPLE.x, TEMPLE.z), TEMPLE.floor * TEMPLE.size);
+  assert.equal(floorAt(500, -300), 0);
+  assert.equal(floorAt(500, -300, true), GALLERY_FLOOR);
+});
+
+test('canStand accepts open ground and rejects colliders, the outer edge and roof hits', () => {
+  const world = { circles: [{ x: 10, z: 10, r: 1 }], boxes: [], bound: { minX: -50, maxX: 50, minZ: -50, maxZ: 50 } };
+  assert.equal(canStand(0, 0, 0, world), true);
+  assert.equal(canStand(0, 0, 0.2, world), true);
+  assert.equal(canStand(10, 10, 0, world), false);
+  assert.equal(canStand(10.5, 10, 0, world), false);
+  assert.equal(canStand(80, 0, 0, world), false);
+  assert.equal(canStand(0, 0, 6, world), false);
+  const z = RING.rWall + 0.1;
+  assert.equal(canStand(0, z, 0.42, { circles: [], boxes: [], bound: BOUND }), true);
+  assert.equal(canStand(0, z, 0, { circles: [], boxes: [], bound: BOUND }), false);
+});
+
+test('hut aisles stay open and seat edges block walking at every detail level', () => {
+  const tex = { paint: { map: null, bump: null }, leaves: null };
+  const counts = [];
+  for (const override of ['low', 'mid', 'high']) {
+    const { group, colliders } = buildMiddleCourts(tex, pickQuality({ override }));
+    const world = { ...colliders, boxes: [] };
+    counts.push(group.getObjectByName('court4-hut-leaves').geometry.attributes.position.count);
+    const seats = group.getObjectByName('court4-hut-seat-slabs').geometry.attributes.position;
+    for (const { u, v } of middleCourtHuts()) {
+      for (const side of [-1, 1]) {
+        const start = blockToWorld(u - side * 3.5, v);
+        const end = blockToWorld(u + side * 3.5, v);
+        move(start, end.x - start.x, end.z - start.z, .3, world);
+        assert.ok(Math.hypot(start.x - end.x, start.z - end.z) < 1e-6);
+        // Approach the outer edge of the first slab from the side passage.
+        let edge = 0;
+        for (let i = 0; i < seats.count; i++) {
+          const offset = side * (seats.getZ(i) - v);
+          if (Math.abs(seats.getX(i) - u) < 3 && offset < 3) edge = Math.max(edge, offset);
+        }
+        const p = blockToWorld(u - 2, v + side * (edge + .28));
+        resolve(p, .3, world);
+        assert.ok(Math.abs(worldToBlock(p.x, p.z).v - v - side * (edge + .3)) < 1e-5);
+      }
+    }
+  }
+  assert.ok(counts[0] < counts[1] && counts[1] < counts[2]);
+});
+
+test('court 3 steps rise to the platform on both sides', async () => {
+  const { middleCourtHeight } = await import('../src/court-middle.js');
+  const c = BLOCK.courts[2];
+  assert.equal(middleCourtHeight(c.u, c.v), 0);
+  assert.ok(Math.abs(middleCourtHeight(c.u, c.v1 - .3) - .45) < 1e-9);
+  assert.ok(Math.abs(middleCourtHeight(c.u, c.v0 + .3) - .45) < 1e-9);
+  assert.equal(middleCourtHeight(c.u0 - 1, c.v), 0);
+});
+
+// Fingerprints of the campus planting on main, outside the five courts. Courts may change
+// their own plants, but every other plant must keep its position, scale and list index,
+// because variants and random draws follow list order.
+const MAIN_PLANTS = {
+  low: {
+    palms: { len: 373, hash: '17ab6a4fd1e1ca52', inside: [[154,168]] },
+    trees: { len: 568, hash: 'a2f346171c75297c', inside: [[162,166]] },
+    shrubs: { len: 803, hash: 'c456b4b9ee9dec7d', inside: [[189,340]] },
+    flowers: { len: 41, hash: '22c1e07c6b47ba91', inside: [] },
+    grass: { len: 905, hash: 'd76bed1bfff33497', inside: [] },
+    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
+    far: { len: 357, hash: '9a4584970b7ef16a', inside: [] },
+    trunks: { len: 1126, hash: 'ad1c5d59d1ee35af', inside: [[501,520]] },
+  },
+  mid: {
+    palms: { len: 392, hash: '1a17703d8ce33d12', inside: [[159,173]] },
+    trees: { len: 613, hash: '8933db082c4b1fcc', inside: [[162,166]] },
+    shrubs: { len: 804, hash: '21486dd0b57bf0b7', inside: [[189,340]] },
+    flowers: { len: 40, hash: 'bb6e229b6b264554', inside: [] },
+    grass: { len: 2203, hash: '41f5a4a6c1c9f08b', inside: [] },
+    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
+    far: { len: 512, hash: '9614bde730c82719', inside: [] },
+    trunks: { len: 1190, hash: '7ecb828ec8e0fe65', inside: [[506,525]] },
+  },
+  high: {
+    palms: { len: 421, hash: 'ff9bcbbf7521e318', inside: [[166,180]] },
+    trees: { len: 665, hash: '5c82a7a9db7cde17', inside: [[162,166]] },
+    shrubs: { len: 804, hash: 'e7c02669b52c47c6', inside: [[189,340]] },
+    flowers: { len: 40, hash: 'bb6e229b6b264554', inside: [] },
+    grass: { len: 4005, hash: '7b87108f36d4dff2', inside: [] },
+    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
+    far: { len: 630, hash: '2b0294b76b898550', inside: [] },
+    trunks: { len: 1271, hash: '7dcee582355c22f8', inside: [[513,532]] },
+  },
+};
+
+const plantKey = (p) => [p.x, p.z, p.s, p.y, p.royal, p.r].map((n) => n === undefined ? '' : typeof n === 'number' ? n.toFixed(3) : n).join(',');
+const plantHash = (list) => createHash('sha1').update(list.map(plantKey).join('|')).digest('hex').slice(0, 16);
+const nearCourt = (p) => {
+  const l = worldToBlock(p.x, p.z);
+  return BLOCK.courts.some((c) => l.u > c.u0 - 3 && l.u < c.u1 + 3 && l.v > c.v0 - 3 && l.v < c.v1 + 3);
+};
+
+for (const tier of ['low', 'mid', 'high']) {
+  test(`planting outside the courts matches main at ${tier} quality`, () => {
+    const site = planSite(pickQuality({ override: tier }));
+    for (const [name, want] of Object.entries(MAIN_PLANTS[tier])) {
+      const list = site[name];
+      assert.ok(list.length >= (name === 'trunks' ? 0 : want.len), `${name} list shrank`);
+      if (name === 'trunks') {
+        assert.equal(plantHash(list.filter((p) => !nearCourt(p))), want.hash, name);
+        continue;
+      }
+      const inside = new Set(want.inside.flatMap(([a, b = a]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)));
+      assert.equal(plantHash(list.slice(0, want.len).filter((_, i) => !inside.has(i))), want.hash, name);
+      assert.ok(list.slice(want.len).every(nearCourt), `${name} gained plants outside the courts`);
+    }
+  });
+}
+
+test('height-threshold collisions clear jumped hurdles, rolled beams and pull 3rd-person camera clear of walls', () => {
+  const lowHurdle = { minX: -2, maxX: 2, minZ: -1.5, maxZ: -1, maxY: 0.45 };
+  const overheadBeam = { minX: -2, maxX: 2, minZ: -4.5, maxZ: -4, minY: 1.05 };
+  const wallBehind = { minX: -3, maxX: 3, minZ: 1.8, maxZ: 2.4 };
+  const world = { circles: [], boxes: [lowHurdle, overheadBeam, wallBehind], obbs: [], arcs: [] };
+
+  // Standing walker is blocked by the low hurdle; jumping above maxY clears it.
+  const groundWalker = { x: 0, z: 0 };
+  move(groundWalker, 0, -2, 0.35, world, 0.25, { minY: 0, maxY: 1.72 });
+  assert.ok(groundWalker.z > -1.0);
+  const jumpingWalker = { x: 0, z: 0 };
+  move(jumpingWalker, 0, -2, 0.35, world, 0.25, { minY: 0.5, maxY: 2.22 });
+  assert.ok(Math.abs(jumpingWalker.z + 2) < 1e-6);
+
+  // Standing walker is blocked by the overhead beam; rolling below minY passes under it.
+  const standingAtBeam = { x: 0, z: -3 };
+  move(standingAtBeam, 0, -2, 0.35, world, 0.25, { minY: 0, maxY: 1.72 });
+  assert.ok(standingAtBeam.z > -4.0);
+  const rollingAtBeam = { x: 0, z: -3 };
+  move(rollingAtBeam, 0, -2, 0.35, world, 0.25, { minY: 0, maxY: 0.88 });
+  assert.ok(Math.abs(rollingAtBeam.z + 5) < 1e-6);
+
+  // Overhead check detects beam above a crouched walker and clears once past it.
+  assert.equal(hasOverhead({ x: 0, z: -4.2 }, 0.35, world, 0.88, 1.72), true);
+  assert.equal(hasOverhead({ x: 0, z: -6.0 }, 0.35, world, 0.88, 1.72), false);
+
+  // 3rd-person camera ray pulls in before the wall behind the walker.
+  const clearDist = cameraClearDistance({ x: 0, z: 0 }, 0, 1, THIRD_PERSON_DIST, 0.3, world, { minY: 0.5, maxY: 2.4 });
+  assert.ok(clearDist < 1.8 && clearDist >= 0.45);
+});
+
+test('randomized jumps, 360 roll, 1st/3rd-person toggle, avatars and 0.5s dizzy stars work together', () => {
+  class Walker extends WalkControls { bind() {} }
+  const picks = [0.2, 0.8];
+  let pickIndex = 0;
+  const camera = new PerspectiveCamera();
+  const avatar = createWalkerAvatar('male');
+  const wall = { minX: -2, maxX: 2, minZ: -1.6, maxZ: -1.2 };
+  const world = { circles: [], boxes: [wall], obbs: [], arcs: [] };
+  const w = new Walker(camera, null, world, {
+    stick: { classList: { remove() {} } },
+    avatar,
+    random: () => picks[pickIndex++ % picks.length],
+  });
+
+  camera.position.set(0, 1.65, 0);
+  w.enable();
+  assert.equal(avatar.group.visible, false);
+
+  // Randomized jump styles alternate between tucked and hurdle.
+  assert.equal(w.jump(), true);
+  assert.equal(w.flight.style, 'tucked');
+  // Triggering roll mid-jump fast-falls into a 360 roll on landing.
+  assert.equal(w.roll(), true);
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(w.rolling !== null);
+  assert.ok(camera.position.y < 1.65 && camera.position.y >= ROLL_EYE - 0.05);
+
+  // Finish the roll and verify the second jump uses the hurdle style.
+  for (let i = 0; i < 60; i++) w.update(1 / 60);
+  assert.equal(w.rolling, null);
+  assert.equal(w.jump(), true);
+  assert.equal(w.flight.style, 'hurdle');
+  for (let i = 0; i < 60; i++) w.update(1 / 60);
+
+  // Toggle 3rd-person and switch avatar gender.
+  assert.equal(w.toggleThirdPerson(), true);
+  w.update(1 / 60);
+  assert.equal(avatar.group.visible, true);
+  assert.ok(camera.position.z > w.pos.z + 1);
+  assert.equal(avatar.setGender('female'), 'female');
+
+  // Hitting a knee/torso-height obstacle triggers wobble only (no stars).
+  const lowBarrier = { minX: -2, maxX: 2, minZ: -1.6, maxZ: -1.2, maxY: 1.0 };
+  w.world = { circles: [], boxes: [lowBarrier], obbs: [], arcs: [] };
+  w.pos.x = 0;
+  w.pos.z = 0;
+  w.wobbleTimer = 0;
+  w.starTimer = 0;
+  w.stunCooldown = 0;
+  w.held.add('f');
+  for (let i = 0; i < 20 && w.wobbleTimer === 0; i++) w.update(1 / 30);
+  assert.ok(w.wobbleTimer > 0 && w.wobbleTimer <= STUN_DURATION);
+  assert.ok(w.hitPauseTimer > 0);
+  assert.equal(w.starTimer, 0);
+  assert.equal(avatar.dizzyHalo.visible, false);
+  w.held.clear();
+  for (let i = 0; i < 30; i++) w.update(1 / 30);
+
+  // Running and jumping over a 0.58 m stone bench or 0.78 m twin dustbin clears it cleanly.
+  for (const obstacle of [
+    { minX: -2, maxX: 2, minZ: -2.0, maxZ: -1.32, maxY: 0.58 },
+    { minX: -2, maxX: 2, minZ: -2.0, maxZ: -1.4, maxY: 0.78 },
+  ]) {
+    w.world = { circles: [], boxes: [obstacle], obbs: [], arcs: [] };
+    w.pos.x = 0;
+    w.pos.z = 0;
+    w.run = true;
+    w.held.add('f');
+    assert.equal(w.jump(), true);
+    for (let i = 0; i < 45; i++) w.update(1 / 60);
+    assert.ok(w.pos.z < -2.2, `expected to clear ${obstacle.maxY}m obstacle, ended at z=${w.pos.z.toFixed(2)}`);
+    w.held.clear();
+    w.run = false;
+  }
+
+  // Hitting a head-height wall triggers both wobble and 0.5 s spinning dizzy stars.
+  w.world = world;
+  w.pos.x = 0;
+  w.pos.z = 0;
+  w.wobbleTimer = 0;
+  w.starTimer = 0;
+  w.stunCooldown = 0;
+  w.held.add('f');
+  for (let i = 0; i < 20 && w.starTimer === 0; i++) w.update(1 / 30);
+  assert.ok(w.wobbleTimer > 0 && w.starTimer > 0 && w.starTimer <= STUN_DURATION);
+  assert.equal(avatar.dizzyHalo.visible, true);
+  w.held.clear();
+  for (let i = 0; i < 20; i++) w.update(1 / 30);
+  assert.equal(w.starTimer, 0);
+  assert.equal(avatar.dizzyHalo.visible, false);
+  assert.ok(ROLL_DURATION > 0);
+});
+
+test('walker can jump from ground onto a canteen seat, then from the seat onto the table', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const seat = { x: 0, z: -1.1, hu: 1.45, hv: 0.17, ux: 1, uz: 0, maxY: 0.53, surface: true };
+  const table = { x: 0, z: -1.88, hu: 1.45, hv: 0.38, ux: 1, uz: 0, maxY: 0.84, surface: true };
+  const world = { circles: [], boxes: [], obbs: [seat, table], arcs: [] };
+  const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } } });
+
+  camera.position.set(0, 1.65, -0.35);
+  w.enable();
+  assert.equal(w.ground, 0);
+
+  // Step 1: jump from ground onto the canteen seat (0.53 m).
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 24; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -1.05) w.held.clear();
+  }
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(Math.abs(w.ground - 0.53) < 1e-6, `expected to land on seat 0.53m, got ${w.ground}`);
+
+  // Step 2: jump from the seat onto the canteen tabletop (0.84 m).
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 24; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -1.85) w.held.clear();
+  }
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(Math.abs(w.ground - 0.84) < 1e-6, `expected to land on table 0.84m, got ${w.ground}`);
+
+  // Step 3: walk off the table and drop back smoothly to ground level (0 m).
+  w.held.add('f');
+  for (let i = 0; i < 45; i++) w.update(1 / 60);
+  w.held.clear();
+  for (let i = 0; i < 45; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.equal(w.ground, 0);
 });

@@ -16,7 +16,10 @@ import { buildCampusFeatures } from './campus-features.js';
 import { buildTemple, buildEntranceArch } from './temple.js';
 import { buildVegetation, windTime } from './vegetation.js';
 import { setupReport } from './report.js';
-import { WalkControls } from './walk.js';
+import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
+import { createWalkerAvatar } from './avatar.js';
+import { createDropWalker } from './drop.js';
+import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS } from './site.js';
 import { move, resolve } from './collision.js';
@@ -100,6 +103,7 @@ function boot() {
     frond: T.palmFrond(),
     leaves: T.leafCluster(71, false),
     flowers: T.leafCluster(72, true),
+    creeper: T.leafCluster(71, false, true),
     blades: T.grassBlades(),
     palmBark: T.palmBark(),
     treeBark: T.treeBark(),
@@ -113,7 +117,7 @@ function boot() {
   const campusStart = scene.children.length;
   const ring = buildRing(tex);
   scene.add(ring.group);
-  const block = buildBlock(tex);
+  const block = buildBlock(tex, q);
   scene.add(block.group);
   scene.add(block.interior);
   const ahs = buildAhs(scene, tex);
@@ -176,14 +180,74 @@ function boot() {
   orbit.autoRotateSpeed = 0.15;
   orbit.addEventListener('start', () => (orbit.autoRotate = false));
 
-  const walk = new WalkControls(camera, canvas, world, { stick: $('stick'), knob: $('knob') });
-  const jumpBtn=$('jump');
-  jumpBtn.addEventListener('pointerdown',e=>{
-    if(e.button!==0) return;
+  const avatar = createWalkerAvatar('male');
+  scene.add(avatar.group);
+
+  const walkActions = $('walk-actions');
+  const walkToggles = $('walk-toggles');
+  const cam1stBtn = $('cam-1st');
+  const cam3rdBtn = $('cam-3rd');
+  const maleBtn = $('avatar-male');
+  const femaleBtn = $('avatar-female');
+  const rollBtn = $('roll');
+  const dizzyEl = $('dizzy-stars');
+  const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
+
+  const syncWalkUi = (thirdPerson) => {
+    cam1stBtn.setAttribute('aria-pressed', String(!thirdPerson));
+    cam3rdBtn.setAttribute('aria-pressed', String(thirdPerson));
+  };
+  const syncGenderUi = (gender) => {
+    maleBtn.setAttribute('aria-pressed', String(gender === 'male'));
+    femaleBtn.setAttribute('aria-pressed', String(gender === 'female'));
+  };
+  const updateDizzyOverlay = (timer, thirdPerson) => {
+    const show = timer > 0 && !thirdPerson;
+    dizzyEl.hidden = !show;
+    if (!show) return;
+    const progress = 1 - timer / STUN_DURATION;
+    const fade = progress > 0.72 ? (1 - progress) / 0.28 : 1;
+    const spin = progress * Math.PI * 5.5;
+    const rx = Math.min(340, window.innerWidth * 0.44);
+    dizzyEl.style.opacity = fade.toFixed(2);
+    for (let i = 0; i < dizzyStars.length; i++) {
+      const a = spin + (i * Math.PI * 2) / dizzyStars.length;
+      // Front arc (sin > 0) sweeps low and large across the upper brow;
+      // back arc (sin < 0) shrinks and fades as it orbits behind the head.
+      const depth = Math.sin(a);
+      const x = Math.cos(a) * rx;
+      const y = depth * 30;
+      const scale = 0.55 + 0.65 * ((depth + 1) / 2);
+      const alpha = 0.28 + 0.72 * ((depth + 1) / 2);
+      dizzyStars[i].style.opacity = alpha.toFixed(2);
+      dizzyStars[i].style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${(a * 110).toFixed(0)}deg) scale(${scale.toFixed(2)})`;
+    }
+  };
+
+  const walk = new WalkControls(camera, canvas, world, {
+    stick: $('stick'),
+    knob: $('knob'),
+    avatar,
+    onViewChange: syncWalkUi,
+    onDizzy: updateDizzyOverlay,
+  });
+  const jumpBtn = $('jump');
+  jumpBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     walk.jump();
   });
-  jumpBtn.addEventListener('click',e=>{ if(e.detail===0) walk.jump(); });
+  jumpBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.jump(); });
+  rollBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    walk.roll();
+  });
+  rollBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.roll(); });
+  cam1stBtn.addEventListener('click', () => walk.setThirdPerson(false));
+  cam3rdBtn.addEventListener('click', () => walk.setThirdPerson(true));
+  maleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('male')));
+  femaleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('female')));
 
   const walkBtn = $('walk');
   const aerialBtn = $('aerial');
@@ -202,6 +266,7 @@ function boot() {
   let mode = 'intro';
   let lastRoom = null;
   let flight = null;
+  let dropped = false;
   let view = VIEWS[params.get('focus')] ? params.get('focus') : 'block';
   const lastAerial = {};
   selectSpace(view);
@@ -228,6 +293,9 @@ function boot() {
     hint.timer = setTimeout(() => hint.classList.remove('show'), ms);
   };
 
+  const dropWalker = createDropWalker({ canvas, camera, scene, world, badge: $('drop-walker'), orbit, hint: showHint, onDrop: dropAt, onKeyboard: dropByKeyboard,
+    onStart: () => { glide = null; tap = null; lastTap = null; } });
+
   const setMode = (m) => {
     mode = m;
     if (view==='solai') {
@@ -239,9 +307,13 @@ function boot() {
     status.view = view;
     document.body.dataset.mode = m;
     document.body.dataset.view = view;
-    walkBtn.hidden = m !== 'aerial' || !walkStops[view];
+    walkBtn.hidden = m !== 'aerial' || view !== 'solai';
+    dropWalker.setActive(m === 'aerial' && view !== 'solai');
     aerialBtn.hidden = m !== 'walk';
+    walkActions.hidden = m !== 'walk';
+    walkToggles.hidden = m !== 'walk';
     jumpBtn.hidden = m !== 'walk';
+    rollBtn.hidden = m !== 'walk';
     orbit.enabled = m === 'aerial';
     block.interior.visible = m === 'walk' || m === 'flying';
     $('places').value = ['ring','both','block','free'].includes(view) ? '' : view;
@@ -255,8 +327,11 @@ function boot() {
     applyFog();
     if (m === 'walk') {
       canvas.focus({preventScroll:true});
-      const how = mobile ? 'Move on the left. Look on the right. Tap Jump to hop.' : 'WASD or arrows to move. Shift to run. Space to jump.';
-      showHint(['block', 'entrance'].includes(view) ? how + ' The entrance doors are open; walk straight ahead to go inside.' : how);
+      const how = mobile
+        ? 'Move on the left. Look on the right. Tap Jump, Roll, or 1st/3rd person.'
+        : 'WASD or arrows to move. Shift to run. Space to jump, C to roll, V for 3rd person.';
+      // A dropped walker can stand anywhere, so only the spawn faces the entrance doors.
+      showHint(['block', 'entrance'].includes(view) && !dropped ? how + ' The entrance doors are open; walk straight ahead to go inside.' : how);
     } else hint.classList.remove('show');
   };
 
@@ -354,10 +429,10 @@ function boot() {
   }
 
   function enterWalk() {
-    if (mode !== 'aerial' || !walkStops[view]) return;
+    if (mode !== 'aerial') return;
     lastAerial[view] = { pos: camera.position.clone(), target: orbit.target.clone() };
     setMode('flying');
-    const s = spawnFor(view);
+    const s = spawnFor(walkStops[view] ? view : 'block');
     if (VIEWS[view].walkFirst) {
       placeWalker(s);
       return;
@@ -372,6 +447,35 @@ function boot() {
     });
   }
 
+  // Views with a spawn keep their old walk start; free roam starts at the orbit centre when open.
+  function dropByKeyboard() {
+    const { x, z } = orbit.target;
+    if (!walkStops[view] && canStand(x, z, floorAt(x, z), world)) dropAt({ x, z });
+    else enterWalk();
+  }
+
+  function dropAt({ x, z }) {
+    if (mode !== 'aerial') return;
+    lastAerial[view] = { pos: camera.position.clone(), target: orbit.target.clone() };
+    const direction = new THREE.Vector3();
+    camera.getWorldDirection(direction);
+    direction.y = 0;
+    if (direction.lengthSq() < 0.0001) direction.set(0, 0, -1);
+    direction.normalize();
+    const pos = new THREE.Vector3(x, floorAt(x, z) + 1.65, z);
+    const target = pos.clone().add(direction);
+    const via = camera.position.clone().lerp(pos, 0.5);
+    via.y = Math.max(camera.position.y * 0.5, pos.y + 10);
+    setMode('flying');
+    fitShadow(x, z, 95);
+    flyTo(pos, lookQuat(pos, target), 2.6, via, () => {
+      walk.enable();
+      dropped = true;
+      setMode('walk');
+      dropped = false;
+    });
+  }
+
   function enterAerial() {
     if (mode !== 'walk') return;
     walk.disable();
@@ -381,14 +485,14 @@ function boot() {
       camera.position.copy(pose.pos);
       camera.quaternion.copy(lookQuat(pose.pos,pose.target));
       settleAerial(view);
-      walkBtn.focus({ preventScroll: true });
+      (view === 'solai' ? walkBtn : $('drop-walker')).focus({ preventScroll: true });
       return;
     }
     const via = camera.position.clone().lerp(pose.pos, 0.5);
     via.y = Math.max(pose.pos.y, camera.position.y) + 20;
     flyTo(pose.pos, lookQuat(pose.pos, pose.target), 2.4, via, () => {
       settleAerial(view);
-      walkBtn.focus({ preventScroll: true });
+      (view === 'solai' ? walkBtn : $('drop-walker')).focus({ preventScroll: true });
     });
   }
 
@@ -466,7 +570,6 @@ function boot() {
   aerialBtn.addEventListener('click', enterAerial);
   for (const b of viewBtns) b.addEventListener('click', () => goToView(b.dataset.view));
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyV' && mode === 'walk') enterAerial();
     const k = { Digit1: 'both', Digit2: 'ring', Digit3: 'block', Digit4: 'entrance', Digit0: 'free' }[e.code];
     if (k && !e.repeat) goToView(k);
   });
@@ -586,8 +689,10 @@ function boot() {
     windTime.value += dt;
     if (flight) flight.step(dt);
     else if (mode === 'aerial') {
-      stepGlide(dt);
-      orbit.update(dt);
+      if (orbit.enabled) {
+        stepGlide(dt);
+        orbit.update(dt);
+      }
       if (clampCamera(camera.position, view==='solai'||view==='theatre' ? [] : OBSTACLES)) orbit.update();
       // Clamp after the last orbit update: a damped pan keeps moving the target
       // inside update, so holding it here keeps every frame inside the campus.
@@ -773,7 +878,8 @@ function boot() {
           settle();
           seen.push(`${mode}:${view}`);
         }
-        enterWalk();
+        if (view === 'solai' || VIEWS[view].walkFirst) enterWalk();
+        else $('drop-walker').click();
         settle();
         document.body.dataset.orbitOk = labelsClear && turnsEveryTap && restored && !$('orbit-left').getClientRects().length;
         seen.push(mode, camera.position.y.toFixed(2), camera.position.x.toFixed(0), camera.position.z.toFixed(0));

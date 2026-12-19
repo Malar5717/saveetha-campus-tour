@@ -4,14 +4,15 @@
   const photos = {
     classroom:[['vlog-research/sec-youtube/frames/QW2qcydUQK4_81.jpg','Classroom fittings and seating','QW2qcydUQK4',81]],
     lab:[['vlog-research/sec-youtube/frames/QW2qcydUQK4_65.jpg','Computer desks and displays','QW2qcydUQK4',65],['vlog-research/sec-youtube/frames/QW2qcydUQK4_69.jpg','Lab layout','QW2qcydUQK4',69]],
-    upperGallery:[['VOb93X4tP20_0120_grey-wing-court.jpg','Open gallery and garden court'],['VOb93X4tP20_0148_court-arbor-corridor.jpg','Court-facing passage']],
+    upperGallery:[['VOb93X4tP20_0120_grey-wing-court.jpg','Open gallery - Court number unverified']],
     block: [
       ['round2/files/curved-college/R01-front-close-palms.jpg','Curved glazing, columns and palms'],
       ['round2/files/curved-college/R04-drone-roof-pond-wide.jpg','Roof outline, courtyards and pond'],
       ['8UjUCtYwEAo_0622_curved-glass-front.jpg','Orange end wall and entry drive']],
     entrance: [['YumWrTOYGYM_0160_lobby-entrance.jpg','Steps, handrails and glass doors'],['VOb93X4tP20_0220_entrance-porch.jpg','Centres of Excellence board and portico']],
     lobby: [['YumWrTOYGYM_0200_lobby-inside.jpg','Lobby finishes, seating and banner'],['YumWrTOYGYM_0160_lobby-entrance.jpg','Entrance glazing and threshold']],
-    greyCourt: [['VOb93X4tP20_0120_grey-wing-court.jpg','Grey galleries and railings'],['VOb93X4tP20_0148_court-arbor-corridor.jpg','Planted beds and hallway']],
+    rearCourt: [['VOb93X4tP20_0120_grey-wing-court.jpg','Grey galleries and brick-pattern railings · Court number unverified']],
+    greyCourt: [],
     orangeCourt: [['VOb93X4tP20_0170_orange-court.jpg','Orange walls and palms'],['curved-review/VOb93X4tP20-161.jpg','Circular red planting beds']],
     wing: [['YumWrTOYGYM_0862_inner-court-wings.jpg','Rectangular wing and open floors'],['round2/files/curved-college/R04-drone-roof-pond-wide.jpg','Roof and wing arrangement']],
     secGate: [['curved-review/college-gate.jpg','Confirmed entrance · pillars, grille and booth','VOb93X4tP20',3],['VOb93X4tP20_0008_side-gate-lodge.jpg','Gate leaves and boundary wall']],
@@ -46,7 +47,7 @@
     ['vlog-research/sec-reels/fb_cover_glassblock.jpg','College cover photo · curtains, round columns and orange end wall']);
   photos.drive.push(['ALlQaSZVbis_0165_curved-block-palms.jpg','Royal palm trunks and clipped planting at the forecourt','ALlQaSZVbis',165]);
   photos.drive.push(['VOb93X4tP20_0316_palm-road-buses.jpg','Smooth drive, planted verges and yellow buses','VOb93X4tP20',316]);
-  photos.upperGallery.push(['vlog-research/sec-youtube/frames/QW2qcydUQK4_61.jpg','Staggered railing bars, grey fascia and planted court','QW2qcydUQK4',61]);
+  photos.wing.push(['VOb93X4tP20_0148_court-arbor-corridor.jpg','Court 4 - Passage beside the vine-covered seats']);
   photos.wing.unshift(
     ['vlog-research/sec-youtube/frames/-4wFy9ub8e8_20.jpg','Opposite angle · open courts and pond','-4wFy9ub8e8',20]);
   photos.secFood.unshift(
@@ -106,7 +107,7 @@
     both:'The aerial and plan help locate buildings. The plan includes historical labels.',
     classroom:'The classroom location and furniture arrangement are estimates.',
     lab:'The computer lab location and layout are estimates.',
-    upperGallery:'The footage shows the gallery overlooking the garden. The route between floors is unverified.',
+    upperGallery:'The model places the gallery above the rear plaza. The route between floors is unverified.',
     entrance:'The steps and side ramp are visible in the entrance footage. Their dimensions are estimated.',
     secGate:'Entrance confirmed by you. The distance and opening angle are estimates.',
     canteenPath:'Bench design confirmed by you. The number and spacing are estimates.',
@@ -114,7 +115,8 @@
     treeCanteen:'The red seats around trees identify Tree Canteen. The 2021 GPS stamp conflicts with the pond-side aerial. Exact location unverified.',
     lobby:'Reception faces the entrance. Trophy displays flank the hall and the linked seats follow the glass. Distances and routes to classrooms, the lab and upstairs remain unverified.',
     orangeCourt:'Which roof opening corresponds to this court remains uncertain.',
-    greyCourt:'Which roof opening corresponds to this court remains uncertain.',
+    greyCourt:'Court 2. The square tree seat and corner beds follow campus photos. Dimensions are estimates.',
+    rearCourt:'Court 5, modelled from one ground photo. Paving, planters and the red band follow that photo. Heights and spacing are estimates.',
     hostelFood:'Individual shop positions are unverified.',
     solai:'The location of this hall is unverified.'
   };
@@ -195,7 +197,7 @@
     archive.target='_blank';archive.rel='noopener';archive.textContent='Search all local references ↗';
     footer.append(archive);
     if(notes[key]) {const p=document.createElement('p');p.textContent=notes[key];content.append(p);}
-    if(['secGate','drive','block','entrance','wing','lobby','classroom','lab','greyCourt','upperGallery','orangeCourt','canteenPath','secFood','cafe','treeCanteen'].includes(key)){
+    if(['secGate','drive','block','entrance','wing','lobby','classroom','lab','greyCourt','rearCourt','upperGallery','orangeCourt','canteenPath','secFood','cafe','treeCanteen'].includes(key)){
       const details=document.createElement('details'),row=document.createElement('div');
       const summary=document.createElement('summary');summary.textContent='Compare model revisions';
       details.append(summary,row,comparison);
@@ -242,7 +244,8 @@
     if(names.some(n=>n.startsWith('lab-')))return 'lab';
     if(names.includes('college-interior') && y<4.3)return photos[room]?room:'lobby';
     if(u>=-62 && u<=-39 && Math.abs(v)<16 && y<25)
-      return u<-58.7 && y>3.9 && y<8.5?'upperGallery':'greyCourt';
+      return u<-58.7 && y>3.9 && y<8.5?'upperGallery':'rearCourt';
+    if(u>=-32 && u<=2 && v>11 && v<29 && y<25)return 'greyCourt';
     if(u>10 && u<25 && Math.abs(v)<17 && y<25)return 'orangeCourt';
     if(v<-40 && v>-46 && u>-28 && u<39 && y<4)return 'canteenPath';
     if(u>58 && u<73 && Math.abs(v)<9 && y<4.2)return 'entrance';
