@@ -936,7 +936,7 @@ test('hip-height jump lands on 0.73m drum stools and 0.85m tables via seat-to-ta
   w.world = { circles: [], boxes: [ceilingBox], obbs: [], arcs: [], polygons: [] };
   camera.position.set(0, 1.65, 0);
   w.enable();
-  assert.equal(ceilingHeightAt({ x: 0, z: 0 }, 0.35, w.world, 0.2, 2.3), 2.0);
+  assert.equal(ceilingHeightAt({ x: 0, z: 0 }, 0.35, w.world, STANDING_HEIGHT, 2.3), 2.0);
   assert.equal(w.jump(), true);
   let maxFeet = 0;
   let sawCeilingStars = false;
@@ -947,6 +947,20 @@ test('hip-height jump lands on 0.73m drum stools and 0.85m tables via seat-to-ta
   }
   assert.ok(maxFeet + STANDING_HEIGHT <= 2.0 + 1e-6, `head passed ceiling: ${(maxFeet + STANDING_HEIGHT).toFixed(3)}`);
   assert.equal(sawCeilingStars, true, 'bonking head on ceiling should trigger dizzy stars');
+
+  // Waist-high elevated colliders (such as a chair back at minY 0.535..1.15) must not block jumps as ceilings.
+  const chairBack = { x: 0, z: -0.3, hu: 0.6, hv: 0.05, ux: 1, uz: 0, minY: 0.535, maxY: 1.15 };
+  w.world = { circles: [], boxes: [], obbs: [chairBack], arcs: [], polygons: [] };
+  camera.position.set(0, 1.65, 0);
+  w.enable();
+  assert.equal(w.jump(), true);
+  let chairJumpPeak = 0;
+  for (let i = 0; i < 45; i++) {
+    w.update(1 / 60);
+    if (w.flight) chairJumpPeak = Math.max(chairJumpPeak, w.flight.height);
+  }
+  assert.ok(Math.abs(chairJumpPeak - JUMP_APEX) < 0.005, `chair back blocked jump as ceiling: peak=${chairJumpPeak.toFixed(3)}`);
+  assert.equal(w.starTimer, 0);
 
   // Bumping into parked cars, bikes, or fountain water wobbles only (no head-hit stars halo).
   for (const worldCase of [

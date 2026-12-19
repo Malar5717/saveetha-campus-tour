@@ -232,29 +232,6 @@ export function move(p, dx, dz, radius, world, maxStep = 0.25, span) {
   return p;
 }
 
-// Returns true when an elevated collider overlaps [minY, maxY] above (p.x, p.z),
-// so a rolling walker stays crouched until clear of overhead beams.
-export function hasOverhead(p, radius, world, minY, maxY) {
-  const probe = { x: p.x, z: p.z };
-  const span = { minY, maxY };
-  for (const c of world.circles) {
-    if (c.minY !== undefined && overlapsHeight(c, span) && pushOutOfCircle({ ...probe }, radius, c)) return true;
-  }
-  for (const b of world.boxes) {
-    if (b.minY !== undefined && overlapsHeight(b, span) && pushOutOfBox({ ...probe }, radius, b)) return true;
-  }
-  for (const o of world.obbs || []) {
-    if (o.minY !== undefined && overlapsHeight(o, span) && pushOutOfObb({ ...probe }, radius, o)) return true;
-  }
-  for (const a of world.arcs || []) {
-    if (a.minY !== undefined && overlapsHeight(a, span) && pushOutOfArc({ ...probe }, radius, a)) return true;
-  }
-  for (const poly of world.polygons || []) {
-    if (poly.minY !== undefined && overlapsHeight(poly, span) && pushOutOfPolygon({ ...probe }, radius, poly)) return true;
-  }
-  return false;
-}
-
 // Returns the lowest underside height (minY) of any elevated collider overlapping
 // (p.x, p.z) within [minY, maxY], or Infinity when headroom is clear.
 export function ceilingHeightAt(p, radius, world, minY, maxY) {
@@ -287,6 +264,12 @@ export function ceilingHeightAt(p, radius, world, minY, maxY) {
     }
   }
   return lowest;
+}
+
+// Returns true when an elevated collider overlaps [minY, maxY] above (p.x, p.z),
+// so a rolling walker stays crouched until clear of overhead beams.
+export function hasOverhead(p, radius, world, minY, maxY) {
+  return ceilingHeightAt(p, radius, world, minY, maxY) < Infinity;
 }
 
 // Returns the highest walkable surface (seat, bench, tabletop, rim, tier) beneath (p.x, p.z)

@@ -360,7 +360,7 @@ export class WalkControls {
       let nextSpeed = fl.speed - GRAVITY * dt;
       // Stop upward motion if the walker's head meets an overhead collider.
       if (fl.speed > 0 && nextHeight > fl.height) {
-        const ceiling = ceilingHeightAt(this.pos, this.radius, this.world, fl.height + 0.2, nextHeight + STANDING_HEIGHT);
+        const ceiling = ceilingHeightAt(this.pos, this.radius, this.world, fl.height + STANDING_HEIGHT, nextHeight + STANDING_HEIGHT);
         if (ceiling < nextHeight + STANDING_HEIGHT) {
           nextHeight = Math.max(fl.height, ceiling - STANDING_HEIGHT);
           nextSpeed = Math.min(0, nextSpeed);
