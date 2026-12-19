@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
 import { buildTreeCanteen, treeSeats } from './tree-canteen.js';
+import { buildCanteenWorks } from './canteen-works.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rng } from './rng.js';
 import { diningFloor, membraneMap, pavingDetail, enamel, tileRoof, tableFinish, steelFinish } from './dining-materials.js';
@@ -35,7 +36,7 @@ export function buildFoodCourts(scene, tex) {
     glass:0x36443f, maroon:0x8d4d45, green:0x477b4a, blue:0x527b8e,
     red:0xb86651, yellow:0xb7a654, shutter:0x65615a, counter:0xb6aaa0, awning:0x765546,
     orange:0xb83821, window:0x63716e, lamp:0xffedd2,
-    frame:0xdedcd3
+    frame:0xdedcd3, brick:0xa05a3c, block:0x8f8b82
   };
   const mats=Object.fromEntries(Object.entries(materials).map(([k,color])=>[k,new THREE.MeshStandardMaterial({color,roughness:.85,side:THREE.DoubleSide})]));
   mats.paving.map=tex.paving.map;
@@ -552,19 +553,9 @@ export function buildFoodCourts(scene, tex) {
           cyl('yellow',.04,.066,p.x,p.y,p.z);
         }
       }
-      const gateX = -17.6;
-      for (let i=0; i<=16; i++) box('dark',.036,1.86,.04,gateX+.52+i*.12,1,7.5);
-      for (let i=0; i<10; i++) {
-        const x=gateX-2.5+i*.3;
-        tube('dark',[x,.16,7.5],[x+.3,1.85,7.5],.012);
-        tube('dark',[x,1.85,7.5],[x+.3,.16,7.5],.012);
-      }
-      box('dark',5,.04,.04,gateX,1,7.5);
-      for (const y of [.16,1.85]) box('dark',5,.065,.06,gateX,y,7.5);
-      for (const x of [gateX-2.5,gateX,gateX+2.5]) box('dark',.1,1.95,.1,x,1,7.5);
-      obstacle(gateX,7.5,5,.1);
-      // Paved approach west from the canteen gate.
-      box('paving',23,.07,6,-29,.035,6);
+      // Construction yard west of Cassandra, from the 15 Dec 2026 clips (#54).
+      // Every size and position below is an estimate from handheld video.
+      buildCanteenWorks({add,box,tube,obstacle,transform,circles,world,scene});
       // Temporary hoarding, no assumed shops on the two construction plots.
       for(let i=0;i<12;i++)box('green',.11,2.15,.98,-34,1.1,12+i);
       obstacle(-34,17.5,.15,12);
