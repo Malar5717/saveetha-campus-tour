@@ -460,6 +460,12 @@ export function buildVegetation(scene, tex, layout, q) {
     new THREE.MeshStandardMaterial({ map: tex.leaves, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }),
     0.0006,
     2,
+  );
+  // Separate bush material so contact rustle stays on bushes while tall tree canopies keep wind sway only.
+  const shrubLeafMat = addSway(
+    new THREE.MeshStandardMaterial({ map: tex.leaves, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }),
+    0.0006,
+    0,
     { disturb: true },
   );
   const flowerMat = addSway(
@@ -475,7 +481,7 @@ export function buildVegetation(scene, tex, layout, q) {
     0.05,
     0,
   );
-  for (const mat of [frondMat, leafMat, flowerMat]) {
+  for (const mat of [frondMat, leafMat, shrubLeafMat, flowerMat]) {
     mat.envMapIntensity = 0.5;
   }
 
@@ -552,8 +558,8 @@ export function buildVegetation(scene, tex, layout, q) {
   const withRot = (list) => list.map((p) => ({ ...p, rot: r() * Math.PI * 2, s: p.s || 0.8 + r() * 0.5 })).filter((p) => !p.hidden);
   const lowShrubs = withRot(layout.shrubs.filter((_, i) => i % 2)).concat(layout.courtPlants?.shrubs ?? []);
   const tallShrubs = withRot(layout.shrubs.filter((_, i) => !(i % 2)));
-  forest.add(shrub, leafMat, lowShrubs, { depth: leafDepth });
-  forest.add(shrubTall, leafMat, tallShrubs, { depth: leafDepth });
+  forest.add(shrub, shrubLeafMat, lowShrubs, { depth: leafDepth });
+  forest.add(shrubTall, shrubLeafMat, tallShrubs, { depth: leafDepth });
   forest.add(shrubCore, coreMat, lowShrubs);
   forest.add(tallCore, coreMat, tallShrubs);
   const blooms = [0, 1, 2].map((cell) => canopyGeometry(r, { center: new THREE.Vector3(0, 0.55, 0), radii: new THREE.Vector3(0.75, 0.5, 0.75), cards: low ? 16 : 22, size: 0.72, cells: [cell], upBias: 0.7, facing: 0.8, low }));
