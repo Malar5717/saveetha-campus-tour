@@ -154,9 +154,10 @@ function boot() {
     boxes: [...land.colliders.boxes, ...food.boxes],
     obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
     arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
+    polygons: [...(land.colliders.polygons || [])],
     bound: BOUND,
   };
-  status.colliders = world.circles.length + world.boxes.length + world.obbs.length + world.arcs.length;
+  status.colliders = world.circles.length + world.boxes.length + world.obbs.length + world.arcs.length + world.polygons.length;
   status.beams = ring.beams;
 
   const orbit = new OrbitControls(camera, canvas);
