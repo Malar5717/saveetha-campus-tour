@@ -12,7 +12,7 @@ import { VIEWS } from '../src/views.js';
 import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
-import { treePoint, inFoodSite } from '../src/food-sites.js';
+import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, ROLL_EYE, ROLL_DURATION, STUN_DURATION, THIRD_PERSON_DIST } from '../src/walk.js';
 import { createWalkerAvatar } from '../src/avatar.js';
@@ -206,6 +206,15 @@ test('Tree Canteen has a clear aisle and its own stop behind the college', () =>
   for (const key of ['secFood','cafe']) {
     assert.ok(Math.hypot(start.x-SPAWN[key].x,start.z-SPAWN[key].z)>5);
   }
+});
+
+test('Engineering Cafe stop faces its unit beside Sankar Catering', () => {
+  const canteen=FOOD_FOOTPRINTS.find(f=>f.id==='secFood');
+  const local=({x,z})=>({x:(x-canteen.x)*canteen.ux+(z-canteen.z)*canteen.uz,z:-(x-canteen.x)*canteen.uz+(z-canteen.z)*canteen.ux});
+  const from=local(SPAWN.cafe), to=local(SPAWN.cafe.look);
+  assert.ok(Math.abs(from.x)<canteen.hu && Math.abs(from.z)<canteen.hv);
+  // Shop units are 6 m wide at x -12 to 12, counters at z 7.3; Sankar Catering is x 0.
+  assert.ok(Math.abs(to.x+6)<.5 && Math.abs(from.x-to.x)<.5 && from.z<7 && to.z>7.3);
 });
 
 test('lobby view faces reception with both cabinet rows outside the door axis', () => {
