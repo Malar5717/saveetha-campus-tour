@@ -39,18 +39,57 @@ function gate({ box, tube, add, transform, obstacle }) {
 }
 
 // Low white building with roof tanks and a black bar fence facing the path.
+// Opening positions and ledge depths are estimated from the 15 Dec 2026 frames (metres).
 function shed({ box, add, transform, obstacle }) {
   const { x, z, w, d, h } = SHED, front = x + w / 2;
   box('white', w, h, d, x, h / 2, z);
+  // Flat roof slab with a low parapet.
   box('white', w + .5, .18, d + .5, x, h + .09, z);
-  for (const dz of [-6, 0, 6]) {
-    box('shutter', .05, 2.5, 2.8, front + .03, 1.25, z + dz);
-    box('dark', .05, .9, 1.6, front + .03, 2.5, z + dz + 2.2);
+  box('white', .2, .4, d + .5, front + .15, h + .38, z);
+  box('white', .2, .4, d + .5, x - w / 2 - .15, h + .38, z);
+  for (const s of [-1, 1]) box('white', w + .5, .4, .2, x, h + .38, z + s * (d / 2 + .15));
+  // Deep fascia hanging .55 m below the front eave.
+  box('white', .5, .55, d + .5, front + .2, h - .27, z);
+  box('white', .1, .35, d, front + .05, .17, z);
+  // Openings along the front: [offset from shed centre along z, width, kind].
+  const openings = [[-7.2, 1.8, 'window'], [-4.2, 2.4, 'shutter'], [-1.2, 2.4, 'bay'],
+    [1.6, 1, 'door'], [4, 1.8, 'window'], [7, 1.8, 'window']];
+  for (const [dz, ow, kind] of openings) {
+    const oz = z + dz, head = kind === 'window' ? 2.5 : 2.6, sill = kind === 'window' ? 1 : 0;
+    // Sunshade chajja: a slab projecting about .6 m, wider than the opening.
+    box('white', .6, .1, ow + .5, front + .3, head + .15, oz);
+    if (kind === 'window') {
+      const mid = (head + sill) / 2, tall = head - sill;
+      box('dark', .08, tall, ow, front + .04, mid, oz);
+      box('window', .09, tall - .2, ow - .2, front + .045, mid, oz);
+      for (let u = -ow / 2 + .15; u < ow / 2; u += .15) box('dark', .03, tall - .2, .02, front + .1, mid, oz + u);
+      for (const y of [sill + .6, sill + 1.1]) box('dark', .03, .02, ow - .2, front + .1, y, oz);
+      box('white', .25, .08, ow + .3, front + .12, sill - .04, oz);
+    } else if (kind === 'shutter') {
+      box('dark', .1, head, ow + .2, front + .04, head / 2, oz);
+      box('shutter', .08, head - .1, ow, front + .08, (head - .1) / 2, oz);
+      for (let y = .2; y < head - .1; y += .12) box('dark', .01, .015, ow, front + .13, y, oz);
+    } else if (kind === 'bay') {
+      // Open dark bay beside a rough masonry pier, as in the path-side frames.
+      box('dark', .1, head, ow, front + .04, head / 2, oz);
+      box('wall', .3, head, .35, front + .15, head / 2, oz + ow / 2 + .17);
+    } else {
+      box('dark', .1, head - .1, ow + .2, front + .04, (head - .1) / 2, oz);
+      box('blue', .08, head - .3, ow - .1, front + .08, (head - .3) / 2, oz);
+      box('wall', .7, .15, ow + .4, front + .35, .075, oz);
+      box('wall', .4, .3, ow + .4, front + .2, .15, oz);
+    }
   }
+  // Small projecting slab ledge between the bay and the door.
+  box('white', .5, .1, .9, front + .25, 2.1, z + .2);
+  // Roof tanks on low stands.
   const tank = new THREE.CylinderGeometry(.55, .55, 1, 10);
-  for (const dz of [-5, -3.6]) add('dark', transform(tank.clone().translate(x + 1.5, h + .68, z + dz)));
+  for (const dz of [-5, -3.6, 3.5]) {
+    add('dark', transform(tank.clone().translate(x + 1.5, h + .98, z + dz)));
+    box('white', .8, .4, .8, x + 1.5, h + .6, z + dz);
+  }
   tank.dispose();
-  obstacle(x, z, w, d);
+  obstacle(x + .2, z, w + .4, d);
   const z0 = z - d / 2 + 1, z1 = z + d / 2 - 3;
   for (let zz = z0; zz <= z1; zz += .12) box('dark', .025, 1.8, .025, FENCE_X, .9, zz);
   for (const y of [.15, 1.75]) box('dark', .05, .05, z1 - z0, FENCE_X, y, (z0 + z1) / 2);
