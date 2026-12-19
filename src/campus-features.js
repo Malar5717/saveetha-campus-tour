@@ -133,7 +133,7 @@ export function buildCampusFeatures(tex) {
     for (const [th0, th1] of sectors) {
       ringSolid({ rIn: inner, rOut: outer, y0: 0, y1: y, th0, th1, faces: 'tiose', su: 1.3, sv: .5 }, stone);
       ringSolid({ rIn: inner, rOut: inner + .12, y0: y + .006, y1: y + .006, th0, th1, faces: 't' }, band);
-      if (row >= 2) colliders.arcs.push({ x: 0, z: 0, rIn: inner, rOut: outer, mid: (th0 + th1) / 2, half: (th1 - th0) / 2, maxY: y });
+      colliders.arcs.push({ x: 0, z: 0, rIn: inner, rOut: outer, mid: (th0 + th1) / 2, half: (th1 - th0) / 2, maxY: y, surface: true });
     }
   }
   group.add(mesh(stone.build(), concreteMaterial(tex, '#a7a49b', { roughness: .97 }), { name: 'inner-stone-seating' }));
@@ -181,6 +181,9 @@ export function buildCampusFeatures(tex) {
   }
   const fountain = buildFountain(tex);
   group.add(fountain);
-  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: SEC_FOUNTAIN.r, maxY: .85 });
+  // Basin rim (0.58 m tall, 0.34 m wide) is jumpable and walkable; inner water stays blocked
+  // (r = 2.0 + walker radius 0.35 keeps feet centered on the 2.16–2.50 m stone coping).
+  colliders.arcs.push({ x: fountain.position.x, z: fountain.position.z, rIn: 2.16, rOut: SEC_FOUNTAIN.r, mid: 0, half: Math.PI, maxY: .58, surface: true });
+  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: 2.0, noHeadHit: true });
   return { group, colliders };
 }
