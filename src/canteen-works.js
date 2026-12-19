@@ -17,6 +17,11 @@ const CAGE = { half: .75, r: .68, h: 2.3, wings: 3 };
 export const YARD = { x0: -45, x1: -8, z0: -2, z1: 30, notch: { x: -15.3, z: 11 } };
 // The shed's south end meets the gate line; its rolling shutter faces the canteen.
 export const SHED = { x: -28, z: 16.7, w: 9, d: 18, h: 3.9 };
+const SAND_Y = .07;
+const HEAPS = [
+  [-14.2, 23.6, 2.6, 1.5, 22], [-17.4, 21.2, 1.3, .8, 8],
+  [-11.6, 20.4, 1.1, .7, 7], [-12.2, 26.4, 1.2, .6, 6],
+];
 const SCAFFOLD = { x0: -19.8, x1: -10, z: 28.3, h: 26.4, bay: 1.8, lift: 2 };
 
 // One closed sliding leaf on a ground track: heavy frame, square wire mesh, zigzag
@@ -95,13 +100,19 @@ function turnstile(cx, { box, circles, world, scene, mats, angle }) {
   mesh.rotation.y = -angle;
   mesh.castShadow = true;
   scene.add(mesh);
-  // The rotor turns while a walker stands in the cage, then settles on a stop.
-  const stop = Math.PI * 2 / wings;
-  let spin = 0;
-  return (dt, eye) => {
-    if (Math.hypot(eye.x - centre.x, eye.z - centre.z) < r + .3) spin += 2.4 * dt;
-    else spin += (Math.round(spin / stop) * stop - spin) * Math.min(1, 6 * dt);
-    mesh.rotation.y = -angle + spin;
+  return turnstileDrive(mesh, centre, angle);
+}
+
+// Animate one wing per crossing. This models passage, not a measured motor speed.
+export function turnstileDrive(mesh, centre, angle) {
+  const { half, r, wings } = CAGE;
+  const sin = Math.sin(angle), cos = Math.cos(angle);
+  const travel = (x, z) => THREE.MathUtils.clamp((z - centre.z) * cos - (x - centre.x) * sin, -r, r);
+  const radiansPerMetre = Math.PI / (wings * r);
+  return (fromX, fromZ, pos) => {
+    const lateral = (pos.x - centre.x) * cos + (pos.z - centre.z) * sin;
+    if (Math.abs(lateral) >= half) return;
+    mesh.rotation.y += (travel(pos.x, pos.z) - travel(fromX, fromZ)) * radiansPerMetre;
   };
 }
 
@@ -238,15 +249,12 @@ function works({ box, tube, add, transform, circles, world }) {
       circles.push({ ...world(cx + dx * r, cz + dz * r), r: r * .35, maxY: ph * .55 });
     }
   };
-  heap(-14.2, 23.6, 2.6, 1.5, 22);
-  heap(-17.4, 21.2, 1.3, .8, 8);
-  heap(-11.6, 20.4, 1.1, .7, 7);
-  heap(-12.2, 26.4, 1.2, .6, 6);
+  for (const pile of HEAPS) heap(...pile);
   lump.dispose();
   // Scattered brick and paver chips spreading toward the path edge.
   for (let i = 0; i < 40; i++) {
     const x = -19.2 + random() * 8.5, zz = 18.5 + random() * 8, s = .1 + random() * .12;
-    add('brick', transform(new THREE.BoxGeometry(s * 1.8, s * .6, s).rotateY(random() * 3).translate(x, s * .3, zz).toNonIndexed()));
+    add('brick', transform(new THREE.BoxGeometry(s * 1.8, s * .6, s).rotateY(random() * 3).translate(x, SAND_Y + s * .3, zz).toNonIndexed()));
   }
 
   // Loose I-beams lying in the sand, and a bound stack of beams near the gate side.
@@ -263,6 +271,17 @@ function works({ box, tube, add, transform, circles, world }) {
   add('green', transform(new THREE.BoxGeometry(1.4, .12, .9).rotateY(.4).rotateZ(.12).translate(-12.8, .14, 16.7)));
   add('green', transform(new THREE.BoxGeometry(.9, .08, .6).rotateY(-.5).translate(-11, .12, 15.7)));
   add('dark', transform(new THREE.TorusGeometry(.22, .03, 5, 12).rotateX(Math.PI / 2).translate(-15.5, .04, 15.2)));
+  // Flat broken pieces alongside the beams in the 15 Dec view from the gate.
+  const debris = rng(5405);
+  for (let i = 0; i < 19; i++) {
+    const slab = i < 7;
+    const width = slab ? .35 + debris() * .5 : .12 + debris() * .18;
+    const height = slab ? .045 : .025;
+    const piece = new THREE.BoxGeometry(width, height, width * (.5 + .35 * debris()));
+    piece.rotateY(debris() * Math.PI);
+    piece.translate(-13.5 + debris() * 3.2, SAND_Y + height / 2, 14.5 + debris() * 4.8);
+    add(slab ? 'wall' : 'block', transform(piece));
+  }
 }
 
 // Sand over the yard with a trodden path from the gate to Tree Canteen.
@@ -288,14 +307,35 @@ function sand({ transform }) {
     ctx.fillRect(random() * canvas.width, random() * canvas.height, 1, 1);
   }
   const s = canvas.width / w, px = (x, z) => [(x - x0) * s, (z - z0) * s];
-  ctx.strokeStyle = 'rgba(146,104,68,0.55)';
-  ctx.lineWidth = 2.6 * s;
+  // Brick-dust halos spreading outward from the heap centres onto the surrounding sand.
+  const dustRng = rng(5403);
+  ctx.filter = 'blur(5px)';
+  for (const [hx, hz, hr] of HEAPS) {
+    for (let i = 0; i < 20; i++) {
+      const a = dustRng() * Math.PI * 2, d = hr * (.6 + dustRng() * 1.3);
+      const [dpx, dpz] = px(hx + Math.cos(a) * d, hz + Math.sin(a) * d);
+      ctx.fillStyle = `rgba(160,88,42,${(.07 + dustRng() * .09).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(dpx, dpz, 3 + dustRng() * 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.filter = 'none';
+  // A soft transition keeps the worn strip from looking like a painted line.
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(...px(GATE.x, GATE.z));
   ctx.quadraticCurveTo(...px(-21, 10), ...px(-21, 16));
   ctx.lineTo(...px(-21, z1));
+  ctx.filter = 'blur(9px)';
+  ctx.strokeStyle = 'rgba(130,90,55,.24)';
+  ctx.lineWidth = 4 * s;
   ctx.stroke();
+  ctx.filter = 'blur(5px)';
+  ctx.strokeStyle = 'rgba(220,184,132,.32)';
+  ctx.lineWidth = 2.3 * s;
+  ctx.stroke();
+  ctx.filter = 'none';
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
@@ -303,7 +343,7 @@ function sand({ transform }) {
   const outline = [[x0, z0], [notch.x, z0], [notch.x, notch.z], [x1, notch.z], [x1, z1], [x0, z1]];
   // Shape y holds -z so the tilt leaves the face pointing up.
   const shape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const g = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, .07, 0);
+  const g = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, SAND_Y, 0);
   const { position, uv } = g.attributes;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (position.getX(i) - x0) / w, 1 - (position.getZ(i) - z0) / d);
   transform(g);
@@ -312,7 +352,6 @@ function sand({ transform }) {
   return mesh;
 }
 
-// Returns the turnstile updaters; call each per frame with the walker's eye position.
 export function buildCanteenWorks(ctx) {
   gate(ctx);
   const turnstiles = TURNSTILES.map((cx) => turnstile(cx, ctx));

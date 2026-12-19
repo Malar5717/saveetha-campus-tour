@@ -1,3 +1,4 @@
+import { turnstileDrive, TURNSTILES, GATE as canteenGate } from '../src/canteen-works.js';
 import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
@@ -12,7 +13,7 @@ import { VIEWS } from '../src/views.js';
 import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
-import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
+import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, ROLL_EYE, ROLL_DURATION, STUN_DURATION, THIRD_PERSON_DIST } from '../src/walk.js';
 import { createWalkerAvatar } from '../src/avatar.js';
@@ -869,4 +870,26 @@ test('walker can jump from ground onto a canteen seat, then from the seat onto t
   for (let i = 0; i < 45; i++) w.update(1 / 60);
   assert.equal(w.flight, null);
   assert.equal(w.ground, 0);
+});
+
+test('both canteen rotors follow passage, pause and reverse with the walker', () => {
+  for (const x of TURNSTILES) {
+    const point = (z, side = 0) => diningPoint(x + side, canteenGate.z + z);
+    const centre = point(0), across = point(0, 1);
+    const angle = Math.atan2(across.z - centre.z, across.x - centre.x);
+    const rotor = { rotation: { y: -angle } };
+    const turn = turnstileDrive(rotor, centre, angle);
+    const step = (a, b) => turn(a.x, a.z, b);
+    step(point(-1, 1.2), point(1, 1.2));
+    assert.equal(rotor.rotation.y, -angle);
+    step(point(-1), centre);
+    const mid = rotor.rotation.y;
+    assert.ok(Math.abs(mid + angle - Math.PI / 3) < 1e-8);
+    for (let i = 0; i < 60; i++) step(centre, centre);
+    assert.equal(rotor.rotation.y, mid);
+    step(centre, point(1));
+    assert.ok(Math.abs(rotor.rotation.y + angle - 2 * Math.PI / 3) < 1e-8);
+    step(point(1), point(-1));
+    assert.ok(Math.abs(rotor.rotation.y + angle) < 1e-8);
+  }
 });

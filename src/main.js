@@ -699,8 +699,9 @@ function boot() {
       // Camera and target move together, so the view needs no further update.
       if (view !== 'solai') keepTargetInside(orbit.target, camera.position, BOUND);
     }
+    const fromX = walk.pos.x, fromZ = walk.pos.z;
     walk.update(dt);
-    if (mode === 'walk') for (const turn of food.turnstiles) turn(dt, camera.position);
+    if (mode === 'walk') for (const turn of food.turnstiles) turn(fromX, fromZ, walk.pos);
     if (mode === 'walk' && walk.room !== lastRoom) {
       if (walk.room === 'lobby' && !lastRoom) showHint('Walk around reception to explore the modelled corridor. Room locations are approximate.', 7500);
       if (walk.room === 'corridor' && lastRoom==='lobby') showHint('Computer lab on your right. Classroom farther along on your left.', 5500);
