@@ -6,35 +6,52 @@ import { rng } from './rng.js';
 // local metres: x along the shop row, z from the counters toward the college.
 // The college's west face stands at x -19 from z 29 and Tree Canteen begins near z 30.
 // All sizes are estimates read from handheld video.
-export const GATE = { x: -17.6, z: 7.5, w: 5, h: 2.3, spike: .32 };
+export const GATE = { x: -17.6, z: 7.5, w: 4.2, h: 1.9, spike: .45 };
 // The yard steps around the back of Cassandra at x -15.3 up to z 11.
 export const YARD = { x0: -45, x1: -8, z0: -2, z1: 30, notch: { x: -15.3, z: 11 } };
 export const SHED = { x: -28, z: 19, w: 9, d: 18, h: 3.9 };
 const FENCE_X = SHED.x + SHED.w / 2 + 1.4;
 const SCAFFOLD = { x0: -19.8, x1: -10, z: 28.3, h: 26.4, bay: 1.8, lift: 2 };
 
-// One sliding leaf on a ground track: square wire mesh, zigzag braces and spear tips.
+// One closed sliding leaf on a ground track: heavy frame, square wire mesh, zigzag
+// braces, spear tips and a fixed bar panel on its west side. Sizes are estimates.
 function gate({ box, tube, add, transform, obstacle }) {
-  const { x, z, w, h, spike } = GATE, left = x - w / 2;
-  for (const dx of [-w / 2 - .1, w / 2 + .1]) box('dark', .16, h + .3, .16, x + dx, (h + .3) / 2, z);
-  for (const y of [.18, h]) box('dark', w, .07, .06, x, y, z);
-  for (const dx of [-w / 2, -w / 6, w / 6, w / 2]) box('dark', .06, h - .18, .06, x + dx, (h + .18) / 2, z);
-  for (let u = .125; u < w; u += .125) box('dark', .012, h - .25, .012, left + u, (h + .18) / 2, z + .02);
-  for (let y = .33; y < h; y += .15) box('dark', w, .012, .012, x, y, z + .02);
-  // Zigzag braces across each third, as on the photographed leaf.
-  for (let i = 0; i < 6; i++) {
-    const x0 = left + i * w / 6, x1 = x0 + w / 6;
-    tube('dark', [x0, i % 2 ? h : .18, z], [x1, i % 2 ? .18 : h, z], .018);
+  const { x, z, w, h, spike } = GATE, left = x - w / 2, right = x + w / 2, mid = h * .42;
+  // Posts, then top, middle and bottom rails of about 60 mm square tube.
+  for (const px of [left - .08, right + .08]) box('dark', .14, h + .35, .14, px, (h + .35) / 2, z);
+  for (const y of [.2, mid, h - .04]) box('dark', w, .07, .06, x, y, z);
+  for (const px of [left + .03, right - .03, x]) box('dark', .06, h - .2, .06, px, (h + .2) / 2, z);
+  // Wire mesh about 100 mm square, set just behind the frame.
+  for (let u = .1; u < w; u += .1) box('dark', .01, h - .25, .01, left + u, (h + .2) / 2, z + .03);
+  for (let y = .3; y < h - .05; y += .1) box('dark', w, .01, .01, x, y, z + .03);
+  // Zigzag braces: in each half the bays climb one way, then fall back.
+  const bays = 10;
+  for (const [y0, y1] of [[.2, mid - .035], [mid + .035, h - .04]]) {
+    for (let i = 0; i < bays; i++) {
+      const x0 = left + i * w / bays, x1 = x0 + w / bays;
+      tube('dark', [x0, i % 2 ? y1 : y0, z - .02], [x1, i % 2 ? y0 : y1, z - .02], .014);
+    }
   }
-  const tip = new THREE.ConeGeometry(.035, .12, 5);
-  for (let u = .2; u < w; u += .25) {
-    box('dark', .025, spike, .025, left + u, h + spike / 2, z);
+  // Spear-tipped bars standing about 0.45 m above the top rail.
+  const tip = new THREE.ConeGeometry(.03, .12, 4);
+  for (let u = .1; u < w; u += .15) {
+    box('dark', .02, spike, .02, left + u, h + spike / 2, z);
     add('dark', transform(tip.clone().translate(left + u, h + spike + .06, z)));
   }
+  // Fixed bar panel running 2.4 m west from the leaf's west post.
+  const fx0 = left - .15, fx1 = left - 2.4;
+  for (let fx = fx1; fx < fx0; fx += .13) box('dark', .022, h + .1, .022, fx, (h + .1) / 2, z);
+  for (const y of [.15, h + .05]) box('dark', fx0 - fx1, .05, .05, (fx0 + fx1) / 2, y, z);
+  obstacle((fx0 + fx1) / 2, z, fx0 - fx1, .1);
+  // Track runs west so the leaf can slide clear, with two wheels under each end.
+  box('steel', w * 2, .04, .08, x - w * .5, .02, z);
+  const wheel = new THREE.CylinderGeometry(.06, .06, .04, 10).rotateX(Math.PI / 2);
+  for (const dx of [-w / 2 + .35, w / 2 - .35]) {
+    box('dark', .22, .06, .1, x + dx, .13, z);
+    for (const wx of [-.07, .07]) add('steel', transform(wheel.clone().translate(x + dx + wx, .07, z)));
+  }
+  wheel.dispose();
   tip.dispose();
-  // Track runs west so the leaf can slide clear of the opening.
-  box('steel', w * 2.1, .04, .08, x - w * .55, .02, z);
-  for (const dx of [-w / 3, w / 3]) box('dark', .18, .14, .1, x + dx, .09, z);
   obstacle(x, z, w + .4, .2);
 }
 
