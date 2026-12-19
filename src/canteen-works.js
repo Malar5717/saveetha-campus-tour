@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './rng.js';
 
 // Construction yard between the Engineering Canteen gate, the college's south-west
@@ -6,9 +7,12 @@ import { rng } from './rng.js';
 // local metres: x along the shop row, z from the counters toward the college.
 // The college's west face stands at x -19 from z 29 and Tree Canteen begins near z 30.
 // All sizes are estimates read from handheld video.
-// The gate line runs from Cassandra (x -15.1) west to the shed corner: a narrow bar
-// gate for people, the sliding leaf, then a tall fixed bar panel.
-export const GATE = { x: -18.4, z: 7.5, w: 4.2, h: 1.9, spike: .45 };
+// The gate line runs from Cassandra (x -15.1) west to the shed corner: a full-height
+// turnstile, the sliding leaf, a second turnstile, then a tall fixed bar panel.
+export const GATE = { x: -18.6, z: 7.5, w: 4, h: 1.9, spike: .45 };
+// Turnstile centres along the gate line; each cage is 1.5 m wide.
+export const TURNSTILES = [-15.85, -21.4];
+const CAGE = { half: .75, r: .68, h: 2.3, wings: 3 };
 // The yard steps around the back of Cassandra at x -15.3 up to z 11.
 export const YARD = { x0: -45, x1: -8, z0: -2, z1: 30, notch: { x: -15.3, z: 11 } };
 // The shed's south end meets the gate line; its rolling shutter faces the canteen.
@@ -40,16 +44,14 @@ function gate({ box, tube, add, transform, obstacle }) {
     box('dark', .02, spike, .02, left + u, h + spike / 2, z);
     add('dark', transform(tip.clone().translate(left + u, h + spike + .06, z)));
   }
-  // Tall bar panels: fixed from the leaf west to the shed, and a hinged
-  // pedestrian gate between the leaf and Cassandra. Both stand about 2.4 m.
+  // Tall fixed bar panel from the west turnstile to the shed, about 2.35 m.
   const bars = (x0, x1, top) => {
     for (let fx = x0 + .06; fx < x1; fx += .13) box('dark', .025, top, .025, fx, top / 2, z);
     for (const y of [.15, top - .25]) box('dark', x1 - x0, .05, .05, (x0 + x1) / 2, y, z);
     box('dark', .1, top + .05, .1, x0, (top + .05) / 2, z);
     obstacle((x0 + x1) / 2, z, x1 - x0, .1);
   };
-  bars(SHED.x + SHED.w / 2, left - .15, h + spike);
-  bars(right + .15, -15.1, h + spike);
+  bars(SHED.x + SHED.w / 2, TURNSTILES[1] - CAGE.half, h + spike);
   // Track runs west so the leaf can slide clear, with two wheels under each end.
   box('steel', w * 2, .04, .08, x - w * .5, .02, z);
   const wheel = new THREE.CylinderGeometry(.06, .06, .04, 10).rotateX(Math.PI / 2);
@@ -60,6 +62,47 @@ function gate({ box, tube, add, transform, obstacle }) {
   wheel.dispose();
   tip.dispose();
   obstacle(x, z, w + .4, .2);
+}
+
+// Full-height turnstile: a roofed cage with curved bar combs on both sides of
+// a rotor of three barred wings. The rotor gap lets walkers through along z.
+function turnstile(cx, { box, circles, world, scene, mats, angle }) {
+  const { z } = GATE, { half, r, h, wings } = CAGE;
+  for (const dx of [-half, half]) box('dark', .08, h, .08, cx + dx, h / 2, z);
+  box('dark', half * 2 + .1, .08, r * 2 + .3, cx, h, z);
+  // Comb arcs on the east and west sides, opposite the open passage ends.
+  for (const side of [-1, 1]) {
+    for (let a = -.9; a <= .9; a += .18) {
+      const bx = cx + side * (r + .06) * Math.cos(a), bz = z + (r + .06) * Math.sin(a);
+      box('dark', .025, h - .1, .025, bx, (h - .1) / 2, bz);
+      circles.push({ ...world(bx, bz), r: .05 });
+    }
+  }
+  const rotor = [];
+  rotor.push(new THREE.CylinderGeometry(.05, .05, h - .15, 8).translate(0, (h - .15) / 2, 0));
+  for (let i = 0; i < wings; i++) {
+    const a = i * Math.PI * 2 / wings;
+    for (let y = .25; y < h - .2; y += .15) {
+      const arm = new THREE.BoxGeometry(r - .06, .025, .025).translate((r - .06) / 2 + .05, y, 0);
+      rotor.push(arm.rotateY(a));
+    }
+  }
+  const geometry = mergeGeometries(rotor);
+  rotor.forEach((g) => g.dispose());
+  const mesh = new THREE.Mesh(geometry, mats.dark);
+  const centre = world(cx, z);
+  mesh.position.set(centre.x, 0, centre.z);
+  mesh.rotation.y = -angle;
+  mesh.castShadow = true;
+  scene.add(mesh);
+  // The rotor turns while a walker stands in the cage, then settles on a stop.
+  const stop = Math.PI * 2 / wings;
+  let spin = 0;
+  return (dt, eye) => {
+    if (Math.hypot(eye.x - centre.x, eye.z - centre.z) < r + .3) spin += 2.4 * dt;
+    else spin += (Math.round(spin / stop) * stop - spin) * Math.min(1, 6 * dt);
+    mesh.rotation.y = -angle + spin;
+  };
 }
 
 // Low white building with roof tanks, its front along the dirt path.
@@ -269,9 +312,12 @@ function sand({ transform }) {
   return mesh;
 }
 
+// Returns the turnstile updaters; call each per frame with the walker's eye position.
 export function buildCanteenWorks(ctx) {
   gate(ctx);
+  const turnstiles = TURNSTILES.map((cx) => turnstile(cx, ctx));
   shed(ctx);
   works(ctx);
   ctx.scene.add(sand(ctx));
+  return turnstiles;
 }

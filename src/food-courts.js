@@ -29,7 +29,7 @@ function shadeSupport(g, frame) {
 
 // The layouts interpret photographic evidence within approximate search footprints.
 export function buildFoodCourts(scene, tex) {
-  const circles=[], boxes=[], obbs=[], trees=[];
+  const circles=[], boxes=[], obbs=[], trees=[], turnstiles=[];
   const materials={
     paving:0xc7c2b5, white:0xe7e6dd, fabric:0xf0eee5, steel:0x696e6d,
     dark:0x343632, wood:0x826b53, wall:0xd5c8b0, roof:0x99735e,
@@ -555,7 +555,7 @@ export function buildFoodCourts(scene, tex) {
       }
       // Construction yard west of Cassandra, from the 15 Dec 2026 clips (#54).
       // Every size and position below is an estimate from handheld video.
-      buildCanteenWorks({add,box,tube,obstacle,transform,circles,world,scene});
+      turnstiles.push(...buildCanteenWorks({add,box,tube,obstacle,transform,circles,world,scene,mats,angle}));
       // Temporary hoarding, no assumed shops on the two construction plots.
       for(let i=0;i<12;i++)box('green',.11,2.15,.98,-34,1.1,12+i);
       obstacle(-34,17.5,.15,12);
@@ -598,5 +598,5 @@ export function buildFoodCourts(scene, tex) {
     }
     const mesh=new THREE.Mesh(merged,mats[key]);mesh.castShadow=key!=='paving' && key!=='dining';mesh.receiveShadow=true;scene.add(mesh);
   }
-  return {circles,boxes,obbs,trees};
+  return {circles,boxes,obbs,trees,turnstiles};
 }
