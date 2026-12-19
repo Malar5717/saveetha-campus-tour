@@ -36,7 +36,7 @@ export function buildFoodCourts(scene, tex) {
     glass:0x36443f, maroon:0x8d4d45, green:0x477b4a, blue:0x527b8e,
     red:0xb86651, yellow:0xb7a654, shutter:0x65615a, counter:0xb6aaa0, awning:0x765546,
     orange:0xb83821, window:0x63716e, lamp:0xffedd2,
-    frame:0xdedcd3, brick:0xa05a3c, block:0x8f8b82
+    frame:0xdedcd3, block:0x8f8b82
   };
   const mats=Object.fromEntries(Object.entries(materials).map(([k,color])=>[k,new THREE.MeshStandardMaterial({color,roughness:.85,side:THREE.DoubleSide})]));
   mats.paving.map=tex.paving.map;

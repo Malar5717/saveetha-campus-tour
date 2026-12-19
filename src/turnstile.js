@@ -17,6 +17,10 @@ export const ROTOR = {
   wallHalf: 55 * Math.PI / 180,
   // Body half-width used inside the cage. The walker's own 0.35 m circle cannot fit.
   body: .2,
+  // The closed half is a fixed comb of flat bars west of this line that the wings pass
+  // between. It is solid for walkers, so the only way in is the open pocket.
+  comb: -.14,
+  combDepth: .5,
 };
 const FAR = 1.5;
 const SUBSTEP = .08;
@@ -58,23 +62,53 @@ function pushHub(p) {
   return true;
 }
 
+const NEAR = { x: 0, z: 0 };
+
+// Nearest point on the east (m 0) or west (m 1) curved panel; returns the distance.
+function nearWall(x, z, m) {
+  const mid = m * Math.PI, { wall, wallHalf } = ROTOR;
+  const rel = wrap(Math.atan2(z, x) - mid);
+  const a = Math.abs(rel) <= wallHalf ? mid + rel : mid + Math.sign(rel) * wallHalf;
+  NEAR.x = wall * Math.cos(a);
+  NEAR.z = wall * Math.sin(a);
+  return Math.hypot(x - NEAR.x, z - NEAR.z);
+}
+
+// Nearest point on the fixed comb block; returns the distance.
+function nearComb(x, z) {
+  NEAR.x = Math.min(ROTOR.comb, Math.max(-.7, x));
+  NEAR.z = Math.min(ROTOR.combDepth, Math.max(-ROTOR.combDepth, z));
+  return Math.hypot(x - NEAR.x, z - NEAR.z);
+}
+
 // Fixed curved bars on the east and west sides of the cage.
 function pushWalls(p) {
-  const lim = ROTOR.body + .03, { wall, wallHalf } = ROTOR;
+  const lim = ROTOR.body + .03;
   let moved = false;
-  for (const mid of [0, Math.PI]) {
-    const rel = wrap(Math.atan2(p.z, p.x) - mid);
-    const a = Math.abs(rel) <= wallHalf ? mid + rel : mid + Math.sign(rel) * wallHalf;
-    const cx = wall * Math.cos(a), cz = wall * Math.sin(a);
-    const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+  for (let m = 0; m < 2; m++) {
+    const d = nearWall(p.x, p.z, m);
     if (d >= lim) continue;
-    if (d < 1e-6) { p.x = cx + lim * Math.cos(a); p.z = cz + lim * Math.sin(a); } else {
-      p.x = cx + dx / d * lim;
-      p.z = cz + dz / d * lim;
+    if (d < 1e-6) {
+      p.x = NEAR.x * (1 + lim / ROTOR.wall);
+      p.z = NEAR.z * (1 + lim / ROTOR.wall);
+    } else {
+      p.x = NEAR.x + (p.x - NEAR.x) / d * lim;
+      p.z = NEAR.z + (p.z - NEAR.z) / d * lim;
     }
     moved = true;
   }
   return moved;
+}
+
+function pushComb(p) {
+  const lim = ROTOR.body + .03, d = nearComb(p.x, p.z);
+  if (d >= lim) return false;
+  if (d < 1e-6) p.x = ROTOR.comb + lim;
+  else {
+    p.x = NEAR.x + (p.x - NEAR.x) / d * lim;
+    p.z = NEAR.z + (p.z - NEAR.z) / d * lim;
+  }
+  return true;
 }
 
 function pushWings(rotor, p) {
@@ -112,7 +146,7 @@ function pushWings(rotor, p) {
 function settle(rotor, p) {
   let moved = false;
   for (let pass = 0; pass < 4; pass++) {
-    const hit = pushHub(p) | pushWalls(p) | pushWings(rotor, p);
+    const hit = pushHub(p) | pushWalls(p) | pushComb(p) | pushWings(rotor, p);
     if (!hit) break;
     moved = true;
   }
@@ -137,8 +171,8 @@ export function stepRotor(rotor, fromX, fromZ, p) {
   return p.x !== tx || p.z !== tz;
 }
 
-function clearOfWings(theta, px, pz) {
-  const lim = ROTOR.body + ROTOR.wingHalf;
+function clearOfWings(theta, px, pz, radius = ROTOR.body) {
+  const lim = radius + ROTOR.wingHalf;
   for (let k = 0; k < WING_COUNT; k++) {
     const phi = theta + k * STEP, dx = Math.cos(phi), dz = Math.sin(phi);
     const t = Math.min(ROTOR.wingLength, Math.max(0, px * dx + pz * dz));
@@ -147,16 +181,27 @@ function clearOfWings(theta, px, pz) {
   return true;
 }
 
+// True when a point with the given radius touches the hub, a side panel, the comb or a
+// wing. The third-person camera uses it so it never sits inside the cage bars.
+export function rotorBlocks(rotor, x, z, radius) {
+  if (Math.hypot(x, z) > FAR) return false;
+  if (Math.hypot(x, z) < ROTOR.hub + radius) return true;
+  if (nearWall(x, z, 0) < radius + .03 || nearWall(x, z, 1) < radius + .03 || nearComb(x, z) < radius + .03) return true;
+  return !clearOfWings(rotor.theta, x, z, radius);
+}
+
 // Indexing detent, called once a frame with the walker in the turnstile frame.
 // Without a push, the rotor eases to the nearest rest angle: back to the start of
 // the passage before the half step, on to the next rest after it. The detent never
 // drives a wing through the walker. Timing is illustrative.
 export function settleRotor(rotor, dt, px, pz) {
-  if (rotor.touch || Math.hypot(px, pz) < ROTOR.wall) {
+  if (rotor.touch) {
     rotor.touch = false;
     return false;
   }
+  // Letting go of the wing frees the ratchet lock, wherever the walker stands.
   rotor.locked = false;
+  if (Math.hypot(px, pz) < ROTOR.wall) return false;
   const x = rotor.theta - rotor.rest;
   if (Math.abs(x) < 1e-7) return false;
   const target = Math.abs(x) > HALF_STEP ? Math.sign(x) * STEP : 0;
@@ -196,6 +241,10 @@ export function createTurnstile(centre, angle, view) {
       p.x = centre.x + at.x * cos - at.z * sin;
       p.z = centre.z + at.x * sin + at.z * cos;
       return true;
+    },
+    blocks(p, radius) {
+      local(p.x, p.z, at);
+      return rotorBlocks(rotor, at.x, at.z, radius);
     },
     update(dt, pos) {
       const before = rotor.theta;

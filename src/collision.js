@@ -254,6 +254,11 @@ export function surfaceHeightAt(p, radius, world, maxHeight) {
   return top;
 }
 
+function rotorBlocked(rotors, p, radius) {
+  if (rotors) for (const rotor of rotors) if (rotor.blocks(p, radius)) return true;
+  return false;
+}
+
 // Steps along a horizontal ray behind the walker and returns the furthest
 // unobstructed distance so a 3rd-person camera pulls in before walls.
 export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, span, step = 0.2) {
@@ -264,7 +269,7 @@ export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, 
     const d = (maxDist * i) / steps;
     probe.x = origin.x + dirX * d;
     probe.z = origin.z + dirZ * d;
-    if (resolveHit(probe, radius, world, span)) break;
+    if (resolveHit(probe, radius, world, span) || rotorBlocked(world.rotors, probe, radius)) break;
     clear = d;
   }
   return Math.max(0.45, clear);

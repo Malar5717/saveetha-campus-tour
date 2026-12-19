@@ -1,5 +1,5 @@
 import { TURNSTILES, GATE as canteenGate } from '../src/canteen-works.js';
-import { createRotor, createTurnstile, stepRotor, settleRotor, ROTOR, STEP } from '../src/turnstile.js';
+import { createRotor, createTurnstile, stepRotor, settleRotor, rotorBlocks, ROTOR, STEP } from '../src/turnstile.js';
 import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
@@ -978,4 +978,52 @@ test('a turnstile bound to the world follows the walker through its rotated fram
     assert.ok(Math.abs(Math.abs(turn.rotor.theta) - STEP) < 1e-6);
     assert.ok(Math.abs(view.rotation.y + angle + quarter + turn.rotor.theta) < 1e-9);
   }
+});
+
+// Walks the body at the given heading (radians from +z) for a number of frames.
+function turnstileHeading(rotor, p, heading, frames) {
+  for (let i = 0; i < frames; i++) {
+    const x = p.x, z = p.z;
+    p.x += Math.sin(heading) * .053;
+    p.z += Math.cos(heading) * .053;
+    stepRotor(rotor, x, z, p);
+    settleRotor(rotor, 1 / 60, p.x, p.z);
+  }
+}
+
+// A walker who stops pushing can always find a way out of the cage.
+function turnstileExit(rotor, p) {
+  for (let k = 0; k < 24; k++) {
+    const trial = { ...rotor }, at = { x: p.x, z: p.z };
+    turnstileHeading(trial, at, k * Math.PI / 12, 240);
+    if (Math.hypot(at.x, at.z) > 1.1) return true;
+  }
+  return false;
+}
+
+test('aiming at the closed half of a turnstile cannot trap the walker', () => {
+  for (const dir of [1, -1]) for (const [heading, lane] of [[14 * Math.PI / 180, 0], [-14 * Math.PI / 180, 0], [0, -.3], [0, .3]]) {
+    const rotor = createRotor(), h = dir === 1 ? heading : Math.PI - heading;
+    const p = { x: lane - Math.sin(h) * 1.6, z: -dir * 1.6 };
+    turnstileHeading(rotor, p, h, 240);
+    assert.ok(turnstileExit(rotor, p), `exit from ${dir} ${heading} ${lane}`);
+    assert.ok(p.x > ROTOR.comb || Math.abs(p.z) > ROTOR.combDepth, 'walker never enters the comb');
+  }
+});
+
+test('no heading or offset leaves a walker inside the turnstile with no exit', () => {
+  for (const dir of [1, -1]) for (let lane = -.7; lane <= .71; lane += .1) {
+    for (let deg = -40; deg <= 40; deg += 10) {
+      const rotor = createRotor(), heading = deg * Math.PI / 180, h = dir === 1 ? heading : Math.PI - heading;
+      const p = { x: lane, z: -dir * 1.6 };
+      turnstileHeading(rotor, p, h, 240);
+      assert.ok(turnstileExit(rotor, p), `trapped at lane ${lane} heading ${deg} dir ${dir}`);
+    }
+  }
+});
+
+test('the third-person camera probe sees wings, hub, side bars and comb', () => {
+  const rotor = createRotor();
+  for (const [x, z] of [[.3, 0], [0, 0], [.74, 0], [-.4, .3]]) assert.ok(rotorBlocks(rotor, x, z, .3), `blocked at ${x},${z}`);
+  assert.equal(rotorBlocks(rotor, 3, 3, .3), false);
 });

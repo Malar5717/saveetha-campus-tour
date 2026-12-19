@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './rng.js';
 import { createTurnstile, ROTOR, STEP, WING_COUNT } from './turnstile.js';
-import { earthTexture, plasterTexture, blockTexture, weaveTexture } from './canteen-textures.js';
+import { earthTexture, plasterTexture, blockTexture, weaveTexture, fabricTexture } from './canteen-textures.js';
 
 // Construction yard between the Engineering Canteen gate, the college's south-west
 // corner and Tree Canteen, as filmed on 15 Dec 2026 (#54). Coordinates are canteen
@@ -36,7 +36,7 @@ const BEAMS = (() => {
 const STACK = { x: -12.3, z: 17.6, len: 3.8 };
 const NETS = [[-21.6, 14.2, 2.8, 1.7, .3, 0], [-22.3, 15.9, 1.6, 1, -.5, 2], [-20.5, 13.2, 1.1, .8, .9, 4]];
 const COIL = { x: -15.5, z: 15.2 };
-const TONES = [0xa8553a, 0xb96a3c, 0x8a8782, 0x9c4a30, 0xc07a48, 0x74716c, 0xaaa59a];
+const TONES = [0x8a5a48, 0x9a6a4c, 0x80807a, 0x7a4a3a, 0xa07a5a, 0x6e6a64, 0x9a9488];
 
 const tint = (g, color) => {
   const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
@@ -51,6 +51,7 @@ function materials(mats) {
   mats.iron = std({ color: 0x1f201e, roughness: .84, metalness: .08 });
   mats.scaffold = std({ color: 0x7e4b36, roughness: .72, metalness: .18 });
   mats.site = std({ vertexColors: true, roughness: .96 });
+  mats.netting = std({ map: fabricTexture(), vertexColors: true, roughness: 1 });
   mats.net = std({ map: weaveTexture(), alphaTest: .45, vertexColors: true, roughness: .95 });
   mats.plaster = std({ map: plasterTexture(SHED.h), roughness: .92 });
   mats.blockwork = std({ map: blockTexture(SCAFFOLD.x1 - SCAFFOLD.x0, SCAFFOLD.h - 1), roughness: .95 });
@@ -105,7 +106,7 @@ function gate({ box, tube, add, transform, obstacle }) {
   }
   wheel.dispose();
   tip.dispose();
-  obstacle(x, z, w + .3, .2);
+  obstacle(x, z, w + .1, .2);
 }
 
 // Full-height turnstile in a barred cage. Footage shows an open top frame with a small
@@ -113,12 +114,13 @@ function gate({ box, tube, add, transform, obstacle }) {
 // mesh on the lower 1.2 m of the outer panel (which panel is inferred from 727_t48).
 // Fixed panels stand either side of the rotor. Walkers use the pockets between them.
 // Wings are flat panels of vertical bars; src/turnstile.js turns the rotor mesh.
-// The second cage turns half a revolution so its open pocket faces away from the leaf.
+// Both cages turn half a revolution, so the open pocket is on the west. Cage 1's pocket
+// and mesh face the leaf, as the man leaves it in 727_t48, 727_t54 and 727_pass. Cage 2's
+// orientation is unverified. The east half is a fixed comb of flat bars the wings pass between.
 function turnstile(cx, { add, box, transform, world, scene, mats, angle }) {
   const { z } = GATE, { h } = CAGE, { wall: R, wallHalf: W, wingLength } = ROTOR;
   const bar = .035, pitch = .12, rail = .045;
-  const outerEast = cx > GATE.x;
-  const at = (a) => [cx + R * Math.cos(a), z + R * Math.sin(a)];
+  const at = (a, r = R) => [cx + r * Math.cos(a), z + r * Math.sin(a)];
   const post = (x, zz) => {
     box('iron', .07, h, .07, x, h / 2, zz);
     box('steel', .2, .012, .2, x, .006, zz);
@@ -136,7 +138,7 @@ function turnstile(cx, { add, box, transform, world, scene, mats, angle }) {
     }
     for (const y of [.12, 1.12, h - .05]) for (let i = 0; i < 4; i++) chord(arc(i, 4), arc(i + 1, 4), y);
     for (const end of [0, count]) post(...arc(end));
-    if ((mid === 0) === outerEast) {
+    if (mid === Math.PI) {
       // Wire mesh about 50 mm square on the lower 1.2 m, drawn as a masked band.
       const band = new THREE.CylinderGeometry(R, R, 1.2, 28, 1, true, Math.PI / 2 - mid - W, 2 * W);
       const { uv } = band.attributes;
@@ -144,6 +146,16 @@ function turnstile(cx, { add, box, transform, world, scene, mats, angle }) {
       add('net', tint(transform(band.translate(cx, .72, z)), 0x0b0b0b));
     }
   }
+  // Fixed comb on the closed (east) half, solid for walkers, with a second row of
+  // flat bars set between the panel bars.
+  for (let i = 0; i < 9; i++) {
+    const a = -W + 2 * W * (i + .5) / 9, [bx, bz] = at(a, R - .12);
+    add('iron', transform(new THREE.BoxGeometry(.014, h - .15, .06).rotateY(-a).translate(bx, .07 + (h - .15) / 2, bz)));
+  }
+  for (let zz = -ROTOR.combDepth; zz <= ROTOR.combDepth + .01; zz += .124) {
+    box('iron', .014, h - .12, .05, cx - ROTOR.comb, .06 + (h - .12) / 2, z + zz);
+  }
+  chord([cx - ROTOR.comb, z - ROTOR.combDepth], [cx - ROTOR.comb, z + ROTOR.combDepth], h - .05);
   // Open top: front and back rails, a cross through the hub and a small hub block.
   for (const s of [-1, 1]) chord(at(Math.PI - s * W), at(s * W), h - .05);
   chord([cx - R, z], [cx + R, z], h - .05);
@@ -165,7 +177,7 @@ function turnstile(cx, { add, box, transform, world, scene, mats, angle }) {
   mesh.position.set(centre.x, 0, centre.z);
   mesh.castShadow = true;
   scene.add(mesh);
-  return createTurnstile(centre, angle + (outerEast ? 0 : Math.PI), mesh);
+  return createTurnstile(centre, angle + Math.PI, mesh);
 }
 
 // Low white building with roof tanks, its front along the dirt path.
@@ -202,6 +214,12 @@ function shed({ box, add, transform, obstacle }) {
     } else if (kind === 'bay') {
       // Open dark bay beside a rough masonry pier, as in the path-side frames.
       box('dark', .1, head, ow, front + .04, head / 2, oz);
+      // Depth in the dark: a lit back wall, a lintel beam, a work bench and a leaning ladder.
+      box('shutter', .04, head * .62, ow * .6, front + .1, head * .38, oz);
+      box('steel', .12, .14, ow, front + .1, head - .1, oz);
+      box('wood', .5, .06, 1.1, front + .35, .7, oz - .2);
+      box('wood', .45, .7, .05, front + .35, .35, oz - .72);
+      for (const dz of [-.18, .18]) box('wood', .05, 2.2, .04, front + .3, 1.1, oz + ow * .15 + dz);
       box('wall', .3, head, .35, front + .15, head / 2, oz + ow / 2 + .17);
     } else {
       box('dark', .1, head - .1, ow + .2, front + .04, (head - .1) / 2, oz);
@@ -353,7 +371,7 @@ function works({ box, tube, add, transform, circles, world }) {
       const px = position.getX(i), pz = position.getZ(i);
       const fold = .1 * Math.abs(Math.sin(px * 5.2 + pz * 2.1 + phase)) + .09 * Math.abs(Math.sin(px * 2.3 - pz * 6.1 + phase * 2)) + .05 * Math.sin(px * 11 + pz * 9);
       position.setY(i, .04 + fold);
-      uv.setXY(i, uv.getX(i) * w * 14, uv.getY(i) * d * 14);
+      uv.setXY(i, uv.getX(i) * w * 20, uv.getY(i) * d * 20);
       const col = i % (nx + 1), row = Math.floor(i / (nx + 1));
       const edge = col === 0 || col === nx || row === 0 || row === nz;
       tone.copy(edge ? yellow : green).multiplyScalar(edge ? 1 : .55 + 3 * fold);
@@ -361,7 +379,7 @@ function works({ box, tube, add, transform, circles, world }) {
     }
     net.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     net.computeVertexNormals();
-    add('net', transform(net.rotateY(yaw).translate(x, SAND_Y, depth)));
+    add('netting', transform(net.rotateY(yaw).translate(x, SAND_Y, depth)));
   }
   // A coil about 0.7 m across and 0.5 m tall, wound in layers.
   for (let i = 0; i < 6; i++) {

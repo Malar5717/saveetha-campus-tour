@@ -183,3 +183,14 @@ export function weaveTexture(line = .28) {
   tex.colorSpace = THREE.NoColorSpace;
   return tex;
 }
+
+// Fine knitted safety netting: opaque, with darker threads between the cells.
+export function fabricTexture() {
+  const c = sheet(64, 64), ctx = c.getContext('2d');
+  ctx.fillStyle = '#e4e4e4';
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = '#8c8c8c';
+  ctx.fillRect(0, 0, 64, 10);
+  ctx.fillRect(0, 0, 10, 64);
+  return texture(c, { repeat: true });
+}
