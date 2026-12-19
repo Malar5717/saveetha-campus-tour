@@ -1,6 +1,6 @@
 import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight } from './site.js';
 import * as THREE from 'three';
-import { moveAndDetect, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt } from './collision.js';
+import { moveAndDetect, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 
 const KEYS = {
@@ -22,6 +22,7 @@ export const ROLL_HEIGHT = 0.88;
 export const ROLL_EYE = 0.72;
 export const ROLL_DURATION = 0.62;
 export const STUN_DURATION = 0.5;
+export const LEAF_HALO_DURATION = 0.85;
 export const HIT_PAUSE_DURATION = 0.14;
 export const JUMP_TUCK_CLEARANCE = 0.35;
 export const THIRD_PERSON_DIST = 3.4;
@@ -50,6 +51,7 @@ export class WalkControls {
     avatar = null,
     onViewChange = null,
     onDizzy = null,
+    onFoliage = null,
     random = Math.random,
   }) {
     this.camera = camera;
@@ -62,6 +64,7 @@ export class WalkControls {
     this.avatar = avatar;
     this.onViewChange = onViewChange;
     this.onDizzy = onDizzy;
+    this.onFoliage = onFoliage;
     this.random = random;
     this.enabled = false;
     this.yaw = 0;
@@ -87,6 +90,11 @@ export class WalkControls {
     this.starTimer = 0;
     this.hitPauseTimer = 0;
     this.stunCooldown = 0;
+    this.inBush = false;
+    this.bushCatchTimer = 0;
+    this.bushBurstCooldown = 0;
+    this.leafHaloTimer = 0;
+    this.bushRustle = 0;
     this.bind();
   }
 
@@ -222,6 +230,11 @@ export class WalkControls {
     this.starTimer = 0;
     this.hitPauseTimer = 0;
     this.stunCooldown = 0;
+    this.inBush = false;
+    this.bushCatchTimer = 0;
+    this.bushBurstCooldown = 0;
+    this.leafHaloTimer = 0;
+    this.bushRustle = 0;
     this.ground = this.camera.position.y - this.eye;
     const { u, v } = worldToBlock(this.pos.x, this.pos.z);
     this.upperGallery = inUpperGallery(u, v) && Math.abs(this.ground - GALLERY_FLOOR) < 0.1;
@@ -278,6 +291,11 @@ export class WalkControls {
     this.starTimer = 0;
     this.hitPauseTimer = 0;
     this.stunCooldown = 0;
+    this.inBush = false;
+    this.bushCatchTimer = 0;
+    this.bushBurstCooldown = 0;
+    this.leafHaloTimer = 0;
+    this.bushRustle = 0;
     this.run = false;
     this.held.clear();
     this.drag = false;
@@ -286,6 +304,7 @@ export class WalkControls {
     this.stick.classList.remove('on');
     if (this.avatar) this.avatar.group.visible = false;
     this.onDizzy?.(0, false);
+    this.onFoliage?.({ type: 'rustle', x: this.pos.x, z: this.pos.z, intensity: 0 });
     const doc = this.dom?.ownerDocument;
     if (doc && doc.pointerLockElement === this.dom) doc.exitPointerLock();
   }
@@ -304,17 +323,70 @@ export class WalkControls {
     const speed = this.run || this.rolling || Math.hypot(this.joy.x, this.joy.y) > 0.95 ? 6.5 : 3.2;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
-    // Brief micro-pause right after colliding with an obstacle before continuing forward.
-    const paused = this.hitPauseTimer > 0;
-    const dx = paused ? 0 : (-sin * f + cos * s) * speed * dt;
-    const dz = paused ? 0 : (-cos * f - sin * s) * speed * dt;
     const feetBefore = this.flight ? this.flight.height : this.ground;
     // Airborne knee-tuck adds clearance relative to takeoff height so crossing a seat
     // mid-jump never cancels clearance (hurdles up to ~1.0 m, including low dividers).
     const airLift = this.flight?.jumped && (feetBefore - this.flight.takeoffY) > 0.16 ? JUMP_TUCK_CLEARANCE : 0;
     const headHeight = STANDING_HEIGHT + (ROLL_HEIGHT - STANDING_HEIGHT) * (this.rolling ? 1 : this.rollBlend);
     const span = { minY: feetBefore + airLift, maxY: feetBefore + headHeight };
+
+    // Soft foliage resistance: pushing into a bush catches briefly, slows movement,
+    // rustles branches and scatters leaves without hard-stopping or dizzying the walker.
+    const bushHit = foliageAt(this.pos, this.radius, this.world, span);
+    let bushDrag = 1;
+    const moveDirX = -sin * f + cos * s;
+    const moveDirZ = -cos * f - sin * s;
+    if (bushHit) {
+      const bush = bushHit.bush;
+      const isTallBush = Boolean(bush.tall) || (bush.maxY - (bush.y || 0)) >= 1.15;
+      if (!this.inBush) {
+        this.bushCatchTimer = 0.18;
+        this.bushRustle = 1;
+        this.bushBurstCooldown = 0.16;
+        const burstY = Math.min(bush.maxY - 0.12, feetBefore + (this.flight ? 1.1 : 0.75));
+        this.onFoliage?.({
+          type: 'burst',
+          x: this.pos.x,
+          y: Math.max((bush.y || 0) + 0.25, burstY),
+          z: this.pos.z,
+          kind: bush.kind || 'leaf',
+          count: this.flight && isTallBush ? 12 : 8,
+          dirX: moveDirX,
+          dirZ: moveDirZ,
+        });
+      }
+      if (this.flight && isTallBush) {
+        this.leafHaloTimer = LEAF_HALO_DURATION;
+      }
+      bushDrag = this.bushCatchTimer > 0 ? 0.34 : Math.max(0.38, 0.54 - bushHit.depth * 0.16);
+      this.inBush = true;
+    } else {
+      this.inBush = false;
+    }
+
+    // Brief micro-pause right after colliding with an obstacle before continuing forward.
+    const paused = this.hitPauseTimer > 0;
+    const dx = paused ? 0 : moveDirX * speed * bushDrag * dt;
+    const dz = paused ? 0 : moveDirZ * speed * bushDrag * dt;
     if (dx || dz) {
+      if (bushHit) {
+        this.bushRustle = Math.max(this.bushRustle, 0.72 + bushHit.depth * 0.28);
+        if (this.bushBurstCooldown <= 0) {
+          this.bushBurstCooldown = 0.16;
+          const bush = bushHit.bush;
+          const burstY = Math.min(bush.maxY - 0.1, feetBefore + (this.flight ? 1.05 : 0.72));
+          this.onFoliage?.({
+            type: 'burst',
+            x: this.pos.x,
+            y: Math.max((bush.y || 0) + 0.25, burstY),
+            z: this.pos.z,
+            kind: bush.kind || 'leaf',
+            count: 4,
+            dirX: moveDirX,
+            dirZ: moveDirZ,
+          });
+        }
+      }
       const prevX = this.pos.x;
       const prevZ = this.pos.z;
       const { hit, headHit } = moveAndDetect(this.pos, dx, dz, this.radius, this.world, 0.25, span);
@@ -328,7 +400,7 @@ export class WalkControls {
       }
       this.bob += intended * 2.2;
       this.runPhase += intended * (speed > 4 ? 2.6 : 3.2);
-      this.lastMoveSpeed = Math.min(1, Math.hypot(f, s) * (speed > 4 ? 1 : 0.6));
+      this.lastMoveSpeed = Math.min(1, Math.hypot(f, s) * bushDrag * (speed > 4 ? 1 : 0.6));
     } else {
       this.lastMoveSpeed = 0;
     }
@@ -337,7 +409,12 @@ export class WalkControls {
       if (this.starTimer > 0) this.starTimer = Math.max(0, this.starTimer - dt);
       if (this.hitPauseTimer > 0) this.hitPauseTimer = Math.max(0, this.hitPauseTimer - dt);
       if (this.stunCooldown > 0) this.stunCooldown = Math.max(0, this.stunCooldown - dt);
+      if (this.bushCatchTimer > 0) this.bushCatchTimer = Math.max(0, this.bushCatchTimer - dt);
+      if (this.bushBurstCooldown > 0) this.bushBurstCooldown = Math.max(0, this.bushBurstCooldown - dt);
+      if (this.leafHaloTimer > 0) this.leafHaloTimer = Math.max(0, this.leafHaloTimer - dt);
+      if (this.bushRustle > 0) this.bushRustle = Math.max(0, this.bushRustle - dt * 2.2);
     }
+    this.onFoliage?.({ type: 'rustle', x: this.pos.x, z: this.pos.z, intensity: this.bushRustle });
     const bobY = Math.sin(this.bob) * 0.035 * Math.min(1, Math.hypot(f, s));
     const { x, z } = this.pos;
     const { u, v } = worldToBlock(x, z);
@@ -431,6 +508,8 @@ export class WalkControls {
           wobbleTimer: this.wobbleTimer,
           starTimer: this.starTimer,
           stunDuration: STUN_DURATION,
+          leafHaloTimer: this.leafHaloTimer,
+          leafHaloDuration: LEAF_HALO_DURATION,
         }, dt);
       }
     }

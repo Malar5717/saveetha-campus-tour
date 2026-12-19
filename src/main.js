@@ -14,7 +14,7 @@ import { diningPoint } from './food-sites.js';
 import { buildFoodCourts } from './food-courts.js';
 import { buildCampusFeatures } from './campus-features.js';
 import { buildTemple, buildEntranceArch } from './temple.js';
-import { buildVegetation, windTime } from './vegetation.js';
+import { buildVegetation, windTime, foliageDisturb } from './vegetation.js';
 import { setupReport } from './report.js';
 import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
 import { createWalkerAvatar } from './avatar.js';
@@ -129,7 +129,7 @@ function boot() {
   scene.add(temple.group, arch.group);
   const layout = planSite(q);
   layout.trees.push(...food.trees);
-  buildVegetation(scene, tex, layout, q);
+  const vegetation = buildVegetation(scene, tex, layout, q);
   settleFinishes(scene);
   // The indoor food hall has photo references but no verified map position.
   const campus = new THREE.Group();
@@ -155,6 +155,7 @@ function boot() {
     obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
     arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
     polygons: [...(land.colliders.polygons || [])],
+    foliage: vegetation.foliage,
     bound: BOUND,
   };
   status.colliders = world.circles.length + world.boxes.length + world.obbs.length + world.arcs.length + world.polygons.length;
@@ -231,6 +232,10 @@ function boot() {
     avatar,
     onViewChange: syncWalkUi,
     onDizzy: updateDizzyOverlay,
+    onFoliage: (evt) => {
+      if (evt.type === 'burst') vegetation.leafBurst.burst(evt.x, evt.y, evt.z, evt);
+      else if (evt.type === 'rustle') foliageDisturb.value.set(evt.x, evt.intensity, evt.z, 0);
+    },
   });
   const jumpBtn = $('jump');
   jumpBtn.addEventListener('pointerdown', (e) => {
@@ -701,6 +706,7 @@ function boot() {
       if (view !== 'solai') keepTargetInside(orbit.target, camera.position, BOUND);
     }
     walk.update(dt);
+    vegetation.leafBurst.update(dt);
     if (mode === 'walk' && walk.room !== lastRoom) {
       if (walk.room === 'lobby' && !lastRoom) showHint('Walk around reception to explore the modelled corridor. Room locations are approximate.', 7500);
       if (walk.room === 'corridor' && lastRoom==='lobby') showHint('Computer lab on your right. Classroom farther along on your left.', 5500);

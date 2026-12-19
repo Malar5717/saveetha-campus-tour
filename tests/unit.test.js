@@ -2,7 +2,7 @@ import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, cameraClearDistance } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
@@ -14,7 +14,8 @@ import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
 import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
-import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, ROLL_DURATION, STUN_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
+import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, ROLL_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
+import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
 import { canStand } from '../src/stand.js';
 import { PerspectiveCamera } from 'three';
@@ -999,4 +1000,79 @@ test('arc surfaces (fountain rim, amphitheatre) and pond bank are walkable while
   const jumper = { x: 10, z: -250 };
   move(jumper, 40, -10, 0.35, pondWorld, 0.25, { minY: 0.9, maxY: 2.62 });
   assert.ok(!inPond(jumper.x, jumper.z, -0.35), 'airborne walker cannot enter pond water');
+});
+
+test('bushes slow movement, scatter leaves on brush-through, and show a leaves halo when jumping into tall bushes', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const avatar = createWalkerAvatar('male');
+  const lowBush = { x: 0, z: -1.6, y: 0, r: 0.75, maxY: 0.95, kind: 'flower', tall: false };
+  const tallBush = { x: 0, z: -1.6, y: 0, r: 0.7, maxY: 1.75, kind: 'leaf', tall: true };
+
+  // foliageAt skips a low bush when the walker jumps cleanly above it.
+  assert.ok(foliageAt({ x: 0, z: -1.6 }, 0.35, { foliage: [lowBush] }, { minY: 0, maxY: 1.72 }) !== null);
+  assert.equal(foliageAt({ x: 0, z: -1.6 }, 0.35, { foliage: [lowBush] }, { minY: 1.0, maxY: 2.72 }), null);
+
+  // Measure open-ground walk distance for comparison.
+  const openWorld = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], foliage: [] };
+  const wOpen = new Walker(camera, null, openWorld, { stick: { classList: { remove() {} } } });
+  camera.position.set(0, 1.65, 0);
+  wOpen.enable();
+  wOpen.held.add('f');
+  for (let i = 0; i < 60; i++) wOpen.update(1 / 60);
+  const openDist = -wOpen.pos.z;
+
+  // Walking through a bush slows the walker with entry catch + branch drag, emits leaf bursts,
+  // never triggers dizzy stars, and still lets the walker push all the way through.
+  const events = [];
+  const bushWorld = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], foliage: [lowBush] };
+  const w = new Walker(camera, null, bushWorld, {
+    stick: { classList: { remove() {} } },
+    avatar,
+    onFoliage: (evt) => events.push(evt),
+  });
+  camera.position.set(0, 1.65, 0);
+  w.enable();
+  w.held.add('f');
+  for (let i = 0; i < 60; i++) w.update(1 / 60);
+  const bushDist = -w.pos.z;
+  assert.ok(bushDist < openDist * 0.85, `expected bush drag (${bushDist.toFixed(2)}m vs open ${openDist.toFixed(2)}m)`);
+  assert.ok(bushDist > 1.0, `walker should still push through bush, only moved ${bushDist.toFixed(2)}m`);
+  assert.equal(w.starTimer, 0);
+  assert.ok(events.some((e) => e.type === 'burst' && e.kind === 'flower'));
+  assert.ok(events.some((e) => e.type === 'rustle' && e.intensity > 0.5));
+  // Continuing forward clears the bush completely.
+  for (let i = 0; i < 60; i++) w.update(1 / 60);
+  assert.ok(w.pos.z < -2.8 && !w.inBush, `expected to exit bush cleanly, ended at z=${w.pos.z.toFixed(2)}`);
+  w.held.clear();
+
+  // Jumping into a tall bush triggers the spinning leaves halo instead of dizzy stars.
+  w.world = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], foliage: [tallBush] };
+  camera.position.set(0, 1.65, -0.4);
+  w.enable();
+  w.setThirdPerson(true);
+  w.run = true;
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  let sawLeafHalo = false;
+  for (let i = 0; i < 40; i++) {
+    w.update(1 / 60);
+    if (avatar.leafHalo.visible && !avatar.dizzyHalo.visible) sawLeafHalo = true;
+  }
+  assert.equal(sawLeafHalo, true, 'expected spinning leaves halo when jumping into a tall bush');
+  assert.ok(w.leafHaloTimer > 0 && w.leafHaloTimer <= LEAF_HALO_DURATION);
+  assert.equal(w.starTimer, 0);
+  w.held.clear();
+  w.run = false;
+
+  // Pooled leaf burst spawns particles, animates them, and hides cleanly when expired.
+  const fakeScene = { add() {} };
+  const burst = createLeafBurst(fakeScene, 16);
+  assert.equal(burst.mesh.visible, false);
+  burst.burst(0, 0.8, 0, { kind: 'leaf', count: 6, dirX: 0, dirZ: -1 });
+  assert.equal(burst.mesh.visible, true);
+  assert.equal(burst.activeCount, 6);
+  for (let i = 0; i < 120; i++) burst.update(1 / 60);
+  assert.equal(burst.activeCount, 0);
+  assert.equal(burst.mesh.visible, false);
 });
