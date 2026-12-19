@@ -58,30 +58,103 @@ function shed({ box, add, transform, obstacle }) {
 }
 
 // Tube scaffold on the college's south-west corner, with brick and steel on the sand.
+// Tube counts, heap sizes and beam lengths are estimates from handheld video.
 function works({ box, tube, add, transform, circles, world }) {
   const { x0, x1, z, h, bay, lift } = SCAFFOLD;
+  const random = rng(5401);
+  const span = x1 - x0, mid = (x0 + x1) / 2;
+  // Outer and inner standards, ledgers every lift and wooden boards on the outer row.
   for (const off of [0, -1.1]) {
-    for (let x = x0; x <= x1 + .01; x += bay) tube('steel', [x, 0, z + off], [x, h, z + off], .024);
-    for (let y = lift; y <= h; y += lift) {
-      tube('steel', [x0, y, z + off], [x1, y, z + off], .024);
-      box('wood', x1 - x0, .04, .9, (x0 + x1) / 2, y + .05, z - .55);
+    for (let x = x0; x <= x1 + .01; x += bay) tube('steel', [x, 0, z + off], [x, h + 1.2 + random() * 1.4, z + off], .024);
+    for (let y = lift / 2; y <= h; y += lift / 2) tube('steel', [x0, y, z + off], [x1 + .2 + random() * .6, y, z + off], .024);
+  }
+  for (let y = lift; y <= h; y += lift) {
+    box('wood', span, .04, .9, mid, y + .05, z - .55);
+    // Transoms tie the two rows together at every standard.
+    for (let x = x0; x <= x1 + .01; x += bay) tube('steel', [x, y, z - 1.1], [x, y, z], .02);
+  }
+  // Long diagonals on the face, alternating direction every two lifts, as in the frames.
+  const run = bay * 2;
+  for (let y = 0; y < h - lift; y += lift) {
+    const flip = (y / lift) % 2;
+    for (let x = x0; x + run <= x1 + .01; x += run) {
+      tube('steel', [flip ? x + run : x, y, z - 1.1], [flip ? x : x + run, y + lift, z - 1.1], .02);
     }
   }
-  for (let y = 0; y < h - lift; y += lift * 2) tube('steel', [x0, y, z - 1.1], [x1, y + lift * 2, z - 1.1], .02);
-  // The bare blockwork of the new section behind the tubes.
-  box('block', x1 - x0, h - 1, .2, (x0 + x1) / 2, (h - 1) / 2, z + .55);
-  const random = rng(5401);
-  const pile = new THREE.ConeGeometry(1, 1, 9);
-  for (const [x, zz, r, ph] of [[-14, 23.5, 1.7, .9], [-16.5, 21, 1.1, .6], [-12, 20.5, .9, .5]]) {
-    add('brick', transform(pile.clone().scale(r, ph, r * .8).translate(x, ph / 2, zz)));
-    circles.push({ ...world(x, zz), r: r * .8, maxY: ph });
+  // Side-on braces across the depth of the corner, and a few leaning bamboo-style props.
+  for (let y = 0; y < h - lift; y += lift * 3) {
+    tube('steel', [x1, y, z - 1.1], [x1, y + lift * 3, z], .02);
+    tube('steel', [x0, y + lift * 3, z - 1.1], [x0, y, z], .02);
   }
-  pile.dispose();
+  for (let i = 0; i < 5; i++) {
+    const x = x0 + .6 + i * 2.1 + random() * .5;
+    tube('wood', [x, 0, z - 2.4], [x + .2, 5 + random() * 4, z - 1.1], .045);
+  }
+  // Loose tube ends and uneven standards sticking out at the top.
   for (let i = 0; i < 6; i++) {
-    const beam = new THREE.BoxGeometry(4, .14, .14).rotateY(.35 * (random() - .5)).translate(-14 + random() * 1.5, .07 + .14 * (i % 2), 17 + i * .22);
-    add('dark', transform(beam));
+    const y = h - random() * 6, x = x0 + random() * span;
+    tube('steel', [x, y, z - 1.1], [x + (random() - .5) * .5, y + .3, z - 1.1 - .8 - random() * 1.2], .02);
   }
-  box('green', 2.6, .12, 1.4, -11.8, .06, 17.4);
+  // The bare blockwork of the new section behind the tubes.
+  box('block', span, h - 1, .2, mid, (h - 1) / 2, z + .55);
+
+  // Heaps of broken brick: jittered low-poly lumps plus loose brick-sized boxes.
+  // Kept east of x -19 so the trodden path at x -21 stays clear.
+  const lump = new THREE.IcosahedronGeometry(1, 2);
+  const heap = (cx, cz, r, ph, lumps) => {
+    for (let i = 0; i < lumps; i++) {
+      const a = random() * Math.PI * 2, d = Math.sqrt(random()) * r * .75;
+      const k = 1 - d / (r * 1.1), s = r * (.35 + .35 * random());
+      const g = lump.clone();
+      const p = g.attributes.position;
+      for (let v = 0; v < p.count; v++) {
+        const j = .86 + .28 * random();
+        p.setXYZ(v, p.getX(v) * j, Math.max(p.getY(v) * j, -.25), p.getZ(v) * j);
+      }
+      g.scale(s * (1 + random() * .5), ph * (.3 + .5 * k) * (.7 + random() * .4), s * (1 + random() * .5));
+      g.rotateY(random() * Math.PI);
+      g.translate(cx + Math.cos(a) * d, ph * .25 * k, cz + Math.sin(a) * d * .8);
+      g.computeVertexNormals();
+      add('brick', transform(g));
+    }
+    for (let i = 0; i < lumps * 3; i++) {
+      const a = random() * Math.PI * 2, d = Math.sqrt(random()) * r;
+      const k = Math.max(0, 1 - d / (r * 1.1)), s = .12 + random() * .2;
+      const g = new THREE.BoxGeometry(s * 1.6, s * .6, s).rotateY(random() * 3).rotateZ((random() - .5) * .8);
+      g.translate(cx + Math.cos(a) * d, ph * .85 * k + s * .3, cz + Math.sin(a) * d * .8);
+      if (random() < .3) add('block', transform(g)); else add('brick', transform(g.toNonIndexed()));
+    }
+    // Several circles follow the heap so the walker climbs gradually, not onto one disc.
+    circles.push({ ...world(cx, cz), r: r * .7, maxY: ph * .9 });
+    for (const [dx, dz] of [[-.55, .2], [.55, -.15]]) {
+      circles.push({ ...world(cx + dx * r, cz + dz * r), r: r * .35, maxY: ph * .55 });
+    }
+  };
+  heap(-14.2, 23.6, 2.6, 1.5, 22);
+  heap(-17.4, 21.2, 1.3, .8, 8);
+  heap(-11.6, 20.4, 1.1, .7, 7);
+  heap(-12.2, 26.4, 1.2, .6, 6);
+  lump.dispose();
+  // Scattered brick and paver chips spreading toward the path edge.
+  for (let i = 0; i < 40; i++) {
+    const x = -19.2 + random() * 8.5, zz = 18.5 + random() * 8, s = .1 + random() * .12;
+    add('brick', transform(new THREE.BoxGeometry(s * 1.8, s * .6, s).rotateY(random() * 3).translate(x, s * .3, zz).toNonIndexed()));
+  }
+
+  // Loose I-beams lying in the sand, and a bound stack of beams near the gate side.
+  for (let i = 0; i < 5; i++) {
+    const len = 3 + random() * 2.5;
+    const beam = new THREE.BoxGeometry(len, .14, .14).rotateY((random() - .5) * .5).rotateZ(i === 4 ? .35 : 0);
+    add('dark', transform(beam.translate(-13.6 + random() * 1.5, .1 + .14 * (i % 2), 14.8 + i * .35)));
+  }
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 4 - r; c++) box('dark', .14, .14, 3.8, -12.3 + c * .15 + r * .075, .1 + r * .15, 17.6);
+  }
+  // Green tarp, loosely folded, and a coil of black cable.
+  box('green', 2.6, .1, 1.4, -11.8, .05, 16.2);
+  add('green', transform(new THREE.BoxGeometry(1.4, .12, .9).rotateY(.4).rotateZ(.12).translate(-12.8, .14, 16.7)));
+  add('green', transform(new THREE.BoxGeometry(.9, .08, .6).rotateY(-.5).translate(-11, .12, 15.7)));
+  add('dark', transform(new THREE.TorusGeometry(.22, .03, 5, 12).rotateX(Math.PI / 2).translate(-15.5, .04, 15.2)));
 }
 
 // Sand over the yard with a trodden path from the gate to Tree Canteen.
