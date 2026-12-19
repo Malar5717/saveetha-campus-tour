@@ -97,16 +97,16 @@ export function buildTreeCanteen() {
       box('red',.15,.4,.15,x+Math.cos(a)*1.85,.2,z+Math.sin(a)*1.85);
     }
   }
-  // Low one-storey shopfronts facing the courtyard (+z). The Engineering Cafe
-  // (food-courts.js) stands at the end beside the strip of tables.
+  // Low one-storey shopfronts facing the courtyard (+z).
   const back=-18.8, front=-15.5;
-  box('wall',17.6,2.9,3.3,-2.2,1.45,(back+front)/2);
-  box('roof',18.1,.16,3.75,-2.2,3.02,(back+front)/2);
+  box('wall',22,2.9,3.3,0,1.45,(back+front)/2);
+  box('roof',22.5,.16,3.75,0,3.02,(back+front)/2);
   const shops=[
     {x:-8.8,w:4.4,color:'blue',shutter:'blue'},
     {x:-4.4,w:4.4,color:'orange',shutter:'dark'},
     {x:0,w:4.4,color:'crimson',shutter:'blue'},
-    {x:4.4,w:4.4,color:'light',shutter:'dark'}
+    {x:4.4,w:4.4,color:'light',shutter:'dark'},
+    {x:8.8,w:4.4,color:'yellow',shutter:'dark'}
   ];
   for(const [i,s] of shops.entries()) {
     box(s.color,s.w-.08,.8,.16,s.x,2.55,front+.09);

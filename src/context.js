@@ -39,7 +39,7 @@ export function buildContext(scene, tex) {
   const roofs = {};
   const trims = {};
   const ledgeGeos = {};
-  const local = { core: [], glass: [], tank: [], shedWall: [], shedWallBlue: [], shedBand: [], shedRoof: [], shedRoofBlue: [], skylight: [] };
+  const local = { core: [], glass: [], tank: [], shedWall: [], shedBand: [], shedRoof: [], shedRoofBlue: [], skylight: [] };
   const panels = [];
   const obbs = [];
   const builder = (map, key) => (map[key] ||= new MeshBuilder());
@@ -52,7 +52,7 @@ export function buildContext(scene, tex) {
     const hu = b.w / 2, hv = b.d / 2;
     obbs.push(o);
     if (b.style === 'shed' || b.style === 'blueshed') {
-      shed(b, put, b.style === 'blueshed' ? 'shedRoofBlue' : 'shedRoof', b.walls === 'blue' ? 'shedWallBlue' : 'shedWall');
+      shed(b, put, b.style === 'blueshed' ? 'shedRoofBlue' : 'shedRoof');
       continue;
     }
     const key = styleKey(b);
@@ -150,7 +150,6 @@ export function buildContext(scene, tex) {
   add('glass', new THREE.MeshStandardMaterial({ color: '#2a3439', roughness: 0.2, metalness: 0.6 }), 'context-stair-glazing');
   add('tank', new THREE.MeshStandardMaterial({ color: '#1d1e1f', roughness: 0.55 }), 'context-water-tanks');
   add('shedWall', new THREE.MeshStandardMaterial({ map: corrugated(), color: '#d9dcd9', roughness: 0.55, metalness: 0.35 }), 'context-shed');
-  add('shedWallBlue', new THREE.MeshStandardMaterial({ map: corrugated(), color: '#3f7fc4', roughness: 0.55, metalness: 0.3 }), 'context-shed-blue');
   add('shedBand', new THREE.MeshStandardMaterial({ color: '#4f8dbf', roughness: 0.6, metalness: 0.2 }), 'context-shed-band');
   add('shedRoof', new THREE.MeshStandardMaterial({ map: corrugated(), color: '#b9bdbc', roughness: 0.5, metalness: 0.45 }), 'context-shed-roof');
   add('shedRoofBlue', new THREE.MeshStandardMaterial({ map: corrugated(), color: '#8fb6d8', roughness: 0.5, metalness: 0.35 }), 'context-shed-roof-blue');
@@ -162,7 +161,7 @@ export function buildContext(scene, tex) {
 
 // A long portal-frame shed with a light blue base band and ridge skylights,
 // like the large industrial roofs beside the college in R04.
-function shed(b, put, roofKey, wallKey) {
+function shed(b, put, roofKey) {
   const hu = b.w / 2, hv = b.d / 2, eave = b.h - Math.min(2.2, b.d * 0.12);
   const wall = new MeshBuilder();
   box(wall, -hu, hu, 0, eave, -hv, hv, { faces: 'nsew' });
@@ -171,9 +170,9 @@ function shed(b, put, roofKey, wallKey) {
     const x = s * hu;
     const n = new THREE.Vector3(s, 0, 0);
     gable.quad([new THREE.Vector3(x, eave, -hv), new THREE.Vector3(x, eave, hv), new THREE.Vector3(x, b.h, 0.01), new THREE.Vector3(x, b.h, 0)], n, [[0, 0], [hv / 3, 0], [hv / 6, 0.7], [hv / 6, 0.7]]);
-    put(wallKey, gable, b);
+    put('shedWall', gable, b);
   }
-  put(wallKey, wall, b);
+  put('shedWall', wall, b);
   const band = new MeshBuilder();
   box(band, -hu - 0.03, hu + 0.03, 0, 1.4, -hv - 0.03, hv + 0.03, { faces: 'nsew' });
   box(band, -hu - 0.05, hu + 0.05, eave - 0.5, eave, -hv - 0.05, hv + 0.05, { faces: 'nsew' });

@@ -208,23 +208,13 @@ test('Tree Canteen has a clear aisle and its own stop behind the college', () =>
   }
 });
 
-test('Engineering Cafe stands at the end of the Tree Canteen row, beside the blue hall', () => {
-  const court=FOOD_FOOTPRINTS.find(f=>f.id==='treeCanteen');
-  const local=({x,z})=>({x:(x-court.x)*court.ux+(z-court.z)*court.uz,z:-(x-court.x)*court.uz+(z-court.z)*court.ux});
+test('Engineering Cafe stop faces its unit beside Sankar Catering', () => {
+  const canteen=FOOD_FOOTPRINTS.find(f=>f.id==='secFood');
+  const local=({x,z})=>({x:(x-canteen.x)*canteen.ux+(z-canteen.z)*canteen.uz,z:-(x-canteen.x)*canteen.uz+(z-canteen.z)*canteen.ux});
   const from=local(SPAWN.cafe), to=local(SPAWN.cafe.look);
-  assert.ok(Math.abs(from.x)<court.hu && Math.abs(from.z)<court.hv);
-  // The shop row's front is at z -15.5; the cafe replaces its unit beside the tables.
-  assert.ok(to.z<-15.5 && to.x>6.6 && Math.abs(to.x-from.x)<1);
-  for (const {x,z} of treeSeats) assert.ok(Math.hypot(from.x-x,from.z-z)>2.43);
-  // The blue hall runs along the table strip, clear of the cafe and the pond.
-  const hall=contextObb(CONTEXT.find(b=>b.id==='6'));
-  const along=local({x:hall.x+hall.ux,z:hall.z+hall.uz}), mid=local(hall);
-  assert.ok(Math.abs(along.x-mid.x)<.01 && mid.x-hall.hv>15.6);
-  for (const s of [-1,1]) for (const t of [-1,1]) {
-    const x=hall.x+s*hall.hu*hall.ux-t*hall.hv*hall.uz, z=hall.z+s*hall.hu*hall.uz+t*hall.hv*hall.ux;
-    assert.ok(!inPond(x,z));
-  }
-  assert.ok(!onBuilding(SPAWN.cafe.x,SPAWN.cafe.z,.35));
+  assert.ok(Math.abs(from.x)<canteen.hu && Math.abs(from.z)<canteen.hv);
+  // Shop units are 6 m wide at x -12 to 12, counters at z 7.3; Sankar Catering is x 0.
+  assert.ok(Math.abs(to.x+6)<.5 && Math.abs(from.x-to.x)<.5 && from.z<7 && to.z>7.3);
 });
 
 test('lobby view faces reception with both cabinet rows outside the door axis', () => {

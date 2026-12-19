@@ -475,11 +475,8 @@ export const CONTEXT = [
   rect('5i', 161, 221, -170, -147, 24, 'concrete'),
   rect('5j', 221, 239, -192, -166, 26, 'pink'),
   rect('5k', 92, 158, -149, -129, 5, 'grey'),
-  // 6. Blue-clad hall beside Tree Canteen, its long side along the table strip
-  // and one gable behind Engineering Cafe. Turned from the earlier aerial trace
-  // after a student's marked screenshot and a storefront photo with the blue
-  // cladding behind the cafe (#38). Its length and exact ends are unverified.
-  turned('6', 168.8, -335, 66, 20, 9, Math.PI / 3, 'blueshed', { walls: 'blue' }),
+  // 6. Light-blue roofed hall on the north-east bank of the pond.
+  turned('6', 144, -304, 66, 20, 9, -0.585, 'blueshed'),
   // 7. Long grey sheds and the bus yard west of the pond.
   ...[[-54, -43, -301, -270], [-41, -30, -297, -249], [-28, -16, -294, -254], [-14, -2, -294, -254], [-37, -27, -329, -308], [-25, -15, -329, -308], [-12, 0, -342, -312], [2, 13, -342, -314]]
     .map(([x0, x1, z0, z1], i) => turned(`7.${i + 1}`, (x0 + x1) / 2, (z0 + z1) / 2, z1 - z0, x1 - x0, 6, Math.PI / 2, 'shed')),

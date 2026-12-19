@@ -110,7 +110,7 @@ export function buildFoodCourts(scene, tex) {
         trees.push({...p,s:.85+.12*Math.sin(x+z)});
         circles.push({...p,r:2.08,maxY:.55});
       }
-      obstacle(-2.2,-17.1,17.6,3.6);
+      obstacle(0,-17.1,22,3.6);
       // Narrow tables along the shed side, clear of both central aisles.
       for(const z of [-7,0,7,14]) {
         for(const side of [-1,0,1]) {
@@ -131,12 +131,11 @@ export function buildFoodCourts(scene, tex) {
         box('steel',3.08,.1,.075,-13.38,3.14,z);
       }
       box('steel',.13,.18,23,-11.79,3.15,4.5);
-      // Bare strip and extra tables alongside the court, toward the hall,
-      // running back to the cafe front.
-      box('paving',5,.06,36,14.5,.019,-1.5);
+      // Bare strip and extra tables alongside the court, toward the hall.
+      box('paving',5,.06,31,14.5,.019,1);
       for(const z of [-10,-3,4,11]) table(14.35,z,2.55);
     } else if(f.id==='secFood') {
-      // Engineering canteen and the separate cafe to its west.
+      // Engineering canteen. Engineering Cafe is the unit beside Sankar Catering.
       const tube=(k,a,b,r=.04)=>{
         const v=new THREE.Vector3(...a), delta=new THREE.Vector3(...b).sub(v);
         const g=new THREE.CylinderGeometry(r,r,delta.length(),r>.12?20:7);
@@ -292,9 +291,11 @@ export function buildFoodCourts(scene, tex) {
       for(const x of [-12,-6,0,6,12]){
         const trim=x===-12?'orange':x===0?'sankar':'dark';
         const open=x===-12 || x===0 || x===6;
+        // The maintainer places Engineering Cafe beside Sankar Catering (#38).
+        const cafe=x===-6;
         box(x===-12 || x===0 ? trim : 'wall',5.9,.98,.48,x,.52,7.62);
         box(trim,5.95,.16,.22,x,2.76,7.32);
-        for(const dx of open ? [-2.93,2.93] : [-2.93,0,2.93]) box(trim,.105,1.78,.12,x+dx,1.87,7.31);
+        for(const dx of open || cafe ? [-2.93,2.93] : [-2.93,0,2.93]) box(trim,.105,1.78,.12,x+dx,1.87,7.31);
         box('serving',5.9,.08,.65,x,1.04,7.55);
         box('dark',5.9,.025,.08,x,.993,7.37);
         box('dark',5.9,.085,.055,x,.12,7.36);
@@ -331,6 +332,35 @@ export function buildFoodCourts(scene, tex) {
             cyl('serving',.16,.025,x+dx,1.1+h,7.66);
             cyl('dark',.035,.034,x+dx,1.13+h,7.66);
           }
+        } else if (cafe) {
+          // A storefront photo (date unknown) shows an open counter, a steel and
+          // glass display case and an orange fruit mural with shelves inside.
+          box('dark',5.86,.08,3,x,2.84,8.83);
+          for (const dx of [-2.86,2.86]) box('dark',.09,1.86,2.9,x+dx,1.94,8.9);
+          box('steel',1.7,.06,.62,x+1.9,1.11,7.62);
+          box('window',1.66,.5,.58,x+1.9,1.37,7.62);
+          box('steel',1.7,.04,.62,x+1.9,1.64,7.62);
+          for (const [dx,h] of [[-2.3,.3],[-1.75,.24],[-1.2,.3]]) {
+            cyl('serving',.15,h,x+dx,1.08+h/2,7.66);
+            cyl('dark',.154,.016,x+dx,1.08+h,7.66);
+          }
+          for (const y of [1.45,1.95]) box('wood',4.8,.045,.3,x,y,10.1);
+          const mural=document.createElement('canvas');mural.width=1024;mural.height=320;
+          const art=mural.getContext('2d');
+          const warm=art.createLinearGradient(0,0,0,320);
+          warm.addColorStop(0,'#f2b43c');warm.addColorStop(1,'#e27a24');
+          art.fillStyle=warm;art.fillRect(0,0,1024,320);
+          for(let i=0;i<14;i++){
+            const u=40+i*72, v=120+70*Math.sin(i*1.7), r=24+10*Math.abs(Math.cos(i*2.3));
+            art.fillStyle=['#c6283a','#7eb342','#f7d34a','#d9462b'][i%4];
+            art.beginPath();art.arc(u,v,r,0,2*Math.PI);art.fill();
+          }
+          art.fillStyle='#d79a2a';art.beginPath();art.ellipse(300,190,40,66,0,0,2*Math.PI);art.fill();
+          art.fillStyle='#4f8a34';
+          for(const d of [-22,0,22]){art.beginPath();art.moveTo(300,128);art.lineTo(300+d,66);art.lineTo(306+d*.6,128);art.fill();}
+          const map=new THREE.CanvasTexture(mural);map.colorSpace=THREE.SRGBColorSpace;
+          scene.add(new THREE.Mesh(transform(new THREE.PlaneGeometry(5.66,1.78).rotateY(Math.PI).translate(x,1.92,10.26)),
+            new THREE.MeshStandardMaterial({map,roughness:.85})));
         } else {
           box('window',5.84,1.68,.035,x,1.85,7.35);
           for(let y=1.12;y<2.5;y+=.13) box('steel',5.62,.018,.025,x,y,10.25);
@@ -405,6 +435,30 @@ export function buildFoodCourts(scene, tex) {
             label.fillStyle=v===35?'#d08838':'#a79c51';
             label.fill();
           }
+        } else if (shop==='cafe') {
+          // Yellow board with red lettering and the menu line, as photographed.
+          label.shadowBlur=0;
+          label.shadowOffsetY=0;
+          const board=label.createLinearGradient(0,0,1024,128);
+          board.addColorStop(0,'#f6dc4a');
+          board.addColorStop(1,'#e9c02f');
+          label.fillStyle=board;
+          label.fillRect(0,0,1024,128);
+          label.fillStyle='#c42d3c';
+          for (let i=0; i<6; i++) {
+            const a=i*Math.PI/3;
+            label.beginPath();
+            label.arc(52+11*Math.cos(a),40+11*Math.sin(a),9,0,Math.PI*2);
+            label.fill();
+          }
+          label.font='bold 66px Georgia';
+          label.fillText("ENGINEER'S",335,70,480);
+          label.fillStyle='#a92638';
+          label.font='bold 52px Georgia';
+          label.fillText("Cafe's Corner",790,68,380);
+          label.fillStyle='#4a3520';
+          label.font='bold 19px Arial';
+          label.fillText('JUICES  |  SANDWITCH  |  CAKES  |  ICE CREAM  |  BURGER  |  TEA  |  COFFEE',512,112,980);
         } else {
           label.fillStyle = '#fff1dc';
           label.font = '83px Arial';
@@ -444,6 +498,7 @@ export function buildFoodCourts(scene, tex) {
         scene.add(new THREE.Mesh(transform(panel), new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:catering ? .94 : .36,roughness:.68})));
       }
       shopSign(-12,5.96,'cassandra');
+      shopSign(-6,5.96,'cafe');
       shopSign(0,6,'sankar');
       shopSign(6,5.96,'gg');
       const skirt = document.createElement('canvas');
@@ -510,58 +565,6 @@ export function buildFoodCourts(scene, tex) {
       obstacle(gateX,7.5,5,.1);
       // Paved approach west from the canteen gate.
       box('paving',23,.07,6,-29,.035,6);
-      // Engineering Cafe at the table-strip end of the Tree Canteen shop row, where
-      // the maintainer's report (#38) places it, beside the blue hall. A student's
-      // storefront photo (date unknown) shows a tall yellow board over an open
-      // counter, a white box at the far end and a fruit mural inside. Widths are estimates.
-      const cafeX=-45.1, cafeFront=64.5, cafeW=9, cafeD=4, cafeH=4.9;
-      box('white',cafeW,cafeH,.2,cafeX,cafeH/2,cafeFront+cafeD-.1);
-      for(const s of [-1,1]) box('white',.2,cafeH,cafeD,cafeX+s*(cafeW/2-.1),cafeH/2,cafeFront+cafeD/2);
-      box('white',cafeW+.3,.18,cafeD+.3,cafeX,cafeH+.09,cafeFront+cafeD/2);
-      box('white',1.9,2.55,.55,cafeX+3.55,3.63,cafeFront+.05);
-      box('wall',cafeW-.4,.1,cafeD-.4,cafeX,2.4,cafeFront+cafeD/2);
-      for(const y of [1.55,2.05]) box('wood',cafeW-1.2,.05,.35,cafeX-.4,y,cafeFront+cafeD-.4);
-      // Steel and glass display cabinet, the service counter and a menu standee.
-      box('steel',1.8,.85,.75,cafeX+3.4,.43,cafeFront+.5);
-      box('window',1.75,.6,.7,cafeX+3.4,1.16,cafeFront+.5);
-      box('counter',5.6,1,.55,cafeX-1.1,.5,cafeFront+.9);
-      box('red',.06,1.65,.75,cafeX+4.75,.83,cafeFront-.45);
-      box('dark',.55,.22,.35,cafeX+.3,4.92,cafeFront-.45);
-      box('dark',.06,.06,.45,cafeX+.3,4.85,cafeFront-.2);
-      obstacle(cafeX,cafeFront+cafeD/2,cafeW,cafeD);
-      const board=document.createElement('canvas');board.width=1024;board.height=336;
-      const paint=board.getContext('2d');
-      const glow=paint.createLinearGradient(0,0,1024,336);
-      glow.addColorStop(0,'#f6dc4a');glow.addColorStop(1,'#e9c02f');
-      paint.fillStyle=glow;paint.fillRect(0,0,1024,336);
-      paint.strokeStyle='rgba(255,250,220,.35)';paint.lineWidth=3;
-      for(let u=-200;u<1024;u+=150){paint.beginPath();paint.moveTo(u,0);paint.lineTo(u+220,336);paint.stroke();}
-      paint.fillStyle='#c42d3c';
-      for(let i=0;i<6;i++){const a=i*Math.PI/3;paint.beginPath();paint.arc(118+22*Math.cos(a),78+22*Math.sin(a),17,0,2*Math.PI);paint.fill();}
-      paint.textAlign='center';
-      paint.font='bold 122px Georgia';paint.fillText("ENGINEER'S",560,135);
-      paint.fillStyle='#a92638';paint.font='bold 82px Georgia';paint.fillText("Cafe's Corner",560,222);
-      paint.fillStyle='#4a3520';paint.font='italic 26px Georgia';paint.fillText('The secret is at the table',650,258);
-      paint.font='bold 25px Arial';paint.fillText('JUICES  |  SANDWITCH  |  CAKES  |  ICE CREAM  |  BURGER  |  TEA  |  COFFEE',512,312);
-      const boardMap=new THREE.CanvasTexture(board);boardMap.colorSpace=THREE.SRGBColorSpace;
-      scene.add(new THREE.Mesh(transform(new THREE.PlaneGeometry(7,2.3).rotateY(Math.PI).translate(cafeX-.95,3.6,cafeFront-.12)),
-        new THREE.MeshStandardMaterial({map:boardMap,emissiveMap:boardMap,emissive:0xffffff,emissiveIntensity:.3,roughness:.7})));
-      box('yellow',7.1,2.4,.1,cafeX-.95,3.6,cafeFront-.06);
-      const mural=document.createElement('canvas');mural.width=1024;mural.height=256;
-      const art=mural.getContext('2d');
-      const warm=art.createLinearGradient(0,0,0,256);
-      warm.addColorStop(0,'#f2b43c');warm.addColorStop(1,'#e27a24');
-      art.fillStyle=warm;art.fillRect(0,0,1024,256);
-      for(let i=0;i<14;i++){
-        const u=40+i*72, v=90+60*Math.sin(i*1.7), r=22+10*Math.abs(Math.cos(i*2.3));
-        art.fillStyle=['#c6283a','#7eb342','#f7d34a','#d9462b'][i%4];
-        art.beginPath();art.arc(u,v,r,0,2*Math.PI);art.fill();
-      }
-      art.fillStyle='#d79a2a';art.beginPath();art.ellipse(300,150,38,62,0,0,2*Math.PI);art.fill();
-      art.fillStyle='#4f8a34';for(const d of [-22,0,22]){art.beginPath();art.moveTo(300,92);art.lineTo(300+d,34);art.lineTo(306+d*.6,92);art.fill();}
-      const muralMap=new THREE.CanvasTexture(mural);muralMap.colorSpace=THREE.SRGBColorSpace;
-      scene.add(new THREE.Mesh(transform(new THREE.PlaneGeometry(cafeW-.4,2.2).rotateY(Math.PI).translate(cafeX,1.3,cafeFront+cafeD-.21)),
-        new THREE.MeshStandardMaterial({map:muralMap,roughness:.85})));
       // Temporary hoarding, no assumed shops on the two construction plots.
       for(let i=0;i<12;i++)box('green',.11,2.15,.98,-34,1.1,12+i);
       obstacle(-34,17.5,.15,12);
