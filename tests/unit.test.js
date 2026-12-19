@@ -1,4 +1,5 @@
-import { turnstileDrive, TURNSTILES, GATE as canteenGate } from '../src/canteen-works.js';
+import { TURNSTILES, GATE as canteenGate } from '../src/canteen-works.js';
+import { createRotor, createTurnstile, stepRotor, settleRotor, ROTOR, STEP } from '../src/turnstile.js';
 import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
@@ -872,24 +873,109 @@ test('walker can jump from ground onto a canteen seat, then from the seat onto t
   assert.equal(w.ground, 0);
 });
 
-test('both canteen rotors follow passage, pause and reverse with the walker', () => {
-  for (const x of TURNSTILES) {
-    const point = (z, side = 0) => diningPoint(x + side, canteenGate.z + z);
-    const centre = point(0), across = point(0, 1);
-    const angle = Math.atan2(across.z - centre.z, across.x - centre.x);
-    const rotor = { rotation: { y: -angle } };
-    const turn = turnstileDrive(rotor, centre, angle);
-    const step = (a, b) => turn(a.x, a.z, b);
-    step(point(-1, 1.2), point(1, 1.2));
-    assert.equal(rotor.rotation.y, -angle);
-    step(point(-1), centre);
-    const mid = rotor.rotation.y;
-    assert.ok(Math.abs(mid + angle - Math.PI / 3) < 1e-8);
-    for (let i = 0; i < 60; i++) step(centre, centre);
-    assert.equal(rotor.rotation.y, mid);
-    step(centre, point(1));
-    assert.ok(Math.abs(rotor.rotation.y + angle - 2 * Math.PI / 3) < 1e-8);
-    step(point(1), point(-1));
-    assert.ok(Math.abs(rotor.rotation.y + angle) < 1e-8);
+// Walks a body along local z at lane x for n frames at walking pace, like the keyboard.
+function turnstileWalk(rotor, lane, dir, frames, settle = true) {
+  const p = { x: lane, z: -dir * 1.6 };
+  for (let i = 0; i < frames; i++) {
+    const x = p.x, z = p.z;
+    p.z += dir * .053;
+    stepRotor(rotor, x, z, p);
+    if (settle) settleRotor(rotor, 1 / 60, p.x, p.z);
+  }
+  return p;
+}
+
+test('turnstile wings are solid until the walker turns the rotor', () => {
+  for (const dir of [1, -1]) for (const lane of [0, .3]) {
+    const rotor = createRotor();
+    rotor.locked = true;
+    const p = turnstileWalk(rotor, lane, dir, 200, false);
+    assert.ok(p.z * dir < 0, 'walker stays on the entry side of the hub');
+    assert.equal(rotor.theta, 0);
+  }
+});
+
+test('a full crossing turns the rotor 120 degrees in either direction', () => {
+  for (const dir of [1, -1]) {
+    const rotor = createRotor(), p = turnstileWalk(rotor, .3, dir, 200);
+    assert.ok(p.z * dir > 1, 'walker leaves on the far side');
+    assert.ok(Math.abs(Math.abs(rotor.theta) - STEP) < 1e-6);
+    assert.equal(rotor.rest, rotor.theta);
+  }
+});
+
+test('the ratchet stops a reversal after half a step', () => {
+  const rotor = createRotor(), p = { x: .3, z: -1.6 };
+  let peak = 0;
+  for (let i = 0; i < 80; i++) {
+    const x = p.x, z = p.z;
+    p.z += .053;
+    stepRotor(rotor, x, z, p);
+    peak = Math.max(peak, Math.abs(rotor.theta));
+    if (peak > STEP * .6) break;
+  }
+  assert.ok(peak > STEP / 2 && peak < STEP);
+  const held = rotor.theta;
+  for (let i = 0; i < 40; i++) {
+    const x = p.x, z = p.z;
+    p.z -= .053;
+    stepRotor(rotor, x, z, p);
+    assert.ok(Math.abs(rotor.theta) >= Math.abs(held) - 1e-9);
+  }
+});
+
+test('the detent returns an abandoned rotor to its rest angle', () => {
+  const rotor = createRotor(), p = { x: .3, z: -1.6 };
+  for (let i = 0; i < 28; i++) {
+    const x = p.x, z = p.z;
+    p.z += .053;
+    stepRotor(rotor, x, z, p);
+    settleRotor(rotor, 1 / 60, p.x, p.z);
+  }
+  assert.ok(rotor.theta > .1 && rotor.theta < STEP / 2);
+  for (let i = 0; i < 240; i++) settleRotor(rotor, 1 / 60, 5, 5);
+  assert.equal(rotor.theta, 0);
+});
+
+test('turnstile wings, hub and side bars never let the walker through', () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const lim = ROTOR.body + ROTOR.wingHalf;
+  for (let trial = 0; trial < 6; trial++) {
+    const rotor = createRotor(), p = { x: random() - .5, z: -1.4 };
+    let heading = random() * 6.28;
+    for (let i = 0; i < 1500; i++) {
+      if (i % 40 === 0) heading = random() * 6.28;
+      const x = p.x, z = p.z;
+      p.x += Math.cos(heading) * .053;
+      p.z += Math.sin(heading) * .053;
+      stepRotor(rotor, x, z, p);
+      settleRotor(rotor, 1 / 60, p.x, p.z);
+      assert.ok(Math.hypot(p.x, p.z) >= ROTOR.hub + ROTOR.body - 1e-6, 'hub is solid');
+      for (let k = 0; k < 3; k++) {
+        const phi = rotor.theta + k * STEP, dx = Math.cos(phi), dz = Math.sin(phi);
+        const t = Math.min(ROTOR.wingLength, Math.max(0, p.x * dx + p.z * dz));
+        if (Math.hypot(p.x, p.z) < 1.2) assert.ok(Math.hypot(p.x - t * dx, p.z - t * dz) >= lim - 1e-6, 'wing is solid');
+      }
+    }
+  }
+});
+
+test('a turnstile bound to the world follows the walker through its rotated frame', () => {
+  for (const [angle, quarter] of [[0, 0], [Math.PI / 6, 0], [Math.PI / 6, Math.PI]]) {
+    const view = { rotation: { y: 0 } }, centre = { x: 40, z: -12 };
+    const turn = createTurnstile(centre, angle + quarter, view);
+    const cos = Math.cos(angle + quarter), sin = Math.sin(angle + quarter);
+    const world = (lx, lz) => ({ x: centre.x + lx * cos - lz * sin, z: centre.z + lx * sin + lz * cos });
+    const p = world(.3, -1.6);
+    for (let i = 0; i < 200; i++) {
+      const fromX = p.x, fromZ = p.z;
+      p.x -= sin * .02;
+      p.z += cos * .02;
+      turn.push(p, fromX, fromZ);
+      turn.update(1 / 60, p);
+    }
+    assert.ok(Math.abs(Math.abs(turn.rotor.theta) - STEP) < 1e-6);
+    assert.ok(Math.abs(view.rotation.y + angle + quarter + turn.rotor.theta) < 1e-9);
   }
 });

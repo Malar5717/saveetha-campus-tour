@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './rng.js';
+import { createTurnstile, ROTOR, STEP, WING_COUNT } from './turnstile.js';
+import { earthTexture, plasterTexture, blockTexture, weaveTexture } from './canteen-textures.js';
 
 // Construction yard between the Engineering Canteen gate, the college's south-west
 // corner and Tree Canteen, as filmed on 15 Dec 2026 (#54). Coordinates are canteen
@@ -9,10 +11,11 @@ import { rng } from './rng.js';
 // All sizes are estimates read from handheld video.
 // The gate line runs from Cassandra (x -15.1) west to the shed corner: a full-height
 // turnstile, the sliding leaf, a second turnstile, then a tall fixed bar panel.
-export const GATE = { x: -18.6, z: 7.5, w: 4, h: 1.9, spike: .45 };
+// The leaf's top rail is about 2.15 m and its spears stand about 0.4 m above it.
+export const GATE = { x: -18.6, z: 7.5, w: 4, h: 2.15, spike: .4 };
 // Turnstile centres along the gate line; each cage is 1.5 m wide.
 export const TURNSTILES = [-15.85, -21.4];
-const CAGE = { half: .75, r: .68, h: 2.3, wings: 3 };
+const CAGE = { half: .75, h: 2.25 };
 // The yard steps around the back of Cassandra at x -15.3 up to z 11.
 export const YARD = { x0: -45, x1: -8, z0: -2, z1: 30, notch: { x: -15.3, z: 11 } };
 // The shed's south end meets the gate line; its rolling shutter faces the canteen.
@@ -23,37 +26,73 @@ const HEAPS = [
   [-11.6, 20.4, 1.1, .7, 7], [-12.2, 26.4, 1.2, .6, 6],
 ];
 const SCAFFOLD = { x0: -19.8, x1: -10, z: 28.3, h: 26.4, bay: 1.8, lift: 2 };
+const BEAMS = (() => {
+  const random = rng(5406);
+  return Array.from({ length: 5 }, (_, i) => ({
+    len: 3 + random() * 2.5, x: -13.6 + random() * 1.5, z: 14.8 + i * .35,
+    y: .08 + .1 * (i % 2), yaw: (random() - .5) * .5, tilt: i === 4 ? .35 : 0,
+  }));
+})();
+const STACK = { x: -12.3, z: 17.6, len: 3.8 };
+const NETS = [[-11.8, 16.2, 2.6, 1.4, 0], [-12.9, 16.8, 1.4, .9, .4], [-11, 15.7, .9, .6, -.5]];
+const COIL = { x: -15.5, z: 15.2 };
+const TONES = [0xa8553a, 0xb96a3c, 0x8a8782, 0x9c4a30, 0xc07a48, 0x74716c, 0xaaa59a];
+
+const tint = (g, color) => {
+  const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+};
+
+// Black powder-coat steel, rubble and netting are built here, not in the shared set.
+function materials(mats) {
+  const std = (o) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });
+  mats.iron = std({ color: 0x1f201e, roughness: .84, metalness: .08 });
+  mats.scaffold = std({ color: 0x7e4b36, roughness: .72, metalness: .18 });
+  mats.site = std({ vertexColors: true, roughness: .96 });
+  mats.net = std({ map: weaveTexture(), alphaTest: .45, vertexColors: true, roughness: .95 });
+  mats.plaster = std({ map: plasterTexture(SHED.h), roughness: .92 });
+  mats.blockwork = std({ map: blockTexture(SCAFFOLD.x1 - SCAFFOLD.x0, SCAFFOLD.h - 1), roughness: .95 });
+}
 
 // One closed sliding leaf on a ground track: heavy frame, square wire mesh, zigzag
-// braces, spear tips and a fixed bar panel on its west side. Sizes are estimates.
+// braces, spear tips, a padlock hasp and a fixed bar panel on its west side.
+// Sizes are estimates.
 function gate({ box, tube, add, transform, obstacle }) {
   const { x, z, w, h, spike } = GATE, left = x - w / 2, right = x + w / 2, mid = h * .42;
   // Posts, then top, middle and bottom rails of about 60 mm square tube.
-  for (const px of [left - .08, right + .08]) box('dark', .14, h + .35, .14, px, (h + .35) / 2, z);
-  for (const y of [.2, mid, h - .04]) box('dark', w, .07, .06, x, y, z);
-  for (const px of [left + .03, right - .03, x]) box('dark', .06, h - .2, .06, px, (h + .2) / 2, z);
+  for (const px of [left - .08, right + .08]) {
+    box('iron', .14, h + spike + .1, .14, px, (h + spike + .1) / 2, z);
+    box('steel', .24, .012, .24, px, .006, z);
+  }
+  for (const y of [.2, mid, h - .04]) box('iron', w, .07, .06, x, y, z);
+  for (const px of [left + .03, right - .03, x]) box('iron', .06, h - .2, .06, px, (h + .2) / 2, z);
   // Wire mesh about 100 mm square, set just behind the frame.
-  for (let u = .1; u < w; u += .1) box('dark', .01, h - .25, .01, left + u, (h + .2) / 2, z + .03);
-  for (let y = .3; y < h - .05; y += .1) box('dark', w, .01, .01, x, y, z + .03);
+  for (let u = .1; u < w; u += .1) box('iron', .01, h - .25, .01, left + u, (h + .2) / 2, z + .03);
+  for (let y = .3; y < h - .05; y += .1) box('iron', w, .01, .01, x, y, z + .03);
   // Zigzag braces: in each half the bays climb one way, then fall back.
   const bays = 10;
   for (const [y0, y1] of [[.2, mid - .035], [mid + .035, h - .04]]) {
     for (let i = 0; i < bays; i++) {
       const x0 = left + i * w / bays, x1 = x0 + w / bays;
-      tube('dark', [x0, i % 2 ? y1 : y0, z - .02], [x1, i % 2 ? y0 : y1, z - .02], .014);
+      tube('iron', [x0, i % 2 ? y1 : y0, z - .02], [x1, i % 2 ? y0 : y1, z - .02], .014);
     }
   }
-  // Spear-tipped bars standing about 0.45 m above the top rail.
+  // Spear-tipped bars standing about 0.4 m above the top rail.
   const tip = new THREE.ConeGeometry(.03, .12, 4);
   for (let u = .1; u < w; u += .15) {
-    box('dark', .02, spike, .02, left + u, h + spike / 2, z);
-    add('dark', transform(tip.clone().translate(left + u, h + spike + .06, z)));
+    box('iron', .02, spike, .02, left + u, h + spike / 2, z);
+    add('iron', transform(tip.clone().translate(left + u, h + spike + .06, z)));
   }
-  // Tall fixed bar panel from the west turnstile to the shed, about 2.35 m.
+  // Padlock hasp on the closing edge, as in the close photo of the leaf.
+  box('steel', .03, .14, .09, right - .02, h * .5, z - .05);
+  box('steel', .05, .09, .04, right - .02, h * .5 - .13, z - .1);
+  // Tall fixed bar panel from the west turnstile to the shed, level with the spear tips.
   const bars = (x0, x1, top) => {
-    for (let fx = x0 + .06; fx < x1; fx += .13) box('dark', .025, top, .025, fx, top / 2, z);
-    for (const y of [.15, top - .25]) box('dark', x1 - x0, .05, .05, (x0 + x1) / 2, y, z);
-    box('dark', .1, top + .05, .1, x0, (top + .05) / 2, z);
+    for (let fx = x0 + .06; fx < x1; fx += .13) box('iron', .025, top, .025, fx, top / 2, z);
+    for (const y of [.15, top - .25]) box('iron', x1 - x0, .05, .05, (x0 + x1) / 2, y, z);
+    box('iron', .1, top + .05, .1, x0, (top + .05) / 2, z);
     obstacle((x0 + x1) / 2, z, x1 - x0, .1);
   };
   bars(SHED.x + SHED.w / 2, TURNSTILES[1] - CAGE.half, h + spike);
@@ -61,66 +100,79 @@ function gate({ box, tube, add, transform, obstacle }) {
   box('steel', w * 2, .04, .08, x - w * .5, .02, z);
   const wheel = new THREE.CylinderGeometry(.06, .06, .04, 10).rotateX(Math.PI / 2);
   for (const dx of [-w / 2 + .35, w / 2 - .35]) {
-    box('dark', .22, .06, .1, x + dx, .13, z);
+    box('iron', .22, .06, .1, x + dx, .13, z);
     for (const wx of [-.07, .07]) add('steel', transform(wheel.clone().translate(x + dx + wx, .07, z)));
   }
   wheel.dispose();
   tip.dispose();
-  obstacle(x, z, w + .4, .2);
+  obstacle(x, z, w + .3, .2);
 }
 
-// Full-height turnstile: a roofed cage with curved bar combs on both sides of
-// a rotor of three barred wings. The rotor gap lets walkers through along z.
-function turnstile(cx, { box, circles, world, scene, mats, angle }) {
-  const { z } = GATE, { half, r, h, wings } = CAGE;
-  for (const dx of [-half, half]) box('dark', .08, h, .08, cx + dx, h / 2, z);
-  box('dark', half * 2 + .1, .08, r * 2 + .3, cx, h, z);
-  // Comb arcs on the east and west sides, opposite the open passage ends.
-  for (const side of [-1, 1]) {
-    for (let a = -.9; a <= .9; a += .18) {
-      const bx = cx + side * (r + .06) * Math.cos(a), bz = z + (r + .06) * Math.sin(a);
-      box('dark', .025, h - .1, .025, bx, (h - .1) / 2, bz);
-      circles.push({ ...world(bx, bz), r: .05 });
+// Full-height turnstile in a barred cage. Footage shows an open top frame with a small
+// hub block, vertical bars at about 0.11 m pitch, curved side panels and fine wire
+// mesh on the lower 1.2 m of the outer panel (which panel is inferred from 727_t48).
+// Fixed panels stand either side of the rotor. Walkers use the pockets between them.
+// Wings are flat panels of vertical bars; src/turnstile.js turns the rotor mesh.
+// The second cage turns half a revolution so its open pocket faces away from the leaf.
+function turnstile(cx, { add, box, transform, world, scene, mats, angle }) {
+  const { z } = GATE, { h } = CAGE, { wall: R, wallHalf: W, wingLength } = ROTOR;
+  const bar = .035, pitch = .12, rail = .045;
+  const outerEast = cx > GATE.x;
+  const at = (a) => [cx + R * Math.cos(a), z + R * Math.sin(a)];
+  const post = (x, zz) => {
+    box('iron', .07, h, .07, x, h / 2, zz);
+    box('steel', .2, .012, .2, x, .006, zz);
+  };
+  const chord = ([x0, z0], [x1, z1], y) => {
+    const dx = x1 - x0, dz = z1 - z0;
+    add('iron', transform(new THREE.BoxGeometry(Math.hypot(dx, dz) + .02, rail, rail)
+      .rotateY(-Math.atan2(dz, dx)).translate((x0 + x1) / 2, y, (z0 + z1) / 2)));
+  };
+  for (const mid of [0, Math.PI]) {
+    const count = Math.round(2 * W * R / pitch), arc = (i, n = count) => at(mid - W + 2 * W * i / n);
+    for (let i = 0; i <= count; i++) {
+      const [bx, bz] = arc(i);
+      box('iron', bar, h - .1, bar, bx, .06 + (h - .1) / 2, bz);
+    }
+    for (const y of [.12, 1.12, h - .05]) for (let i = 0; i < 4; i++) chord(arc(i, 4), arc(i + 1, 4), y);
+    for (const end of [0, count]) post(...arc(end));
+    if ((mid === 0) === outerEast) {
+      // Wire mesh about 50 mm square on the lower 1.2 m, drawn as a masked band.
+      const band = new THREE.CylinderGeometry(R, R, 1.2, 28, 1, true, Math.PI / 2 - mid - W, 2 * W);
+      const { uv } = band.attributes;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2 * W * R / .05, uv.getY(i) * 1.2 / .05);
+      add('net', tint(transform(band.translate(cx, .72, z)), 0x0b0b0b));
     }
   }
-  const rotor = [];
-  rotor.push(new THREE.CylinderGeometry(.05, .05, h - .15, 8).translate(0, (h - .15) / 2, 0));
-  for (let i = 0; i < wings; i++) {
-    const a = i * Math.PI * 2 / wings;
-    for (let y = .25; y < h - .2; y += .15) {
-      const arm = new THREE.BoxGeometry(r - .06, .025, .025).translate((r - .06) / 2 + .05, y, 0);
-      rotor.push(arm.rotateY(a));
-    }
+  // Open top: front and back rails, a cross through the hub and a small hub block.
+  for (const s of [-1, 1]) chord(at(Math.PI - s * W), at(s * W), h - .05);
+  chord([cx - R, z], [cx + R, z], h - .05);
+  chord([cx, z - R * Math.sin(W)], [cx, z + R * Math.sin(W)], h - .05);
+  box('iron', .2, .1, .2, cx, h - .06, z);
+  box('steel', .3, .012, .3, cx, .006, z);
+
+  const parts = [new THREE.CylinderGeometry(.05, .05, h - .12, 8).translate(0, (h - .12) / 2 + .02, 0)];
+  for (let k = 0; k < WING_COUNT; k++) {
+    const wing = [];
+    for (let t = .14; t < wingLength - .03; t += pitch) wing.push(new THREE.BoxGeometry(bar, h - .3, bar).translate(t, .08 + (h - .3) / 2, 0));
+    wing.push(new THREE.BoxGeometry(.04, h - .22, .04).translate(wingLength - .02, .08 + (h - .22) / 2, 0));
+    for (const y of [h - .14, h - .54, 1.1, .2]) wing.push(new THREE.BoxGeometry(wingLength - .06, .04, .03).translate((wingLength + .06) / 2, y, 0));
+    for (const g of wing) parts.push(g.rotateY(-k * STEP));
   }
-  const geometry = mergeGeometries(rotor);
-  rotor.forEach((g) => g.dispose());
-  const mesh = new THREE.Mesh(geometry, mats.dark);
+  const mesh = new THREE.Mesh(mergeGeometries(parts), mats.iron);
+  parts.forEach((g) => g.dispose());
   const centre = world(cx, z);
   mesh.position.set(centre.x, 0, centre.z);
-  mesh.rotation.y = -angle;
   mesh.castShadow = true;
   scene.add(mesh);
-  return turnstileDrive(mesh, centre, angle);
-}
-
-// Animate one wing per crossing. This models passage, not a measured motor speed.
-export function turnstileDrive(mesh, centre, angle) {
-  const { half, r, wings } = CAGE;
-  const sin = Math.sin(angle), cos = Math.cos(angle);
-  const travel = (x, z) => THREE.MathUtils.clamp((z - centre.z) * cos - (x - centre.x) * sin, -r, r);
-  const radiansPerMetre = Math.PI / (wings * r);
-  return (fromX, fromZ, pos) => {
-    const lateral = (pos.x - centre.x) * cos + (pos.z - centre.z) * sin;
-    if (Math.abs(lateral) >= half) return;
-    mesh.rotation.y += (travel(pos.x, pos.z) - travel(fromX, fromZ)) * radiansPerMetre;
-  };
+  return createTurnstile(centre, angle + (outerEast ? 0 : Math.PI), mesh);
 }
 
 // Low white building with roof tanks, its front along the dirt path.
 // Opening positions and ledge depths are estimated from the 15 Dec 2026 frames (metres).
 function shed({ box, add, transform, obstacle }) {
   const { x, z, w, d, h } = SHED, front = x + w / 2;
-  box('white', w, h, d, x, h / 2, z);
+  box('plaster', w, h, d, x, h / 2, z);
   // Flat roof slab with a low parapet.
   box('white', w + .5, .18, d + .5, x, h + .09, z);
   box('white', .2, .4, d + .5, front + .15, h + .38, z);
@@ -161,18 +213,25 @@ function shed({ box, add, transform, obstacle }) {
   // Small projecting slab ledge between the bay and the door.
   box('white', .5, .1, .9, front + .25, 2.1, z + .2);
   // Roof tanks on low stands.
-  const tank = new THREE.CylinderGeometry(.55, .55, 1, 10);
+  const tank = new THREE.CylinderGeometry(.55, .55, 1, 12), lid = new THREE.ConeGeometry(.5, .35, 12);
   for (const dz of [-5, -3.6, 3.5]) {
-    add('dark', transform(tank.clone().translate(x + 1.5, h + .98, z + dz)));
+    add('iron', transform(tank.clone().translate(x + 1.5, h + .98, z + dz)));
+    add('iron', transform(lid.clone().translate(x + 1.5, h + 1.66, z + dz)));
     box('white', .8, .4, .8, x + 1.5, h + .6, z + dz);
   }
   tank.dispose();
+  lid.dispose();
   // Rolling shutter in the south end wall, seen past the gate from the canteen.
   const south = z - d / 2, sw = 3, sx = front - 2.6;
   box('dark', sw + .2, 2.8, .1, sx, 1.4, south - .04);
   box('shutter', sw, 2.7, .08, sx, 1.35, south - .08);
   for (let y = .2; y < 2.7; y += .12) box('dark', sw, .015, .01, sx, y, south - .13);
   box('white', sw + .6, .1, .6, sx, 2.95, south - .3);
+  for (const dx of [-.7, .7]) {
+    box('dark', .9, .6, .08, sx + dx, 3.35, south - .04);
+    box('window', .75, .45, .09, sx + dx, 3.35, south - .05);
+  }
+  add('shutter', transform(new THREE.CylinderGeometry(.04, .04, h, 8).translate(front - .1, h / 2, south - .06)));
   obstacle(x + .2, z, w + .4, d);
 }
 
@@ -184,26 +243,26 @@ function works({ box, tube, add, transform, circles, world }) {
   const span = x1 - x0, mid = (x0 + x1) / 2;
   // Outer and inner standards, ledgers every lift and wooden boards on the outer row.
   for (const off of [0, -1.1]) {
-    for (let x = x0; x <= x1 + .01; x += bay) tube('steel', [x, 0, z + off], [x, h + 1.2 + random() * 1.4, z + off], .024);
-    for (let y = lift / 2; y <= h; y += lift / 2) tube('steel', [x0, y, z + off], [x1 + .2 + random() * .6, y, z + off], .024);
+    for (let x = x0; x <= x1 + .01; x += bay) tube('scaffold', [x, 0, z + off], [x, h + 1.2 + random() * 1.4, z + off], .024);
+    for (let y = lift / 2; y <= h; y += lift / 2) tube('scaffold', [x0, y, z + off], [x1 + .2 + random() * .6, y, z + off], .024);
   }
   for (let y = lift; y <= h; y += lift) {
     box('wood', span, .04, .9, mid, y + .05, z - .55);
     // Transoms tie the two rows together at every standard.
-    for (let x = x0; x <= x1 + .01; x += bay) tube('steel', [x, y, z - 1.1], [x, y, z], .02);
+    for (let x = x0; x <= x1 + .01; x += bay) tube('scaffold', [x, y, z - 1.1], [x, y, z], .02);
   }
   // Long diagonals on the face, alternating direction every two lifts, as in the frames.
   const run = bay * 2;
   for (let y = 0; y < h - lift; y += lift) {
     const flip = (y / lift) % 2;
     for (let x = x0; x + run <= x1 + .01; x += run) {
-      tube('steel', [flip ? x + run : x, y, z - 1.1], [flip ? x : x + run, y + lift, z - 1.1], .02);
+      tube('scaffold', [flip ? x + run : x, y, z - 1.1], [flip ? x : x + run, y + lift, z - 1.1], .02);
     }
   }
   // Side-on braces across the depth of the corner, and a few leaning bamboo-style props.
   for (let y = 0; y < h - lift; y += lift * 3) {
-    tube('steel', [x1, y, z - 1.1], [x1, y + lift * 3, z], .02);
-    tube('steel', [x0, y + lift * 3, z - 1.1], [x0, y, z], .02);
+    tube('scaffold', [x1, y, z - 1.1], [x1, y + lift * 3, z], .02);
+    tube('scaffold', [x0, y + lift * 3, z - 1.1], [x0, y, z], .02);
   }
   for (let i = 0; i < 5; i++) {
     const x = x0 + .6 + i * 2.1 + random() * .5;
@@ -212,14 +271,29 @@ function works({ box, tube, add, transform, circles, world }) {
   // Loose tube ends and uneven standards sticking out at the top.
   for (let i = 0; i < 6; i++) {
     const y = h - random() * 6, x = x0 + random() * span;
-    tube('steel', [x, y, z - 1.1], [x + (random() - .5) * .5, y + .3, z - 1.1 - .8 - random() * 1.2], .02);
+    tube('scaffold', [x, y, z - 1.1], [x + (random() - .5) * .5, y + .3, z - 1.1 - .8 - random() * 1.2], .02);
   }
-  // The bare blockwork of the new section behind the tubes.
-  box('block', span, h - 1, .2, mid, (h - 1) / 2, z + .55);
+  // Transom ends stand about a metre past the outer face on every other lift.
+  for (let y = lift * 2; y <= h; y += lift * 2) {
+    for (let x = x0; x <= x1 + .01; x += bay) tube('scaffold', [x, y, z - 1.1], [x, y, z - 2.1], .02);
+  }
+  // The bare blockwork of the new section behind the tubes, with rebar and a safety net.
+  box('blockwork', span, h - 1, .2, mid, (h - 1) / 2, z + .55);
+  for (let x = x0 + .2; x < x1; x += .45 + random() * .4) {
+    tube('scaffold', [x, h - 1, z + .5], [x, h - .1 + random() * .9, z + .5], .008);
+  }
+  const skirt = new THREE.PlaneGeometry(span + 1, 4, 30, 8);
+  const sp = skirt.attributes.position, su = skirt.attributes.uv;
+  for (let v = 0; v < sp.count; v++) {
+    sp.setZ(v, .25 * Math.sin(sp.getX(v) * 1.7) * (1 + sp.getY(v) / 4));
+    su.setXY(v, su.getX(v) * (span + 1) * 8, su.getY(v) * 32);
+  }
+  skirt.computeVertexNormals();
+  add('net', tint(transform(skirt.translate(mid + .3, h - 1.4, z - 1.25)), 0x2f8a3a));
 
   // Heaps of broken brick: jittered low-poly lumps plus loose brick-sized boxes.
   // Kept east of x -19 so the trodden path at x -21 stays clear.
-  const lump = new THREE.IcosahedronGeometry(1, 2);
+  const lump = new THREE.IcosahedronGeometry(1, 1);
   const heap = (cx, cz, r, ph, lumps) => {
     for (let i = 0; i < lumps; i++) {
       const a = random() * Math.PI * 2, d = Math.sqrt(random()) * r * .75;
@@ -227,21 +301,21 @@ function works({ box, tube, add, transform, circles, world }) {
       const g = lump.clone();
       const p = g.attributes.position;
       for (let v = 0; v < p.count; v++) {
-        const j = .86 + .28 * random();
+        const j = 1 + .3 * Math.sin(7 * p.getX(v) + 4 * p.getZ(v) + i);
         p.setXYZ(v, p.getX(v) * j, Math.max(p.getY(v) * j, -.25), p.getZ(v) * j);
       }
       g.scale(s * (1 + random() * .5), ph * (.3 + .5 * k) * (.7 + random() * .4), s * (1 + random() * .5));
       g.rotateY(random() * Math.PI);
       g.translate(cx + Math.cos(a) * d, ph * .25 * k, cz + Math.sin(a) * d * .8);
       g.computeVertexNormals();
-      add('brick', transform(g));
+      add('site', tint(transform(g), TONES[i % TONES.length]));
     }
     for (let i = 0; i < lumps * 3; i++) {
       const a = random() * Math.PI * 2, d = Math.sqrt(random()) * r;
       const k = Math.max(0, 1 - d / (r * 1.1)), s = .12 + random() * .2;
       const g = new THREE.BoxGeometry(s * 1.6, s * .6, s).rotateY(random() * 3).rotateZ((random() - .5) * .8);
       g.translate(cx + Math.cos(a) * d, ph * .85 * k + s * .3, cz + Math.sin(a) * d * .8);
-      if (random() < .3) add('block', transform(g)); else add('brick', transform(g.toNonIndexed()));
+      add('site', tint(transform(g.toNonIndexed()), TONES[Math.floor(random() * TONES.length)]));
     }
     // Several circles follow the heap so the walker climbs gradually, not onto one disc.
     circles.push({ ...world(cx, cz), r: r * .7, maxY: ph * .9 });
@@ -258,19 +332,37 @@ function works({ box, tube, add, transform, circles, world }) {
   }
 
   // Loose I-beams lying in the sand, and a bound stack of beams near the gate side.
-  for (let i = 0; i < 5; i++) {
-    const len = 3 + random() * 2.5;
-    const beam = new THREE.BoxGeometry(len, .14, .14).rotateY((random() - .5) * .5).rotateZ(i === 4 ? .35 : 0);
-    add('dark', transform(beam.translate(-13.6 + random() * 1.5, .1 + .14 * (i % 2), 14.8 + i * .35)));
+  for (const { len, x, y, z: depth, yaw, tilt } of BEAMS) {
+    for (const offset of [-.065, 0, .065]) {
+      const beam = new THREE.BoxGeometry(len, offset ? .018 : .12, offset ? .14 : .018);
+      beam.translate(0, offset, 0).rotateZ(tilt).rotateY(yaw);
+      add('iron', transform(beam.translate(x, SAND_Y + y + len * Math.sin(tilt) / 2, depth)));
+    }
   }
   for (let r = 0; r < 3; r++) {
-    for (let c = 0; c < 4 - r; c++) box('dark', .14, .14, 3.8, -12.3 + c * .15 + r * .075, .1 + r * .15, 17.6);
+    for (let c = 0; c < 4 - r; c++) box('iron', .05, .1, STACK.len, STACK.x + c * .06 + r * .03, SAND_Y + .05 + r * .1, STACK.z);
   }
-  // Green tarp, loosely folded, and a coil of black cable.
-  box('green', 2.6, .1, 1.4, -11.8, .05, 16.2);
-  add('green', transform(new THREE.BoxGeometry(1.4, .12, .9).rotateY(.4).rotateZ(.12).translate(-12.8, .14, 16.7)));
-  add('green', transform(new THREE.BoxGeometry(.9, .08, .6).rotateY(-.5).translate(-11, .12, 15.7)));
-  add('dark', transform(new THREE.TorusGeometry(.22, .03, 5, 12).rotateX(Math.PI / 2).translate(-15.5, .04, 15.2)));
+  for (const [x, depth, w, d, yaw] of NETS) {
+    const net = new THREE.PlaneGeometry(w, d, 20, 10).rotateX(-Math.PI / 2);
+    const { position, uv } = net.attributes;
+    for (let i = 0; i < position.count; i++) {
+      position.setY(i, .08 + .07 * Math.sin(position.getX(i) * 16 + position.getZ(i) * 4));
+      uv.setXY(i, uv.getX(i) * w * 16, uv.getY(i) * d * 16);
+    }
+    net.computeVertexNormals();
+    add('net', tint(transform(net.rotateY(yaw).translate(x, SAND_Y, depth)), 0x23795b));
+  }
+  // A coil about 0.7 m across and 0.5 m tall, wound in layers.
+  for (let i = 0; i < 6; i++) {
+    const loop = new THREE.TorusGeometry(.3 - .008 * i, .05, 6, 18).rotateX(Math.PI / 2);
+    add('iron', transform(loop.translate(COIL.x, SAND_Y + .05 + .085 * i, COIL.z)));
+  }
+  // Plywood sheet on the sand and a wooden chair at the shed door.
+  box('wood', 1.2, .02, .8, -18.2, SAND_Y + .01, 15.6);
+  const chair = SHED.x + SHED.w / 2 + .75, chairZ = SHED.z + 1.6;
+  box('wood', .45, .04, .45, chair, .46, chairZ);
+  box('wood', .04, .5, .45, chair + .22, .72, chairZ);
+  for (const dx of [-.2, .2]) for (const dz of [-.2, .2]) box('wood', .04, .44, .04, chair + dx, .22, chairZ + dz);
   // Flat broken pieces alongside the beams in the 15 Dec view from the gate.
   const debris = rng(5405);
   for (let i = 0; i < 19; i++) {
@@ -287,58 +379,11 @@ function works({ box, tube, add, transform, circles, world }) {
 // Sand over the yard with a trodden path from the gate to Tree Canteen.
 function sand({ transform }) {
   const { x0, x1, z0, z1 } = YARD, w = x1 - x0, d = z1 - z0;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = Math.round(512 * d / w);
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#b98f61';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const random = rng(5402);
-  // Soft patches of damp and dry sand, then loose grit on top.
-  ctx.filter = 'blur(6px)';
-  for (let i = 0; i < 260; i++) {
-    ctx.fillStyle = random() < .5 ? 'rgba(222,186,140,0.22)' : 'rgba(120,82,52,0.16)';
-    ctx.beginPath();
-    ctx.arc(random() * canvas.width, random() * canvas.height, 6 + random() * 22, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.filter = 'none';
-  for (let i = 0; i < 9000; i++) {
-    ctx.fillStyle = random() < .5 ? 'rgba(236,206,164,0.35)' : 'rgba(96,66,42,0.3)';
-    ctx.fillRect(random() * canvas.width, random() * canvas.height, 1, 1);
-  }
-  const s = canvas.width / w, px = (x, z) => [(x - x0) * s, (z - z0) * s];
-  // Brick-dust halos spreading outward from the heap centres onto the surrounding sand.
-  const dustRng = rng(5403);
-  ctx.filter = 'blur(5px)';
-  for (const [hx, hz, hr] of HEAPS) {
-    for (let i = 0; i < 20; i++) {
-      const a = dustRng() * Math.PI * 2, d = hr * (.6 + dustRng() * 1.3);
-      const [dpx, dpz] = px(hx + Math.cos(a) * d, hz + Math.sin(a) * d);
-      ctx.fillStyle = `rgba(160,88,42,${(.07 + dustRng() * .09).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(dpx, dpz, 3 + dustRng() * 10, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.filter = 'none';
-  // A soft transition keeps the worn strip from looking like a painted line.
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(...px(GATE.x, GATE.z));
-  ctx.quadraticCurveTo(...px(-21, 10), ...px(-21, 16));
-  ctx.lineTo(...px(-21, z1));
-  ctx.filter = 'blur(9px)';
-  ctx.strokeStyle = 'rgba(130,90,55,.24)';
-  ctx.lineWidth = 4 * s;
-  ctx.stroke();
-  ctx.filter = 'blur(5px)';
-  ctx.strokeStyle = 'rgba(220,184,132,.32)';
-  ctx.lineWidth = 2.3 * s;
-  ctx.stroke();
-  ctx.filter = 'none';
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
+  const marks = HEAPS.map(([x, z, r]) => [x, z, r, r * .8, 0, .55]);
+  for (const { x, z, len, yaw } of BEAMS) marks.push([x, z, len / 2, .16, -yaw, .65]);
+  marks.push([STACK.x + .22, STACK.z, .5, STACK.len / 2, 0, .6]);
+  const trodden = { x0: TURNSTILES[1], z0: GATE.z, x: -21, zc: 10, zEnd: 16 };
+  const map = earthTexture(YARD, { trodden, heaps: HEAPS, marks });
   const { notch } = YARD;
   const outline = [[x0, z0], [notch.x, z0], [notch.x, notch.z], [x1, notch.z], [x1, z1], [x0, z1]];
   // Shape y holds -z so the tilt leaves the face pointing up.
@@ -353,6 +398,7 @@ function sand({ transform }) {
 }
 
 export function buildCanteenWorks(ctx) {
+  materials(ctx.mats);
   gate(ctx);
   const turnstiles = TURNSTILES.map((cx) => turnstile(cx, ctx));
   shed(ctx);
