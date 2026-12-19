@@ -2,7 +2,7 @@ import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, move, resolve, hasOverhead, cameraClearDistance } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
@@ -14,7 +14,7 @@ import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
 import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
-import { WalkControls, floorAt, ROLL_EYE, ROLL_DURATION, STUN_DURATION, THIRD_PERSON_DIST } from '../src/walk.js';
+import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, ROLL_DURATION, STUN_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createWalkerAvatar } from '../src/avatar.js';
 import { canStand } from '../src/stand.js';
 import { PerspectiveCamera } from 'three';
@@ -157,7 +157,7 @@ test('jump works while running, blocks double jumps and lands on the local floor
       if(i===5) assert.equal(w.jump(),false);
       peak=Math.max(peak,camera.position.y);
     }
-    assert.ok(Math.abs(peak-2.18)<.002 && Math.abs(w.pos.z+6.5)<.001);
+    assert.ok(Math.abs(peak-(1.65+JUMP_APEX))<.002 && Math.abs(w.pos.z+6.5)<.001);
     assert.equal(w.flight,null);
     w.held.clear();
     const start=SPAWN.upperGallery;
@@ -869,4 +869,120 @@ test('walker can jump from ground onto a canteen seat, then from the seat onto t
   for (let i = 0; i < 45; i++) w.update(1 / 60);
   assert.equal(w.flight, null);
   assert.equal(w.ground, 0);
+});
+
+test('hip-height jump lands on 0.73m drum stools and 0.85m tables via seat-to-table, hurdles 0.95m dividers, and bonks ceilings', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+
+  // Drum Food Court: ground -> 0.73 m round stool -> 0.85 m round table (cannot skip straight to 0.85 m).
+  const stool = { x: 0, z: -1.1, r: 0.48, maxY: 0.73, surface: true };
+  const table = { x: 0, z: -2.35, r: 0.7, maxY: 0.85, surface: true };
+  const drumWorld = { circles: [stool, table], boxes: [], obbs: [], arcs: [], polygons: [] };
+  const w = new Walker(camera, null, drumWorld, { stick: { classList: { remove() {} } } });
+
+  // Direct jump from ground onto 0.85 m table (> 0.80 m hip height) does not land on top.
+  camera.position.set(0, 1.65, -3.55);
+  w.enable();
+  w.yaw = Math.PI;
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 50; i++) w.update(1 / 60);
+  w.held.clear();
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.ground, 0);
+
+  // Jump from ground onto 0.73 m stool (<= HIP_HEIGHT), then onto 0.85 m table.
+  assert.ok(stool.maxY <= HIP_HEIGHT);
+  camera.position.set(0, 1.65, -0.2);
+  w.enable();
+  w.yaw = 0;
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 24; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -1.05) w.held.clear();
+  }
+  for (let i = 0; i < 35; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(Math.abs(w.ground - 0.73) < 1e-6, `expected to land on 0.73m stool, got ${w.ground}`);
+
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 30; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -2.3) w.held.clear();
+  }
+  for (let i = 0; i < 35; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(Math.abs(w.ground - 0.85) < 1e-6, `expected to land on 0.85m table, got ${w.ground}`);
+
+  // Bus-stand divider (0.95 m, non-standable) is hurdled cleanly to the other side.
+  const lowDivider = { x: 0, z: -1.6, hu: 3, hv: 0.16, ux: 1, uz: 0, maxY: 0.95 };
+  w.world = { circles: [], boxes: [], obbs: [lowDivider], arcs: [], polygons: [] };
+  camera.position.set(0, 1.65, -0.2);
+  w.enable();
+  w.run = true;
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 50; i++) w.update(1 / 60);
+  w.held.clear();
+  w.run = false;
+  assert.ok(w.pos.z < -2.1, `expected to hurdle 0.95m divider, ended at z=${w.pos.z.toFixed(2)}`);
+  assert.equal(w.ground, 0);
+
+  // Upward ceiling / head-bonk check stops jump below an overhead collider and shows dizzy stars.
+  const ceilingBox = { minX: -2, maxX: 2, minZ: -2, maxZ: 2, minY: 2.0, maxY: 2.4 };
+  w.world = { circles: [], boxes: [ceilingBox], obbs: [], arcs: [], polygons: [] };
+  camera.position.set(0, 1.65, 0);
+  w.enable();
+  assert.equal(ceilingHeightAt({ x: 0, z: 0 }, 0.35, w.world, 0.2, 2.3), 2.0);
+  assert.equal(w.jump(), true);
+  let maxFeet = 0;
+  let sawCeilingStars = false;
+  for (let i = 0; i < 40; i++) {
+    w.update(1 / 60);
+    if (w.flight) maxFeet = Math.max(maxFeet, w.flight.height);
+    if (w.starTimer > 0) sawCeilingStars = true;
+  }
+  assert.ok(maxFeet + STANDING_HEIGHT <= 2.0 + 1e-6, `head passed ceiling: ${(maxFeet + STANDING_HEIGHT).toFixed(3)}`);
+  assert.equal(sawCeilingStars, true, 'bonking head on ceiling should trigger dizzy stars');
+
+  // Bumping into parked cars, bikes, or fountain water wobbles only (no head-hit stars halo).
+  for (const worldCase of [
+    { circles: [], boxes: [{ minX: -2, maxX: 2, minZ: -1.8, maxZ: -1.2, maxY: 1.55, noHeadHit: true }], obbs: [], arcs: [], polygons: [] },
+    { circles: [], boxes: [], obbs: [{ x: 0, z: -1.5, hu: 2, hv: 0.3, ux: 1, uz: 0, maxY: 1.1 }], arcs: [], polygons: [] },
+    { circles: [{ x: 0, z: -3.2, r: 2.0, noHeadHit: true }], boxes: [], obbs: [], arcs: [], polygons: [] },
+  ]) {
+    w.world = worldCase;
+    camera.position.set(0, 1.65, 0);
+    w.enable();
+    w.held.add('f');
+    for (let i = 0; i < 20 && w.wobbleTimer === 0; i++) w.update(1 / 30);
+    assert.ok(w.wobbleTimer > 0, 'expected wobble on non-head collision');
+    assert.equal(w.starTimer, 0, 'expected no dizzy stars on non-head collision');
+    w.held.clear();
+  }
+});
+
+test('arc surfaces (fountain rim, amphitheatre) and pond bank are walkable while inner water stays blocked', () => {
+  // Fountain rim (0.58 m, r = 2.16..2.50) is standable; inner water (r = 2.0) blocks entry.
+  const rim = { x: 0, z: 0, rIn: 2.16, rOut: 2.5, mid: 0, half: Math.PI, maxY: 0.58, surface: true };
+  const fountainWater = { x: 0, z: 0, r: 2.0 };
+  const fountainWorld = { circles: [fountainWater], boxes: [], obbs: [], arcs: [rim], polygons: [] };
+  assert.equal(surfaceHeightAt({ x: 0, z: 2.35 }, 0.12, fountainWorld, 0.8), 0.58);
+  const intoWater = { x: 0, z: 2.4 };
+  move(intoWater, 0, -2.0, 0.35, fountainWorld, 0.25, { minY: 0.9, maxY: 2.62 });
+  assert.ok(Math.hypot(intoWater.x, intoWater.z) >= 2.35 - 1e-6, 'fountain water must block even when airborne');
+
+  // Pond convex polygon blocks entry into the water while allowing standing on the bank.
+  const pondPoly = { points: BANK, inset: 0.33 };
+  const pondWorld = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [pondPoly] };
+  const swimmer = { x: 150, z: -250 };
+  assert.equal(pushOutOfPolygon(swimmer, 0.35, pondPoly), true);
+  assert.ok(!inPond(swimmer.x, swimmer.z, -0.35), 'pushed out of pond water');
+  // Jumping over the bank still cannot enter the pond water.
+  const jumper = { x: 10, z: -250 };
+  move(jumper, 40, -10, 0.35, pondWorld, 0.25, { minY: 0.9, maxY: 2.62 });
+  assert.ok(!inPond(jumper.x, jumper.z, -0.35), 'airborne walker cannot enter pond water');
 });
