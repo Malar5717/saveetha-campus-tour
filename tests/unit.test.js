@@ -2,7 +2,7 @@ import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, move, resolve } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, move, resolve, hasOverhead, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
@@ -14,7 +14,8 @@ import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
 import { treePoint, inFoodSite } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
-import { WalkControls, floorAt } from '../src/walk.js';
+import { WalkControls, floorAt, ROLL_EYE, ROLL_DURATION, STUN_DURATION, THIRD_PERSON_DIST } from '../src/walk.js';
+import { createWalkerAvatar } from '../src/avatar.js';
 import { canStand } from '../src/stand.js';
 import { PerspectiveCamera } from 'three';
 import { valueNoise } from '../src/textures.js';
@@ -692,3 +693,171 @@ for (const tier of ['low', 'mid', 'high']) {
     }
   });
 }
+
+test('height-threshold collisions clear jumped hurdles, rolled beams and pull 3rd-person camera clear of walls', () => {
+  const lowHurdle = { minX: -2, maxX: 2, minZ: -1.5, maxZ: -1, maxY: 0.45 };
+  const overheadBeam = { minX: -2, maxX: 2, minZ: -4.5, maxZ: -4, minY: 1.05 };
+  const wallBehind = { minX: -3, maxX: 3, minZ: 1.8, maxZ: 2.4 };
+  const world = { circles: [], boxes: [lowHurdle, overheadBeam, wallBehind], obbs: [], arcs: [] };
+
+  // Standing walker is blocked by the low hurdle; jumping above maxY clears it.
+  const groundWalker = { x: 0, z: 0 };
+  move(groundWalker, 0, -2, 0.35, world, 0.25, { minY: 0, maxY: 1.72 });
+  assert.ok(groundWalker.z > -1.0);
+  const jumpingWalker = { x: 0, z: 0 };
+  move(jumpingWalker, 0, -2, 0.35, world, 0.25, { minY: 0.5, maxY: 2.22 });
+  assert.ok(Math.abs(jumpingWalker.z + 2) < 1e-6);
+
+  // Standing walker is blocked by the overhead beam; rolling below minY passes under it.
+  const standingAtBeam = { x: 0, z: -3 };
+  move(standingAtBeam, 0, -2, 0.35, world, 0.25, { minY: 0, maxY: 1.72 });
+  assert.ok(standingAtBeam.z > -4.0);
+  const rollingAtBeam = { x: 0, z: -3 };
+  move(rollingAtBeam, 0, -2, 0.35, world, 0.25, { minY: 0, maxY: 0.88 });
+  assert.ok(Math.abs(rollingAtBeam.z + 5) < 1e-6);
+
+  // Overhead check detects beam above a crouched walker and clears once past it.
+  assert.equal(hasOverhead({ x: 0, z: -4.2 }, 0.35, world, 0.88, 1.72), true);
+  assert.equal(hasOverhead({ x: 0, z: -6.0 }, 0.35, world, 0.88, 1.72), false);
+
+  // 3rd-person camera ray pulls in before the wall behind the walker.
+  const clearDist = cameraClearDistance({ x: 0, z: 0 }, 0, 1, THIRD_PERSON_DIST, 0.3, world, { minY: 0.5, maxY: 2.4 });
+  assert.ok(clearDist < 1.8 && clearDist >= 0.45);
+});
+
+test('randomized jumps, 360 roll, 1st/3rd-person toggle, avatars and 0.5s dizzy stars work together', () => {
+  class Walker extends WalkControls { bind() {} }
+  const picks = [0.2, 0.8];
+  let pickIndex = 0;
+  const camera = new PerspectiveCamera();
+  const avatar = createWalkerAvatar('male');
+  const wall = { minX: -2, maxX: 2, minZ: -1.6, maxZ: -1.2 };
+  const world = { circles: [], boxes: [wall], obbs: [], arcs: [] };
+  const w = new Walker(camera, null, world, {
+    stick: { classList: { remove() {} } },
+    avatar,
+    random: () => picks[pickIndex++ % picks.length],
+  });
+
+  camera.position.set(0, 1.65, 0);
+  w.enable();
+  assert.equal(avatar.group.visible, false);
+
+  // Randomized jump styles alternate between tucked and hurdle.
+  assert.equal(w.jump(), true);
+  assert.equal(w.flight.style, 'tucked');
+  // Triggering roll mid-jump fast-falls into a 360 roll on landing.
+  assert.equal(w.roll(), true);
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(w.rolling !== null);
+  assert.ok(camera.position.y < 1.65 && camera.position.y >= ROLL_EYE - 0.05);
+
+  // Finish the roll and verify the second jump uses the hurdle style.
+  for (let i = 0; i < 60; i++) w.update(1 / 60);
+  assert.equal(w.rolling, null);
+  assert.equal(w.jump(), true);
+  assert.equal(w.flight.style, 'hurdle');
+  for (let i = 0; i < 60; i++) w.update(1 / 60);
+
+  // Toggle 3rd-person and switch avatar gender.
+  assert.equal(w.toggleThirdPerson(), true);
+  w.update(1 / 60);
+  assert.equal(avatar.group.visible, true);
+  assert.ok(camera.position.z > w.pos.z + 1);
+  assert.equal(avatar.setGender('female'), 'female');
+
+  // Hitting a knee/torso-height obstacle triggers wobble only (no stars).
+  const lowBarrier = { minX: -2, maxX: 2, minZ: -1.6, maxZ: -1.2, maxY: 1.0 };
+  w.world = { circles: [], boxes: [lowBarrier], obbs: [], arcs: [] };
+  w.pos.x = 0;
+  w.pos.z = 0;
+  w.wobbleTimer = 0;
+  w.starTimer = 0;
+  w.stunCooldown = 0;
+  w.held.add('f');
+  for (let i = 0; i < 20 && w.wobbleTimer === 0; i++) w.update(1 / 30);
+  assert.ok(w.wobbleTimer > 0 && w.wobbleTimer <= STUN_DURATION);
+  assert.ok(w.hitPauseTimer > 0);
+  assert.equal(w.starTimer, 0);
+  assert.equal(avatar.dizzyHalo.visible, false);
+  w.held.clear();
+  for (let i = 0; i < 30; i++) w.update(1 / 30);
+
+  // Running and jumping over a 0.58 m stone bench or 0.78 m twin dustbin clears it cleanly.
+  for (const obstacle of [
+    { minX: -2, maxX: 2, minZ: -2.0, maxZ: -1.32, maxY: 0.58 },
+    { minX: -2, maxX: 2, minZ: -2.0, maxZ: -1.4, maxY: 0.78 },
+  ]) {
+    w.world = { circles: [], boxes: [obstacle], obbs: [], arcs: [] };
+    w.pos.x = 0;
+    w.pos.z = 0;
+    w.run = true;
+    w.held.add('f');
+    assert.equal(w.jump(), true);
+    for (let i = 0; i < 45; i++) w.update(1 / 60);
+    assert.ok(w.pos.z < -2.2, `expected to clear ${obstacle.maxY}m obstacle, ended at z=${w.pos.z.toFixed(2)}`);
+    w.held.clear();
+    w.run = false;
+  }
+
+  // Hitting a head-height wall triggers both wobble and 0.5 s spinning dizzy stars.
+  w.world = world;
+  w.pos.x = 0;
+  w.pos.z = 0;
+  w.wobbleTimer = 0;
+  w.starTimer = 0;
+  w.stunCooldown = 0;
+  w.held.add('f');
+  for (let i = 0; i < 20 && w.starTimer === 0; i++) w.update(1 / 30);
+  assert.ok(w.wobbleTimer > 0 && w.starTimer > 0 && w.starTimer <= STUN_DURATION);
+  assert.equal(avatar.dizzyHalo.visible, true);
+  w.held.clear();
+  for (let i = 0; i < 20; i++) w.update(1 / 30);
+  assert.equal(w.starTimer, 0);
+  assert.equal(avatar.dizzyHalo.visible, false);
+  assert.ok(ROLL_DURATION > 0);
+});
+
+test('walker can jump from ground onto a canteen seat, then from the seat onto the table', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const seat = { x: 0, z: -1.1, hu: 1.45, hv: 0.17, ux: 1, uz: 0, maxY: 0.53, surface: true };
+  const table = { x: 0, z: -1.88, hu: 1.45, hv: 0.38, ux: 1, uz: 0, maxY: 0.84, surface: true };
+  const world = { circles: [], boxes: [], obbs: [seat, table], arcs: [] };
+  const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } } });
+
+  camera.position.set(0, 1.65, -0.35);
+  w.enable();
+  assert.equal(w.ground, 0);
+
+  // Step 1: jump from ground onto the canteen seat (0.53 m).
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 24; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -1.05) w.held.clear();
+  }
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(Math.abs(w.ground - 0.53) < 1e-6, `expected to land on seat 0.53m, got ${w.ground}`);
+
+  // Step 2: jump from the seat onto the canteen tabletop (0.84 m).
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 24; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -1.85) w.held.clear();
+  }
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(Math.abs(w.ground - 0.84) < 1e-6, `expected to land on table 0.84m, got ${w.ground}`);
+
+  // Step 3: walk off the table and drop back smoothly to ground level (0 m).
+  w.held.add('f');
+  for (let i = 0; i < 45; i++) w.update(1 / 60);
+  w.held.clear();
+  for (let i = 0; i < 45; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.equal(w.ground, 0);
+});

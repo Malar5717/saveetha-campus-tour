@@ -151,7 +151,7 @@ export function buildMiddleCourts(tex, quality) {
         box(base, a, b, .05, .05 + seatH, e, f);
         const slabMin = e - (sv < 0 ? .04 : 0), slabMax = f + (sv > 0 ? .04 : 0);
         box(seat, a - .04, b + .04, .05 + seatH, .05 + seatH + slab, slabMin, slabMax);
-        obbs.push(blockObb(a - .04, b + .04, slabMin, slabMax));
+        obbs.push({ ...blockObb(a - .04, b + .04, slabMin, slabMax), maxY: seatH, surface: true });
       }
     }
     // Green steel frame: six posts, eave beams, a ridge and three gable rafters.

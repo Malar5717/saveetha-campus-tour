@@ -61,8 +61,9 @@ Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim
 | Pan | Right-drag or Shift-drag | Slide two fingers |
 | Go to ground level | Select **Walk here** or **Walk to entrance** | Tap the same button |
 | Move and look | WASD or arrows to move, mouse to look | Drag on the left to move and on the right to look |
-| Run or jump | Hold Shift to run, press Space to jump | Tap **Jump** |
-| Return to the sky | Press V or select **Aerial view** | Tap **Aerial view** |
+| Run, jump or roll | Hold Shift to run, Space to jump, C or Ctrl to roll | Tap **Jump** or **Roll** |
+| Switch 1st / 3rd person | Press V or select **1st** / **3rd** | Tap **1st** / **3rd** |
+| Return to the sky | Select **Aerial view** | Tap **Aerial view** |
 
 ## Run it offline
 

@@ -1,0 +1,454 @@
+import * as THREE from 'three';
+
+const PALETTES = {
+  male: {
+    skin: 0xd59a72,
+    hair: 0x111113,
+    top: 0x4d7c3f, // sap green oversized tee
+    sleeveInner: 0xf8fafc, // white full sleeves
+    accent: 0x3b6230,
+    bottom: 0x18181b, // black pants
+    shoe: 0xf8fafc,
+  },
+  female: {
+    skin: 0xe0a984,
+    hair: 0x111113,
+    top: 0xf8fafc, // white shirt
+    sleeveInner: 0xf8fafc,
+    accent: 0xe2e8f0,
+    bottom: 0x18181b, // black pants
+    shoe: 0xf8fafc,
+  },
+};
+
+function makeStarGeometry(outerR = 0.068, innerR = 0.03) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = (i * Math.PI) / 5 + Math.PI / 2;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+}
+
+// Builds a lightweight procedural stylized low-poly student avatar (Option 1)
+// using shared Three.js primitives with articulated 2-segment arms and legs,
+// male/female styling, and a 3D halo of spinning dizzy stars on obstacle hits.
+export function createWalkerAvatar(initialGender = 'male') {
+  const group = new THREE.Group();
+  group.name = 'walker-avatar';
+  group.visible = false;
+
+  const mats = {
+    skin: new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0 }),
+    hair: new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }),
+    top: new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0 }),
+    sleeveInner: new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0 }),
+    accent: new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0 }),
+    bottom: new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }),
+    shoe: new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0.05 }),
+    star: new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide }),
+  };
+
+  // Shared geometries across limbs to keep draw overhead and memory small.
+  const thighGeo = new THREE.CylinderGeometry(0.075, 0.062, 0.4, 8);
+  const shinGeo = new THREE.CylinderGeometry(0.058, 0.048, 0.38, 8);
+  const shoeGeo = new THREE.BoxGeometry(0.11, 0.085, 0.22);
+  const teeSleeveGeo = new THREE.CylinderGeometry(0.082, 0.078, 0.22, 8);
+  const flareSleeveGeo = new THREE.CylinderGeometry(0.05, 0.108, 0.26, 9);
+  const upperArmGeo = new THREE.CylinderGeometry(0.052, 0.045, 0.27, 7);
+  const forearmGeo = new THREE.CylinderGeometry(0.046, 0.038, 0.26, 7);
+  const handGeo = new THREE.SphereGeometry(0.042, 7, 5);
+
+  const pivot = new THREE.Group();
+  pivot.position.y = 0.8;
+  group.add(pivot);
+
+  const body = new THREE.Group();
+  pivot.add(body);
+
+  function buildLeg(xOff) {
+    const hip = new THREE.Group();
+    hip.position.set(xOff, 0, 0);
+    const thigh = new THREE.Mesh(thighGeo, mats.bottom);
+    thigh.position.y = -0.2;
+    thigh.castShadow = true;
+    hip.add(thigh);
+
+    const knee = new THREE.Group();
+    knee.position.y = -0.4;
+    const shin = new THREE.Mesh(shinGeo, mats.bottom);
+    shin.position.y = -0.19;
+    shin.castShadow = true;
+    knee.add(shin);
+
+    const shoe = new THREE.Mesh(shoeGeo, mats.shoe);
+    shoe.position.set(0, -0.39, -0.045);
+    shoe.castShadow = true;
+    knee.add(shoe);
+
+    hip.add(knee);
+    body.add(hip);
+    return { hip, knee };
+  }
+
+  const leftLeg = buildLeg(-0.1);
+  const rightLeg = buildLeg(0.1);
+
+  const torso = new THREE.Group();
+  body.add(torso);
+
+  // Clean unobstructed back so the 3rd-person camera clearly shows the outfit.
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.175, 0.54, 10), mats.top);
+  chest.position.y = 0.27;
+  chest.castShadow = true;
+  torso.add(chest);
+
+  // Oversized sap-green tee hem draped slightly lower for the male avatar.
+  const oversizedHem = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.18, 10), mats.top);
+  oversizedHem.position.y = 0.02;
+  oversizedHem.castShadow = true;
+  torso.add(oversizedHem);
+
+  // Subtle collar rim at the top of the tee/shirt.
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.05, 8), mats.accent);
+  collar.position.y = 0.54;
+  torso.add(collar);
+
+  function buildArm(xOff) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(xOff, 0.48, 0);
+
+    // Male: oversized sap-green short sleeve over white full sleeve.
+    const teeSleeve = new THREE.Mesh(teeSleeveGeo, mats.top);
+    teeSleeve.position.y = -0.1;
+    teeSleeve.castShadow = true;
+    shoulder.add(teeSleeve);
+
+    const upper = new THREE.Mesh(upperArmGeo, mats.sleeveInner);
+    upper.position.y = -0.135;
+    upper.castShadow = true;
+    shoulder.add(upper);
+
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.27;
+    const forearm = new THREE.Mesh(forearmGeo, mats.sleeveInner);
+    forearm.position.y = -0.13;
+    forearm.castShadow = true;
+    elbow.add(forearm);
+
+    // Female: full-length white flared bell sleeve widening from elbow to wrist.
+    const flareSleeve = new THREE.Mesh(flareSleeveGeo, mats.top);
+    flareSleeve.position.y = -0.13;
+    flareSleeve.castShadow = true;
+    elbow.add(flareSleeve);
+
+    const hand = new THREE.Mesh(handGeo, mats.skin);
+    hand.position.y = -0.26;
+    elbow.add(hand);
+
+    shoulder.add(elbow);
+    torso.add(shoulder);
+    return { shoulder, elbow, teeSleeve, flareSleeve, upper, forearm };
+  }
+
+  const leftArm = buildArm(-0.26);
+  const rightArm = buildArm(0.26);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 0.54;
+  torso.add(headGroup);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.064, 0.1, 7), mats.skin);
+  neck.position.y = 0.05;
+  headGroup.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 7), mats.skin);
+  head.scale.set(0.96, 1.08, 0.96);
+  head.position.y = 0.21;
+  head.castShadow = true;
+  headGroup.add(head);
+
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 6), mats.hair);
+  hairCap.scale.set(1, 0.84, 1.03);
+  hairCap.position.set(0, 0.26, 0.015);
+  hairCap.castShadow = true;
+  headGroup.add(hairCap);
+
+  // Back hair coverage so both avatars read cleanly from behind.
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.145, 9, 6), mats.hair);
+  hairBack.scale.set(0.96, 0.9, 0.72);
+  hairBack.position.set(0, 0.2, 0.07);
+  headGroup.add(hairBack);
+
+  // Female high ponytail anchored near the upper crown on the back (+Z).
+  const ponytail = new THREE.Group();
+  ponytail.position.set(0, 0.34, 0.12);
+  const hairTie = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.016, 6, 10), mats.accent);
+  hairTie.rotation.x = Math.PI / 2 - 0.3;
+  ponytail.add(hairTie);
+  const tailUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.074, 0.16, 8), mats.hair);
+  tailUpper.position.set(0, -0.05, 0.06);
+  tailUpper.rotation.x = 0.65;
+  tailUpper.castShadow = true;
+  ponytail.add(tailUpper);
+  const tailLower = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.032, 0.28, 8), mats.hair);
+  tailLower.position.set(0, -0.22, 0.12);
+  tailLower.rotation.x = 0.22;
+  tailLower.castShadow = true;
+  ponytail.add(tailLower);
+  headGroup.add(ponytail);
+
+  // Spinning golden stars orbiting above the head for 0.5 s on obstacle hits.
+  const dizzyHalo = new THREE.Group();
+  dizzyHalo.name = 'dizzy-stars';
+  dizzyHalo.position.y = 0.45;
+  dizzyHalo.visible = false;
+  const starGeo = makeStarGeometry();
+  const starMeshes = [];
+  for (let i = 0; i < 4; i++) {
+    const angle = (i * Math.PI * 2) / 4;
+    const star = new THREE.Mesh(starGeo, mats.star);
+    star.position.set(Math.cos(angle) * 0.28, 0, Math.sin(angle) * 0.28);
+    dizzyHalo.add(star);
+    starMeshes.push(star);
+  }
+  headGroup.add(dizzyHalo);
+
+  let gender = 'male';
+  function setGender(next) {
+    gender = next === 'female' ? 'female' : 'male';
+    const pal = PALETTES[gender];
+    mats.skin.color.setHex(pal.skin);
+    mats.hair.color.setHex(pal.hair);
+    mats.top.color.setHex(pal.top);
+    mats.sleeveInner.color.setHex(pal.sleeveInner);
+    mats.accent.color.setHex(pal.accent);
+    mats.bottom.color.setHex(pal.bottom);
+    mats.shoe.color.setHex(pal.shoe);
+
+    const isFemale = gender === 'female';
+    oversizedHem.visible = !isFemale;
+    ponytail.visible = isFemale;
+    // Male: slightly broader oversized tee; Female: fitted white shirt.
+    chest.scale.set(isFemale ? 0.9 : 1.14, 1, isFemale ? 0.9 : 1.12);
+    leftArm.shoulder.position.x = isFemale ? -0.22 : -0.27;
+    rightArm.shoulder.position.x = isFemale ? 0.22 : 0.27;
+
+    for (const arm of [leftArm, rightArm]) {
+      arm.teeSleeve.visible = !isFemale;
+      arm.flareSleeve.visible = isFemale;
+      arm.forearm.visible = !isFemale;
+      // Both have full-length white sleeves: fitted under the male tee, flared at the cuff for female.
+      arm.upper.material = mats.sleeveInner;
+      arm.forearm.material = mats.sleeveInner;
+    }
+    return gender;
+  }
+
+  setGender(initialGender);
+
+  const mix = (a, b, t) => a + (b - a) * t;
+  const pose = {
+    speed: 0,
+    hipX: 0,
+    hipY: 0.8,
+    torsoTilt: 0,
+    torsoYaw: 0,
+    lThigh: 0,
+    rThigh: 0,
+    lShin: 0,
+    rShin: 0,
+    lShPitch: 0,
+    rShPitch: 0,
+    lShRoll: -0.12,
+    rShRoll: 0.12,
+    lElbow: 0.12,
+    rElbow: 0.12,
+    landSquash: 0,
+    wasAirborne: false,
+  };
+
+  function update(state, dt = 1 / 60) {
+    const {
+      x,
+      y,
+      z,
+      yaw,
+      speed,
+      runPhase,
+      flight,
+      ground,
+      rolling,
+      rollBlend,
+      wobbleTimer = 0,
+      starTimer = 0,
+      stunDuration,
+    } = state;
+
+    group.position.set(x, y, z);
+    group.rotation.y = yaw;
+
+    const step = dt > 0 ? Math.min(dt, 0.05) : 0;
+    const damp = (rate) => (step > 0 ? 1 - Math.exp(-rate * step) : 1);
+    const kLimb = damp(18);
+    const kMove = damp(12);
+
+    // Trigger a soft landing cushion squash right as the avatar touches down.
+    const airborne = Boolean(flight);
+    if (pose.wasAirborne && !airborne && !rolling) pose.landSquash = 1;
+    pose.wasAirborne = airborne;
+    pose.landSquash = Math.max(0, pose.landSquash - step * 6.5);
+    pose.speed = mix(pose.speed, Math.min(1, speed), kMove);
+
+    const runS = Math.sin(runPhase);
+    const runC = Math.cos(runPhase);
+    const moveAmt = pose.speed;
+    const wobbleFrac = stunDuration > 0 ? Math.max(0, wobbleTimer / stunDuration) : 0;
+    const starFrac = stunDuration > 0 ? Math.max(0, starTimer / stunDuration) : 0;
+    const stunWobble = wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 6) * 0.16 * wobbleFrac : 0;
+
+    // Base idle / energetic Subway Surfers run stride.
+    let hipX = runS * 0.04 * moveAmt + stunWobble * 0.3;
+    let hipY = 0.8 - pose.landSquash * 0.09 + Math.abs(runS) * 0.055 * moveAmt;
+    let torsoTilt = -0.18 * moveAmt - pose.landSquash * 0.1 + wobbleFrac * 0.26;
+    let torsoYaw = runS * 0.15 * moveAmt + stunWobble;
+    let bodyRoll = 0;
+    let rollShiftY = 0;
+
+    let lThigh = runS * 0.85 * moveAmt;
+    let rThigh = -runS * 0.85 * moveAmt;
+    let lShin = -(Math.max(0, -runC) * 0.95 + 0.08) * moveAmt;
+    let rShin = -(Math.max(0, runC) * 0.95 + 0.08) * moveAmt;
+
+    let lShPitch = -runS * 0.88 * moveAmt;
+    let rShPitch = runS * 0.88 * moveAmt;
+    let lShRoll = -0.12 - wobbleFrac * 0.3;
+    let rShRoll = 0.12 + wobbleFrac * 0.3;
+    let lElbow = (1.15 + Math.max(0, -runS) * 0.35) * moveAmt + 0.12;
+    let rElbow = (1.15 + Math.max(0, runS) * 0.35) * moveAmt + 0.12;
+
+    if (flight) {
+      const airH = Math.max(0, flight.height - ground);
+      const apex = Math.min(1, airH / 0.53);
+      const fall = Math.max(0, Math.min(1, -flight.speed / 6));
+      hipX = 0;
+      hipY = 0.82;
+      if (flight.style === 'tucked') {
+        // Subway Surfers playful spring-hop: both knees tucked, arms thrown up & wide.
+        torsoTilt = -0.1 - fall * 0.14;
+        torsoYaw = 0.1 * apex;
+        lThigh = 1.25 * apex;
+        lShin = -1.65 * apex;
+        rThigh = 0.55 * apex;
+        rShin = -1.35 * apex;
+        lShPitch = 2.35 * apex - fall * 0.6;
+        rShPitch = 2.15 * apex - fall * 0.55;
+        lShRoll = -0.58 * apex;
+        rShRoll = 0.58 * apex;
+        lElbow = 0.7 * apex;
+        rElbow = 0.8 * apex;
+      } else {
+        // Temple Run stretched hurdle stride: lead knee high, trail leg back, opposite arm driving up.
+        torsoTilt = -0.22 - fall * 0.12;
+        torsoYaw = -0.14 * apex;
+        lThigh = 1.15 * apex;
+        lShin = -0.95 * apex;
+        rThigh = -0.72 * apex;
+        rShin = -0.85 * apex;
+        lShPitch = -0.75 * apex;
+        rShPitch = 1.85 * apex - fall * 0.5;
+        lShRoll = -0.35 * apex;
+        rShRoll = 0.35 * apex;
+        lElbow = 0.8 * apex;
+        rElbow = 0.5 * apex;
+      }
+    }
+
+    if (rollBlend > 0.01) {
+      // Subway Surfers 360-degree forward tucked parkour roll around hip-centered pivot.
+      const p = rolling ? Math.max(0, Math.min(1, rolling.progress)) : 1;
+      const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      bodyRoll = -eased * Math.PI * 2 * rollBlend;
+      rollShiftY = -0.18 * rollBlend;
+      hipX = mix(hipX, 0, rollBlend);
+      hipY = mix(hipY, 0.44, rollBlend);
+      torsoTilt = mix(torsoTilt, -0.35, rollBlend);
+      torsoYaw = mix(torsoYaw, 0, rollBlend);
+      lThigh = mix(lThigh, 1.65, rollBlend);
+      rThigh = mix(rThigh, 1.55, rollBlend);
+      lShin = mix(lShin, -2.15, rollBlend);
+      rShin = mix(rShin, -2.1, rollBlend);
+      const dive = Math.sin(p * Math.PI);
+      lShPitch = mix(lShPitch, 1.45 + dive * 0.25, rollBlend);
+      rShPitch = mix(rShPitch, 1.45 + dive * 0.25, rollBlend);
+      lShRoll = mix(lShRoll, -0.22, rollBlend);
+      rShRoll = mix(rShRoll, 0.22, rollBlend);
+      lElbow = mix(lElbow, 1.1 + dive * 0.3, rollBlend);
+      rElbow = mix(rElbow, 1.1 + dive * 0.3, rollBlend);
+    }
+
+    // Smoothly damp every joint toward its target pose so run, jump, landing, and roll blend like Subway Surfers.
+    pose.hipX = mix(pose.hipX, hipX, kLimb);
+    pose.hipY = mix(pose.hipY, hipY, kLimb);
+    pose.torsoTilt = mix(pose.torsoTilt, torsoTilt, kLimb);
+    pose.torsoYaw = mix(pose.torsoYaw, torsoYaw, kLimb);
+    pose.lThigh = mix(pose.lThigh, lThigh, kLimb);
+    pose.rThigh = mix(pose.rThigh, rThigh, kLimb);
+    pose.lShin = mix(pose.lShin, lShin, kLimb);
+    pose.rShin = mix(pose.rShin, rShin, kLimb);
+    pose.lShPitch = mix(pose.lShPitch, lShPitch, kLimb);
+    pose.rShPitch = mix(pose.rShPitch, rShPitch, kLimb);
+    pose.lShRoll = mix(pose.lShRoll, lShRoll, kLimb);
+    pose.rShRoll = mix(pose.rShRoll, rShRoll, kLimb);
+    pose.lElbow = mix(pose.lElbow, lElbow, kLimb);
+    pose.rElbow = mix(pose.rElbow, rElbow, kLimb);
+
+    pivot.position.set(pose.hipX, pose.hipY, 0);
+    pivot.rotation.set(bodyRoll, pose.torsoYaw * 0.35, 0);
+    body.position.y = rollShiftY;
+
+    torso.rotation.set(pose.torsoTilt, pose.torsoYaw * 0.65, stunWobble * 0.45);
+    leftLeg.hip.rotation.x = pose.lThigh;
+    leftLeg.knee.rotation.x = pose.lShin;
+    rightLeg.hip.rotation.x = pose.rThigh;
+    rightLeg.knee.rotation.x = pose.rShin;
+
+    leftArm.shoulder.rotation.set(pose.lShPitch, 0, pose.lShRoll);
+    leftArm.elbow.rotation.x = pose.lElbow;
+    rightArm.shoulder.rotation.set(pose.rShPitch, 0, pose.rShRoll);
+    rightArm.elbow.rotation.x = pose.rElbow;
+
+    if (ponytail.visible) {
+      ponytail.rotation.x = 0.16 + Math.abs(runS) * 0.26 * moveAmt;
+      ponytail.rotation.z = -runS * 0.14 * moveAmt;
+    }
+
+    // 0.5 s spinning dizzy stars halo right above the head (head hits only).
+    dizzyHalo.visible = starFrac > 0;
+    if (dizzyHalo.visible) {
+      const progress = 1 - starFrac;
+      dizzyHalo.rotation.y = progress * Math.PI * 5.5;
+      const scale = progress > 0.75 ? (1 - progress) / 0.25 : 1;
+      for (let i = 0; i < starMeshes.length; i++) {
+        const star = starMeshes[i];
+        star.position.y = Math.sin(progress * Math.PI * 8 + i * 1.5) * 0.035;
+        star.rotation.y = -dizzyHalo.rotation.y;
+        star.rotation.z = progress * Math.PI * 4 + i;
+        star.scale.setScalar(Math.max(0.01, scale));
+      }
+    }
+  }
+
+  return {
+    group,
+    dizzyHalo,
+    get gender() { return gender; },
+    setGender,
+    update,
+  };
+}

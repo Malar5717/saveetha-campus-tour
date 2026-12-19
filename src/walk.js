@@ -1,6 +1,6 @@
 import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight } from './site.js';
 import * as THREE from 'three';
-import { move } from './collision.js';
+import { moveAndDetect, hasOverhead, cameraClearDistance, surfaceHeightAt } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 
 const KEYS = {
@@ -10,8 +10,19 @@ const KEYS = {
   KeyD: 'r', ArrowRight: 'r',
 };
 
-const GRAVITY=9.81;
-const TAKEOFF=Math.sqrt(2*GRAVITY*.53);
+const GRAVITY = 9.81;
+const TAKEOFF = Math.sqrt(2 * GRAVITY * 0.53);
+const FAST_FALL_SPEED = -9.5;
+
+export const STANDING_HEIGHT = 1.72;
+export const ROLL_HEIGHT = 0.88;
+export const ROLL_EYE = 0.72;
+export const ROLL_DURATION = 0.62;
+export const STUN_DURATION = 0.5;
+export const HIT_PAUSE_DURATION = 0.14;
+export const JUMP_TUCK_CLEARANCE = 0.35;
+export const THIRD_PERSON_DIST = 3.4;
+export const THIRD_PERSON_HEIGHT = 2.15;
 
 export function floorAt(x, z, upper = false) {
   const {u,v} = worldToBlock(x,z);
@@ -28,7 +39,16 @@ export function floorAt(x, z, upper = false) {
 }
 
 export class WalkControls {
-  constructor(camera, dom, world, { stick, knob, eye = 1.65, radius = 0.35 }) {
+  constructor(camera, dom, world, {
+    stick,
+    knob,
+    eye = 1.65,
+    radius = 0.35,
+    avatar = null,
+    onViewChange = null,
+    onDizzy = null,
+    random = Math.random,
+  }) {
     this.camera = camera;
     this.dom = dom;
     this.world = world;
@@ -36,6 +56,10 @@ export class WalkControls {
     this.knob = knob;
     this.eye = eye;
     this.radius = radius;
+    this.avatar = avatar;
+    this.onViewChange = onViewChange;
+    this.onDizzy = onDizzy;
+    this.random = random;
     this.enabled = false;
     this.yaw = 0;
     this.pitch = 0;
@@ -46,18 +70,43 @@ export class WalkControls {
     this.look = { id: null, x: 0, y: 0 };
     this.drag = false;
     this.bob = 0;
+    this.runPhase = 0;
+    this.lastMoveSpeed = 0;
     this.room = null;
     this.flight = null;
+    this.rolling = null;
+    this.rollBlend = 0;
+    this.queuedRoll = false;
+    this.thirdPerson = false;
+    this.camDist = THIRD_PERSON_DIST;
+    this.camY = null;
+    this.wobbleTimer = 0;
+    this.starTimer = 0;
+    this.hitPauseTimer = 0;
+    this.stunCooldown = 0;
     this.bind();
   }
 
   bind() {
     window.addEventListener('keydown', (e) => {
       if (!this.enabled) return;
+      const inField = Boolean(e.target.closest?.('button,select,input,textarea,[contenteditable]'));
       if (e.code === 'Space') {
-        if (e.target.closest?.('button,select,input,textarea,[contenteditable]') || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (inField || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
         if (!e.repeat) this.jump();
+        return;
+      }
+      if (e.code === 'KeyC' || e.code === 'ControlLeft' || e.code === 'ControlRight') {
+        if (inField || e.altKey || e.metaKey) return;
+        e.preventDefault();
+        if (!e.repeat) this.roll();
+        return;
+      }
+      if (e.code === 'KeyV') {
+        if (inField || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        if (!e.repeat) this.toggleThirdPerson();
         return;
       }
       if (KEYS[e.code]) {
@@ -161,28 +210,80 @@ export class WalkControls {
     this.pos.x = this.camera.position.x;
     this.pos.z = this.camera.position.z;
     this.flight = null;
+    this.rolling = null;
+    this.rollBlend = 0;
+    this.queuedRoll = false;
+    this.camDist = THIRD_PERSON_DIST;
+    this.camY = null;
+    this.wobbleTimer = 0;
+    this.starTimer = 0;
+    this.hitPauseTimer = 0;
+    this.stunCooldown = 0;
     this.ground = this.camera.position.y - this.eye;
-    const {u,v} = worldToBlock(this.pos.x,this.pos.z);
-    this.upperGallery = inUpperGallery(u,v) && Math.abs(this.ground-GALLERY_FLOOR)<0.1;
+    const { u, v } = worldToBlock(this.pos.x, this.pos.z);
+    this.upperGallery = inUpperGallery(u, v) && Math.abs(this.ground - GALLERY_FLOOR) < 0.1;
     this.enabled = true;
+    if (this.avatar) this.avatar.group.visible = this.thirdPerson;
+    this.onDizzy?.(0, this.thirdPerson);
   }
 
   jump() {
     if (!this.enabled || this.flight) return false;
-    this.flight = {height:this.ground, speed:TAKEOFF};
+    if (this.rolling && hasOverhead(this.pos, this.radius, this.world, this.ground + ROLL_HEIGHT, this.ground + STANDING_HEIGHT)) {
+      return false;
+    }
+    this.rolling = null;
+    this.queuedRoll = false;
+    const style = this.random() < 0.5 ? 'tucked' : 'hurdle';
+    this.flight = { height: this.ground, speed: TAKEOFF, style };
     return true;
+  }
+
+  roll() {
+    if (!this.enabled) return false;
+    if (this.flight) {
+      this.flight.speed = Math.min(this.flight.speed, FAST_FALL_SPEED);
+      this.queuedRoll = true;
+      return true;
+    }
+    if (this.rolling) return false;
+    this.rolling = { remaining: ROLL_DURATION, duration: ROLL_DURATION, progress: 0 };
+    return true;
+  }
+
+  setThirdPerson(on) {
+    this.thirdPerson = Boolean(on);
+    if (this.avatar) this.avatar.group.visible = this.enabled && this.thirdPerson;
+    this.onViewChange?.(this.thirdPerson);
+    this.onDizzy?.(this.starTimer, this.thirdPerson);
+    return this.thirdPerson;
+  }
+
+  toggleThirdPerson() {
+    return this.setThirdPerson(!this.thirdPerson);
   }
 
   disable() {
     this.enabled = false;
     this.flight = null;
+    this.rolling = null;
+    this.rollBlend = 0;
+    this.queuedRoll = false;
+    this.camDist = THIRD_PERSON_DIST;
+    this.camY = null;
+    this.wobbleTimer = 0;
+    this.starTimer = 0;
+    this.hitPauseTimer = 0;
+    this.stunCooldown = 0;
     this.run = false;
     this.held.clear();
     this.drag = false;
-    Object.assign(this.joy, {id:null,x:0,y:0});
+    Object.assign(this.joy, { id: null, x: 0, y: 0 });
     this.look.id = null;
     this.stick.classList.remove('on');
-    const doc=this.dom?.ownerDocument;
+    if (this.avatar) this.avatar.group.visible = false;
+    this.onDizzy?.(0, false);
+    const doc = this.dom?.ownerDocument;
     if (doc && doc.pointerLockElement === this.dom) doc.exitPointerLock();
   }
 
@@ -190,34 +291,130 @@ export class WalkControls {
     if (!this.enabled) return;
     let f = (this.held.has('f') ? 1 : 0) - (this.held.has('b') ? 1 : 0) - this.joy.y;
     let s = (this.held.has('r') ? 1 : 0) - (this.held.has('l') ? 1 : 0) + this.joy.x;
+    // A 360-degree parkour roll carries forward momentum even when triggered from a standstill.
+    if (this.rolling && Math.hypot(f, s) < 0.1) f = 0.85;
     const mag = Math.hypot(f, s);
     if (mag > 1) {
       f /= mag;
       s /= mag;
     }
-    const speed = this.run || Math.hypot(this.joy.x, this.joy.y) > 0.95 ? 6.5 : 3.2;
+    const speed = this.run || this.rolling || Math.hypot(this.joy.x, this.joy.y) > 0.95 ? 6.5 : 3.2;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
-    const dx = (-sin * f + cos * s) * speed * dt;
-    const dz = (-cos * f - sin * s) * speed * dt;
+    // Brief micro-pause right after colliding with an obstacle before continuing forward.
+    const paused = this.hitPauseTimer > 0;
+    const dx = paused ? 0 : (-sin * f + cos * s) * speed * dt;
+    const dz = paused ? 0 : (-cos * f - sin * s) * speed * dt;
+    const feetBefore = this.flight ? this.flight.height : this.ground;
+    // Airborne knee-tuck adds clearance so a jump clears benches and dustbins (<= 0.88 m).
+    const airLift = this.flight && (feetBefore - this.ground) > 0.18 ? JUMP_TUCK_CLEARANCE : 0;
+    const headHeight = STANDING_HEIGHT + (ROLL_HEIGHT - STANDING_HEIGHT) * (this.rolling ? 1 : this.rollBlend);
+    const span = { minY: feetBefore + airLift, maxY: feetBefore + headHeight };
     if (dx || dz) {
-      move(this.pos, dx, dz, this.radius, this.world);
-      this.bob += Math.hypot(dx, dz) * 2.2;
+      const prevX = this.pos.x;
+      const prevZ = this.pos.z;
+      const { hit, headHit } = moveAndDetect(this.pos, dx, dz, this.radius, this.world, 0.25, span);
+      const intended = Math.hypot(dx, dz);
+      const actual = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
+      if (hit && intended > 1e-4 && actual < intended * 0.75 && this.stunCooldown <= 0) {
+        this.wobbleTimer = STUN_DURATION;
+        if (headHit) this.starTimer = STUN_DURATION;
+        this.hitPauseTimer = HIT_PAUSE_DURATION;
+        this.stunCooldown = STUN_DURATION + 0.35;
+      }
+      this.bob += intended * 2.2;
+      this.runPhase += intended * (speed > 4 ? 2.6 : 3.2);
+      this.lastMoveSpeed = Math.min(1, Math.hypot(f, s) * (speed > 4 ? 1 : 0.6));
+    } else {
+      this.lastMoveSpeed = 0;
+    }
+    if (dt > 0) {
+      if (this.wobbleTimer > 0) this.wobbleTimer = Math.max(0, this.wobbleTimer - dt);
+      if (this.starTimer > 0) this.starTimer = Math.max(0, this.starTimer - dt);
+      if (this.hitPauseTimer > 0) this.hitPauseTimer = Math.max(0, this.hitPauseTimer - dt);
+      if (this.stunCooldown > 0) this.stunCooldown = Math.max(0, this.stunCooldown - dt);
     }
     const bobY = Math.sin(this.bob) * 0.035 * Math.min(1, Math.hypot(f, s));
-    const {x,z} = this.pos;
-    const {u,v} = worldToBlock(x,z);
+    const { x, z } = this.pos;
+    const { u, v } = worldToBlock(x, z);
     this.room = interiorAt(u, v);
-    const rise = floorAt(x, z, this.upperGallery);
+    const prevGround = this.ground;
+    const baseRise = floorAt(x, z, this.upperGallery);
+    const surfaceCap = this.flight
+      ? Math.max(this.flight.height, feetBefore) + 0.14
+      : prevGround + 0.08;
+    const rise = Math.max(baseRise, surfaceHeightAt(this.pos, 0.12, this.world, surfaceCap));
+    // Stepping off an elevated bench or tabletop lets gravity drop the walker smoothly.
+    if (!this.flight && dt > 0 && prevGround - rise > 0.08) {
+      this.flight = { height: prevGround, speed: 0, style: 'tucked' };
+    }
     // Use world height so floor changes do not lift the player in midair.
     this.ground = rise;
     if (this.flight && dt > 0) {
-      const f = this.flight;
-      f.height += (f.speed - .5 * GRAVITY * dt) * dt;
-      f.speed -= GRAVITY * dt;
-      if (f.height <= rise) this.flight = null;
+      const fl = this.flight;
+      fl.height += (fl.speed - 0.5 * GRAVITY * dt) * dt;
+      fl.speed -= GRAVITY * dt;
+      if (fl.height <= rise) {
+        this.flight = null;
+        if (this.queuedRoll) {
+          this.queuedRoll = false;
+          this.rolling = { remaining: ROLL_DURATION, duration: ROLL_DURATION, progress: 0 };
+        }
+      }
     }
-    this.camera.position.set(x, this.eye + (this.flight?.height ?? rise + bobY), z);
-    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    if (this.rolling && dt > 0) {
+      this.rolling.remaining = Math.max(0, this.rolling.remaining - dt);
+      this.rolling.progress = Math.min(1, 1 - this.rolling.remaining / this.rolling.duration);
+      if (this.rolling.remaining <= 0) {
+        const blocked = hasOverhead(this.pos, this.radius, this.world, rise + ROLL_HEIGHT, rise + STANDING_HEIGHT);
+        if (!blocked) this.rolling = null;
+      }
+    }
+    const targetRoll = this.rolling ? 1 : 0;
+    this.rollBlend = dt > 0 ? this.rollBlend + (targetRoll - this.rollBlend) * (1 - Math.exp(-16 * dt)) : targetRoll;
+
+    const currentFeet = this.flight?.height ?? rise;
+    if (this.thirdPerson) {
+      const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + THIRD_PERSON_HEIGHT + 0.3 };
+      const targetDist = cameraClearDistance(this.pos, sin, cos, THIRD_PERSON_DIST, 0.3, this.world, camSpan);
+      // Pull in immediately before walls so the camera never clips, and ease smoothly back out when clear.
+      const distRate = targetDist < this.camDist ? 24 : 8;
+      this.camDist = dt > 0 ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-distRate * dt)) : targetDist;
+      const targetCamY = Math.max(rise + 0.55, currentFeet + THIRD_PERSON_HEIGHT - this.rollBlend * 0.42 - Math.sin(this.pitch) * this.camDist * 0.45);
+      this.camY = this.camY === null || dt <= 0
+        ? targetCamY
+        : this.camY + (targetCamY - this.camY) * (1 - Math.exp(-12 * dt));
+      this.camera.position.set(x + sin * this.camDist, this.camY, z + cos * this.camDist);
+      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - 0.14 + this.rollBlend * 0.04, -1.2, 1.15), this.yaw, 0, 'YXZ');
+    } else {
+      this.camY = null;
+      const eyeH = this.eye + (ROLL_EYE - this.eye) * this.rollBlend;
+      const wobbleFrac = this.wobbleTimer / STUN_DURATION;
+      const headRoll = wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 5) * 0.045 * wobbleFrac : 0;
+      this.camera.position.set(x, eyeH + (this.flight?.height ?? rise + bobY * (1 - this.rollBlend)), z);
+      this.camera.rotation.set(this.pitch, this.yaw, headRoll, 'YXZ');
+    }
+
+    if (this.avatar) {
+      this.avatar.group.visible = this.thirdPerson;
+      if (this.thirdPerson) {
+        this.avatar.update({
+          x,
+          y: currentFeet,
+          z,
+          yaw: this.yaw,
+          speed: this.lastMoveSpeed,
+          runPhase: this.runPhase,
+          flight: this.flight,
+          ground: rise,
+          rolling: this.rolling,
+          rollBlend: this.rollBlend,
+          wobbleTimer: this.wobbleTimer,
+          starTimer: this.starTimer,
+          stunDuration: STUN_DURATION,
+        }, dt);
+      }
+    }
+    this.onDizzy?.(this.starTimer, this.thirdPerson);
   }
 }

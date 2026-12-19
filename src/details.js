@@ -300,7 +300,7 @@ export function campusFurniture(scene, obbs) {
       cylinder(b.x + k, 0.75, b.z, 0.235, 0.05, '#d9d6cc');
     }
     piece(b.x, 0.45, b.z, 0.98, 0.05, 0.08, '#555b58');
-    obbs.push({ x: b.x, z: b.z, hu: 0.55, hv: 0.3, ux: 1, uz: 0 });
+    obbs.push({ x: b.x, z: b.z, hu: 0.55, hv: 0.3, ux: 1, uz: 0, maxY: 0.78 });
   }
 
   // Lamp posts along the palm walk from the bus rows to the entrance.

@@ -115,25 +115,150 @@ export function pushOutOfArc(p, radius, a) {
   return true;
 }
 
-export function resolve(p, radius, world) {
+const HEAD_ZONE_HEIGHT = 0.35;
+
+function overlapsHeight(collider, span) {
+  if (!span) return true;
+  if (collider.maxY !== undefined && span.minY >= collider.maxY) return false;
+  if (collider.minY !== undefined && span.maxY <= collider.minY) return false;
+  return true;
+}
+
+function overlapsHead(collider, span) {
+  if (!span) return true;
+  const headMinY = Math.max(span.minY, span.maxY - HEAD_ZONE_HEIGHT);
+  if (collider.maxY !== undefined && headMinY >= collider.maxY) return false;
+  if (collider.minY !== undefined && span.maxY <= collider.minY) return false;
+  return true;
+}
+
+export function resolveImpact(p, radius, world, span) {
+  let anyHit = false;
+  let headHit = false;
   for (let pass = 0; pass < 3; pass++) {
     let hit = false;
-    for (const c of world.circles) hit = pushOutOfCircle(p, radius, c) || hit;
-    for (const b of world.boxes) hit = pushOutOfBox(p, radius, b) || hit;
-    for (const o of world.obbs || []) hit = pushOutOfObb(p, radius, o) || hit;
-    for (const a of world.arcs || []) hit = pushOutOfArc(p, radius, a) || hit;
-    if (world.bound) hit = keepInside(p, radius, world.bound) || hit;
-    if (!hit) break;
+    for (const c of world.circles) {
+      if (overlapsHeight(c, span) && pushOutOfCircle(p, radius, c)) {
+        hit = true;
+        if (overlapsHead(c, span)) headHit = true;
+      }
+    }
+    for (const b of world.boxes) {
+      if (overlapsHeight(b, span) && pushOutOfBox(p, radius, b)) {
+        hit = true;
+        if (overlapsHead(b, span)) headHit = true;
+      }
+    }
+    for (const o of world.obbs || []) {
+      if (overlapsHeight(o, span) && pushOutOfObb(p, radius, o)) {
+        hit = true;
+        if (overlapsHead(o, span)) headHit = true;
+      }
+    }
+    for (const a of world.arcs || []) {
+      if (overlapsHeight(a, span) && pushOutOfArc(p, radius, a)) {
+        hit = true;
+        if (overlapsHead(a, span)) headHit = true;
+      }
+    }
+    if (world.bound && keepInside(p, radius, world.bound)) {
+      hit = true;
+    }
+    if (hit) anyHit = true;
+    else break;
   }
+  return { hit: anyHit, headHit };
+}
+
+export function resolveHit(p, radius, world, span) {
+  return resolveImpact(p, radius, world, span).hit;
+}
+
+export function resolve(p, radius, world, span) {
+  resolveImpact(p, radius, world, span);
   return p;
 }
 
-export function move(p, dx, dz, radius, world, maxStep = 0.25) {
+export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / maxStep));
+  let hit = false;
+  let headHit = false;
   for (let i = 0; i < steps; i++) {
     p.x += dx / steps;
     p.z += dz / steps;
-    resolve(p, radius, world);
+    const impact = resolveImpact(p, radius, world, span);
+    if (impact.hit) hit = true;
+    if (impact.headHit) headHit = true;
   }
+  return { hit, headHit };
+}
+
+export function move(p, dx, dz, radius, world, maxStep = 0.25, span) {
+  moveAndDetect(p, dx, dz, radius, world, maxStep, span);
   return p;
+}
+
+// Returns true when an elevated collider overlaps [minY, maxY] above (p.x, p.z),
+// so a rolling walker stays crouched until clear of overhead beams.
+export function hasOverhead(p, radius, world, minY, maxY) {
+  const probe = { x: p.x, z: p.z };
+  const span = { minY, maxY };
+  for (const c of world.circles) {
+    if (c.minY !== undefined && overlapsHeight(c, span) && pushOutOfCircle({ ...probe }, radius, c)) return true;
+  }
+  for (const b of world.boxes) {
+    if (b.minY !== undefined && overlapsHeight(b, span) && pushOutOfBox({ ...probe }, radius, b)) return true;
+  }
+  for (const o of world.obbs || []) {
+    if (o.minY !== undefined && overlapsHeight(o, span) && pushOutOfObb({ ...probe }, radius, o)) return true;
+  }
+  for (const a of world.arcs || []) {
+    if (a.minY !== undefined && overlapsHeight(a, span) && pushOutOfArc({ ...probe }, radius, a)) return true;
+  }
+  return false;
+}
+
+// Returns the highest walkable surface (seat, bench, tabletop) beneath (p.x, p.z)
+// whose top is at or below maxHeight, so a walker can jump onto seats and tables.
+export function surfaceHeightAt(p, radius, world, maxHeight) {
+  let top = 0;
+  for (const b of world.boxes || []) {
+    if (!b.surface || b.maxY === undefined || b.maxY > maxHeight || b.maxY <= top) continue;
+    if (p.x >= b.minX - radius && p.x <= b.maxX + radius && p.z >= b.minZ - radius && p.z <= b.maxZ + radius) {
+      top = b.maxY;
+    }
+  }
+  for (const o of world.obbs || []) {
+    if (!o.surface || o.maxY === undefined || o.maxY > maxHeight || o.maxY <= top) continue;
+    const dx = p.x - o.x;
+    const dz = p.z - o.z;
+    const lu = dx * o.ux + dz * o.uz;
+    const lv = -dx * o.uz + dz * o.ux;
+    if (Math.abs(lu) <= o.hu + radius && Math.abs(lv) <= o.hv + radius) {
+      top = o.maxY;
+    }
+  }
+  for (const c of world.circles || []) {
+    if (!c.surface || c.maxY === undefined || c.maxY > maxHeight || c.maxY <= top) continue;
+    if (Math.hypot(p.x - c.x, p.z - c.z) <= c.r + radius) {
+      top = c.maxY;
+    }
+  }
+  return top;
+}
+
+// Steps along a horizontal ray behind the walker and returns the furthest
+// unobstructed distance so a 3rd-person camera pulls in before walls.
+export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, span, step = 0.2) {
+  const probe = { x: origin.x, z: origin.z };
+  const steps = Math.max(1, Math.ceil(maxDist / step));
+  let clear = 0;
+  for (let i = 1; i <= steps; i++) {
+    const d = (maxDist * i) / steps;
+    probe.x = origin.x + dirX * d;
+    probe.z = origin.z + dirZ * d;
+    if (resolveHit(probe, radius, world, span)) break;
+    clear = d;
+  }
+  return Math.max(0.45, clear);
 }
