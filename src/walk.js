@@ -1,6 +1,6 @@
 import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight } from './site.js';
 import * as THREE from 'three';
-import { moveAndDetect, hasOverhead, cameraClearDistance, surfaceHeightAt } from './collision.js';
+import { moveAndDetect, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 
 const KEYS = {
@@ -10,9 +10,12 @@ const KEYS = {
   KeyD: 'r', ArrowRight: 'r',
 };
 
-const GRAVITY = 9.81;
-const TAKEOFF = Math.sqrt(2 * GRAVITY * 0.53);
-const FAST_FALL_SPEED = -9.5;
+const GRAVITY = 11.5;
+export const JUMP_APEX = 0.65;
+export const HIP_HEIGHT = 0.8;
+const TAKEOFF = Math.sqrt(2 * GRAVITY * JUMP_APEX);
+const FAST_FALL_SPEED = -10.5;
+const JUMP_LAND_REACH = 0.155;
 
 export const STANDING_HEIGHT = 1.72;
 export const ROLL_HEIGHT = 0.88;
@@ -235,7 +238,7 @@ export class WalkControls {
     this.rolling = null;
     this.queuedRoll = false;
     const style = this.random() < 0.5 ? 'tucked' : 'hurdle';
-    this.flight = { height: this.ground, speed: TAKEOFF, style };
+    this.flight = { height: this.ground, takeoffY: this.ground, speed: TAKEOFF, style, jumped: true };
     return true;
   }
 
@@ -306,8 +309,9 @@ export class WalkControls {
     const dx = paused ? 0 : (-sin * f + cos * s) * speed * dt;
     const dz = paused ? 0 : (-cos * f - sin * s) * speed * dt;
     const feetBefore = this.flight ? this.flight.height : this.ground;
-    // Airborne knee-tuck adds clearance so a jump clears benches and dustbins (<= 0.88 m).
-    const airLift = this.flight && (feetBefore - this.ground) > 0.18 ? JUMP_TUCK_CLEARANCE : 0;
+    // Airborne knee-tuck adds clearance relative to takeoff height so crossing a seat
+    // mid-jump never cancels clearance (hurdles up to ~1.0 m, including low dividers).
+    const airLift = this.flight?.jumped && (feetBefore - this.flight.takeoffY) > 0.16 ? JUMP_TUCK_CLEARANCE : 0;
     const headHeight = STANDING_HEIGHT + (ROLL_HEIGHT - STANDING_HEIGHT) * (this.rolling ? 1 : this.rollBlend);
     const span = { minY: feetBefore + airLift, maxY: feetBefore + headHeight };
     if (dx || dz) {
@@ -341,19 +345,34 @@ export class WalkControls {
     const prevGround = this.ground;
     const baseRise = floorAt(x, z, this.upperGallery);
     const surfaceCap = this.flight
-      ? Math.max(this.flight.height, feetBefore) + 0.14
+      ? Math.max(this.flight.height, feetBefore) + (this.flight.jumped ? JUMP_LAND_REACH : 0.08)
       : prevGround + 0.08;
     const rise = Math.max(baseRise, surfaceHeightAt(this.pos, 0.12, this.world, surfaceCap));
     // Stepping off an elevated bench or tabletop lets gravity drop the walker smoothly.
     if (!this.flight && dt > 0 && prevGround - rise > 0.08) {
-      this.flight = { height: prevGround, speed: 0, style: 'tucked' };
+      this.flight = { height: prevGround, takeoffY: prevGround, speed: 0, style: 'tucked', jumped: false };
     }
     // Use world height so floor changes do not lift the player in midair.
     this.ground = rise;
     if (this.flight && dt > 0) {
       const fl = this.flight;
-      fl.height += (fl.speed - 0.5 * GRAVITY * dt) * dt;
-      fl.speed -= GRAVITY * dt;
+      let nextHeight = fl.height + (fl.speed - 0.5 * GRAVITY * dt) * dt;
+      let nextSpeed = fl.speed - GRAVITY * dt;
+      // Stop upward motion if the walker's head meets an overhead collider.
+      if (fl.speed > 0 && nextHeight > fl.height) {
+        const ceiling = ceilingHeightAt(this.pos, this.radius, this.world, fl.height + STANDING_HEIGHT, nextHeight + STANDING_HEIGHT);
+        if (ceiling < nextHeight + STANDING_HEIGHT) {
+          nextHeight = Math.max(fl.height, ceiling - STANDING_HEIGHT);
+          nextSpeed = Math.min(0, nextSpeed);
+          if (this.stunCooldown <= 0) {
+            this.wobbleTimer = STUN_DURATION;
+            this.starTimer = STUN_DURATION;
+            this.stunCooldown = STUN_DURATION + 0.35;
+          }
+        }
+      }
+      fl.height = nextHeight;
+      fl.speed = nextSpeed;
       if (fl.height <= rise) {
         this.flight = null;
         if (this.queuedRoll) {

@@ -108,7 +108,9 @@ export function buildFoodCourts(scene, tex) {
       for(const {x,z} of treeSeats) {
         const p=world(x,z);
         trees.push({...p,s:.85+.12*Math.sin(x+z)});
-        circles.push({...p,r:2.08,maxY:.55});
+        // Outer bench ring is standable; inner raised tree pit is jump-overable, not standable.
+        circles.push({...p,r:2.08,maxY:.575,surface:true});
+        circles.push({...p,r:1.53,maxY:.81});
       }
       obstacle(0,-17.1,22,3.6);
       // Narrow tables along the shed side, clear of both central aisles.
@@ -588,8 +590,8 @@ export function buildFoodCourts(scene, tex) {
       for(const x of [-5,0,5]) for(const z of [-3,3]) {
         cyl('wood',.7,.1,x,.8,z);cyl('steel',.07,.75,x,.4,z);
         for(const dx of [-1.25,1.25]) {cyl(x===0?'blue':x<0?'red':'yellow',.47,.68,x+dx,.34,z);cyl('dark',.48,.06,x+dx,.7,z);}
-        obstacle(x,z,1.4,1.4,{maxY:.85,surface:true});
-        for(const dx of [-1.25,1.25]) obstacle(x+dx,z,.94,.94,{maxY:.73,surface:true});
+        circles.push({...world(x,z),r:.7,maxY:.85,surface:true});
+        for(const dx of [-1.25,1.25]) circles.push({...world(x+dx,z),r:.48,maxY:.73,surface:true});
       }
       stall(0,6,6,2);
     } else {

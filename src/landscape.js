@@ -365,7 +365,7 @@ function parkCars(scene, parked, r, meshes, { y = 0, jitter = 0 }) {
     for (const m of meshes) m.setMatrixAt(i, m4);
     meshes[0].setColorAt(i, col.set(palette[Math.floor(r() * palette.length)]));
     const { hu = 0.95, hv = 2.2 } = s;
-    boxes.push({ minX: s.x - hu, maxX: s.x + hu, minZ: s.z - hv, maxZ: s.z + hv });
+    boxes.push({ minX: s.x - hu, maxX: s.x + hu, minZ: s.z - hv, maxZ: s.z + hv, maxY: 1.55, noHeadHit: true });
   });
   for (const m of meshes) {
     m.castShadow = !m.material.transparent;
@@ -397,7 +397,7 @@ function entranceLights(scene, obbs) {
   scene.add(mesh(mergeGeometries(lenses), new THREE.MeshStandardMaterial({color:'#dedfd7',roughness:.48}),{name:'lamp-lenses'}));
 }
 
-function addPond(scene, tex, obbs) {
+function addPond(scene, tex, obbs, polygons) {
   const outline = new THREE.Shape(BANK.map(([x,z]) => new THREE.Vector2(x,-z)));
   const plane = new THREE.ShapeGeometry(outline).rotateX(-Math.PI/2);
   worldUV(plane, 13);
@@ -416,8 +416,10 @@ function addPond(scene, tex, obbs) {
     const cx = (x+xx)/2, cz = (z+zz)/2;
     const angle = Math.atan2(zz-z,xx-x);
     edges.push(new THREE.BoxGeometry(length+.22,.32,.65).rotateY(-angle).translate(cx,.08,cz));
-    obbs.push({ x:cx,z:cz,hu:length/2+.12,hv:.33,ux:Math.cos(angle),uz:Math.sin(angle) });
+    // Concrete pond bank (0.24 m tall, 0.65 m wide) is jumpable and walkable; water inside stays blocked.
+    obbs.push({ x:cx,z:cz,hu:length/2+.12,hv:.33,ux:Math.cos(angle),uz:Math.sin(angle),maxY:.24,surface:true });
   });
+  polygons.push({ points: BANK, inset: 0.33, noHeadHit: true });
   scene.add(mesh(mergeGeometries(edges),concreteMaterial(tex,'#ab9e83'),{name:'pond-bank'}));
 }
 
@@ -437,12 +439,13 @@ export function buildLandscape(scene, tex, q) {
   const kerbCount = roadMeshes(scene, tex);
   const carBoxes = parking(scene, tex);
   const obbs = buildContext(scene, tex);
-  addPond(scene,tex,obbs);
+  const polygons = [];
+  addPond(scene,tex,obbs,polygons);
   entranceLights(scene,obbs);
   campusDetails(scene,obbs,tex);
   buildBenchPath(scene,obbs);
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 
-  return { colliders: { boxes: carBoxes, obbs }, kerbCount, furniture };
+  return { colliders: { boxes: carBoxes, obbs, polygons }, kerbCount, furniture };
 }
