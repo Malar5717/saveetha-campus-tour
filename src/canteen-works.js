@@ -6,11 +6,13 @@ import { rng } from './rng.js';
 // local metres: x along the shop row, z from the counters toward the college.
 // The college's west face stands at x -19 from z 29 and Tree Canteen begins near z 30.
 // All sizes are estimates read from handheld video.
-export const GATE = { x: -17.6, z: 7.5, w: 4.2, h: 1.9, spike: .45 };
+// The gate line runs from Cassandra (x -15.1) west to the shed corner: a narrow bar
+// gate for people, the sliding leaf, then a tall fixed bar panel.
+export const GATE = { x: -18.4, z: 7.5, w: 4.2, h: 1.9, spike: .45 };
 // The yard steps around the back of Cassandra at x -15.3 up to z 11.
 export const YARD = { x0: -45, x1: -8, z0: -2, z1: 30, notch: { x: -15.3, z: 11 } };
-export const SHED = { x: -28, z: 19, w: 9, d: 18, h: 3.9 };
-const FENCE_X = SHED.x + SHED.w / 2 + 1.4;
+// The shed's south end meets the gate line; its rolling shutter faces the canteen.
+export const SHED = { x: -28, z: 16.7, w: 9, d: 18, h: 3.9 };
 const SCAFFOLD = { x0: -19.8, x1: -10, z: 28.3, h: 26.4, bay: 1.8, lift: 2 };
 
 // One closed sliding leaf on a ground track: heavy frame, square wire mesh, zigzag
@@ -38,11 +40,16 @@ function gate({ box, tube, add, transform, obstacle }) {
     box('dark', .02, spike, .02, left + u, h + spike / 2, z);
     add('dark', transform(tip.clone().translate(left + u, h + spike + .06, z)));
   }
-  // Fixed bar panel running 2.4 m west from the leaf's west post.
-  const fx0 = left - .15, fx1 = left - 2.4;
-  for (let fx = fx1; fx < fx0; fx += .13) box('dark', .022, h + .1, .022, fx, (h + .1) / 2, z);
-  for (const y of [.15, h + .05]) box('dark', fx0 - fx1, .05, .05, (fx0 + fx1) / 2, y, z);
-  obstacle((fx0 + fx1) / 2, z, fx0 - fx1, .1);
+  // Tall bar panels: fixed from the leaf west to the shed, and a hinged
+  // pedestrian gate between the leaf and Cassandra. Both stand about 2.4 m.
+  const bars = (x0, x1, top) => {
+    for (let fx = x0 + .06; fx < x1; fx += .13) box('dark', .025, top, .025, fx, top / 2, z);
+    for (const y of [.15, top - .25]) box('dark', x1 - x0, .05, .05, (x0 + x1) / 2, y, z);
+    box('dark', .1, top + .05, .1, x0, (top + .05) / 2, z);
+    obstacle((x0 + x1) / 2, z, x1 - x0, .1);
+  };
+  bars(SHED.x + SHED.w / 2, left - .15, h + spike);
+  bars(right + .15, -15.1, h + spike);
   // Track runs west so the leaf can slide clear, with two wheels under each end.
   box('steel', w * 2, .04, .08, x - w * .5, .02, z);
   const wheel = new THREE.CylinderGeometry(.06, .06, .04, 10).rotateX(Math.PI / 2);
@@ -55,7 +62,7 @@ function gate({ box, tube, add, transform, obstacle }) {
   obstacle(x, z, w + .4, .2);
 }
 
-// Low white building with roof tanks and a black bar fence facing the path.
+// Low white building with roof tanks, its front along the dirt path.
 // Opening positions and ledge depths are estimated from the 15 Dec 2026 frames (metres).
 function shed({ box, add, transform, obstacle }) {
   const { x, z, w, d, h } = SHED, front = x + w / 2;
@@ -106,11 +113,13 @@ function shed({ box, add, transform, obstacle }) {
     box('white', .8, .4, .8, x + 1.5, h + .6, z + dz);
   }
   tank.dispose();
+  // Rolling shutter in the south end wall, seen past the gate from the canteen.
+  const south = z - d / 2, sw = 3, sx = front - 2.6;
+  box('dark', sw + .2, 2.8, .1, sx, 1.4, south - .04);
+  box('shutter', sw, 2.7, .08, sx, 1.35, south - .08);
+  for (let y = .2; y < 2.7; y += .12) box('dark', sw, .015, .01, sx, y, south - .13);
+  box('white', sw + .6, .1, .6, sx, 2.95, south - .3);
   obstacle(x + .2, z, w + .4, d);
-  const z0 = z - d / 2 + 1, z1 = z + d / 2 - 3;
-  for (let zz = z0; zz <= z1; zz += .12) box('dark', .025, 1.8, .025, FENCE_X, .9, zz);
-  for (const y of [.15, 1.75]) box('dark', .05, .05, z1 - z0, FENCE_X, y, (z0 + z1) / 2);
-  obstacle(FENCE_X, (z0 + z1) / 2, .1, z1 - z0);
 }
 
 // Tube scaffold on the college's south-west corner, with brick and steel on the sand.
