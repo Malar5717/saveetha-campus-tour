@@ -162,6 +162,11 @@
   #walk-actions .pill{display:grid;justify-items:center;align-content:center;gap:2px;padding:0;width:46px;height:46px;border-radius:14px;font-size:10px;line-height:1}
   #walk-actions .pill:active{transform:scale(.94)}
   #walk-actions .pill[hidden]{display:none}
+  /* A full row would cover the aerial button, so the seat buttons sit above Roll and Jump. */
+  @media (max-width: 560px) {
+    #walk-actions{width:98px;flex-wrap:wrap-reverse;justify-content:flex-end}
+    #turn-seat,#sit{order:1}
+  }
   #walk-toggles{position:fixed;z-index:3;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px;user-select:none;-webkit-user-select:none}
   #walk-toggles[hidden]{display:none}
   .toggle-pair{display:flex;align-items:center;gap:4px}

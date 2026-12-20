@@ -67,6 +67,7 @@ export function pushOutOfObb(p, radius, o) {
 }
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, limit) => Math.min(Math.max(v, -limit), limit);
 
 export function pushOutOfArc(p, radius, a) {
   const dx = p.x - a.x;
@@ -338,97 +339,69 @@ export function foliageAt(p, radius, world, span) {
   return best;
 }
 
+// Hips rest this far behind the front edge of a seat, so the shins hang clear of it.
+const SEAT_LIP = 0.08;
+
 // Finds the nearest sittable collider (bench, dining seat, tier, fountain rim) within
-// reach of (p.x, p.z) at groundY, returning seated coordinates, outward yaw and turn option.
+// reach of (p.x, p.z) at groundY. x and z lie on the seat's centre line. The hips go
+// `lean` metres from there towards the facing, so turning round uses the other edge.
 export function seatAt(p, reach, world, groundY = 0) {
   let best = null;
   let bestDist = Infinity;
-  const yawOf = (fx, fz) => Math.atan2(-fx, -fz);
+  const offer = (dist, seat, x, y, z, fx, fz, lean) => {
+    bestDist = dist;
+    best = { x, y, z, yaw: Math.atan2(-fx, -fz), lean, canTurn: Boolean(seat.canTurn) };
+  };
+  const inReach = (c) => c.seat && c.maxY !== undefined && Math.abs(c.maxY - groundY) <= 1.05;
 
   for (const o of world.obbs || []) {
-    if (!o.seat || o.maxY === undefined || Math.abs(o.maxY - groundY) > 1.05) continue;
+    if (!inReach(o)) continue;
     const dx = p.x - o.x;
     const dz = p.z - o.z;
     const lu = dx * o.ux + dz * o.uz;
     const lv = -dx * o.uz + dz * o.ux;
-    const cu = Math.min(Math.max(lu, -o.hu), o.hu);
-    const cv = Math.min(Math.max(lv, -o.hv), o.hv);
-    const dist = Math.hypot(lu - cu, lv - cv);
+    const dist = Math.hypot(lu - clamp(lu, o.hu), lv - clamp(lv, o.hv));
     if (dist > reach || dist >= bestDist) continue;
-    const cfg = typeof o.seat === 'object' ? o.seat : {};
     const alongU = o.hu >= o.hv;
-    const su = alongU ? Math.min(Math.max(lu, -Math.max(0, o.hu - 0.22)), Math.max(0, o.hu - 0.22)) : 0;
-    const sv = alongU ? 0 : Math.min(Math.max(lv, -Math.max(0, o.hv - 0.22)), Math.max(0, o.hv - 0.22));
-    let fx = cfg.faceX;
-    let fz = cfg.faceZ;
-    if (fx === undefined || fz === undefined) {
-      if (alongU) {
-        const s = lv >= 0 ? 1 : -1;
-        fx = -o.uz * s;
-        fz = o.ux * s;
-      } else {
-        const s = lu >= 0 ? 1 : -1;
-        fx = o.ux * s;
-        fz = o.uz * s;
-      }
-    }
-    bestDist = dist;
-    best = {
-      x: o.x + su * o.ux - sv * o.uz,
-      y: o.maxY,
-      z: o.z + su * o.uz + sv * o.ux,
-      yaw: yawOf(fx, fz),
-      canTurn: Boolean(cfg.canTurn),
-    };
+    const su = alongU ? clamp(lu, Math.max(0, o.hu - 0.22)) : 0;
+    const sv = alongU ? 0 : clamp(lv, Math.max(0, o.hv - 0.22));
+    const side = (alongU ? lv : lu) >= 0 ? 1 : -1;
+    const fx = o.seat.faceX ?? (alongU ? -o.uz : o.ux) * side;
+    const fz = o.seat.faceZ ?? (alongU ? o.ux : o.uz) * side;
+    // A seat backed by a wall is only offered from its open side.
+    if (o.seat.frontOnly && dx * fx + dz * fz < 0) continue;
+    offer(dist, o.seat, o.x + su * o.ux - sv * o.uz, o.maxY, o.z + su * o.uz + sv * o.ux, fx, fz, Math.min(o.hu, o.hv) - SEAT_LIP);
   }
 
   for (const c of world.circles || []) {
-    if (!c.seat || c.maxY === undefined || Math.abs(c.maxY - groundY) > 1.05) continue;
+    if (!inReach(c)) continue;
     const dx = p.x - c.x;
     const dz = p.z - c.z;
     const d = Math.hypot(dx, dz);
-    const cfg = typeof c.seat === 'object' ? c.seat : {};
-    const dist = cfg.ringIn ? (d < cfg.ringIn ? cfg.ringIn - d : Math.max(0, d - c.r)) : Math.max(0, d - c.r);
+    const inner = c.seat.ringIn ?? 0;
+    const dist = Math.max(0, d - c.r, inner - d);
     if (dist > reach || dist >= bestDist) continue;
     const rx = d > 1e-6 ? dx / d : 0;
     const rz = d > 1e-6 ? dz / d : 1;
-    const rSeat = cfg.ringIn ? (cfg.ringIn + c.r) * 0.5 + 0.08 : 0;
-    const fx = cfg.faceX ?? rx;
-    const fz = cfg.faceZ ?? rz;
-    bestDist = dist;
-    best = {
-      x: c.x + rx * rSeat,
-      y: c.maxY,
-      z: c.z + rz * rSeat,
-      yaw: yawOf(fx, fz),
-      canTurn: Boolean(cfg.canTurn),
-    };
+    const rSeat = inner ? (inner + c.r) / 2 : 0;
+    offer(dist, c.seat, c.x + rx * rSeat, c.maxY, c.z + rz * rSeat, c.seat.faceX ?? rx, c.seat.faceZ ?? rz, (c.r - inner) / (inner ? 2 : 1) - SEAT_LIP);
   }
 
   for (const a of world.arcs || []) {
-    if (!a.seat || a.maxY === undefined || Math.abs(a.maxY - groundY) > 1.05) continue;
+    if (!inReach(a)) continue;
     const dx = p.x - a.x;
     const dz = p.z - a.z;
     const d = Math.hypot(dx, dz);
     const rel = wrap(Math.atan2(dx, dz) - a.mid);
     if (Math.abs(rel) > a.half + 0.15) continue;
-    const clampedR = Math.min(Math.max(d, a.rIn), a.rOut);
-    const dist = Math.abs(d - clampedR);
+    const dist = Math.max(0, d - a.rOut, a.rIn - d);
     if (dist > reach || dist >= bestDist) continue;
-    const cfg = typeof a.seat === 'object' ? a.seat : {};
-    const ang = a.mid + Math.min(Math.max(rel, -a.half), a.half);
+    const ang = a.mid + clamp(rel, a.half);
     const rx = Math.sin(ang);
     const rz = Math.cos(ang);
-    const rSeat = cfg.inward ? a.rIn + 0.28 : (a.rIn + a.rOut) * 0.5 + 0.04;
-    const sign = cfg.inward ? -1 : 1;
-    bestDist = dist;
-    best = {
-      x: a.x + rx * rSeat,
-      y: a.maxY,
-      z: a.z + rz * rSeat,
-      yaw: yawOf(rx * sign, rz * sign),
-      canTurn: Boolean(cfg.canTurn),
-    };
+    const sign = a.seat.inward ? -1 : 1;
+    const rSeat = (a.rIn + a.rOut) / 2;
+    offer(dist, a.seat, a.x + rx * rSeat, a.maxY, a.z + rz * rSeat, rx * sign, rz * sign, (a.rOut - a.rIn) / 2 - SEAT_LIP);
   }
 
   return best;
