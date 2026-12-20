@@ -536,7 +536,7 @@ test('the walk centre line runs straight, then turns right towards the entrance 
 
 test('benches lie on the walk and face its tangent, with a 0.45 m seat that blocks', () => {
   const { obbs } = benchWorld();
-  const seats = obbs.filter(o => o.surface);
+  const seats = obbs.filter(o => o.surface && o.maxY === WALK_LIFT + BENCH.top);
   assert.equal(seats.length, BENCH_S.length);
   seats.forEach((o, i) => {
     assert.equal(o.maxY, WALK_LIFT + BENCH.top);
@@ -564,8 +564,32 @@ test('rings, inspection boxes and heaps block the walker', () => {
     move(p, c.ux * 4, c.uz * 4, .35, { boxes: [], circles: [], obbs });
     assert.ok(Math.hypot(p.x - c.x, p.z - c.z) > .55, 'blocked at s=' + s);
   }
-  const rings = obbs.filter(o => !o.surface && Math.abs(o.hu - (CONCRETE_RING.radius - .02)) < 1e-9);
+  const rings = obbs.filter(o => Math.abs(o.hu - (CONCRETE_RING.radius - .02)) < 1e-9);
   assert.equal(rings.length, RING_STACKS.length);
+  const boxes = obbs.filter(o => Math.abs(o.hu - INSPECTION_BOXES.side / 2) < 1e-9);
+  assert.equal(boxes.length, INSPECTION_BOXES.s.length);
+  // Rings and boxes stop at their tops, so a head above them does not hit them.
+  for (const o of [...rings, ...boxes]) assert.ok(o.surface && o.maxY > WALK_LIFT && o.maxY < WALK_LIFT + 1);
+});
+
+test('a walker passes every seat, ring and box along the bench walk', () => {
+  const { obbs } = benchWorld();
+  const world = { boxes: [], circles: [], obbs };
+  // Narrowest gap across the walk beside each obstacle, seat edge to obstacle edge.
+  const seatEdge = BENCH.depth / 2;
+  assert.ok(CONCRETE_RING.w - CONCRETE_RING.radius - WALK_BANDS.ledge[0] > 1.2, 'room inside the rings');
+  const nearBox = BENCH_S.filter(s => INSPECTION_BOXES.s.some(b => Math.abs(b - s) < BENCH.length / 2 + INSPECTION_BOXES.side / 2));
+  if (nearBox.length) assert.ok(INSPECTION_BOXES.w - INSPECTION_BOXES.side / 2 - seatEdge > .85, 'room between seat and box');
+  const lane = s => s > 12 && s < 16.2 ? .3 : .82;
+  const at = s => { const q = walkPoint(s, lane(s)); return blockToWorld(q.u, q.v); };
+  const p = at(WALK.end - .5);
+  let error = 0;
+  for (let s = WALK.end - .5; s > 0; s -= .25) {
+    const t = at(s);
+    move(p, t.x - p.x, t.z - p.z, .35, world);
+    error = Math.max(error, Math.hypot(p.x - t.x, p.z - t.z));
+  }
+  assert.ok(error < .05, 'walker drifted ' + error.toFixed(3) + ' m off the lane');
 });
 
 test('the walk has no blocked stop from the canteenPath spawn, and keeps out of trees', () => {

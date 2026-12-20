@@ -16,7 +16,8 @@ export const CONCRETE_RING = { radius: .56, wall: .06, height: .47, w: 1.5 };
 export const RING_STACKS = [{ s: 13.2, paint: 'green' }, { s: 15, paint: 'maroon' }];
 // Square inspection boxes with a stepped lip, about 0.8 m square and 0.6 m
 // tall, at the canteen end of the paver strip (111402 13.0 to 15.9 s).
-export const INSPECTION_BOXES = { s: [1, 2.15], w: 1.5, side: .8, height: .6 };
+// They sit against the kerb so a walker still passes the first seat.
+export const INSPECTION_BOXES = { s: [1, 2.15], w: 1.62, side: .8, height: .6 };
 // Trunks of the earlier row stand at the soil edge every 8 to 9 m, so heaps
 // sit between them. Grit and soil heaps stand 1.5 to 2 m tall (111433 0 to 5 s, 8.25 to 9.75 s).
 export const HEAPS = [
@@ -139,7 +140,8 @@ export function buildBenchWorks(scene, obbs) {
       put('plain', new THREE.CylinderGeometry(bore, bore, height, 28, 1, true), s, w, y, { color: 0x938978, mottled: true });
     }
     put('plain', new THREE.RingGeometry(bore, radius, 28).rotateX(-Math.PI / 2), s, w, 2 * height + .003, { color: 0xb9b0a0 });
-    obbs.push(walkObb(s, w, radius - .02, radius - .02));
+    // The stack stops at its painted top, so a walker can jump onto it.
+    obbs.push({ ...walkObb(s, w, radius - .02, radius - .02), maxY: WALK_LIFT + 2 * height, surface: true });
   }
 
   // Inspection boxes: a tall outer wall and a lower inner step round a dark pit.
@@ -155,7 +157,7 @@ export function buildBenchWorks(scene, obbs) {
     walls(side, .14, boxHeight, 0xb6b5b0);
     walls(side - .28, .06, boxHeight - .2, 0xa9a8a3);
     put('plain', new THREE.PlaneGeometry(side - .4, side - .4).rotateX(-Math.PI / 2), s, w, .05, { color: 0x1a1a1b });
-    obbs.push(walkObb(s, w, side / 2, side / 2));
+    obbs.push({ ...walkObb(s, w, side / 2, side / 2), maxY: WALK_LIFT + boxHeight, surface: true });
   }
 
   // Rebar cage columns: four corner bars with square ties every 0.25 m.
