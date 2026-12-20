@@ -1,4 +1,4 @@
-import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight } from './site.js';
+import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight, onRoadsideWalk, WALK_LIFT } from './site.js';
 import * as THREE from 'three';
 import { moveAndDetect, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, seatAt } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
@@ -15,7 +15,6 @@ export const JUMP_APEX = 0.65;
 export const HIP_HEIGHT = 0.8;
 const TAKEOFF = Math.sqrt(2 * GRAVITY * JUMP_APEX);
 const FAST_FALL_SPEED = -10.5;
-const JUMP_LAND_REACH = 0.155;
 
 export const STANDING_HEIGHT = 1.72;
 export const ROLL_HEIGHT = 0.88;
@@ -27,6 +26,8 @@ export const STUN_DURATION = 0.5;
 export const LEAF_HALO_DURATION = 0.85;
 export const HIT_PAUSE_DURATION = 0.14;
 export const JUMP_TUCK_CLEARANCE = 0.35;
+// A jump lands on anything it can tuck over, so it never ends inside a top.
+const JUMP_LAND_REACH = JUMP_TUCK_CLEARANCE;
 export const THIRD_PERSON_DIST = 3.4;
 export const THIRD_PERSON_HEIGHT = 2.15;
 
@@ -34,6 +35,7 @@ export function floorAt(x, z, upper = false) {
   const {u,v} = worldToBlock(x,z);
   let rise = upper ? GALLERY_FLOOR : 0;
   rise = Math.max(rise, collegeEntryHeight(u,v), templeHeight(x,z), upper ? 0 : middleCourtHeight(u,v));
+  if (!upper && onRoadsideWalk(u, v)) rise = Math.max(rise, WALK_LIFT);
   if (interiorAt(u, v)) rise = LOBBY.floor;
   for(let i=0;i<3;i++) {
     if(Math.abs(x)<7+i*.6 && z>=RING.rWall && z<RING.porch.z0+1.6+i*.6) {
