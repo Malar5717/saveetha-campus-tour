@@ -1076,3 +1076,80 @@ test('bushes slow movement, scatter leaves on brush-through, and show a leaves h
   assert.equal(burst.activeCount, 0);
   assert.equal(burst.mesh.visible, false);
 });
+
+test('tree beds are walkable around solid tree trunks that trigger dizzy stars on impact', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const avatar = createWalkerAvatar('male');
+
+  // Car-park tree bed: 0.24 m inner soil surface, 4 walkable 0.46 m perimeter curbs, solid 0.4 m center trunk.
+  const hu = 1.6, hv = 1.35;
+  const bedObbs = [
+    { x: 0, z: -2.2, hu: hu - 0.16, hv: hv - 0.16, ux: 1, uz: 0, maxY: 0.24, surface: true },
+    { x: -hu + 0.08, z: -2.2, hu: 0.08, hv, ux: 1, uz: 0, maxY: 0.46, surface: true },
+    { x: hu - 0.08, z: -2.2, hu: 0.08, hv, ux: 1, uz: 0, maxY: 0.46, surface: true },
+    { x: 0, z: -2.2 - hv + 0.08, hu: hu - 0.16, hv: 0.08, ux: 1, uz: 0, maxY: 0.46, surface: true },
+    { x: 0, z: -2.2 + hv - 0.08, hu: hu - 0.16, hv: 0.08, ux: 1, uz: 0, maxY: 0.46, surface: true },
+  ];
+  const trunk = { x: 0, z: -2.2, r: 0.4 };
+  const carParkWorld = { circles: [trunk], boxes: [], obbs: bedObbs, arcs: [], polygons: [] };
+  const w = new Walker(camera, null, carParkWorld, { stick: { classList: { remove() {} } }, avatar });
+
+  // Jump onto the front curb, step down onto the 0.24 m soil bed without getting ejected, and walk around the trunk.
+  camera.position.set(0.95, 1.65, -0.45);
+  w.enable();
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 15; i++) w.update(1 / 60);
+  w.held.clear();
+  for (let i = 0; i < 40; i++) w.update(1 / 60);
+  assert.equal(w.flight, null);
+  assert.ok(Math.abs(w.ground - 0.46) < 1e-6, `expected to land on 0.46m curb, got ${w.ground}`);
+  w.held.add('f');
+  for (let i = 0; i < 45; i++) w.update(1 / 60);
+  w.held.clear();
+  assert.ok(w.pos.z < -2.2 && Math.abs(w.ground - 0.24) < 1e-6, `expected to step onto 0.24m soil and walk around trunk, z=${w.pos.z.toFixed(2)}, ground=${w.ground}`);
+
+  // Walking straight into the center tree trunk blocks movement and triggers dizzy stars.
+  camera.position.set(0, 1.65 + 0.24, -1.35);
+  w.enable();
+  w.setThirdPerson(true);
+  w.held.add('f');
+  for (let i = 0; i < 20 && w.starTimer === 0; i++) w.update(1 / 30);
+  assert.ok(w.starTimer > 0 && avatar.dizzyHalo.visible, 'expected tree trunk to trigger dizzy stars');
+  assert.ok(Math.hypot(w.pos.x - trunk.x, w.pos.z - trunk.z) >= trunk.r + 0.35 - 1e-4);
+  w.held.clear();
+
+  // Tree Canteen octagonal pit: ground -> bench (0.575 m) -> raised soil bed (0.81 m) around 0.38 m trunk.
+  const canteenWorld = {
+    circles: [
+      { x: 0, z: -2.8, r: 2.08, maxY: 0.575, surface: true },
+      { x: 0, z: -2.8, r: 1.53, maxY: 0.81, surface: true },
+      { x: 0, z: -2.8, r: 0.38 },
+    ],
+    boxes: [], obbs: [], arcs: [], polygons: [],
+  };
+  w.world = canteenWorld;
+  camera.position.set(0.85, 1.65, -0.35);
+  w.enable();
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 30; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -1.05) w.held.clear();
+  }
+  for (let i = 0; i < 35; i++) w.update(1 / 60);
+  assert.ok(Math.abs(w.ground - 0.575) < 1e-6, `expected to land on 0.575m bench ring, got ${w.ground}`);
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  for (let i = 0; i < 30; i++) {
+    w.update(1 / 60);
+    if (w.pos.z <= -1.9) w.held.clear();
+  }
+  for (let i = 0; i < 35; i++) w.update(1 / 60);
+  assert.ok(Math.abs(w.ground - 0.81) < 1e-6, `expected to land on 0.81m inner tree bed, got ${w.ground}`);
+  w.held.add('f');
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  w.held.clear();
+  assert.ok(w.pos.z < -2.6 && Math.abs(w.ground - 0.81) < 1e-6, 'expected to walk around trunk on inner tree bed');
+});
