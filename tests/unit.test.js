@@ -21,7 +21,7 @@ import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURA
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
 import { canStand } from '../src/stand.js';
-import { PerspectiveCamera } from 'three';
+import { Box3, PerspectiveCamera } from 'three';
 import { valueNoise } from '../src/textures.js';
 import { rng } from '../src/rng.js';
 import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
@@ -1502,7 +1502,7 @@ test('walker can sit on benches and rims, randomize lap/seat hands, turn toward 
 
   // Sit down: outward by default, lap hand pose (pick 0.2), canTurn enabled, eye lowers to seated height.
   assert.equal(w.toggleSit(), true);
-  assert.equal(w.seated.handPose, 'lap');
+  assert.equal(w.sitPose, 'lap');
   assert.equal(w.seated.facingTable, false);
   assert.equal(states.at(-1).seated, true);
   assert.equal(states.at(-1).canTurn, true);
@@ -1524,10 +1524,107 @@ test('walker can sit on benches and rims, randomize lap/seat hands, turn toward 
   assert.equal(w.seated, null);
   w.held.clear();
   assert.equal(w.sit(), true);
-  assert.equal(w.seated.handPose, 'seat');
+  assert.equal(w.sitPose, 'seat');
 
   // Jumping while seated stands up into a hop.
   assert.equal(w.jump(), true);
   assert.equal(w.seated, null);
   assert.ok(w.flight !== null);
+});
+
+function seatedWalker(obbs, at, { thirdPerson = false, circles = [] } = {}) {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  camera.position.set(at.x, 1.65, at.z);
+  const avatar = createWalkerAvatar('male');
+  const w = new Walker(camera, null, { circles, boxes: [], obbs, arcs: [], polygons: [] }, {
+    stick: { classList: { remove() {} } }, avatar, random: () => 0.2,
+  });
+  w.enable();
+  w.setThirdPerson(thirdPerson);
+  w.update(0);
+  return { w, camera, avatar };
+}
+const testBench = { x: 0, z: -1.1, hu: 1.45, hv: 0.17, ux: 1, uz: 0, maxY: 0.53, surface: true, seat: { faceX: 0, faceZ: 1, canTurn: true } };
+
+test('sitting, turning and standing glide without a jump in the view or the avatar', () => {
+  for (const thirdPerson of [false, true]) {
+    const { w, camera, avatar } = seatedWalker([testBench], { x: 0, z: -0.5 }, { thirdPerson });
+    const track = thirdPerson ? avatar.group.position : camera.position;
+    const last = track.clone();
+    for (const act of [() => w.sit(), () => w.turnSeat(), () => w.stand()]) {
+      assert.equal(act(), true);
+      for (let i = 0; i < 60; i++) {
+        w.update(1 / 60);
+        assert.ok(track.distanceTo(last) < 0.24, `view moved ${track.distanceTo(last).toFixed(2)} m in one frame`);
+        last.copy(track);
+      }
+    }
+    assert.ok(Math.abs(w.ground) < 1e-9 && Math.hypot(w.trail.x, w.trail.y, w.trail.z) < 1e-3);
+  }
+});
+
+test('the first-person eye only sinks while sitting down', () => {
+  const { w, camera } = seatedWalker([testBench], { x: 0, z: -0.5 });
+  let last = camera.position.y;
+  w.sit();
+  for (let i = 0; i < 60; i++) {
+    w.update(1 / 60);
+    assert.ok(camera.position.y <= last + 1e-6);
+    last = camera.position.y;
+  }
+});
+
+test('a key still held from walking up does not cancel sitting', () => {
+  const { w } = seatedWalker([testBench], { x: 0, z: -0.5 });
+  w.held.add('f');
+  w.sit();
+  w.update(1 / 60);
+  assert.ok(w.seated);
+  w.held.clear();
+  w.update(1 / 60);
+  w.held.add('f');
+  w.update(1 / 60);
+  assert.equal(w.seated, null);
+});
+
+test('switching view drops a half-finished turn of the first-person view', () => {
+  const { w } = seatedWalker([testBench], { x: 0, z: -0.5 });
+  w.sit();
+  w.update(1 / 60);
+  w.toggleThirdPerson();
+  w.toggleThirdPerson();
+  const yaw = w.yaw;
+  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  assert.equal(w.yaw, yaw);
+});
+
+test('seated shins hang clear of the seat and the soles reach the floor', () => {
+  const stool = { x: 0, z: 0, r: 0.48, maxY: 0.73, surface: true, seat: { faceX: 1, faceZ: 0, canTurn: true } };
+  const { w } = seatedWalker([], { x: 0.9, z: 0 }, { circles: [stool] });
+  w.sit();
+  for (const x of [1, -1]) {
+    const shin = w.pos.x - Math.sin(w.seated.yaw) * 0.35;
+    assert.ok(shin * x > stool.r + 0.05, `shin at ${shin.toFixed(2)} m is inside the stool`);
+    w.turnSeat();
+  }
+
+  // Keep the soles near the floor on a bench and on a 0.24 m amphitheatre step.
+  for (const maxY of [0.24, 0.45, 0.53]) {
+    const { w, avatar } = seatedWalker([{ ...testBench, maxY }], { x: 0, z: -0.5 }, { thirdPerson: true });
+    w.sit();
+    for (let i = 0; i < 90; i++) w.update(1 / 60);
+    avatar.group.updateMatrixWorld(true);
+    let sole = Infinity;
+    const box = new Box3();
+    avatar.group.traverse((o) => { if (o.isMesh && o.visible) sole = Math.min(sole, box.setFromObject(o).min.y); });
+    assert.ok(Math.abs(sole) < 0.04, `soles ${sole.toFixed(3)} m from the floor on a ${maxY} m seat`);
+  }
+});
+
+test('hut seats are offered from the aisle and never through the mesh wall behind them', () => {
+  const hutSeat = { ...testBench, seat: { faceX: 0, faceZ: 1, frontOnly: true } };
+  const world = { circles: [], obbs: [hutSeat], arcs: [] };
+  assert.ok(seatAt({ x: 0, z: -0.5 }, 0.72, world));
+  assert.equal(seatAt({ x: 0, z: -1.7 }, 0.72, world), null);
 });

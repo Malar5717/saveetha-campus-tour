@@ -366,7 +366,7 @@ function boot() {
       canvas.focus({preventScroll:true});
       const how = mobile
         ? 'Move on the left. Look on the right. Tap Jump, Roll, or 1st/3rd person.'
-        : 'WASD or arrows to move. Shift to run. Space to jump, C to roll, V for 3rd person.';
+        : 'WASD or arrows to move. Shift to run. Space to jump, C to roll, V for 3rd person, E to sit near a seat.';
       // A dropped walker can stand anywhere, so only the spawn faces the entrance doors.
       showHint(['block', 'entrance'].includes(view) && !dropped ? how + ' The entrance doors are open; walk straight ahead to go inside.' : how);
     } else hint.classList.remove('show');

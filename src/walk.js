@@ -1,6 +1,6 @@
 import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight, onRoadsideWalk, WALK_LIFT } from './site.js';
 import * as THREE from 'three';
-import { moveAndDetect, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, seatAt } from './collision.js';
+import { moveAndDetect, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, seatAt, resolveHit } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 
 const KEYS = {
@@ -21,6 +21,9 @@ export const ROLL_HEIGHT = 0.88;
 export const ROLL_EYE = 0.72;
 export const SEATED_EYE = 0.86;
 export const SEAT_REACH = 0.72;
+// Hip to floor beyond the lip, clear of the seat by the walker's own radius.
+const STEP_OFF = 0.46;
+const KNEE_REACH = 0.4;
 export const ROLL_DURATION = 0.62;
 export const STUN_DURATION = 0.5;
 export const LEAF_HALO_DURATION = 0.85;
@@ -101,13 +104,8 @@ export class WalkControls {
     this.bushBurstCooldown = 0;
     this.leafHaloTimer = 0;
     this.bushRustle = 0;
-    this.seated = null;
-    this.sitBlend = 0;
-    this.sitTime = 0;
-    this.nearSeat = null;
+    this.resetSeat();
     this.avatarYaw = 0;
-    this.yawGoal = null;
-    this._seatKey = '';
     this.bind();
   }
 
@@ -263,13 +261,8 @@ export class WalkControls {
     this.bushBurstCooldown = 0;
     this.leafHaloTimer = 0;
     this.bushRustle = 0;
-    this.seated = null;
-    this.sitBlend = 0;
-    this.sitTime = 0;
-    this.nearSeat = null;
+    this.resetSeat();
     this.avatarYaw = this.yaw;
-    this.yawGoal = null;
-    this._seatKey = '';
     this.ground = this.camera.position.y - this.eye;
     const { u, v } = worldToBlock(this.pos.x, this.pos.z);
     this.upperGallery = inUpperGallery(u, v) && Math.abs(this.ground - GALLERY_FLOOR) < 0.1;
@@ -277,6 +270,43 @@ export class WalkControls {
     if (this.avatar) this.avatar.group.visible = this.thirdPerson;
     this.onDizzy?.(0, this.thirdPerson);
     this._emitSeatState(true);
+  }
+
+  resetSeat() {
+    this.seated = null;
+    this.sitBlend = 0;
+    this.sitTime = 0;
+    this.sitPose = 'lap';
+    this.sitDrop = 0;
+    this.nearSeat = null;
+    this.yawGoal = null;
+    this.ignoreHeldMove = false;
+    // What is drawn trails the walker by this much after sitting, turning or standing.
+    this.trail = { x: 0, y: 0, z: 0 };
+    this._seatKey = '';
+  }
+
+  // Puts the walker at a new spot at once and lets the view and avatar glide there.
+  glideTo(x, y, z) {
+    this.trail.x += this.pos.x - x;
+    this.trail.y += this.ground - y;
+    this.trail.z += this.pos.z - z;
+    this.pos.x = x;
+    this.pos.z = z;
+    this.ground = y;
+  }
+
+  floorBelow(p, maxHeight) {
+    return Math.max(floorAt(p.x, p.z, this.upperGallery), surfaceHeightAt(p, 0, this.world, maxHeight));
+  }
+
+  // Moves the hips to the edge on the facing side and measures how far the feet hang.
+  settleOnSeat() {
+    const s = this.seated;
+    const fx = -Math.sin(s.yaw);
+    const fz = -Math.cos(s.yaw);
+    this.glideTo(s.x + fx * s.lean, s.y, s.z + fz * s.lean);
+    s.drop = s.y - this.floorBelow({ x: this.pos.x + fx * KNEE_REACH, z: this.pos.z + fz * KNEE_REACH }, s.y - 0.05);
   }
 
   _emitSeatState(force = false) {
@@ -296,20 +326,14 @@ export class WalkControls {
     if (!this.enabled || this.seated || this.flight || this.rolling) return false;
     const seat = seatAt(this.pos, SEAT_REACH, this.world, this.ground);
     if (!seat) return false;
-    const handPose = this.random() < 0.5 ? 'lap' : 'seat';
-    this.seated = {
-      x: seat.x,
-      y: seat.y,
-      z: seat.z,
-      baseYaw: seat.yaw,
-      yaw: seat.yaw,
-      facingTable: false,
-      canTurn: seat.canTurn,
-      handPose,
-      standPos: { x: this.pos.x, z: this.pos.z },
-    };
+    this.sitPose = this.random() < 0.5 ? 'lap' : 'seat';
+    this.seated = { ...seat, baseYaw: seat.yaw, facingTable: false, standPos: { x: this.pos.x, z: this.pos.z } };
+    this.settleOnSeat();
+    this.sitDrop = this.seated.drop;
     this.nearSeat = null;
     this.sitTime = 0;
+    // A key or stick still held from walking up must be released before it can stand the walker up.
+    this.ignoreHeldMove = true;
     // In 3rd-person keep the camera steady while the avatar turns smoothly;
     // in 1st-person ease the view smoothly toward the seat facing.
     this.yawGoal = this.thirdPerson ? null : seat.yaw;
@@ -322,10 +346,14 @@ export class WalkControls {
     const s = this.seated;
     this.seated = null;
     this.yawGoal = null;
-    this.pos.x = s.standPos.x;
-    this.pos.z = s.standPos.z;
-    const baseRise = floorAt(this.pos.x, this.pos.z, this.upperGallery);
-    this.ground = Math.max(baseRise, surfaceHeightAt(this.pos, 0.12, this.world, s.y + 0.08));
+    // Step off where the feet are, or back to where the walker came from if that is blocked.
+    let spot = { x: this.pos.x - Math.sin(s.yaw) * STEP_OFF, z: this.pos.z - Math.cos(s.yaw) * STEP_OFF };
+    let floor = this.floorBelow(spot, s.y);
+    if (resolveHit({ ...spot }, this.radius, this.world, { minY: floor, maxY: floor + STANDING_HEIGHT })) {
+      spot = s.standPos;
+      floor = this.floorBelow(spot, s.y + 0.08);
+    }
+    this.glideTo(spot.x, floor, spot.z);
     this.nearSeat = seatAt(this.pos, SEAT_REACH, this.world, this.ground);
     this._emitSeatState();
     if (jumpUp) this.jump();
@@ -340,6 +368,7 @@ export class WalkControls {
     if (!this.enabled || !this.seated || !this.seated.canTurn) return false;
     this.seated.facingTable = !this.seated.facingTable;
     this.seated.yaw = this.seated.baseYaw + (this.seated.facingTable ? Math.PI : 0);
+    this.settleOnSeat();
     if (!this.thirdPerson) this.yawGoal = this.seated.yaw;
     this._emitSeatState();
     return true;
@@ -374,6 +403,7 @@ export class WalkControls {
 
   setThirdPerson(on) {
     this.thirdPerson = Boolean(on);
+    this.yawGoal = null;
     if (this.avatar) this.avatar.group.visible = this.enabled && this.thirdPerson;
     this.onViewChange?.(this.thirdPerson);
     this.onDizzy?.(this.starTimer, this.thirdPerson);
@@ -401,12 +431,7 @@ export class WalkControls {
     this.bushBurstCooldown = 0;
     this.leafHaloTimer = 0;
     this.bushRustle = 0;
-    this.seated = null;
-    this.sitBlend = 0;
-    this.sitTime = 0;
-    this.nearSeat = null;
-    this.yawGoal = null;
-    this._seatKey = '';
+    this.resetSeat();
     this.run = false;
     this.held.clear();
     this.drag = false;
@@ -476,19 +501,16 @@ export class WalkControls {
       this.inBush = false;
     }
 
-    // Moving while seated stands the walker up smoothly so walking resumes immediately.
-    if (this.seated && Math.hypot(f, s) > 0.25) {
-      this.stand();
-    }
+    // Moving while seated stands the walker up so walking resumes immediately.
+    const moving = Math.hypot(f, s) > 0.25;
+    if (!moving) this.ignoreHeldMove = false;
+    if (this.seated && moving && !this.ignoreHeldMove) this.stand();
 
     // Brief micro-pause right after colliding with an obstacle before continuing forward.
     const paused = this.hitPauseTimer > 0 || Boolean(this.seated);
     const dx = paused ? 0 : moveDirX * speed * bushDrag * dt;
     const dz = paused ? 0 : moveDirZ * speed * bushDrag * dt;
     if (this.seated) {
-      const k = dt > 0 ? 1 - Math.exp(-14 * dt) : 1;
-      this.pos.x += (this.seated.x - this.pos.x) * k;
-      this.pos.z += (this.seated.z - this.pos.z) * k;
       this.sitTime += dt > 0 ? dt : 0;
       this.lastMoveSpeed = 0;
     } else if (dx || dz) {
@@ -594,7 +616,10 @@ export class WalkControls {
     const targetRoll = this.rolling ? 1 : 0;
     this.rollBlend = dt > 0 ? this.rollBlend + (targetRoll - this.rollBlend) * (1 - Math.exp(-16 * dt)) : targetRoll;
     const targetSit = this.seated ? 1 : 0;
-    this.sitBlend = dt > 0 ? this.sitBlend + (targetSit - this.sitBlend) * (1 - Math.exp(-12 * dt)) : targetSit;
+    const sitStep = dt > 0 ? 1 - Math.exp(-12 * dt) : 1;
+    this.sitBlend += (targetSit - this.sitBlend) * sitStep;
+    if (this.seated) this.sitDrop += (this.seated.drop - this.sitDrop) * sitStep;
+    for (const axis of ['x', 'y', 'z']) this.trail[axis] *= 1 - sitStep;
     // Smoothly ease 1st-person view toward seat facing without snapping (cancelled on manual look).
     if (this.yawGoal !== null && !this.thirdPerson) {
       const diff = Math.atan2(Math.sin(this.yawGoal - this.yaw), Math.cos(this.yawGoal - this.yaw));
@@ -613,7 +638,10 @@ export class WalkControls {
       : null;
     this._emitSeatState();
 
-    const currentFeet = this.flight?.height ?? rise;
+    const { trail } = this;
+    const seenX = x + trail.x;
+    const seenZ = z + trail.z;
+    const currentFeet = (this.flight?.height ?? rise) + trail.y;
     if (this.thirdPerson) {
       const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + THIRD_PERSON_HEIGHT + 0.3 };
       const targetDist = cameraClearDistance(this.pos, sin, cos, THIRD_PERSON_DIST, 0.3, this.world, camSpan);
@@ -624,7 +652,7 @@ export class WalkControls {
       this.camY = this.camY === null || dt <= 0
         ? targetCamY
         : this.camY + (targetCamY - this.camY) * (1 - Math.exp(-12 * dt));
-      this.camera.position.set(x + sin * this.camDist, this.camY, z + cos * this.camDist);
+      this.camera.position.set(seenX + sin * this.camDist, this.camY, seenZ + cos * this.camDist);
       this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - 0.14 + this.rollBlend * 0.04, -1.2, 1.15), this.yaw, 0, 'YXZ');
     } else {
       this.camY = null;
@@ -632,7 +660,8 @@ export class WalkControls {
       const eyeH = baseEye + (ROLL_EYE - baseEye) * this.rollBlend;
       const wobbleFrac = this.wobbleTimer / STUN_DURATION;
       const headRoll = wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 5) * 0.045 * wobbleFrac : 0;
-      this.camera.position.set(x, eyeH + (this.flight?.height ?? rise + bobY * (1 - this.rollBlend) * (1 - this.sitBlend)), z);
+      const sway = this.flight ? 0 : bobY * (1 - this.rollBlend) * (1 - this.sitBlend);
+      this.camera.position.set(seenX, eyeH + currentFeet + sway, seenZ);
       this.camera.rotation.set(this.pitch, this.yaw, headRoll, 'YXZ');
     }
 
@@ -640,9 +669,9 @@ export class WalkControls {
       this.avatar.group.visible = this.thirdPerson;
       if (this.thirdPerson) {
         this.avatar.update({
-          x,
+          x: seenX,
           y: currentFeet,
-          z,
+          z: seenZ,
           yaw: this.avatarYaw,
           speed: this.lastMoveSpeed,
           runPhase: this.runPhase,
@@ -651,7 +680,8 @@ export class WalkControls {
           rolling: this.rolling,
           rollBlend: this.rollBlend,
           sitBlend: this.sitBlend,
-          sitPose: this.seated?.handPose || 'lap',
+          sitPose: this.sitPose,
+          sitDrop: this.sitDrop,
           sitTime: this.sitTime,
           wobbleTimer: this.wobbleTimer,
           starTimer: this.starTimer,

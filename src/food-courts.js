@@ -110,7 +110,7 @@ export function buildFoodCourts(scene, tex) {
         const p=world(x,z);
         trees.push({...p,s:.85+.12*Math.sin(x+z)});
         // Outer bench ring (0.575 m) and inner raised bed (0.81 m) are walkable around the solid tree trunk.
-        circles.push({...p,r:2.08,maxY:.575,surface:true,seat:{ringIn:1.63,canTurn:true}});
+        circles.push({...p,r:2.08,maxY:.575,surface:true,seat:{ringIn:1.63}});
         circles.push({...p,r:1.53,maxY:.81,surface:true});
         circles.push({...p,r:.38});
       }
