@@ -2,7 +2,7 @@ import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, cameraClearDistance } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
@@ -14,7 +14,7 @@ import { buildCourtyards } from '../src/courtyard.js';
 import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
 import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
-import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, ROLL_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
+import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
 import { canStand } from '../src/stand.js';
@@ -1152,4 +1152,66 @@ test('tree beds are walkable around solid tree trunks that trigger dizzy stars o
   for (let i = 0; i < 30; i++) w.update(1 / 60);
   w.held.clear();
   assert.ok(w.pos.z < -2.6 && Math.abs(w.ground - 0.81) < 1e-6, 'expected to walk around trunk on inner tree bed');
+});
+
+test('walker can sit on benches and rims, randomize lap/seat hands, turn toward tables, and stand cleanly', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const avatar = createWalkerAvatar('male');
+  const diningBench = { x: 0, z: -1.1, hu: 1.45, hv: 0.17, ux: 1, uz: 0, maxY: 0.53, surface: true, seat: { faceX: 0, faceZ: 1, canTurn: true } };
+  const fountainRim = { x: 8, z: 0, rIn: 2.16, rOut: 2.5, mid: 0, half: Math.PI, maxY: 0.58, surface: true, seat: true };
+  const world = { circles: [], boxes: [], obbs: [diningBench], arcs: [fountainRim], polygons: [] };
+
+  // seatAt detects nearby dining bench and fountain rim, and returns null when far away.
+  assert.equal(seatAt({ x: 0, z: -5 }, 0.72, world, 0), null);
+  const rimSeat = seatAt({ x: 8, z: 2.75 }, 0.72, world, 0);
+  assert.ok(rimSeat !== null && rimSeat.canTurn === false && Math.abs(rimSeat.y - 0.58) < 1e-6);
+
+  const states = [];
+  const picks = [0.2, 0.8];
+  let pickIdx = 0;
+  const w = new Walker(camera, null, world, {
+    stick: { classList: { remove() {} } },
+    avatar,
+    onSeatChange: (s) => states.push(s),
+    random: () => picks[pickIdx++ % picks.length],
+  });
+
+  // Approach dining bench: nearSeat activates contextual Sit button.
+  camera.position.set(0, 1.65, -0.55);
+  w.enable();
+  w.update(1 / 60);
+  assert.equal(states.at(-1).near, true);
+  assert.equal(states.at(-1).seated, false);
+
+  // Sit down: outward by default, lap hand pose (pick 0.2), canTurn enabled, eye lowers to seated height.
+  assert.equal(w.toggleSit(), true);
+  assert.equal(w.seated.handPose, 'lap');
+  assert.equal(w.seated.facingTable, false);
+  assert.equal(states.at(-1).seated, true);
+  assert.equal(states.at(-1).canTurn, true);
+  const outwardYaw = w.seated.yaw;
+  for (let i = 0; i < 40; i++) w.update(1 / 60);
+  assert.ok(Math.abs(camera.position.y - (0.53 + SEATED_EYE)) < 0.04, `expected seated eye ~${0.53 + SEATED_EYE}, got ${camera.position.y.toFixed(2)}`);
+
+  // Turn toward table rotates 180 deg and updates state; turning again faces outward.
+  assert.equal(w.turnSeat(), true);
+  assert.equal(w.seated.facingTable, true);
+  assert.ok(Math.abs(Math.abs(w.seated.yaw - outwardYaw) - Math.PI) < 1e-6);
+  assert.equal(states.at(-1).facingTable, true);
+  assert.equal(w.turnSeat(), true);
+  assert.equal(w.seated.facingTable, false);
+
+  // Moving forward stands up cleanly, and sitting again picks the 'seat' hand pose (pick 0.8).
+  w.held.add('f');
+  w.update(1 / 60);
+  assert.equal(w.seated, null);
+  w.held.clear();
+  assert.equal(w.sit(), true);
+  assert.equal(w.seated.handPose, 'seat');
+
+  // Jumping while seated stands up into a hop.
+  assert.equal(w.jump(), true);
+  assert.equal(w.seated, null);
+  assert.ok(w.flight !== null);
 });
