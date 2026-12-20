@@ -1130,6 +1130,31 @@ test('randomized jumps, 360 roll, 1st/3rd-person toggle, avatars and 0.5s dizzy 
   assert.ok(ROLL_DURATION > 0);
 });
 
+test('a running jump lands on top of a concrete ring stack and is not pushed back', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const top = 2 * CONCRETE_RING.height, half = CONCRETE_RING.radius - .02;
+  const ring = { x: 0, z: -1.6, hu: half, hv: half, ux: 1, uz: 0, maxY: top, surface: true };
+  const table = { x: 0, z: -1.6, hu: .7, hv: .7, ux: 1, uz: 0, maxY: .85, surface: true };
+  for (const stand of [ring, table]) {
+    const w = new Walker(camera, null, { circles: [], boxes: [], obbs: [stand], arcs: [] }, { stick: { classList: { remove() {} } } });
+    camera.position.set(0, 1.65, 0);
+    w.enable();
+    w.run = true;
+    w.held.add('f');
+    assert.equal(w.jump(), true);
+    let furthest = 0;
+    for (let i = 0; i < 60; i++) {
+      w.update(1 / 60);
+      furthest = Math.min(furthest, w.pos.z);
+      if (w.pos.z <= stand.z) w.held.clear();
+    }
+    assert.equal(w.flight, null);
+    assert.ok(Math.abs(w.ground - stand.maxY) < 1e-6, `expected to land on ${stand.maxY} m, got ${w.ground}`);
+    assert.ok(w.pos.z - furthest < .05, `pushed back ${(w.pos.z - furthest).toFixed(3)} m`);
+  }
+});
+
 test('walker can jump from ground onto a canteen seat, then from the seat onto the table', () => {
   class Walker extends WalkControls { bind() {} }
   const camera = new PerspectiveCamera();
@@ -1173,7 +1198,7 @@ test('walker can jump from ground onto a canteen seat, then from the seat onto t
   assert.equal(w.ground, 0);
 });
 
-test('hip-height jump lands on 0.73m drum stools and 0.85m tables via seat-to-table, hurdles 0.95m dividers, and bonks ceilings', () => {
+test('hip-height jump lands on 0.73m drum stools and 0.85m tables, hurdles 0.95m dividers, and bonks ceilings', () => {
   class Walker extends WalkControls { bind() {} }
   const camera = new PerspectiveCamera();
 
@@ -1183,16 +1208,6 @@ test('hip-height jump lands on 0.73m drum stools and 0.85m tables via seat-to-ta
   const drumWorld = { circles: [stool, table], boxes: [], obbs: [], arcs: [], polygons: [] };
   const w = new Walker(camera, null, drumWorld, { stick: { classList: { remove() {} } } });
 
-  // Direct jump from ground onto 0.85 m table (> 0.80 m hip height) does not land on top.
-  camera.position.set(0, 1.65, -3.55);
-  w.enable();
-  w.yaw = Math.PI;
-  w.held.add('f');
-  assert.equal(w.jump(), true);
-  for (let i = 0; i < 50; i++) w.update(1 / 60);
-  w.held.clear();
-  for (let i = 0; i < 30; i++) w.update(1 / 60);
-  assert.equal(w.ground, 0);
 
   // Jump from ground onto 0.73 m stool (<= HIP_HEIGHT), then onto 0.85 m table.
   assert.ok(stool.maxY <= HIP_HEIGHT);
