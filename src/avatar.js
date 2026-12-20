@@ -310,6 +310,9 @@ export function createWalkerAvatar(initialGender = 'male') {
       ground,
       rolling,
       rollBlend,
+      sitBlend = 0,
+      sitPose = 'lap',
+      sitTime = 0,
       wobbleTimer = 0,
       starTimer = 0,
       stunDuration,
@@ -417,6 +420,36 @@ export function createWalkerAvatar(initialGender = 'male') {
       rShRoll = mix(rShRoll, 0.22, rollBlend);
       lElbow = mix(lElbow, 1.1 + dive * 0.3, rollBlend);
       rElbow = mix(rElbow, 1.1 + dive * 0.3, rollBlend);
+    }
+
+    if (sitBlend > 0.01) {
+      const breath = Math.sin(sitTime * 2.1);
+      hipX = mix(hipX, 0, sitBlend);
+      // Rest hips directly on top of the seat surface (group.position.y = seat.y).
+      hipY = mix(hipY, 0.095 + breath * 0.006, sitBlend);
+      torsoTilt = mix(torsoTilt, 0.05 + breath * 0.018, sitBlend);
+      torsoYaw = mix(torsoYaw, 0, sitBlend);
+      lThigh = mix(lThigh, 1.52, sitBlend);
+      rThigh = mix(rThigh, 1.52, sitBlend);
+      lShin = mix(lShin, -1.5, sitBlend);
+      rShin = mix(rShin, -1.5, sitBlend);
+      if (sitPose === 'seat') {
+        // Hands placed idly on the bench beside the hips.
+        lShPitch = mix(lShPitch, -0.16, sitBlend);
+        rShPitch = mix(rShPitch, -0.16, sitBlend);
+        lShRoll = mix(lShRoll, -0.26, sitBlend);
+        rShRoll = mix(rShRoll, 0.26, sitBlend);
+        lElbow = mix(lElbow, 0.18, sitBlend);
+        rElbow = mix(rElbow, 0.18, sitBlend);
+      } else {
+        // Hands resting gently in the lap.
+        lShPitch = mix(lShPitch, 0.48, sitBlend);
+        rShPitch = mix(rShPitch, 0.48, sitBlend);
+        lShRoll = mix(lShRoll, 0.14, sitBlend);
+        rShRoll = mix(rShRoll, -0.14, sitBlend);
+        lElbow = mix(lElbow, 0.92, sitBlend);
+        rElbow = mix(rElbow, 0.92, sitBlend);
+      }
     }
 
     // Smoothly damp every joint toward its target pose so run, jump, landing, and roll blend like Subway Surfers.
