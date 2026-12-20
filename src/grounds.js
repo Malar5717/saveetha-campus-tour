@@ -280,14 +280,18 @@ export function campusDetails(scene, obbs, tex) {
   piece(85.6,.48,-95.95,.08,.08,.5,'#242c2b');
   collision(85,-96,2.2,3.8);
   addBusParking(scene, obbs, piece);
-  // Low bus-stand divider (0.95 m) and tree bed curbs (0.46 m) are jump-overable, not standable.
-  obbs.push({ ...divider, maxY: divider.height }, ...treeBeds.map((bed) => ({ ...bed, maxY: 0.46 })));
+  // Low bus-stand divider (0.95 m) is jump-overable, not standable.
+  obbs.push({ ...divider, maxY: divider.height });
   scene.add(dividerWall(tex));
   for (const { x, z, hu, hv } of treeBeds) {
     piece(x, 0.14, z, hu * 2, 0.2, hv * 2, '#725a42');
+    // Inner soil bed (0.24 m) and 4 perimeter curbs (0.46 m) are walkable around the center tree trunk.
+    obbs.push({ x, z, hu: hu - 0.16, hv: hv - 0.16, ux: 1, uz: 0, maxY: 0.24, surface: true });
     for (const side of [-1, 1]) {
       piece(x + side * (hu - 0.08), 0.25, z, 0.16, 0.42, hv * 2, '#afa899');
       piece(x, 0.25, z + side * (hv - 0.08), hu * 2 - 0.32, 0.42, 0.16, '#afa899');
+      obbs.push({ x: x + side * (hu - 0.08), z, hu: 0.08, hv, ux: 1, uz: 0, maxY: 0.46, surface: true });
+      obbs.push({ x, z: z + side * (hv - 0.08), hu: hu - 0.16, hv: 0.08, ux: 1, uz: 0, maxY: 0.46, surface: true });
     }
   }
   // The compound wall starts where the gate railing ends, at 8.5 + 7.45 / 2 m.

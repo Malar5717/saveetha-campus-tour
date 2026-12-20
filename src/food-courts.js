@@ -108,9 +108,10 @@ export function buildFoodCourts(scene, tex) {
       for(const {x,z} of treeSeats) {
         const p=world(x,z);
         trees.push({...p,s:.85+.12*Math.sin(x+z)});
-        // Outer bench ring is standable; inner raised tree pit is jump-overable, not standable.
+        // Outer bench ring (0.575 m) and inner raised bed (0.81 m) are walkable around the solid tree trunk.
         circles.push({...p,r:2.08,maxY:.575,surface:true});
-        circles.push({...p,r:1.53,maxY:.81});
+        circles.push({...p,r:1.53,maxY:.81,surface:true});
+        circles.push({...p,r:.38});
       }
       obstacle(0,-17.1,22,3.6);
       // Narrow tables along the shed side, clear of both central aisles.
