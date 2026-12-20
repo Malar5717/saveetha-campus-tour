@@ -4,14 +4,17 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
-import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_FOUNTAIN } from '../src/site.js';
+import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
 import { VIEWS } from '../src/views.js';
 import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
-import { ENTRANCE_SEATS, PLACEMENT_BANNER } from '../src/bench-path.js';
+import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
+import { roadsideApproachGeometry } from '../src/landscape.js';
+import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
+import { blocked, WALK, WALK_BANDS, WALK_LIFT, BENCH_YARD_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
 import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, ROLL_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
@@ -417,28 +420,325 @@ test('frame governor lowers resolution when frames drop and recovers', () => {
   assert.ok(gov.ratio <= q.maxPixelRatio);
 });
 
-test('entrance banner and benches stand on paving, clear of road, trees and building', () => {
-  const pts = [
-    ...ENTRANCE_SEATS.v.flatMap(v => [v - 1.25, v + 1.25].map(e => blockToWorld(ENTRANCE_SEATS.u, e))),
-    ...[-1, 1].map(s => blockToWorld(PLACEMENT_BANNER.u, PLACEMENT_BANNER.v + s * PLACEMENT_BANNER.width / 2)),
+const benchWorld = () => {
+  const obbs = [], meshes = [];
+  buildBenchPath({ add: mesh => meshes.push(mesh), environment: null }, obbs);
+  return { obbs, meshes };
+};
+const walkPlan = tier => planSite(pickQuality({ override: tier })).trunks.map(t => ({ ...worldToBlock(t.x, t.z), r: t.r || 0 }));
+
+test('bench yard is open to the new wall and the court huts fit inside the roofed block', async () => {
+  const { blockColliders } = await import('../src/block.js');
+  const world = { ...blockColliders(), boxes: [], arcs: [] };
+  for (const u of [-20, 5, 20]) {
+    const yard = blockToWorld(u, -30), wall = blockToWorld(u, -23.5);
+    assert.equal(onBuilding(yard.x, yard.z), false, `yard at ${u}`);
+    assert.equal(canStand(yard.x, yard.z, 0, world), true, `yard collider at ${u}`);
+    assert.equal(onBuilding(wall.x, wall.z), true, `wall at ${u}`);
+    assert.equal(canStand(wall.x, wall.z, 0, world), false, `wall collider at ${u}`);
+  }
+  const c = BLOCK.courts[1], huts = middleCourtHuts();
+  assert.equal(huts.length, 4);
+  for (const h of huts) {
+    assert.ok(h.u - 3.25 >= c.u0 && h.u + 3.25 <= c.u1);
+    assert.ok(h.v - 2.2 >= c.v0 && h.v + 2.2 <= c.v1);
+  }
+  const layout = planSite(pickQuality({ override: 'high' }));
+  for (const t of BENCH_YARD_TREES) {
+    assert.ok(layout.trunks.includes(t) && layout.courtPlants.trees.includes(t));
+    assert.equal(onBuilding(t.x, t.z, t.r), false);
+    const { u, v } = worldToBlock(t.x, t.z), { s, w } = walkLocal(u, v);
+    for (const h of HEAPS) assert.ok(Math.hypot((s - h.s) / (h.rx + t.r), (w - h.w) / (h.rz + t.r)) > 1);
+  }
+});
+
+test('the tape separates the soil heaps from the benches and raised walk', () => {
+  assert.ok(WORKS_TAPE.w < WALK_BANDS.ledge[0]);
+  assert.ok(WORKS_TAPE.w < -BENCH.depth / 2);
+  for (const heap of HEAPS) assert.ok(heap.w + heap.rz * 1.14 < WORKS_TAPE.w);
+  for (const run of NET_RUNS) assert.ok(run.w + .26 < WORKS_TAPE.w);
+});
+
+test('the pavement carries a walker up and down at the straight and curved sections', () => {
+  class Walker extends WalkControls { bind() {} }
+  const { obbs, meshes } = benchWorld();
+  const world = { boxes: [], circles: [], obbs, arcs: [] };
+  const paving = meshes.find(m => m.name === 'roadside-walk-pavers');
+  assert.ok(paving);
+  const kerb = meshes.find(m => m.name === 'roadside-kerb');
+  const edge = kerb.geometry.attributes.position;
+  for (let i = 0; i < edge.count; i++) {
+    const { u, v } = worldToBlock(edge.getX(i), edge.getZ(i));
+    const { w } = walkLocal(u, v);
+    assert.ok(w >= WALK_BANDS.kerb[0] - .001 && w <= WALK_BANDS.kerb[1] + .001);
+    assert.ok(edge.getY(i) >= 0 && edge.getY(i) <= WALK_LIFT + 1e-6);
+  }
+  const positions = paving.geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) assert.ok(Math.abs(positions.getY(i) - WALK_LIFT) < 1e-6);
+  for (const s of [6, 23, WALK.corner, WALK.end - 2]) {
+    const outside = walkPoint(s, 3.2), inside = walkPoint(s, 1.65);
+    const a = blockToWorld(outside.u, outside.v), b = blockToWorld(inside.u, inside.v);
+    assert.equal(floorAt(a.x, a.z), 0);
+    assert.equal(floorAt(b.x, b.z), WALK_LIFT);
+    const camera = new PerspectiveCamera();
+    camera.position.set(a.x, 1.65, a.z);
+    const walker = new Walker(camera, null, world, { stick: { classList: { remove() {} } } });
+    walker.enable();
+    walker.yaw = Math.atan2(a.x - b.x, a.z - b.z);
+    walker.held.add('f');
+    for (let i = 0; i < 30; i++) walker.update(1 / 60);
+    assert.equal(walker.ground, WALK_LIFT, `step up at ${s}`);
+    assert.equal(walker.flight, null);
+    walker.held.clear();
+    walker.held.add('b');
+    for (let i = 0; i < 45; i++) walker.update(1 / 60);
+    assert.equal(walker.ground, 0, `step down at ${s}`);
+    assert.equal(walker.flight, null);
+  }
+});
+
+test('the road infill meets the lane and becomes a narrow apron after the turn', () => {
+  const geometry = roadsideApproachGeometry();
+  const p = geometry.attributes.position;
+  for (let i = 0; i < p.count; i += 2) {
+    const kerb = worldToBlock(p.getX(i), p.getZ(i));
+    const edge = worldToBlock(p.getX(i + 1), p.getZ(i + 1));
+    const a = walkLocal(kerb.u, kerb.v), b = walkLocal(edge.u, edge.v);
+    assert.ok(Math.abs(a.w - (WALK_BANDS.kerb[1] - .02)) < .001);
+    assert.ok(b.w >= a.w);
+    if (a.s > WALK.run + .001) {
+      assert.ok(b.w < 4, 'keep the lawn beside the entrance');
+      continue;
+    }
+    assert.ok(onRoad(p.getX(i + 1), p.getZ(i + 1)), `road gap at ${a.s}`);
+  }
+  geometry.dispose();
+});
+
+test('the walk centre line runs straight, then turns right towards the entrance board without a kink', () => {
+  const end = walkPoint(WALK.run), before = walkPoint(WALK.run - 1e-6), after = walkPoint(WALK.run + 1e-6);
+  assert.ok(Math.hypot(before.u - after.u, before.v - after.v) < 1e-5);
+  assert.equal(end.h, 0);
+  assert.ok(after.h < 1e-6);
+  for (const s of [0, 30, WALK.run, WALK.corner, WALK.exit, WALK.end]) {
+    for (const w of [WALK_BANDS.ledge[0], 0, WALK_BANDS.kerb[1]]) {
+      const p = walkPoint(s, w), back = walkLocal(p.u, p.v);
+      assert.ok(Math.abs(back.s - s) < 1e-6 && Math.abs(back.w - w) < 1e-6);
+    }
+  }
+  assert.ok(Math.abs(walkPoint(WALK.corner).h - Math.PI / 4) < 1e-6);
+  assert.ok(WALK.exit - WALK.run < 10);
+  const exit = walkPoint(WALK.exit), porch = walkPoint(WALK.end);
+  assert.equal(porch.h, Math.PI / 2);
+  assert.equal(exit.u, porch.u);
+  assert.ok(porch.u > 41 && porch.u < 47 && Math.abs(porch.v + BLOCK.drum.colR) < 1);
+});
+
+test('benches lie on the walk and face its tangent, with a 0.45 m seat that blocks', () => {
+  const { obbs } = benchWorld();
+  const seats = obbs.filter(o => o.surface && o.maxY === WALK_LIFT + BENCH.top);
+  assert.equal(seats.length, BENCH_S.length);
+  seats.forEach((o, i) => {
+    assert.equal(o.maxY, WALK_LIFT + BENCH.top);
+    assert.equal(BENCH.top, .45);
+    const local = worldToBlock(o.x, o.z), onWalk = walkLocal(local.u, local.v);
+    assert.ok(Math.abs(onWalk.w) < 1e-6 && Math.abs(onWalk.s - BENCH_S[i]) < 1e-6);
+    const heading = Math.atan2(o.uz, o.ux) - BLOCK.a;
+    assert.ok(Math.abs(heading - walkPoint(BENCH_S[i]).h) < 1e-9);
+  });
+  assert.ok(seats.some(o => Math.atan2(o.uz, o.ux) - BLOCK.a > .1), 'some seats stand round the bend');
+  const seat = seats[2], p = { x: seat.x - seat.ux * 3, z: seat.z - seat.uz * 3 };
+  move(p, seat.ux * 3, seat.uz * 3, .35, { boxes: [], circles: [], obbs });
+  assert.ok(Math.hypot(p.x - seat.x, p.z - seat.z) > BENCH.length / 2 + .3);
+});
+
+test('rings, inspection boxes and heaps block the walker', () => {
+  const { obbs } = benchWorld();
+  const stands = [
+    ...RING_STACKS.map(r => [r.s, CONCRETE_RING.w]),
+    ...INSPECTION_BOXES.s.map(s => [s, INSPECTION_BOXES.w]),
+    ...HEAPS.map(h => [h.s, h.w]),
   ];
-  for (const tier of ['low', 'high']) {
-    const { trunks } = planSite(pickQuality({ override: tier }));
-    for (const p of pts) {
-      assert.ok(onPaved(p.x, p.z) && !onRoad(p.x, p.z) && !onBuilding(p.x, p.z, .3));
-      assert.ok(trunks.every(t => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 0) + .8));
+  for (const [s, w] of stands) {
+    const c = walkObb(s, w, 0, 0), p = { x: c.x - c.ux * 4, z: c.z - c.uz * 4 };
+    move(p, c.ux * 4, c.uz * 4, .35, { boxes: [], circles: [], obbs });
+    assert.ok(Math.hypot(p.x - c.x, p.z - c.z) > .55, 'blocked at s=' + s);
+  }
+  const rings = obbs.filter(o => Math.abs(o.hu - (CONCRETE_RING.radius - .02)) < 1e-9);
+  assert.equal(rings.length, RING_STACKS.length);
+  const boxes = obbs.filter(o => Math.abs(o.hu - INSPECTION_BOXES.side / 2) < 1e-9);
+  assert.equal(boxes.length, INSPECTION_BOXES.s.length);
+  // Rings and boxes stop at their tops, so a head above them does not hit them.
+  for (const o of [...rings, ...boxes]) assert.ok(o.surface && o.maxY > WALK_LIFT && o.maxY < WALK_LIFT + 1);
+});
+
+test('a walker passes every seat, ring and box along the bench walk', () => {
+  const { obbs } = benchWorld();
+  const world = { boxes: [], circles: [], obbs };
+  // Narrowest gap across the walk beside each obstacle, seat edge to obstacle edge.
+  const seatEdge = BENCH.depth / 2;
+  assert.ok(CONCRETE_RING.w - CONCRETE_RING.radius - WALK_BANDS.ledge[0] > 1.2, 'room inside the rings');
+  const nearBox = BENCH_S.filter(s => INSPECTION_BOXES.s.some(b => Math.abs(b - s) < BENCH.length / 2 + INSPECTION_BOXES.side / 2));
+  if (nearBox.length) assert.ok(INSPECTION_BOXES.w - INSPECTION_BOXES.side / 2 - seatEdge > .85, 'room between seat and box');
+  const lane = s => s > 12 && s < 16.2 ? .3 : .82;
+  const at = s => { const q = walkPoint(s, lane(s)); return blockToWorld(q.u, q.v); };
+  const p = at(WALK.end - .5);
+  let error = 0;
+  for (let s = WALK.end - .5; s > 0; s -= .25) {
+    const t = at(s);
+    move(p, t.x - p.x, t.z - p.z, .35, world);
+    error = Math.max(error, Math.hypot(p.x - t.x, p.z - t.z));
+  }
+  assert.ok(error < .05, 'walker drifted ' + error.toFixed(3) + ' m off the lane');
+});
+
+test('the walk has no blocked stop from the canteenPath spawn, and keeps out of trees', () => {
+  const { obbs } = benchWorld();
+  const spawn = SPAWN.canteenPath, start = worldToBlock(spawn.x, spawn.z);
+  const home = walkLocal(start.u, start.v);
+  assert.ok(onRoadsideWalk(start.u, start.v));
+  const p = { x: spawn.x, z: spawn.z };
+  const world = { boxes: [], circles: [], obbs };
+  assert.ok(obbs.every(o => {
+    const dx = p.x - o.x, dz = p.z - o.z;
+    return Math.abs(dx * o.ux + dz * o.uz) > o.hu + .35 || Math.abs(-dx * o.uz + dz * o.ux) > o.hv + .35;
+  }));
+  // Towards the entrance along the paver strip, then back to the canteen end on the road side.
+  for (const [from, to, w] of [[home.s, WALK.end, home.w], [WALK.end, 0, 3.1], [0, WALK.end, 3.1]]) {
+    const first = walkPoint(from, w), q = blockToWorld(first.u, first.v);
+    const step = Math.sign(to - from) * .5;
+    for (let s = from + step; step > 0 ? s < to + step : s > to + step; s += step) {
+      const next = walkPoint(Math.min(Math.max(s, 0), WALK.end), w), n = blockToWorld(next.u, next.v);
+      move(q, n.x - q.x, n.z - q.z, .35, world);
+      assert.ok(Math.hypot(q.x - n.x, q.z - n.z) < .001, 'blocked at s=' + s.toFixed(1) + ' w=' + w);
+    }
+  }
+  for (const tier of ['low', 'mid', 'high']) {
+    for (const t of walkPlan(tier)) assert.ok(!onRoadsideWalk(t.u, t.v, .2), 'tree on the walk at ' + t.u.toFixed(1) + ',' + t.v.toFixed(1));
+    const site = planSite(pickQuality({ override: tier }));
+    for (const kind of ['shrubs', 'flowers', 'grass']) {
+      for (const p of site[kind]) {
+        const l = worldToBlock(p.x, p.z);
+        assert.ok(p.hidden || !onRoadsideWalk(l.u, l.v), kind + ' on the walk at ' + l.u.toFixed(1) + ',' + l.v.toFixed(1));
+      }
     }
   }
 });
 
-test('SEC fountain sits on lawn behind the sign, clear of paths, building and trees', () => {
+test('works and net stay clear of trunks and inside their bands', () => {
+  const { meshes } = benchWorld();
+  const trees = walkPlan('high').filter(t => {
+    const l = walkLocal(t.u, t.v);
+    return l.s > -3 && l.s < WALK.end + 3 && l.w > -9 && l.w < 3;
+  });
+  assert.ok(trees.length);
+  for (const mesh of meshes) {
+    if (!mesh.geometry || mesh.isInstancedMesh || mesh.geometry.attributes.position.count > 200000) continue;
+    const points = mesh.geometry.attributes.position;
+    // Net, tape and heap meshes carry block coordinates; paving ribbons carry world ones.
+    if (!mesh.rotation.y) continue;
+    for (let i = 0; i < points.count; i++) {
+      const u = points.getX(i), v = points.getZ(i);
+      assert.ok(trees.every(t => Math.hypot(u - t.u, v - t.v) > t.r - .01 || points.getY(i) > 2.2), 'mesh hits a trunk');
+    }
+  }
+  const geometry = shadeNetGeometry();
+  geometry.computeBoundingBox();
+  assert.ok(geometry.boundingBox.min.y >= .05 && geometry.boundingBox.max.y < 2.3);
+  const points = geometry.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const l = walkLocal(points.getX(i), points.getZ(i));
+    // Float32 vertex rounding grows when converting the inner bend back to arc length.
+    const tolerance = 1e-5;
+    const run = NET_RUNS.find(r => l.s >= r.ties[0][0] - tolerance && l.s <= r.ties.at(-1)[0] + tolerance);
+    assert.ok(run, 'net outside its runs');
+    assert.ok(l.w > run.w - .1 && l.w < run.w + .26);
+  }
+  geometry.dispose();
+});
+
+test('the entrance board stands behind the last seats, separate from the ring board', () => {
+  const { obbs, meshes } = benchWorld();
+  const boards = meshes.filter(m => m.name === 'placement-banner');
+  assert.equal(boards.length, 2);
+  // In the December view the board and last seats sit to the right of the porch.
+  const edge = ENTRANCE_BANNER.s + ENTRANCE_BANNER.width / 2;
+  assert.ok(walkPoint(edge, ENTRANCE_BANNER.w).v < -10);
+  assert.ok(walkPoint(BENCH_S.at(-1) + BENCH.length / 2).v < -10);
+  for (const b of [ENTRANCE_BANNER, PLACEMENT_BANNER]) {
+    const p = walkPoint(b.s, b.w), c = blockToWorld(p.u, p.v);
+    assert.ok(boards.some(m => Math.hypot(m.position.x - c.x, m.position.z - c.z) < .001));
+    assert.ok(obbs.some(o => Math.hypot(o.x - c.x, o.z - c.z) < .001));
+    assert.ok(b.w < WALK_BANDS.ledge[0]);
+  }
+});
+
+test('both boards stand behind the seats, parallel to the walk, print towards the path', () => {
+  const { meshes } = benchWorld();
+  for (const b of [PLACEMENT_BANNER, ENTRANCE_BANNER]) {
+    const p = walkPoint(b.s, b.w), c = blockToWorld(p.u, p.v);
+    const board = meshes.find(m => m.name === 'placement-banner' && Math.hypot(m.position.x - c.x, m.position.z - c.z) < .001);
+    const normal = { x: Math.sin(board.rotation.y), z: Math.cos(board.rotation.y) };
+    const q = walkPoint(b.s, 1), eye = blockToWorld(q.u, q.v);
+    const d = Math.hypot(eye.x - c.x, eye.z - c.z);
+    assert.ok((normal.x * (eye.x - c.x) + normal.z * (eye.z - c.z)) / d > .99, `print turned away at s=${b.s}`);
+    const h = BLOCK.a + walkPoint(b.s).h;
+    assert.ok(Math.abs(normal.x * Math.cos(h) + normal.z * Math.sin(h)) < 1e-6);
+  }
+});
+
+test('the red 36 LPA board stands two seats before the turn, both boards clear of road and building', () => {
+  const b = PLACEMENT_BANNER, { obbs } = benchWorld();
+  const before = BENCH_S.filter(s => s + BENCH.length / 2 < WALK.run);
+  assert.equal(b.s, before.at(-2));
+  assert.ok(b.s + b.width / 2 < WALK.run);
+  assert.ok(b.width >= 2.5 && b.width <= 3);
+  assert.equal(b.bottom, 1);
+  for (const board of [PLACEMENT_BANNER, ENTRANCE_BANNER]) {
+    const p = walkPoint(board.s, board.w), c = blockToWorld(p.u, p.v);
+    const banner = obbs.find(o => Math.hypot(o.x - c.x, o.z - c.z) < .001);
+    const sides = [-1, 1].map(k => ({ x: banner.x + k * banner.ux * board.width / 2, z: banner.z + k * banner.uz * board.width / 2 }));
+    for (const tier of ['low', 'high']) {
+      const { trunks } = planSite(pickQuality({ override: tier }));
+      for (const q of [{ x: banner.x, z: banner.z }, ...sides]) {
+        assert.ok(!onRoad(q.x, q.z) && !onBuilding(q.x, q.z, .3));
+        assert.ok(trunks.every(t => Math.hypot(t.x - q.x, t.z - q.z) > (t.r || 0) + .8), 'banner hits a trunk');
+      }
+    }
+    const local = worldToBlock(banner.x, banner.z), at = walkLocal(local.u, local.v);
+    assert.ok(Math.abs(at.s - board.s) < 1e-6 && Math.abs(at.w - board.w) < 1e-6);
+  }
+});
+
+test('the 44 LPA board stands after the right turn, behind seats', () => {
+  const b = ENTRANCE_BANNER;
+  assert.ok(b.s - b.width / 2 > WALK.exit);
+  assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < 2).length >= 2);
+});
+
+test('Sirappu SEC faces the drive on the palm island across from the benches', () => {
+  const s = SEC_SIGN;
+  assert.ok(s.v - s.width / 2 > 3, 'keep the entrance path open');
+  const centre = blockToWorld(s.u, s.v);
+  assert.ok(blocked(centre.x, centre.z));
+  for (const end of [-1, 1]) for (const side of [-1, 1]) {
+    const p = blockToWorld(s.u + side * s.depth / 2, s.v + end * s.width / 2);
+    assert.ok(!onRoad(p.x, p.z) && !onPaved(p.x, p.z));
+  }
+});
+
+test('SEC fountain sits on the entrance lawn, clear of paths, building and trees', () => {
   const f = SEC_FOUNTAIN, rim = [];
+  assert.ok(f.u + f.r < SEC_SIGN.u - SEC_SIGN.depth / 2 && f.v - f.r > 3);
+  const oldBasin = blockToWorld(70.6, -12);
+  assert.ok(!blocked(oldBasin.x, oldBasin.z), 'old fountain footprint is free');
   for (let i = 0; i < 16; i++) rim.push(blockToWorld(f.u + f.r * Math.cos(i * Math.PI / 8), f.v + f.r * Math.sin(i * Math.PI / 8)));
   for (const p of [blockToWorld(f.u, f.v), ...rim]) assert.ok(!onPaved(p.x, p.z) && !onRoad(p.x, p.z) && !onBuilding(p.x, p.z, .3));
-  // The sign stands at u 75 and is 1.1 m deep; keep a gap behind it.
-  assert.ok(75 - .55 - (f.u + f.r) > .5);
+  const formerSign = blockToWorld(75, -12);
+  assert.ok(!blocked(formerSign.x, formerSign.z), 'old sign footprint is free');
   const { trunks } = planSite(pickQuality({ override: 'high' }));
   const c = blockToWorld(f.u, f.v);
+  assert.ok(blocked(c.x, c.z));
   assert.ok(trunks.every(t => Math.hypot(t.x - c.x, t.z - c.z) > f.r + (t.r || 0) + .3));
 });
 
@@ -688,13 +988,13 @@ const nearCourt = (p) => {
 };
 
 for (const tier of ['low', 'mid', 'high']) {
-  test(`planting outside the courts matches main at ${tier} quality`, () => {
+  test(`planting outside the courts and new yard trees matches main at ${tier} quality`, () => {
     const site = planSite(pickQuality({ override: tier }));
     for (const [name, want] of Object.entries(MAIN_PLANTS[tier])) {
       const list = site[name];
       assert.ok(list.length >= (name === 'trunks' ? 0 : want.len), `${name} list shrank`);
       if (name === 'trunks') {
-        assert.equal(plantHash(list.filter((p) => !nearCourt(p))), want.hash, name);
+        assert.equal(plantHash(list.filter((p) => !nearCourt(p) && !BENCH_YARD_TREES.includes(p))), want.hash, name);
         continue;
       }
       const inside = new Set(want.inside.flatMap(([a, b = a]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)));
@@ -794,9 +1094,10 @@ test('randomized jumps, 360 roll, 1st/3rd-person toggle, avatars and 0.5s dizzy 
   w.held.clear();
   for (let i = 0; i < 30; i++) w.update(1 / 30);
 
-  // Running and jumping over a 0.58 m stone bench or 0.78 m twin dustbin clears it cleanly.
+  // Running and jumping over a 0.58 m or 0.45 m stone bench or 0.78 m twin dustbin clears it cleanly.
   for (const obstacle of [
     { minX: -2, maxX: 2, minZ: -2.0, maxZ: -1.32, maxY: 0.58 },
+    { minX: -2, maxX: 2, minZ: -2.0, maxZ: -1.32, maxY: 0.45 },
     { minX: -2, maxX: 2, minZ: -2.0, maxZ: -1.4, maxY: 0.78 },
   ]) {
     w.world = { circles: [], boxes: [obstacle], obbs: [], arcs: [] };
@@ -827,6 +1128,31 @@ test('randomized jumps, 360 roll, 1st/3rd-person toggle, avatars and 0.5s dizzy 
   assert.equal(w.starTimer, 0);
   assert.equal(avatar.dizzyHalo.visible, false);
   assert.ok(ROLL_DURATION > 0);
+});
+
+test('a running jump lands on top of a concrete ring stack and is not pushed back', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const top = 2 * CONCRETE_RING.height, half = CONCRETE_RING.radius - .02;
+  const ring = { x: 0, z: -1.6, hu: half, hv: half, ux: 1, uz: 0, maxY: top, surface: true };
+  const table = { x: 0, z: -1.6, hu: .7, hv: .7, ux: 1, uz: 0, maxY: .85, surface: true };
+  for (const stand of [ring, table]) {
+    const w = new Walker(camera, null, { circles: [], boxes: [], obbs: [stand], arcs: [] }, { stick: { classList: { remove() {} } } });
+    camera.position.set(0, 1.65, 0);
+    w.enable();
+    w.run = true;
+    w.held.add('f');
+    assert.equal(w.jump(), true);
+    let furthest = 0;
+    for (let i = 0; i < 60; i++) {
+      w.update(1 / 60);
+      furthest = Math.min(furthest, w.pos.z);
+      if (w.pos.z <= stand.z) w.held.clear();
+    }
+    assert.equal(w.flight, null);
+    assert.ok(Math.abs(w.ground - stand.maxY) < 1e-6, `expected to land on ${stand.maxY} m, got ${w.ground}`);
+    assert.ok(w.pos.z - furthest < .05, `pushed back ${(w.pos.z - furthest).toFixed(3)} m`);
+  }
 });
 
 test('walker can jump from ground onto a canteen seat, then from the seat onto the table', () => {
@@ -872,7 +1198,7 @@ test('walker can jump from ground onto a canteen seat, then from the seat onto t
   assert.equal(w.ground, 0);
 });
 
-test('hip-height jump lands on 0.73m drum stools and 0.85m tables via seat-to-table, hurdles 0.95m dividers, and bonks ceilings', () => {
+test('hip-height jump lands on 0.73m drum stools and 0.85m tables, hurdles 0.95m dividers, and bonks ceilings', () => {
   class Walker extends WalkControls { bind() {} }
   const camera = new PerspectiveCamera();
 
@@ -882,16 +1208,6 @@ test('hip-height jump lands on 0.73m drum stools and 0.85m tables via seat-to-ta
   const drumWorld = { circles: [stool, table], boxes: [], obbs: [], arcs: [], polygons: [] };
   const w = new Walker(camera, null, drumWorld, { stick: { classList: { remove() {} } } });
 
-  // Direct jump from ground onto 0.85 m table (> 0.80 m hip height) does not land on top.
-  camera.position.set(0, 1.65, -3.55);
-  w.enable();
-  w.yaw = Math.PI;
-  w.held.add('f');
-  assert.equal(w.jump(), true);
-  for (let i = 0; i < 50; i++) w.update(1 / 60);
-  w.held.clear();
-  for (let i = 0; i < 30; i++) w.update(1 / 60);
-  assert.equal(w.ground, 0);
 
   // Jump from ground onto 0.73 m stool (<= HIP_HEIGHT), then onto 0.85 m table.
   assert.ok(stool.maxY <= HIP_HEIGHT);

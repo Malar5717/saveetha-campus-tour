@@ -1,71 +1,69 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, blockToWorld, blockObb } from './site.js';
-import { rng } from './rng.js';
+import { BLOCK, WALK, WALK_BANDS, WALK_LIFT, blockToWorld, walkPoint, walkObb } from './site.js';
+import { buildBenchWorks, HEAPS, BENCH_S } from './bench-works.js';
+import {
+  canvasMap, speckle, yardEarth, buffPavers, redClay, sheerNet, PAVER_TILE, CLAY_TILE,
+} from './roadside-textures.js';
 
-function canvasMap(w, h, draw) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  draw(canvas.getContext('2d'), rng(61));
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = 8;
-  return map;
-}
+export { BENCH_S };
+// Seat top about 0.45 m: a person sits with the thigh level (111523 4.0 s).
+export const BENCH = { length: 2.5, depth: .68, top: .45, slab: .09 };
 
-function speckle(base, dots, count, size) {
-  return (c, r) => {
-    const { width: w, height: h } = c.canvas;
-    c.fillStyle = base;
-    c.fillRect(0, 0, w, h);
-    for (let i = 0; i < count; i++) {
-      c.fillStyle = dots[Math.floor(r() * dots.length)];
-      c.fillRect(r() * w, r() * h, 1 + r() * size, 1 + r() * size);
+// Low shade net on poles at the soil edge. Each run is a list of [s, height]
+// ties, w metres outward. The 111433 clip shows partial, bowed net 1.5 to 2 m
+// high with gaps between runs. Positions and heights are estimates.
+export const NET_RUNS = [
+  { w: -3.2, ties: [[3, 1.5], [7.5, 1.85], [12, 1.7], [15.5, 1.9]] },
+  { w: -1.5, ties: [[18, 1.7], [22.5, 1.9], [27, 1.6], [32, 1.85]] },
+  { w: -1.5, ties: [[44, 1.8], [49, 1.55], [54, 1.9], [59, 1.7]] },
+  { w: -2.2, ties: [[WALK.corner - 3, 1.75], [WALK.corner, 1.6], [WALK.corner + 3, 1.85]] },
+];
+
+export function shadeNetGeometry() {
+  const panels = [];
+  for (const run of NET_RUNS) {
+    for (let i = 1; i < run.ties.length; i++) {
+      const [start, left] = run.ties[i - 1], [end, right] = run.ties[i];
+      const panel = new THREE.PlaneGeometry(1, 1, 24, 4);
+      const { position, uv } = panel.attributes;
+      for (let j = 0; j < position.count; j++) {
+        const t = uv.getX(j), rise = uv.getY(j);
+        const s = start + (end - start) * t;
+        const bow = Math.sin(Math.PI * t);
+        const top = left + (right - left) * t - bow * (end - start) * .065;
+        const fold = bow * (.08 * Math.sin(s * 5 + rise) - .16 * (1 - rise));
+        const p = walkPoint(s, run.w - fold);
+        position.setXYZ(j, p.u, .06 + (top - .06) * rise, p.v);
+        uv.setX(j, (s - start) / 2.5);
+      }
+      panel.computeVertexNormals();
+      panels.push(panel);
     }
-  };
+  }
+  return mergeGeometries(panels);
 }
 
-// One panel of sagging shade net with its yellow top rope.
-function netPanel(c) {
-  const { width: w, height: h } = c.canvas;
-  const top = (x) => 9 + 13 * Math.sin((Math.PI * x) / w);
+// Both boards stand just behind the seats, parallel to the walk, with the print
+// towards the path (frames 6 and 7). Placement given by the contributor on
+// 20 December 2026. Offsets from the seats are estimates.
+// Red 36 LPA board: behind the second seat before the right turn.
+export const PLACEMENT_BANNER = { s: BENCH_S.filter(s => s + BENCH.length / 2 < WALK.run).at(-2), w: -1.15, width: 2.8, bottom: 1, height: 2.4 };
+// 44 LPA highlights board: behind the first seats after the turn, towards the doors.
+export const ENTRANCE_BANNER = { s: WALK.exit + 3.5, w: -1.15, width: 3.45, bottom: 1, height: 2.3 };
+
+// Pill shapes by hand: CanvasRenderingContext2D.roundRect is missing in Safari 15.
+function pill(c, left, top, width, height, fill, r = height / 2) {
+  c.fillStyle = fill;
   c.beginPath();
-  for (let x = 0; x <= w; x += 8) c.lineTo(x, top(x));
-  c.lineTo(w, h - 4);
-  c.lineTo(0, h - 4);
-  c.fillStyle = 'rgba(30,138,100,.72)';
+  c.moveTo(left + r, top);
+  c.arcTo(left + width, top, left + width, top + height, r);
+  c.arcTo(left + width, top + height, left, top + height, r);
+  c.arcTo(left, top + height, left, top, r);
+  c.arcTo(left, top, left + width, top, r);
+  c.closePath();
   c.fill();
-  c.save();
-  c.clip();
-  for (let x = 0; x < w; x += 5) {
-    c.fillStyle = 'rgba(8,62,46,.45)';
-    c.fillRect(x, 0, 1.5, h);
-  }
-  for (let y = 0; y < h; y += 5) {
-    c.fillStyle = 'rgba(150,215,180,.22)';
-    c.fillRect(0, y, w, 1);
-  }
-  for (let x = 14; x < w; x += 37) {
-    c.fillStyle = x % 2 ? 'rgba(4,45,34,.3)' : 'rgba(190,235,205,.16)';
-    c.fillRect(x, 0, 9, h);
-  }
-  c.restore();
-  c.beginPath();
-  for (let x = 0; x <= w; x += 8) c.lineTo(x, top(x));
-  c.strokeStyle = '#c9bd4c';
-  c.lineWidth = 3;
-  c.stroke();
 }
-
-// Past the drum corner a placement banner faces people walking round from the
-// entrance, with a row of three stone benches in front of it. Their ledge runs
-// on to the roadside walk and the canteen row. Block coordinates. Positions and
-// the banner size are estimates from the tour view in issue #12 and field
-// photos of the benches.
-export const ENTRANCE_SEATS = { u: 43.6, v: [-30.5, -34, -37.5], ledge: { u0: 43, u1: 44.2, v0: -41.3, v1: -29 } };
-export const PLACEMENT_BANNER = { u: 40.2, v: -34, width: 3.6, bottom: .8, height: 2.4 };
 
 // A drawn graduate in a dark suit with folded arms, where the printed banner
 // carries the student's photograph. No real likeness or name is used.
@@ -106,18 +104,8 @@ function achiever(c, x, base) {
   c.lineTo(x + 8, base - 175);
   c.stroke();
   // Folded forearms across the chest, with the hands at the elbows.
-  // Pill shapes by hand: CanvasRenderingContext2D.roundRect is missing in Safari 15.
-  const pill = (left, top, width, height, fill) => {
-    const r = height / 2;
-    c.fillStyle = fill;
-    c.beginPath();
-    c.arc(left + r, top + r, r, Math.PI / 2, Math.PI * 1.5);
-    c.arc(left + width - r, top + r, r, -Math.PI / 2, Math.PI / 2);
-    c.closePath();
-    c.fill();
-  };
-  pill(x - 165, base - 165, 330, 70, '#272b35');
-  pill(x - 150, base - 140, 300, 58, '#2f3440');
+  pill(c, x - 165, base - 165, 330, 70, '#272b35');
+  pill(c, x - 150, base - 140, 300, 58, '#2f3440');
   c.fillStyle = skin;
   for (const s of [-1, 1]) {
     c.beginPath();
@@ -146,15 +134,15 @@ function achiever(c, x, base) {
   c.globalAlpha = 1;
 }
 
-// Navy placement board in the style of the campus flex banners.
+// Red placement board and offer amount confirmed by the contributor.
 function placementBoard(c) {
   const { width: w, height: h } = c.canvas;
   const sky = c.createLinearGradient(0, 0, w * .4, h);
-  sky.addColorStop(0, '#22348f');
-  sky.addColorStop(1, '#0c1747');
+  sky.addColorStop(0, '#ff3644');
+  sky.addColorStop(1, '#90051c');
   c.fillStyle = sky;
   c.fillRect(0, 0, w, h);
-  c.strokeStyle = 'rgba(120,150,255,.16)';
+  c.strokeStyle = 'rgba(255,170,145,.16)';
   c.lineWidth = 26;
   for (const x of [520, 640, 760]) {
     c.beginPath();
@@ -180,7 +168,7 @@ function placementBoard(c) {
     c.fillText(text, x + 12, y);
   };
   tag('AUTONOMOUS', 56, 296, '#d3262e', '#ffffff');
-  tag('ANNA UNIVERSITY', 56, 344, '#f5c518', '#0c1747');
+  tag('ANNA UNIVERSITY', 56, 344, '#f5c518', '#90051c');
 
   c.fillStyle = '#f5a623';
   c.font = '34px Arial, sans-serif';
@@ -190,173 +178,365 @@ function placementBoard(c) {
   c.fillText('MARQUEE OFFER', 56, 474);
   c.fillStyle = '#f5c518';
   c.font = 'bold 150px Arial, sans-serif';
-  c.fillText('₹44 LPA', 48, 620);
+  c.fillText('₹36 LPA', 48, 620);
 
   c.fillStyle = '#f2f2f2';
   c.fillRect(0, h - 34, w, 34);
-  c.fillStyle = '#1b2a6b';
+  c.fillStyle = '#92061b';
   c.font = 'bold 20px Arial, sans-serif';
-  c.fillText('Highest package · Saveetha Engineering College, Thandalam', 56, h - 11);
+  c.fillText('Saveetha Engineering College, Thandalam', 56, h - 11);
 }
 
-// A flex banner stretched on a steel frame with two square posts. The board
-// faces +u, back along the drum walk towards the entrance.
-function buildPlacementBanner(scene, obbs) {
-  const b = PLACEMENT_BANNER;
+// A drawn student at a laptop, where the printed banner carries a photograph.
+// No real likeness or name is used.
+function student(c, x, base) {
+  c.fillStyle = '#c9ccd0';
+  c.beginPath();
+  c.moveTo(x - 190, base);
+  c.quadraticCurveTo(x - 185, base - 250, x - 60, base - 270);
+  c.lineTo(x + 60, base - 270);
+  c.quadraticCurveTo(x + 185, base - 250, x + 190, base);
+  c.closePath();
+  c.fill();
+  c.fillStyle = '#b98a6c';
+  c.fillRect(x - 26, base - 300, 52, 40);
+  c.beginPath();
+  c.ellipse(x, base - 350, 58, 72, 0, 0, Math.PI * 2);
+  c.fill();
+  // Dark hair tied up in a bun, glasses as two thin rims.
+  c.fillStyle = '#3a2620';
+  c.beginPath();
+  c.ellipse(x, base - 392, 64, 42, 0, Math.PI, Math.PI * 2);
+  c.fill();
+  c.beginPath();
+  c.ellipse(x + 8, base - 446, 34, 28, 0, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = '#4a3a34';
+  c.lineWidth = 4;
+  for (const s of [-1, 1]) {
+    c.beginPath();
+    c.ellipse(x + s * 24, base - 352, 19, 15, 0, 0, Math.PI * 2);
+    c.stroke();
+  }
+  // Laptop lid seen from behind at the lower edge.
+  pill(c, x - 150, base - 110, 300, 110, '#9ea3a8', 8);
+}
+
+// 15 December frame 6: name and a yellow affiliation strip at the top left,
+// four white rounded rows on the left half and the photograph on the right.
+function highlightsBoard(c) {
+  const background = c.createLinearGradient(0, 0, 1024, 683);
+  background.addColorStop(0, '#2b2a33');
+  background.addColorStop(.6, '#5d4c4b');
+  background.addColorStop(1, '#8a7466');
+  c.fillStyle = background;
+  c.fillRect(0, 0, 1024, 683);
+  student(c, 760, 610);
+  c.fillStyle = '#9da1a6';
+  c.fillRect(0, 610, 1024, 73);
+  c.fillStyle = '#fff';
+  c.font = 'bold 40px Arial';
+  c.fillText('SAVEETHA', 34, 58);
+  c.fillText('ENGINEERING COLLEGE', 34, 102);
+  c.fillStyle = '#f2d230';
+  c.fillRect(34, 116, 470, 30);
+  c.fillStyle = '#2b2a33';
+  c.font = 'bold 21px Arial';
+  c.fillText('AFFILIATED TO ANNA UNIVERSITY', 46, 139, 450);
+  c.fillStyle = '#ffd84a';
+  c.font = 'bold 44px Arial';
+  c.fillText('Placement Highlights', 34, 200);
+  // Printed figures in the 15 December banner, not live placement data.
+  const rows = [
+    ['\u20b944', 'Lakhs', 'Highest Salary', '#d8226a'],
+    ['97', '%', 'Placement Record', '#1f9a5c'],
+    ['\u20b95.36', 'Lakhs', 'Avg. Salary', '#2457b8'],
+    ['652+', '', 'Companies Visited', '#d8222e'],
+  ];
+  rows.forEach(([value, unit, label, ink], i) => {
+    const y = 224 + i * 96;
+    pill(c, 34, y, 500, 84, '#fbfbfb', 16);
+    c.fillStyle = ink;
+    c.beginPath();
+    c.arc(34, y + 42, 18, 0, Math.PI * 2);
+    c.fill();
+    c.font = 'bold 60px Arial';
+    c.fillText(value, 66, y + 64, 230);
+    const end = 72 + Math.min(230, c.measureText(value).width);
+    c.font = 'bold 24px Arial';
+    c.fillText(unit, end, y + 34);
+    c.fillStyle = '#6b6f76';
+    c.font = '27px Arial';
+    c.fillText(label, end, y + 66, 520 - end);
+  });
+}
+
+// The print faces the walk, outward across it. The board, posts and
+// brace share one group so the banner stays a few draw calls.
+function buildPlacementBanner(scene, obbs, b, draw) {
+  const p = walkPoint(b.s, b.w), centre = blockToWorld(p.u, p.v);
+  const f = walkPoint(b.s, b.w + 1), ahead = blockToWorld(f.u, f.v);
+  const yaw = Math.atan2(ahead.x - centre.x, ahead.z - centre.z);
   const group = new THREE.Group();
-  const centre = blockToWorld(b.u, b.v);
   group.position.set(centre.x, 0, centre.z);
-  group.rotation.y = Math.PI / 2 - BLOCK.a;
+  group.rotation.y = yaw;
   group.name = 'placement-banner';
 
   const steel = new THREE.MeshStandardMaterial({ color: 0x5f6466, metalness: .55, roughness: .45 });
   const back = new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: .9 });
-  const front = new THREE.MeshStandardMaterial({ map: canvasMap(1024, 683, placementBoard), roughness: .62 });
-  front.map.wrapS = front.map.wrapT = THREE.ClampToEdgeWrapping;
+  const front = new THREE.MeshStandardMaterial({ map: canvasMap(1024, 683, draw), roughness: .62 });
+  if (front.map) front.map.wrapS = front.map.wrapT = THREE.ClampToEdgeWrapping;
   const top = b.bottom + b.height;
   const board = new THREE.Mesh(new THREE.BoxGeometry(b.width, b.height, .03), [back, back, back, back, front, back]);
   board.position.y = b.bottom + b.height / 2;
   group.add(board);
-  // Posts, rails and the centre brace share one mesh to keep draw calls down.
   const parts = [];
   const frame = (w, h, x, y, z = -.04) => parts.push(new THREE.BoxGeometry(w, h, .05).translate(x, y, z));
   for (const x of [-b.width / 2 - .03, b.width / 2 + .03]) frame(.07, top + .1, x, (top + .1) / 2, -.02);
   for (const y of [b.bottom - .03, top + .03]) frame(b.width + .12, .05, 0, y);
-  frame(.04, b.height, 0, b.bottom + b.height / 2);
   group.add(new THREE.Mesh(mergeGeometries(parts), steel));
   group.traverse((o) => {
     o.castShadow = true;
     o.receiveShadow = true;
   });
   scene.add(group);
-  obbs.push(blockObb(b.u - .1, b.u + .1, b.v - b.width / 2 - .1, b.v + b.width / 2 + .1));
+  obbs.push({ x: centre.x, z: centre.z, hu: b.width / 2 + .1, hv: .1, ux: Math.cos(yaw), uz: -Math.sin(yaw) });
 }
 
-// The benches and drain grates sit on the inner side of the roadside walk.
-// The clear pedestrian route runs along v = -43.
+// Flat band of the walk between w0 and w1 metres outward, from arc length s0
+// to s1, in world coordinates. The map repeats every `tile` metres, or runs 0 to
+// 1 across the band when `span` is set. Arc sections use 0.75 m steps.
+function ribbon(s0, s1, w0, w1, y, tile, span = false) {
+  const rows = [s0];
+  if (s0 < WALK.run && WALK.run < s1) rows.push(WALK.run);
+  rows.push(s1);
+  const stations = [];
+  rows.forEach((s, i) => {
+    stations.push(s);
+    if (i + 1 < rows.length && s >= WALK.run) {
+      const n = Math.ceil((rows[i + 1] - s) / .75);
+      for (let k = 1; k < n; k++) stations.push(s + (rows[i + 1] - s) * k / n);
+    }
+  });
+  const position = [], uv = [], index = [];
+  for (const s of stations) {
+    for (const w of [w0, w1]) {
+      const p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
+      position.push(c.x, y, c.z);
+      uv.push(s / tile, span ? (w - w0) / (w1 - w0) : w / tile);
+    }
+  }
+  for (let i = 0; i + 1 < stations.length; i++) {
+    const a = 2 * i;
+    index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function walkSide(w) {
+  const vertices = [], indices = [];
+  const count = Math.ceil(WALK.end / .5);
+  for (let i = 0; i <= count; i++) {
+    const p = walkPoint(WALK.end * i / count, w), c = blockToWorld(p.u, p.v);
+    vertices.push(c.x, 0, c.z, c.x, WALK_LIFT, c.z);
+    if (i < count) {
+      const a = i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// The paint stops above the concrete footing. Bevel and wear are estimates.
+function kerbGeometry() {
+  const [inner, outer] = WALK_BANDS.kerb;
+  const vertices = [], colors = [], indices = [];
+  const footing = new THREE.Color(0x71665a), concrete = new THREE.Color(0xb5aa96);
+  for (let s = 0; s < WALK.end; s++) {
+    const paint = new THREE.Color(s % 2 ? 0xe7ae32 : 0x343331);
+    const profile = [
+      [inner, WALK_LIFT, paint], [outer - .025, WALK_LIFT, paint],
+      [outer, WALK_LIFT - .025, concrete], [outer, .075, paint],
+      [outer, .075, concrete], [outer, 0, footing],
+    ];
+    for (const i of [0, 1, 2, 4]) {
+      const a = vertices.length / 3;
+      for (const station of [s, Math.min(s + 1, WALK.end)]) {
+        for (const [w, y, color] of [profile[i], profile[i + 1]]) {
+          const p = walkPoint(station, w), c = blockToWorld(p.u, p.v);
+          vertices.push(c.x, y, c.z);
+          colors.push(color.r, color.g, color.b);
+        }
+      }
+      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+function contactStrip(w0, w1, y, fadeOut) {
+  const g = ribbon(0, WALK.end, w0, w1, y, 1, true);
+  const colors = [];
+  for (let i = 0; i < g.attributes.uv.count; i++) {
+    const t = g.attributes.uv.getY(i);
+    colors.push(1, 1, 1, fadeOut ? 1 - t : t);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  return g;
+}
+
+// The benches and drain grates sit on the ledge of the roadside walk. Everything
+// follows the centre line in site.js, so the row bends round the drive with it.
 export function buildBenchPath(scene, obbs) {
   const groups = new Map();
   const material = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .88, ...extra });
   // These layers lie within centimetres of the paving, which is itself depth
   // offset. Each needs a stronger offset or it vanishes at walking angles.
   const over = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 });
-  const granite = canvasMap(256, 96, speckle('#938e83', ['#a49e95', '#646059', '#c6bdac'], 1600, .85));
-  const stone = material(0xffffff, { map: granite, roughness: .72 });
-  const edge = material(0x59625d, { roughness: .5 });
-  const concrete = material(0xbdbab0);
-  const steel = material(0x5a524c, { metalness: .6, roughness: .5, ...over(8) });
-  const pit = material(0x0d0c0b, { roughness: 1, ...over(6) });
-  const post = material(0x3f5c4a);
-  const curb = material(0xc4bda9);
-  const add = (mat, u, y, v, w, h, d) => {
+  const granite = canvasMap(256, 96, speckle('#121214', ['#6e6c72', '#4a4950', '#242328', '#3c3b42', '#050506'], 1500, .45));
+  // The 111402 and 111433 clips show dark stone with restrained reflections.
+  const stone = material(0xffffff, {
+    map: granite, roughness: .72, metalness: 0,
+  });
+  const rim = material(0x4a4a49, { roughness: .72 });
+  const concrete = material(0xcdc8bd);
+  const steel = material(0x161617, { metalness: .5, roughness: .5, ...over(8) });
+  const recess = material(0x0c0907, { roughness: 1, ...over(6) });
+  const net = material(0x3d4540, { metalness: .4, roughness: .55 });
+  const add = (mat, s, w, y, len, h, wid, dh = 0) => {
     if (!groups.has(mat)) groups.set(mat, []);
-    groups.get(mat).push({ u, y, v, w, h, d });
+    const p = walkPoint(s, w);
+    groups.get(mat).push({ u: p.u, v: p.v, h: p.h + dh, y, len, hgt: h, wid });
   };
 
-  // Flat strips in block coordinates: bare red soil under the trees and a
-  // smooth concrete ledge that carries the seats and grates.
-  const strip = (u0, u1, v0, v1, y, map, tile, offset) => {
-    const geometry = new THREE.PlaneGeometry(u1 - u0, v1 - v0).rotateX(-Math.PI / 2);
-    const uv = geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (u1 - u0) / tile, uv.getY(i) * (v1 - v0) / tile);
-    const centre = blockToWorld((u0 + u1) / 2, (v0 + v1) / 2);
-    geometry.rotateY(-BLOCK.a).translate(centre.x, y, centre.z);
-    const flat = new THREE.Mesh(geometry, material(0xffffff, {
-      map, roughness: .96, ...over(offset),
-    }));
-    flat.receiveShadow = true;
-    scene.add(flat);
+  const paving = material(0xffffff, { map: buffPavers(), roughness: .94, ...over(5) });
+  const soil = material(0xffffff, { map: redClay(), roughness: .98, ...over(5) });
+  const bands = WALK_BANDS;
+  const verge = new THREE.Mesh(ribbon(0, WALK.end, ...bands.soil, .058, CLAY_TILE), soil);
+  verge.receiveShadow = true;
+  scene.add(verge);
+  // Open earth behind the walk, stopping short of the estimated block faces.
+  const depth = WALK.r - 24;
+  const ground = mergeGeometries([
+    ribbon(0, 50, -depth, bands.soil[0], .055, WALK.run),
+    ribbon(50, WALK.run, 28 - WALK.r, bands.soil[0], .055, WALK.run),
+  ]);
+  const uv = ground.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 + uv.getY(i) * WALK.run / depth);
+  const yard = new THREE.Mesh(ground, material(0xffffff, {
+    map: yardEarth(WALK.run, depth, HEAPS), roughness: 1, ...over(5),
+  }));
+  yard.receiveShadow = true;
+  yard.name = 'bench-yard-earth';
+  scene.add(yard);
+  const pavers = new THREE.Mesh(ribbon(0, WALK.end, bands.ledge[0], bands.strip[1], WALK_LIFT, PAVER_TILE), paving);
+  pavers.name = 'roadside-walk-pavers';
+  pavers.receiveShadow = true;
+  scene.add(pavers);
+  scene.add(new THREE.Mesh(walkSide(bands.ledge[0]), material(0xaaa397, { side: THREE.DoubleSide })));
+
+  // Close the riser where the raised path meets the lower entrance paving.
+  const [inside, outside] = [bands.ledge[0], bands.kerb[1]];
+  add(concrete, WALK.end - .02, (inside + outside) / 2, WALK_LIFT / 2, .04, WALK_LIFT, outside - inside);
+
+  function seat(s) {
+    const { length, depth, slab } = BENCH, top = WALK_LIFT + BENCH.top;
+    add(stone, s, 0, top - slab / 2, length, slab, depth);
+    for (const side of [-1, 1]) {
+      add(rim, s, side * (depth / 2 - .015), top + .006, length, .012, .03);
+      add(rim, s + side * (length / 2 - .015), 0, top + .006, .03, .012, depth - .06);
+    }
+    obbs.push({ ...walkObb(s, 0, length / 2, depth / 2), maxY: top, surface: true });
+    for (const offset of [-.82, .82]) {
+      add(concrete, s + offset, 0, WALK_LIFT + (BENCH.top - slab) / 2, .18, BENCH.top - slab, .32);
+    }
+  }
+  BENCH_S.forEach(seat);
+
+  // One pair of cast grates in each gap between seats, the second set towards
+  // the road across the trench (111402 2.5 s). About 0.9 by 0.6 m (111433 5.0 s).
+  const grate = (s, w) => {
+    add(recess, s, w, WALK_LIFT + .001, .9, .009, .6);
+    for (const side of [-1, 1]) {
+      add(steel, s, w + side * .28, WALK_LIFT + .015, .9, .03, .045);
+      add(steel, s + side * .43, w, WALK_LIFT + .015, .045, .03, .6);
+    }
+    for (let i = 0; i < 6; i++) add(steel, s, w + (i - 2.5) * .09, WALK_LIFT + .015, .84, .026, .03);
   };
-  const soil = canvasMap(256, 256, (c, r) => {
-    speckle('#80563d', ['#94664a', '#6b4633', '#a98064', '#5d4534'], 5200, 3)(c, r);
-    for (let i = 0; i < 260; i++) {
-      c.fillStyle = ['#a58a4e', '#7b7a3d', '#b59a63'][i % 3];
-      c.beginPath();
-      c.ellipse(r() * 256, r() * 256, 3 + r() * 3, 1.4, r() * Math.PI, 0, Math.PI * 2);
-      c.fill();
+  for (let i = 1; i < BENCH_S.length; i++) {
+    if (BENCH_S[i] - BENCH_S[i - 1] < BENCH.length + 2) continue;
+    const mid = (BENCH_S[i - 1] + BENCH_S[i]) / 2;
+    grate(mid - .55, 0);
+    grate(mid + .55, .72);
+  }
+
+  buildBenchWorks(scene, obbs);
+  NET_RUNS.forEach(({ w, ties }) => {
+    for (const [s, height] of ties) add(net, s, w, height / 2, .06, height, .06);
+    for (let i = 1; i < ties.length; i++) {
+      const a = ties[i - 1][0], b = ties[i][0];
+      obbs.push(walkObb((a + b) / 2, w, (b - a) / 2, .06));
     }
   });
-  strip(-26, 38, -41.3, -40.1, .058, soil, 2.2, 5);
-  // The seat plinth in the walk-through is pale, weathered concrete, not
-  // the dark asphalt of the drain openings beside it.
-  const ledge = canvasMap(256, 256, speckle('#b6aa96', ['#c0b5a2', '#a89c89', '#c9bfad', '#9c9281'], 3000, 2));
-  strip(-26, 38, -42.38, -41.3, .057, ledge, 1.6, 5);
-  // The entrance seats stand on the same ledge, which turns the corner and
-  // runs on to the roadside walk.
-  const E = ENTRANCE_SEATS;
-  strip(E.ledge.u0, E.ledge.u1, E.ledge.v0, E.ledge.v1, .057, ledge, 1.6, 5);
-  strip(38, E.ledge.u1, -42.38, E.ledge.v0, .057, ledge, 1.6, 5);
 
-  // Fine joints divide the poured ledge into slabs without obstructing the walk.
-  const joint = material(0x8e8476, { ...over(7) });
-  for (let u = -25; u < 38; u += 4) add(joint, u, .062, -41.84, .018, .004, 1.08);
+  const kerb = new THREE.Mesh(kerbGeometry(), material(0xffffff, { vertexColors: true }));
+  kerb.name = 'roadside-kerb';
+  kerb.castShadow = kerb.receiveShadow = true;
+  scene.add(kerb);
 
-  const benches = [30, 18.5, 10, 1.5, -7.5, -16];
-  for (const u of [...benches, -23.5]) {
-    // Matte stone slab on two short pale concrete posts.
-    add(stone, u, .54, -41.72, 2.5, .075, .68);
-    add(edge, u, .49, -41.72, 2.46, .03, .64);
-    obbs.push({ ...blockObb(u - 1.25, u + 1.25, -42.06, -41.38), maxY: 0.58, surface: true });
-  }
-  // The entrance seats run along v, so slab length and depth swap axes.
-  for (const v of E.v) {
-    add(stone, E.u, .54, v, .68, .075, 2.5);
-    add(edge, E.u, .49, v, .64, .03, 2.46);
-    obbs.push({ ...blockObb(E.u - .34, E.u + .34, v - 1.25, v + 1.25), maxY: 0.58, surface: true });
-  }
+  // Fade from the foot of each face onto the road and the higher soil strip.
+  const road = bands.kerb[1], soilEdge = bands.ledge[0];
+  const shade = mergeGeometries([
+    contactStrip(road - .005, road + .16, .032, true),
+    contactStrip(soilEdge - .14, soilEdge + .005, .059, false),
+  ]);
+  scene.add(new THREE.Mesh(shade, new THREE.MeshBasicMaterial({
+    color: 0x291d12, vertexColors: true, transparent: true, opacity: .55, depthWrite: false, ...over(6),
+  })));
 
-  // Drain grates interrupt the ledge between seats. Bars run along the walk and
-  // sit almost flush, so they do not obstruct it.
-  for (const u of [24.3, 14.25, 5.75, -3, -11.75, -19.75]) {
-    add(pit, u, .061, -41.78, 2.7, .006, .9);
-    for (let i = -3; i <= 3; i++) add(steel, u, .082, -41.78 + i * .115, 2.66, .022, .038);
-    for (const s of [-1, 1]) {
-      add(steel, u, .083, -41.78 + s * .45, 2.8, .03, .075);
-      add(steel, u + s * 1.36, .083, -41.78, .08, .03, .9);
-    }
-    for (const offset of [-.45, .45]) add(steel, u + offset, .074, -41.78, .045, .018, .9);
-  }
-
-  for (let u = -26; u <= 38; u += 2.5) add(post, Math.min(u, 38), .76, -40.5, .06, 1.52, .06);
-  add(post, 38, .76, -40.5, .06, 1.52, .06);
-  obbs.push(blockObb(-26, 38, -40.54, -40.46));
-  // A low, continuous roadside kerb lies outside the walking strip.
-  add(curb, 5.5, .12, -44.17, 65, .18, .16);
-
+  const up = new THREE.Vector3(0, 1, 0);
   const matrix = new THREE.Matrix4();
   const position = new THREE.Vector3();
   const scale = new THREE.Vector3();
-  const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -BLOCK.a);
-  const instance = (geometry, mat, parts, cast = true) => {
-    const mesh = new THREE.InstancedMesh(geometry, mat, parts.length);
+  const rotation = new THREE.Quaternion();
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  for (const [mat, parts] of groups) {
+    const mesh = new THREE.InstancedMesh(box, mat, parts.length);
     parts.forEach((part, i) => {
       const p = blockToWorld(part.u, part.v);
       position.set(p.x, part.y, p.z);
-      scale.set(part.w, part.h, part.d);
+      scale.set(part.len, part.hgt, part.wid);
+      rotation.setFromAxisAngle(up, -(BLOCK.a + part.h));
       matrix.compose(position, rotation, scale);
       mesh.setMatrixAt(i, matrix);
     });
     mesh.instanceMatrix.needsUpdate = true;
-    mesh.castShadow = cast;
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
-  };
-  const box = new THREE.BoxGeometry(1, 1, 1);
-  for (const [mat, parts] of groups) instance(box, mat, parts);
-
-  const legs = [...benches, -23.5].flatMap((u) => [-.82, .82].map((offset) => ({
-    u: u + offset, y: .27, v: -41.72, w: .18, h: .42, d: .32,
-  })));
-  for (const v of E.v) for (const offset of [-.82, .82]) legs.push({ u: E.u, y: .27, v: v + offset, w: .32, h: .42, d: .18 });
-  instance(box, concrete, legs);
-
-  const panels = [];
-  for (let u = -26; u < 38; u += 2.5) {
-    const w = Math.min(2.5, 38 - u);
-    panels.push({ u: u + w / 2, y: .76, v: -40.5, w, h: 1.5, d: 1 });
   }
-  instance(new THREE.PlaneGeometry(1, 1), material(0xffffff, {
-    map: canvasMap(256, 160, netPanel), side: THREE.DoubleSide, transparent: true, depthWrite: false,
-  }), panels, false);
-  buildPlacementBanner(scene, obbs);
+
+  const mesh = new THREE.Mesh(shadeNetGeometry(), material(0xffffff, {
+    map: sheerNet(), side: THREE.DoubleSide, transparent: true, depthWrite: false,
+  }));
+  mesh.rotation.y = -BLOCK.a;
+  mesh.position.set(BLOCK.x, 0, BLOCK.z);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  buildPlacementBanner(scene, obbs, ENTRANCE_BANNER, highlightsBoard);
+  buildPlacementBanner(scene, obbs, PLACEMENT_BANNER, placementBoard);
 }

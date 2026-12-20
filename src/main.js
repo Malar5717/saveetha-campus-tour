@@ -21,7 +21,7 @@ import { createWalkerAvatar } from './avatar.js';
 import { createDropWalker } from './drop.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
-import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS } from './site.js';
+import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint } from './site.js';
 import { move, resolve } from './collision.js';
 import { VIEWS, OBSTACLES, clampCamera, keepTargetInside } from './views.js';
 
@@ -128,6 +128,11 @@ function boot() {
   const temple = buildTemple(tex), arch = buildEntranceArch(tex);
   scene.add(temple.group, arch.group);
   const layout = planSite(q);
+  // Keep the seeded planting lists intact while clearing the new road surface.
+  for (const kind of ['palms', 'trees', 'shrubs', 'flowers', 'grass']) {
+    layout[kind] = layout[kind].map(p => onRoadsideApproach(p.x, p.z) ? { ...p, hidden: true } : p);
+  }
+  layout.trunks = layout.trunks.filter(p => !onRoadsideApproach(p.x, p.z));
   layout.trees.push(...food.trees);
   const vegetation = buildVegetation(scene, tex, layout, q);
   settleFinishes(scene);
@@ -797,7 +802,15 @@ function boot() {
           const a=i*Math.PI/60;
           route.push(blockToWorld(37+48*Math.cos(a),-48*Math.sin(a)));
         }
-        route.push(...[[37,-43],[22,-43],[-25,-43],[-25,-51.5],[-36,-51.5],[-36,-64.4],[-66,-64.4]]
+        // Step up onto the bench walk, follow it round the turn towards the doors,
+        // then walk its full length back to the canteen end. The lane keeps clear of
+        // the seats and slips inside the concrete rings.
+        const lane=s=>s>12&&s<16.2?.3:.82, onWalk=(s,w)=>{ const p=walkPoint(s,w); return blockToWorld(p.u,p.v); };
+        route.push(blockToWorld(37,-45),onWalk(63.6,lane(63.6)));
+        for(let s=63.6;s<WALK.end-.5;s+=.5) route.push(onWalk(s,lane(s)));
+        for(let s=WALK.end-.5;s>0;s-=.5) route.push(onWalk(s,lane(s)));
+        route.push(onWalk(0,lane(0)),onWalk(-.6,3.3));
+        route.push(...[[-25,-51.5],[-36,-51.5],[-36,-64.4],[-66,-64.4]]
           .map(([u,v])=>blockToWorld(u,v)),SPAWN.secFood);
         // Cross between the tilted supports and return to the service aisle.
         route.push(diningPoint(-15,-4.4), diningPoint(15,-4.4),
