@@ -515,7 +515,7 @@ test('the road infill meets the lane and becomes a narrow apron after the turn',
   geometry.dispose();
 });
 
-test('the walk centre line runs straight, then turns right at the entrance board without a kink', () => {
+test('the walk centre line runs straight, then turns right towards the entrance board without a kink', () => {
   const end = walkPoint(WALK.run), before = walkPoint(WALK.run - 1e-6), after = walkPoint(WALK.run + 1e-6);
   assert.ok(Math.hypot(before.u - after.u, before.v - after.v) < 1e-5);
   assert.equal(end.h, 0);
@@ -526,7 +526,6 @@ test('the walk centre line runs straight, then turns right at the entrance board
       assert.ok(Math.abs(back.s - s) < 1e-6 && Math.abs(back.w - w) < 1e-6);
     }
   }
-  assert.equal(ENTRANCE_BANNER.s, WALK.corner);
   assert.ok(Math.abs(walkPoint(WALK.corner).h - Math.PI / 4) < 1e-6);
   assert.ok(WALK.exit - WALK.run < 10);
   const exit = walkPoint(WALK.exit), porch = walkPoint(WALK.end);
@@ -539,7 +538,6 @@ test('benches lie on the walk and face its tangent, with a 0.45 m seat that bloc
   const { obbs } = benchWorld();
   const seats = obbs.filter(o => o.surface);
   assert.equal(seats.length, BENCH_S.length);
-  assert.ok(BENCH_S.filter(s => Math.abs(s - ENTRANCE_BANNER.s) < 4).length >= 3);
   seats.forEach((o, i) => {
     assert.equal(o.maxY, WALK_LIFT + BENCH.top);
     assert.equal(BENCH.top, .45);
@@ -651,23 +649,47 @@ test('the entrance board stands behind the last seats, separate from the ring bo
   }
 });
 
-test('placement banner stands near a bench and the rings, clear of road and building', () => {
+test('both boards stand behind the seats, parallel to the walk, print towards the path', () => {
+  const { meshes } = benchWorld();
+  for (const b of [PLACEMENT_BANNER, ENTRANCE_BANNER]) {
+    const p = walkPoint(b.s, b.w), c = blockToWorld(p.u, p.v);
+    const board = meshes.find(m => m.name === 'placement-banner' && Math.hypot(m.position.x - c.x, m.position.z - c.z) < .001);
+    const normal = { x: Math.sin(board.rotation.y), z: Math.cos(board.rotation.y) };
+    const q = walkPoint(b.s, 1), eye = blockToWorld(q.u, q.v);
+    const d = Math.hypot(eye.x - c.x, eye.z - c.z);
+    assert.ok((normal.x * (eye.x - c.x) + normal.z * (eye.z - c.z)) / d > .99, `print turned away at s=${b.s}`);
+    const h = BLOCK.a + walkPoint(b.s).h;
+    assert.ok(Math.abs(normal.x * Math.cos(h) + normal.z * Math.sin(h)) < 1e-6);
+  }
+});
+
+test('the red 36 LPA board stands two seats before the turn, both boards clear of road and building', () => {
   const b = PLACEMENT_BANNER, { obbs } = benchWorld();
+  const before = BENCH_S.filter(s => s + BENCH.length / 2 < WALK.run);
+  assert.equal(b.s, before.at(-2));
+  assert.ok(b.s + b.width / 2 < WALK.run);
   assert.ok(b.width >= 2.5 && b.width <= 3);
   assert.equal(b.bottom, 1);
-  assert.ok(BENCH_S.some(s => Math.abs(s - b.s) < 2));
-  assert.ok(RING_STACKS.every(r => Math.abs(r.s - b.s) < 5));
-  const banner = obbs.at(-1);
-  const sides = [-1, 1].map(k => ({ x: banner.x + k * banner.ux * b.width / 2, z: banner.z + k * banner.uz * b.width / 2 }));
-  for (const tier of ['low', 'high']) {
-    const { trunks } = planSite(pickQuality({ override: tier }));
-    for (const p of [{ x: banner.x, z: banner.z }, ...sides]) {
-      assert.ok(!onRoad(p.x, p.z) && !onBuilding(p.x, p.z, .3));
-      assert.ok(trunks.every(t => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 0) + .8), 'banner hits a trunk');
+  for (const board of [PLACEMENT_BANNER, ENTRANCE_BANNER]) {
+    const p = walkPoint(board.s, board.w), c = blockToWorld(p.u, p.v);
+    const banner = obbs.find(o => Math.hypot(o.x - c.x, o.z - c.z) < .001);
+    const sides = [-1, 1].map(k => ({ x: banner.x + k * banner.ux * board.width / 2, z: banner.z + k * banner.uz * board.width / 2 }));
+    for (const tier of ['low', 'high']) {
+      const { trunks } = planSite(pickQuality({ override: tier }));
+      for (const q of [{ x: banner.x, z: banner.z }, ...sides]) {
+        assert.ok(!onRoad(q.x, q.z) && !onBuilding(q.x, q.z, .3));
+        assert.ok(trunks.every(t => Math.hypot(t.x - q.x, t.z - q.z) > (t.r || 0) + .8), 'banner hits a trunk');
+      }
     }
+    const local = worldToBlock(banner.x, banner.z), at = walkLocal(local.u, local.v);
+    assert.ok(Math.abs(at.s - board.s) < 1e-6 && Math.abs(at.w - board.w) < 1e-6);
   }
-  const local = worldToBlock(banner.x, banner.z), at = walkLocal(local.u, local.v);
-  assert.ok(Math.abs(at.s - b.s) < 1e-6 && Math.abs(at.w - b.w) < 1e-6);
+});
+
+test('the 44 LPA board stands after the right turn, behind seats', () => {
+  const b = ENTRANCE_BANNER;
+  assert.ok(b.s - b.width / 2 > WALK.exit);
+  assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < 2).length >= 2);
 });
 
 test('Sirappu SEC faces the drive on the palm island across from the benches', () => {

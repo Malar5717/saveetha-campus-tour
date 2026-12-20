@@ -44,12 +44,26 @@ export function shadeNetGeometry() {
   return mergeGeometries(panels);
 }
 
-// The May 2026 8UjUCtYwEAo 10:30 preview shows a board beside a bench and
-// the two rings. Its exact position is estimated; the direction is unverified.
-export const PLACEMENT_BANNER = { s: 10.6, w: -2.3, width: 2.8, bottom: 1, height: 2.4 };
+// Both boards stand just behind the seats, parallel to the walk, with the print
+// towards the path (frames 6 and 7). Placement given by the contributor on
+// 20 December 2026. Offsets from the seats are estimates.
+// Red 36 LPA board: behind the second seat before the right turn.
+export const PLACEMENT_BANNER = { s: BENCH_S.filter(s => s + BENCH.length / 2 < WALK.run).at(-2), w: -1.15, width: 2.8, bottom: 1, height: 2.4 };
+// 44 LPA highlights board: behind the first seats after the turn, towards the doors.
+export const ENTRANCE_BANNER = { s: WALK.exit + 3.5, w: -1.15, width: 3.45, bottom: 1, height: 2.3 };
 
-// 15 December, 111523: the highlights board sits to the right of the doors. Offset estimated.
-export const ENTRANCE_BANNER = { s: WALK.corner, w: -1.15, width: 3.45, bottom: 1, height: 2.3 };
+// Pill shapes by hand: CanvasRenderingContext2D.roundRect is missing in Safari 15.
+function pill(c, left, top, width, height, fill, r = height / 2) {
+  c.fillStyle = fill;
+  c.beginPath();
+  c.moveTo(left + r, top);
+  c.arcTo(left + width, top, left + width, top + height, r);
+  c.arcTo(left + width, top + height, left, top + height, r);
+  c.arcTo(left, top + height, left, top, r);
+  c.arcTo(left, top, left + width, top, r);
+  c.closePath();
+  c.fill();
+}
 
 // A drawn graduate in a dark suit with folded arms, where the printed banner
 // carries the student's photograph. No real likeness or name is used.
@@ -90,18 +104,8 @@ function achiever(c, x, base) {
   c.lineTo(x + 8, base - 175);
   c.stroke();
   // Folded forearms across the chest, with the hands at the elbows.
-  // Pill shapes by hand: CanvasRenderingContext2D.roundRect is missing in Safari 15.
-  const pill = (left, top, width, height, fill) => {
-    const r = height / 2;
-    c.fillStyle = fill;
-    c.beginPath();
-    c.arc(left + r, top + r, r, Math.PI / 2, Math.PI * 1.5);
-    c.arc(left + width - r, top + r, r, -Math.PI / 2, Math.PI / 2);
-    c.closePath();
-    c.fill();
-  };
-  pill(x - 165, base - 165, 330, 70, '#272b35');
-  pill(x - 150, base - 140, 300, 58, '#2f3440');
+  pill(c, x - 165, base - 165, 330, 70, '#272b35');
+  pill(c, x - 150, base - 140, 300, 58, '#2f3440');
   c.fillStyle = skin;
   for (const s of [-1, 1]) {
     c.beginPath();
@@ -183,45 +187,95 @@ function placementBoard(c) {
   c.fillText('Saveetha Engineering College, Thandalam', 56, h - 11);
 }
 
+// A drawn student at a laptop, where the printed banner carries a photograph.
+// No real likeness or name is used.
+function student(c, x, base) {
+  c.fillStyle = '#c9ccd0';
+  c.beginPath();
+  c.moveTo(x - 190, base);
+  c.quadraticCurveTo(x - 185, base - 250, x - 60, base - 270);
+  c.lineTo(x + 60, base - 270);
+  c.quadraticCurveTo(x + 185, base - 250, x + 190, base);
+  c.closePath();
+  c.fill();
+  c.fillStyle = '#b98a6c';
+  c.fillRect(x - 26, base - 300, 52, 40);
+  c.beginPath();
+  c.ellipse(x, base - 350, 58, 72, 0, 0, Math.PI * 2);
+  c.fill();
+  // Dark hair tied up in a bun, glasses as two thin rims.
+  c.fillStyle = '#3a2620';
+  c.beginPath();
+  c.ellipse(x, base - 392, 64, 42, 0, Math.PI, Math.PI * 2);
+  c.fill();
+  c.beginPath();
+  c.ellipse(x + 8, base - 446, 34, 28, 0, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = '#4a3a34';
+  c.lineWidth = 4;
+  for (const s of [-1, 1]) {
+    c.beginPath();
+    c.ellipse(x + s * 24, base - 352, 19, 15, 0, 0, Math.PI * 2);
+    c.stroke();
+  }
+  // Laptop lid seen from behind at the lower edge.
+  pill(c, x - 150, base - 110, 300, 110, '#9ea3a8', 8);
+}
+
+// 15 December frame 6: name and a yellow affiliation strip at the top left,
+// four white rounded rows on the left half and the photograph on the right.
 function highlightsBoard(c) {
   const background = c.createLinearGradient(0, 0, 1024, 683);
-  background.addColorStop(0, '#351d37');
-  background.addColorStop(1, '#976472');
+  background.addColorStop(0, '#2b2a33');
+  background.addColorStop(.6, '#5d4c4b');
+  background.addColorStop(1, '#8a7466');
   c.fillStyle = background;
   c.fillRect(0, 0, 1024, 683);
+  student(c, 760, 610);
+  c.fillStyle = '#9da1a6';
+  c.fillRect(0, 610, 1024, 73);
   c.fillStyle = '#fff';
-  c.font = 'bold 39px Arial';
-  c.fillText('SAVEETHA', 50, 65);
-  c.fillText('ENGINEERING COLLEGE', 50, 110);
-  c.fillStyle = '#ffda50';
-  c.font = 'bold 48px Arial';
-  c.fillText('Placement Highlights', 50, 202);
-  c.fillStyle = '#fff';
+  c.font = 'bold 40px Arial';
+  c.fillText('SAVEETHA', 34, 58);
+  c.fillText('ENGINEERING COLLEGE', 34, 102);
+  c.fillStyle = '#f2d230';
+  c.fillRect(34, 116, 470, 30);
+  c.fillStyle = '#2b2a33';
+  c.font = 'bold 21px Arial';
+  c.fillText('AFFILIATED TO ANNA UNIVERSITY', 46, 139, 450);
+  c.fillStyle = '#ffd84a';
+  c.font = 'bold 44px Arial';
+  c.fillText('Placement Highlights', 34, 200);
   // Printed figures in the 15 December banner, not live placement data.
   const rows = [
-    ['\u20b944 LPA', 'Highest salary', '#bc2054'],
-    ['97%', 'Placement record', '#218768'],
-    ['\u20b95.36 LPA', 'Average salary', '#21559c'],
-    ['652+', 'Companies visited', '#b62e42'],
+    ['\u20b944', 'Lakhs', 'Highest Salary', '#d8226a'],
+    ['97', '%', 'Placement Record', '#1f9a5c'],
+    ['\u20b95.36', 'Lakhs', 'Avg. Salary', '#2457b8'],
+    ['652+', '', 'Companies Visited', '#d8222e'],
   ];
-  rows.forEach(([value, label, ink], i) => {
-    const y = 236 + i * 106;
-    c.fillStyle = '#fff';
-    c.fillRect(50, y, 924, 94);
+  rows.forEach(([value, unit, label, ink], i) => {
+    const y = 224 + i * 96;
+    pill(c, 34, y, 500, 84, '#fbfbfb', 16);
     c.fillStyle = ink;
-    c.font = 'bold 63px Arial';
-    c.fillText(value, 75, y + 69, 390);
-    c.fillStyle = '#352839';
-    c.font = '39px Arial';
-    c.fillText(label, 490, y + 61, 455);
+    c.beginPath();
+    c.arc(34, y + 42, 18, 0, Math.PI * 2);
+    c.fill();
+    c.font = 'bold 60px Arial';
+    c.fillText(value, 66, y + 64, 230);
+    const end = 72 + Math.min(230, c.measureText(value).width);
+    c.font = 'bold 24px Arial';
+    c.fillText(unit, end, y + 34);
+    c.fillStyle = '#6b6f76';
+    c.font = '27px Arial';
+    c.fillText(label, end, y + 66, 520 - end);
   });
 }
 
-// Board faces outward, towards the seats and the road. The board, posts and
+// The print faces the walk, outward across it. The board, posts and
 // brace share one group so the banner stays a few draw calls.
 function buildPlacementBanner(scene, obbs, b, draw) {
   const p = walkPoint(b.s, b.w), centre = blockToWorld(p.u, p.v);
-  const ahead = blockToWorld(p.u + Math.sin(p.h), p.v - Math.cos(p.h));
+  const f = walkPoint(b.s, b.w + 1), ahead = blockToWorld(f.u, f.v);
   const yaw = Math.atan2(ahead.x - centre.x, ahead.z - centre.z);
   const group = new THREE.Group();
   group.position.set(centre.x, 0, centre.z);
