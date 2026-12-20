@@ -49,7 +49,7 @@ export function buildSolai() {
     }
     obstacle(x,z,2.2,2.5,{maxY:.81,surface:true});
     for(const dz of [-1.7,1.7]) {
-      obstacle(x,z+dz,1.2,.6,{maxY:.535,surface:true});
+      obstacle(x,z+dz,1.2,.6,{maxY:.535,surface:true,seat:{faceX:0,faceZ:-Math.sign(dz)}});
       obstacle(x,z+dz+Math.sign(dz)*.25,1.2,.1,{minY:.535,maxY:1.15});
     }
   }

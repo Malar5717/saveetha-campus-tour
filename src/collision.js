@@ -338,6 +338,102 @@ export function foliageAt(p, radius, world, span) {
   return best;
 }
 
+// Finds the nearest sittable collider (bench, dining seat, tier, fountain rim) within
+// reach of (p.x, p.z) at groundY, returning seated coordinates, outward yaw and turn option.
+export function seatAt(p, reach, world, groundY = 0) {
+  let best = null;
+  let bestDist = Infinity;
+  const yawOf = (fx, fz) => Math.atan2(-fx, -fz);
+
+  for (const o of world.obbs || []) {
+    if (!o.seat || o.maxY === undefined || Math.abs(o.maxY - groundY) > 1.05) continue;
+    const dx = p.x - o.x;
+    const dz = p.z - o.z;
+    const lu = dx * o.ux + dz * o.uz;
+    const lv = -dx * o.uz + dz * o.ux;
+    const cu = Math.min(Math.max(lu, -o.hu), o.hu);
+    const cv = Math.min(Math.max(lv, -o.hv), o.hv);
+    const dist = Math.hypot(lu - cu, lv - cv);
+    if (dist > reach || dist >= bestDist) continue;
+    const cfg = typeof o.seat === 'object' ? o.seat : {};
+    const alongU = o.hu >= o.hv;
+    const su = alongU ? Math.min(Math.max(lu, -Math.max(0, o.hu - 0.22)), Math.max(0, o.hu - 0.22)) : 0;
+    const sv = alongU ? 0 : Math.min(Math.max(lv, -Math.max(0, o.hv - 0.22)), Math.max(0, o.hv - 0.22));
+    let fx = cfg.faceX;
+    let fz = cfg.faceZ;
+    if (fx === undefined || fz === undefined) {
+      if (alongU) {
+        const s = lv >= 0 ? 1 : -1;
+        fx = -o.uz * s;
+        fz = o.ux * s;
+      } else {
+        const s = lu >= 0 ? 1 : -1;
+        fx = o.ux * s;
+        fz = o.uz * s;
+      }
+    }
+    bestDist = dist;
+    best = {
+      x: o.x + su * o.ux - sv * o.uz,
+      y: o.maxY,
+      z: o.z + su * o.uz + sv * o.ux,
+      yaw: yawOf(fx, fz),
+      canTurn: Boolean(cfg.canTurn),
+    };
+  }
+
+  for (const c of world.circles || []) {
+    if (!c.seat || c.maxY === undefined || Math.abs(c.maxY - groundY) > 1.05) continue;
+    const dx = p.x - c.x;
+    const dz = p.z - c.z;
+    const d = Math.hypot(dx, dz);
+    const cfg = typeof c.seat === 'object' ? c.seat : {};
+    const dist = cfg.ringIn ? (d < cfg.ringIn ? cfg.ringIn - d : Math.max(0, d - c.r)) : Math.max(0, d - c.r);
+    if (dist > reach || dist >= bestDist) continue;
+    const rx = d > 1e-6 ? dx / d : 0;
+    const rz = d > 1e-6 ? dz / d : 1;
+    const rSeat = cfg.ringIn ? (cfg.ringIn + c.r) * 0.5 + 0.08 : 0;
+    const fx = cfg.faceX ?? rx;
+    const fz = cfg.faceZ ?? rz;
+    bestDist = dist;
+    best = {
+      x: c.x + rx * rSeat,
+      y: c.maxY,
+      z: c.z + rz * rSeat,
+      yaw: yawOf(fx, fz),
+      canTurn: Boolean(cfg.canTurn),
+    };
+  }
+
+  for (const a of world.arcs || []) {
+    if (!a.seat || a.maxY === undefined || Math.abs(a.maxY - groundY) > 1.05) continue;
+    const dx = p.x - a.x;
+    const dz = p.z - a.z;
+    const d = Math.hypot(dx, dz);
+    const rel = wrap(Math.atan2(dx, dz) - a.mid);
+    if (Math.abs(rel) > a.half + 0.15) continue;
+    const clampedR = Math.min(Math.max(d, a.rIn), a.rOut);
+    const dist = Math.abs(d - clampedR);
+    if (dist > reach || dist >= bestDist) continue;
+    const cfg = typeof a.seat === 'object' ? a.seat : {};
+    const ang = a.mid + Math.min(Math.max(rel, -a.half), a.half);
+    const rx = Math.sin(ang);
+    const rz = Math.cos(ang);
+    const rSeat = cfg.inward ? a.rIn + 0.28 : (a.rIn + a.rOut) * 0.5 + 0.04;
+    const sign = cfg.inward ? -1 : 1;
+    bestDist = dist;
+    best = {
+      x: a.x + rx * rSeat,
+      y: a.maxY,
+      z: a.z + rz * rSeat,
+      yaw: yawOf(rx * sign, rz * sign),
+      canTurn: Boolean(cfg.canTurn),
+    };
+  }
+
+  return best;
+}
+
 // Steps along a horizontal ray behind the walker and returns the furthest
 // unobstructed distance so a 3rd-person camera pulls in before walls.
 export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, span, step = 0.2) {
