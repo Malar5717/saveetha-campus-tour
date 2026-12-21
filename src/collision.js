@@ -72,6 +72,8 @@ export function pushOutOfArc(p, radius, a) {
   const dx = p.x - a.x;
   const dz = p.z - a.z;
   const d = Math.hypot(dx, dz);
+  // Dead centre has no direction to be pushed in, and the ring is too far to touch.
+  if (d < 1e-9 && a.rIn >= radius) return false;
   const rel = wrap(Math.atan2(dx, dz) - a.mid);
   const inAngle = Math.abs(rel) <= a.half;
   if (inAngle && d > a.rIn && d < a.rOut) {
