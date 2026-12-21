@@ -719,7 +719,9 @@ function boot() {
   let lastYaw = walk.yaw;
   let lastPitch = walk.pitch;
   let moving = false;
-  function updateTourControls() {
+  const CONTROL_PAUSE_MS = 150;
+  let idleSince = null;
+  function updateTourControls(now = performance.now()) {
     const walking = mode === 'walk' && Boolean(
       walk.held.size || walk.joy.x || walk.joy.y || walk.flight || walk.rolling?.remaining ||
       walk.yaw !== lastYaw || walk.pitch !== lastPitch
@@ -727,7 +729,12 @@ function boot() {
     lastYaw = walk.yaw;
     lastPitch = walk.pitch;
     const active = walking || (mode === 'aerial' && (orbiting || Boolean(glide)));
+    if (active) idleSince = null;
     if (active === moving) return;
+    if (!active) {
+      idleSince ??= now;
+      if (now - idleSince < CONTROL_PAUSE_MS) return;
+    }
     moving = active;
     tour.classList.toggle('moving', moving);
     if (moving) {
@@ -789,9 +796,12 @@ function boot() {
           document.body.dataset.controlsOk = String(third && !walk.thirdPerson &&
             walkActions.getClientRects().length && tour.classList.contains('moving'));
           canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }));
-          updateTourControls();
-          document.body.dataset.restored = String(!tour.classList.contains('moving') &&
-            getComputedStyle(tour).opacity === '1' && getComputedStyle(tour).transitionDuration === '0s');
+          const stoppedAt = performance.now();
+          updateTourControls(stoppedAt);
+          updateTourControls(stoppedAt + 100);
+          const heldHidden = tour.classList.contains('moving');
+          updateTourControls(stoppedAt + 200);
+          document.body.dataset.restored = String(heldHidden && !tour.classList.contains('moving'));
           const toggleCamera = () => canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV', bubbles: true }));
           toggleCamera();
           const switched = walk.thirdPerson && cam3rdBtn.getAttribute('aria-pressed') === 'true';

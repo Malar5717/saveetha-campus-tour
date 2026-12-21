@@ -65,7 +65,7 @@ try {
 
   const ring = run('mode=walk&focus=ring&q=low&autowalk=20&jumpTest', '800,600');
   check(ring['controls-ok'] === 'true', 'FP and TP switch cameras and W hides the walking controls');
-  check(ring.restored === 'true', 'Controls return immediately when movement stops');
+  check(ring.restored === 'true', 'Controls stay hidden through brief pauses and return promptly after movement');
   check(ring['camera-key'] === 'true', 'The displayed V shortcut switches between FP and TP');
   check(ring['mouse-ok'] === 'true', 'Mouse look survives button release without pointer lock and Escape restores the cursor');
   check(ring['jump-ok']==='true','Space and touch jump and land in walk mode');
