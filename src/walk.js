@@ -24,6 +24,9 @@ export const SEAT_REACH = 0.72;
 // Hip to floor beyond the lip, clear of the seat by the walker's own radius.
 const STEP_OFF = 0.46;
 const KNEE_REACH = 0.4;
+// Turning on a seat: lift the legs, swing round over the seat, lower them on the other side.
+const LEG_LIFT_TIME = 0.24;
+const SWIVEL_TIME = 0.5;
 export const ROLL_DURATION = 0.62;
 export const STUN_DURATION = 0.5;
 export const LEAF_HALO_DURATION = 0.85;
@@ -283,6 +286,8 @@ export class WalkControls {
     this.ignoreHeldMove = false;
     // What is drawn trails the walker by this much after sitting, turning or standing.
     this.trail = { x: 0, y: 0, z: 0 };
+    this.swivel = null;
+    this.legLift = 0;
     this._seatKey = '';
   }
 
@@ -345,6 +350,7 @@ export class WalkControls {
     if (!this.seated) return false;
     const s = this.seated;
     this.seated = null;
+    this.swivel = null;
     this.yawGoal = null;
     // Step off where the feet are, or back to where the walker came from if that is blocked.
     let spot = { x: this.pos.x - Math.sin(s.yaw) * STEP_OFF, z: this.pos.z - Math.cos(s.yaw) * STEP_OFF };
@@ -369,6 +375,8 @@ export class WalkControls {
     this.seated.facingTable = !this.seated.facingTable;
     this.seated.yaw = this.seated.baseYaw + (this.seated.facingTable ? Math.PI : 0);
     this.settleOnSeat();
+    const arc = Math.atan2(Math.sin(this.seated.yaw - this.avatarYaw), Math.cos(this.seated.yaw - this.avatarYaw));
+    this.swivel = { progress: 0, yaw: this.avatarYaw, arc, trail: { ...this.trail } };
     if (!this.thirdPerson) this.yawGoal = this.seated.yaw;
     this._emitSeatState();
     return true;
@@ -599,6 +607,9 @@ export class WalkControls {
       fl.speed = nextSpeed;
       if (fl.height <= rise) {
         this.flight = null;
+        // Landing beside something taller, such as in a planter's leg gap, moves the walker clear of it.
+        const spot = { ...this.pos };
+        if (resolveHit(spot, this.radius, this.world, { minY: rise, maxY: rise + STANDING_HEIGHT })) this.glideTo(spot.x, rise, spot.z);
         if (this.queuedRoll) {
           this.queuedRoll = false;
           this.rolling = { remaining: ROLL_DURATION, duration: ROLL_DURATION, progress: 0 };
@@ -619,7 +630,13 @@ export class WalkControls {
     const sitStep = dt > 0 ? 1 - Math.exp(-12 * dt) : 1;
     this.sitBlend += (targetSit - this.sitBlend) * sitStep;
     if (this.seated) this.sitDrop += (this.seated.drop - this.sitDrop) * sitStep;
-    for (const axis of ['x', 'y', 'z']) this.trail[axis] *= 1 - sitStep;
+    this.legLift = THREE.MathUtils.clamp(this.legLift + (this.swivel ? dt : -dt) / LEG_LIFT_TIME, 0, 1);
+    let swung = 0;
+    if (this.swivel && dt > 0) {
+      if (this.legLift === 1) this.swivel.progress = Math.min(1, this.swivel.progress + dt / SWIVEL_TIME);
+      swung = THREE.MathUtils.smoothstep(this.swivel.progress, 0, 1);
+    }
+    for (const axis of ['x', 'y', 'z']) this.trail[axis] = this.swivel ? this.swivel.trail[axis] * (1 - swung) : this.trail[axis] * (1 - sitStep);
     // Smoothly ease 1st-person view toward seat facing without snapping (cancelled on manual look).
     if (this.yawGoal !== null && !this.thirdPerson) {
       const diff = Math.atan2(Math.sin(this.yawGoal - this.yaw), Math.cos(this.yawGoal - this.yaw));
@@ -632,15 +649,21 @@ export class WalkControls {
     }
     const targetAvatarYaw = this.seated ? this.seated.yaw : this.yaw;
     const yawDiff = Math.atan2(Math.sin(targetAvatarYaw - this.avatarYaw), Math.cos(targetAvatarYaw - this.avatarYaw));
-    this.avatarYaw = dt > 0 ? this.avatarYaw + yawDiff * (1 - Math.exp(-12 * dt)) : targetAvatarYaw;
+    if (dt <= 0) this.swivel = null;
+    if (this.swivel) {
+      this.avatarYaw = this.swivel.yaw + this.swivel.arc * swung;
+      if (swung === 1) this.swivel = null;
+    } else {
+      this.avatarYaw = dt > 0 ? this.avatarYaw + yawDiff * (1 - Math.exp(-12 * dt)) : targetAvatarYaw;
+    }
     this.nearSeat = !this.seated && !this.flight && !this.rolling
       ? seatAt(this.pos, SEAT_REACH, this.world, rise)
       : null;
     this._emitSeatState();
 
     const { trail } = this;
-    const seenX = x + trail.x;
-    const seenZ = z + trail.z;
+    const seenX = this.pos.x + trail.x;
+    const seenZ = this.pos.z + trail.z;
     const currentFeet = (this.flight?.height ?? rise) + trail.y;
     if (this.thirdPerson) {
       const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + THIRD_PERSON_HEIGHT + 0.3 };
@@ -682,6 +705,7 @@ export class WalkControls {
           sitBlend: this.sitBlend,
           sitPose: this.sitPose,
           sitDrop: this.sitDrop,
+          legLift: THREE.MathUtils.smoothstep(this.legLift, 0, 1),
           sitTime: this.sitTime,
           wobbleTimer: this.wobbleTimer,
           starTimer: this.starTimer,

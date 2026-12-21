@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
-import { buildTreeCanteen, treeSeats } from './tree-canteen.js';
+import { buildTreeCanteen, treeSeats, ringSeats, SEAT_RING, PLANTER } from './tree-canteen.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rng } from './rng.js';
 import { diningFloor, membraneMap, pavingDetail, enamel, tileRoof, tableFinish, steelFinish } from './dining-materials.js';
@@ -110,8 +110,12 @@ export function buildFoodCourts(scene, tex) {
         const p=world(x,z);
         trees.push({...p,s:.85+.12*Math.sin(x+z)});
         // Outer bench ring (0.575 m) and inner raised bed (0.81 m) are walkable around the solid tree trunk.
-        circles.push({...p,r:2.08,maxY:.575,surface:true,seat:{ringIn:1.63}});
-        circles.push({...p,r:1.53,maxY:.81,surface:true});
+        circles.push({...p,r:SEAT_RING.outer,maxY:.575,surface:true});
+        circles.push({...p,r:PLANTER.r,maxY:PLANTER.top,surface:true});
+        for(const s of ringSeats) {
+          const n=faceDir(s.nx,s.nz);
+          obbs.push({...world(x+s.x,z+s.z),hu:s.hu,hv:s.hv,ux:-n.faceZ,uz:n.faceX,maxY:.575,surface:true,seat:{canTurn:true}});
+        }
         circles.push({...p,r:.38});
       }
       obstacle(0,-17.1,22,3.6);
