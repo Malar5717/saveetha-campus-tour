@@ -65,6 +65,7 @@ try {
 
   const ring = run('mode=walk&focus=ring&q=low&autowalk=20&jumpTest', '800,600');
   check(ring['controls-ok'] === 'true', 'FP and TP switch cameras and W hides the walking controls');
+  check(ring['mouse-ok'] === 'true', 'Mouse look survives button release without pointer lock and Escape restores the cursor');
   check(ring['jump-ok']==='true','Space and touch jump and land in walk mode');
   const [rx, rz] = (ring.walked || 'NaN,NaN').split(',').map(Number);
   const stop = RING.rWall + 0.1 + 0.35;

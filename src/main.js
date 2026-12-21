@@ -167,6 +167,8 @@ function boot() {
   status.beams = ring.beams;
 
   const orbit = new OrbitControls(camera, canvas);
+  // OrbitControls sets an inline cursor that overrides both pan and mouse look.
+  canvas.style.removeProperty('cursor');
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.07;
   orbit.enablePan = true;
@@ -789,6 +791,18 @@ function boot() {
             walkActions.getClientRects().length && tour.classList.contains('moving'));
           canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }));
           updateTourControls();
+          // Synthetic clicks have no user activation for native pointer lock.
+          const yaw = walk.yaw;
+          canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+          canvas.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+          canvas.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX: 20 }));
+          const looking = walk.yaw !== yaw && getComputedStyle(canvas).cursor === 'none';
+          canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+          const stopped = walk.yaw;
+          canvas.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX: 20 }));
+          document.body.dataset.mouseOk = String(looking && walk.yaw === stopped &&
+            getComputedStyle(canvas).cursor !== 'none');
+          walk.yaw = yaw;
           const base=camera.position.y;
           const space=new KeyboardEvent('keydown',{code:'Space',bubbles:true,cancelable:true});
           document.activeElement.dispatchEvent(space);
