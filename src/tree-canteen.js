@@ -12,8 +12,8 @@ export const treeSeats = [
 
 // Corner radii. The gap inside the ring leaves room for a seated walker's knees and feet.
 const SIDES=8;
-export const SEAT_RING={inner:2.06,outer:2.5};
-export const PLANTER={r:1.53,wall:1.47,top:.81};
+export const SEAT_RING={inner:1.63,outer:2.08};
+export const PLANTER={r:1.1,wall:1.04,top:.81};
 const flat=Math.cos(Math.PI/SIDES);
 
 // One straight seat for each side of the ring, in planter coordinates.
@@ -41,11 +41,11 @@ function pavingTexture() {
   }
   for(const {x,z} of treeSeats) {
     const u=(x+12)*50, v=(z+19)*50;
-    const shade=ctx.createRadialGradient(u,v,58,u,v,166);
+    const shade=ctx.createRadialGradient(u,v,58,u,v,145);
     shade.addColorStop(0,'rgba(62,51,38,.22)');
     shade.addColorStop(.5,'rgba(76,64,49,.12)');
     shade.addColorStop(1,'rgba(54,40,28,0)');
-    ctx.fillStyle=shade;ctx.fillRect(u-166,v-166,332,332);
+    ctx.fillStyle=shade;ctx.fillRect(u-145,v-145,290,290);
   }
   const texture = new THREE.CanvasTexture(court);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -99,12 +99,12 @@ export function buildTreeCanteen() {
   for(const {x,z} of treeSeats) {
     // Raised red octagonal tree pit with a dark cap matching the lower bench ring.
     add('red',new THREE.CylinderGeometry(PLANTER.wall,PLANTER.wall,.75,8,1,false,Math.PI/8).translate(x,.375,z));
-    add('soil',new THREE.CylinderGeometry(1.23,1.23,.035,8,1,false,Math.PI/8).translate(x,.757,z));
-    ring('cap',PLANTER.r,1.19,.06,x,.75,z);
+    add('soil',new THREE.CylinderGeometry(PLANTER.r-.3,PLANTER.r-.3,.035,8,1,false,Math.PI/8).translate(x,.757,z));
+    ring('cap',PLANTER.r,PLANTER.r-.34,.06,x,.75,z);
     ring('red',SEAT_RING.outer-.03,SEAT_RING.inner+.01,.13,x,.39,z);
     ring('cap',SEAT_RING.outer,SEAT_RING.inner,.055,x,.52,z);
     // Weathered foot of the painted masonry.
-    ring('wornRed',1.48,1.42,.055,x,.045,z);
+    ring('wornRed',PLANTER.wall+.01,PLANTER.wall-.05,.055,x,.045,z);
     for(let i=0;i<8;i++) {
       const a=Math.PI/8+i*Math.PI/4;
       const post=(SEAT_RING.inner+SEAT_RING.outer)/2;

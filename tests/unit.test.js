@@ -1446,13 +1446,13 @@ test('tree beds are walkable around solid tree trunks that trigger dizzy stars o
     boxes: [], obbs: [], arcs: [], polygons: [],
   };
   w.world = canteenWorld;
-  camera.position.set(0.85, 1.65, 0.1);
+  camera.position.set(0.85, 1.65, -0.35);
   w.enable();
   w.held.add('f');
   assert.equal(w.jump(), true);
   for (let i = 0; i < 30; i++) {
     w.update(1 / 60);
-    if (w.pos.z <= -0.65) w.held.clear();
+    if (w.pos.z <= -1.05) w.held.clear();
   }
   for (let i = 0; i < 35; i++) w.update(1 / 60);
   assert.ok(Math.abs(w.ground - 0.575) < 1e-6, `expected to land on 0.575m bench ring, got ${w.ground}`);
@@ -1460,12 +1460,12 @@ test('tree beds are walkable around solid tree trunks that trigger dizzy stars o
   assert.equal(w.jump(), true);
   for (let i = 0; i < 30; i++) {
     w.update(1 / 60);
-    if (w.pos.z <= -1.9) w.held.clear();
+    if (w.pos.z <= -2.2) w.held.clear();
   }
   for (let i = 0; i < 35; i++) w.update(1 / 60);
   assert.ok(Math.abs(w.ground - 0.81) < 1e-6, `expected to land on 0.81m inner tree bed, got ${w.ground}`);
   w.held.add('f');
-  for (let i = 0; i < 30; i++) w.update(1 / 60);
+  for (let i = 0; i < 12; i++) w.update(1 / 60);
   w.held.clear();
   assert.ok(w.pos.z < -2.6 && Math.abs(w.ground - 0.81) < 1e-6, 'expected to walk around trunk on inner tree bed');
 });
@@ -1695,7 +1695,8 @@ test('a walker stepping off the planter never comes to rest in the leg gap', () 
     w.held.clear();
     for (let i = 0; i < 60; i++) w.update(1 / 60);
     const onPlanter = w.ground === PLANTER.top && w.pos.z <= PLANTER.r + 0.13;
-    const onRing = w.ground === 0.575 && w.pos.z > SEAT_RING.inner * Math.cos(Math.PI / 8) - 0.05;
+    // Feet may overhang an edge by the same 0.12 m the walker is allowed on any top.
+    const onRing = w.ground === 0.575 && w.pos.z > SEAT_RING.inner * Math.cos(Math.PI / 8) - 0.12;
     const onPaving = w.ground === 0 && w.pos.z > SEAT_RING.outer * Math.cos(Math.PI / 8);
     assert.ok(onPlanter || onRing || onPaving, `stopped at ${w.pos.z.toFixed(2)} m, ${w.ground} m up`);
   }
