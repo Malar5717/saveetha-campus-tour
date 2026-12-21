@@ -185,7 +185,12 @@ function boot() {
   orbit.minPolarAngle = 0.12;
   orbit.maxPolarAngle = 1.38;
   orbit.autoRotateSpeed = 0.15;
-  orbit.addEventListener('start', () => (orbit.autoRotate = false));
+  let orbiting = false;
+  orbit.addEventListener('start', () => {
+    orbit.autoRotate = false;
+    orbiting = true;
+  });
+  orbit.addEventListener('end', () => { orbiting = false; });
 
   const avatar = createWalkerAvatar('male');
   scene.add(avatar.group);
@@ -255,8 +260,12 @@ function boot() {
     walk.roll();
   });
   rollBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.roll(); });
-  cam1stBtn.addEventListener('click', () => walk.setThirdPerson(false));
-  cam3rdBtn.addEventListener('click', () => walk.setThirdPerson(true));
+  for (const button of [cam1stBtn, cam3rdBtn]) {
+    button.addEventListener('click', event => {
+      walk.setThirdPerson(button === cam3rdBtn);
+      if (event.detail) canvas.focus({ preventScroll: true });
+    });
+  }
   maleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('male')));
   femaleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('female')));
 
@@ -266,6 +275,13 @@ function boot() {
   const title = $('title');
   const subtitle = $('subtitle');
   const viewBtns = [...document.querySelectorAll('[data-view]')];
+  const tour = $('tour');
+  const explorer = $('explorer');
+  const places = $('places');
+  const stops = [...new Set([
+    ...viewBtns.map(button => button.dataset.view),
+    ...Array.from(places.options, option => option.value).filter(Boolean),
+  ])];
   const pins = ['block','ring'].map(key => {
     const el = $('pin-'+key);
     el.onclick = () => goToView(key);
@@ -309,6 +325,7 @@ function boot() {
 
   const setMode = (m) => {
     mode = m;
+    tour.inert = m !== 'aerial' && m !== 'walk';
     if (view==='solai') {
       const roof=indoorHall.group.getObjectByName('solai-ceiling');
       if(roof) roof.visible=m==='walk';
@@ -327,23 +344,18 @@ function boot() {
     rollBtn.hidden = m !== 'walk';
     orbit.enabled = m === 'aerial';
     block.interior.visible = m === 'walk' || m === 'flying';
-    $('places').value = ['ring','both','block','free'].includes(view) ? '' : view;
-    $('places').disabled = m!=='aerial' && m!=='walk';
+    places.value = ['ring','both','block','free'].includes(view) ? '' : view;
+    places.disabled = m!=='aerial' && m!=='walk';
     walkBtn.textContent = ['ring','block'].includes(view) ? 'Walk to entrance' : 'Walk here';
     title.textContent = VIEWS[view].title;
-    subtitle.textContent = VIEWS[view].sub;
+    const facingEntrance = m === 'walk' && !dropped && ['block', 'entrance'].includes(view);
+    subtitle.textContent = facingEntrance ? 'Walk straight through the open doors' : VIEWS[view].sub;
     for (const b of viewBtns) b.setAttribute('aria-pressed', String(b.dataset.view === view));
     if (view==='solai') anchor.set(0, .3, 9);
     else if (walkStops[view]) anchor.set(walkStops[view].x, 0.3, walkStops[view].z);
     applyFog();
-    if (m === 'walk') {
-      canvas.focus({preventScroll:true});
-      const how = mobile
-        ? 'Move on the left. Look on the right. Tap Jump, Roll, or 1st/3rd person.'
-        : 'WASD or arrows to move. Shift to run. Space to jump, C to roll, V for 3rd person.';
-      // A dropped walker can stand anywhere, so only the spawn faces the entrance doors.
-      showHint(['block', 'entrance'].includes(view) && !dropped ? how + ' The entrance doors are open; walk straight ahead to go inside.' : how);
-    } else hint.classList.remove('show');
+    hint.classList.remove('show');
+    if (m === 'walk') canvas.focus({ preventScroll: true });
   };
 
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -394,6 +406,7 @@ function boot() {
 
   function goToView(key) {
     if (!VIEWS[key] || mode === 'flying' || mode === 'intro') return;
+    if (explorer.matches(':popover-open')) explorer.hidePopover();
     if (mode === 'aerial' && key === view) { resetView(); return; }
     if (mode === 'aerial') lastAerial[view] = { pos: camera.position.clone(), target: orbit.target.clone() };
     if (key === 'free' && mode === 'aerial' && view !== 'solai') {
@@ -576,7 +589,10 @@ function boot() {
   }
   $('closer').onclick = () => zoom(.8);
   $('farther').onclick = () => zoom(1.25);
-  $('places').onchange = (e) => goToView(e.target.value);
+  $('previous').onclick = () => goToView(stops[(stops.indexOf(view) + stops.length - 1) % stops.length]);
+  $('next').onclick = () => goToView(stops[(stops.indexOf(view) + 1) % stops.length]);
+  places.addEventListener('keydown', event => event.stopPropagation());
+  places.onchange = (e) => goToView(e.target.value);
   walkBtn.addEventListener('click', enterWalk);
   aerialBtn.addEventListener('click', enterAerial);
   for (const b of viewBtns) b.addEventListener('click', () => goToView(b.dataset.view));
@@ -695,6 +711,30 @@ function boot() {
     if (Math.hypot(fx - shadowFit.x, fz - shadowFit.z) > 35) fitShadow(Math.round(fx), Math.round(fz), 95);
   }
 
+  let lastYaw = walk.yaw;
+  let lastPitch = walk.pitch;
+  let moving = false;
+  let revealTimer;
+  function updateTourControls() {
+    const walking = mode === 'walk' && Boolean(
+      walk.held.size || walk.joy.x || walk.joy.y || walk.flight || walk.rolling?.remaining ||
+      walk.yaw !== lastYaw || walk.pitch !== lastPitch
+    );
+    lastYaw = walk.yaw;
+    lastPitch = walk.pitch;
+    const active = walking || (mode === 'aerial' && (orbiting || Boolean(glide)));
+    if (active === moving) return;
+    moving = active;
+    clearTimeout(revealTimer);
+    if (moving) {
+      if (explorer.matches(':popover-open')) explorer.hidePopover();
+      if (tour.contains(document.activeElement)) canvas.focus({ preventScroll: true });
+      tour.classList.add('moving');
+    } else {
+      revealTimer = setTimeout(() => tour.classList.remove('moving'), 900);
+    }
+  }
+
   function frame() {
     const dt = Math.min(clock.getDelta(), 0.1);
     windTime.value += dt;
@@ -711,6 +751,7 @@ function boot() {
       if (view !== 'solai') keepTargetInside(orbit.target, camera.position, BOUND);
     }
     walk.update(dt);
+    updateTourControls();
     vegetation.leafBurst.update(dt);
     if (mode === 'walk' && walk.room !== lastRoom) {
       if (walk.room === 'lobby' && !lastRoom) showHint('Walk around reception to explore the modelled corridor. Room locations are approximate.', 7500);
@@ -739,6 +780,15 @@ function boot() {
       if (params.has('shot')) $('loader').remove();
       if (autowalk && mode === 'walk') {
         if(params.has('jumpTest')){
+          cam3rdBtn.click();
+          const third = walk.thirdPerson && cam3rdBtn.getAttribute('aria-pressed') === 'true';
+          cam1stBtn.click();
+          canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
+          updateTourControls();
+          document.body.dataset.controlsOk = String(third && !walk.thirdPerson &&
+            walkActions.getClientRects().length && tour.classList.contains('moving'));
+          canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }));
+          updateTourControls();
           const base=camera.position.y;
           const space=new KeyboardEvent('keydown',{code:'Space',bubbles:true,cancelable:true});
           document.activeElement.dispatchEvent(space);
@@ -875,6 +925,8 @@ function boot() {
         $('loader').remove();
         const controls = [...document.querySelectorAll('.tools')];
         const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        document.body.dataset.aerialClear = String(!walkActions.getClientRects().length &&
+          !aerialBtn.getClientRects().length && !walkToggles.getClientRects().length);
         let labelsClear = true;
         let turnsEveryTap = true;
         // Tap the arrow centres a full turn each way, as a finger would, so a label drawn over them is caught.
