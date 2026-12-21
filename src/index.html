@@ -122,44 +122,48 @@
   }
   .tour button:hover { background: #ffffff20; border-radius: 8px; }
   .tour :focus-visible, #explorer :focus-visible { outline: 2px solid var(--sun); outline-offset: 1px; }
-  .tour button svg, .action svg { width: 20px; height: 20px; }
+  .tour button svg { width: 20px; height: 20px; }
   .tour.moving:not(:has(:focus-visible)), body:not([data-mode="walk"], [data-mode="aerial"]) .tour {
     opacity: 0; transition: opacity 120ms ease;
   }
   .tour.moving:not(:has(:focus-visible)) > *, body:not([data-mode="walk"], [data-mode="aerial"]) .tour > * { pointer-events: none; }
-  .tag, #explore, #aerial, #walk-actions, .keys, .tools-row {
+  .tag, .navigation, .camera, #explore, #aerial, #walk-actions, .keys, .tools-row {
     display: flex; align-items: center;
   }
-  .tag, #explore, #aerial, #walk-actions, .tools-row { position: absolute; }
+  .tag, .navigation, #aerial, #walk-actions, .tools-row { position: absolute; }
   .tag { left: var(--edge); bottom: var(--bottom); gap: 2px; }
   .tag div { max-width: calc(100vw - 550px); }
   .tag h1 { margin: 0 12px 0 0; font: 400 clamp(23px, 2.2vw, 34px)/1.1 Georgia, serif; letter-spacing: -.025em; }
   .tag p { margin: 5px 12px 0 0; font-size: 12px; }
   .tag button { flex: none; width: 40px; padding: 0; }
-  #explore, #aerial { top: var(--top); gap: 8px; padding: 0 8px; }
-  #explore { right: var(--edge); }
+  .navigation { top: var(--top); right: var(--edge); gap: 12px; }
+  #explore, #aerial { gap: 7px; padding: 0 6px; font-size: 13px; }
+  #explore { font-weight: 600; }
   #explore svg:last-child { width: 14px; }
-  #aerial { left: var(--edge); }
+  #aerial { top: var(--top); left: var(--edge); }
   #walk-actions, .tools-row { right: var(--edge); bottom: var(--bottom); gap: 10px; }
   #walk-actions { touch-action: none; user-select: none; }
-  .action { position: relative; display: grid; justify-items: center; align-content: center; gap: 6px; min-width: 46px; min-height: 50px; }
+  .action { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+  .action.keyboard { margin-right: 10px; }
+  .tour .action svg { width: 18px; height: 18px; }
   .keys { gap: 3px; }
-  kbd, .tour .camera button {
-    display: inline-grid; place-items: center; min-width: 20px; min-height: 21px;
+  kbd {
+    display: inline-grid; place-items: center; min-width: 18px; min-height: 20px;
     padding: 0 4px; font: 500 12px var(--font); border-radius: 4px;
-    border: 1px solid #ffffff94; background: #0f191c45;
+    border: 1px solid #ffffff80; background: #0f191c45;
   }
   .action span:last-child:not(.keys) {
     position: absolute; bottom: 100%; font-size: 12px; white-space: nowrap;
     padding: 4px 8px; border-radius: 5px; background: #122022de; opacity: 0;
   }
   .action:is(:hover,:focus-visible) span:last-child { opacity: 1; }
-  .camera { display: grid; grid-template-columns: repeat(2, auto); gap: 4px; margin-left: 4px; }
-  .camera kbd { grid-column: span 2; justify-self: center; }
-  .tour .camera button { min-height: 36px; min-width: 38px; }
-  .tour .camera button[aria-pressed="true"], #walk-actions button:active kbd {
-    background: white; color: #122422; text-shadow: none;
-  }
+  .camera { padding-left: 10px; position: relative; }
+  .camera::before { content: ""; position: absolute; left: 0; height: 17px; border-left: 1px solid #fff6; }
+  .camera span { opacity: .5; }
+  .tour .camera button { min-width: 36px; font: 600 13px var(--font); }
+  .camera button[aria-pressed="false"] { opacity: .78; }
+  .camera button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 6px; }
+  .camera button:hover kbd, .action:hover kbd { background: white; color: #122422; text-shadow: none; }
   .touch-help { display: none; }
   #explorer {
     position: fixed; inset: max(70px, calc(env(safe-area-inset-top) + 50px)) max(16px, 2vw) auto auto;
@@ -202,17 +206,27 @@
     .tour { --edge: 14px; background: linear-gradient(#06131ba6, transparent 90px), linear-gradient(to top, #041517e6, transparent 215px); }
   }
   @media (pointer: coarse) {
-    .keyboard, .action kbd { display: none; }
-    .touch-help { display: block; font-size: 12px; line-height: 1.5; }
+    .keyboard, .action kbd, #explorer kbd { display: none; }
+    #walk-actions { justify-content: flex-end; gap: 16px; pointer-events: none; }
+    #walk-actions .action { pointer-events: auto; flex-direction: column; min-width: 48px; gap: 3px; }
+    .touch-help { margin-right: auto; display: block; font-size: 12px; line-height: 1.5; }
     .action span:last-child:not(.keys) { position: static; opacity: 1; background: none; padding: 0; }
-    .tour .camera button { min-width: 44px; min-height: 44px; }
-    /* Keep jump and spin available to a second thumb while walking. */
-    .tour.moving #walk-actions .action { pointer-events: auto; }
+    .tour .camera button { min-width: 40px; }
+  }
+  @media (max-width: 640px) {
+    .long { display: none; }
+    .navigation { gap: 4px; }
+    .camera { padding-left: 4px; }
+    .tour .camera button { min-width: 34px; padding: 0 4px; }
+    .tag p { display: none; }
+    .action.keyboard { margin-right: 0; }
+    .tour .action { padding: 0 2px; gap: 3px; }
   }
   @media (max-width: 380px) {
     .tour { --edge: 8px; }
     #aerial, #explore { font-size: 12px; padding: 0 4px; }
-    .action { min-width: 40px; padding: 0; }
+    #explore svg:last-child { display: none; }
+    .tour .camera button { min-width: 32px; }
     .keys { gap: 1px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -343,13 +357,21 @@
       <button id="previous" aria-label="Previous place"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
       <button id="next" aria-label="Next place"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
     </header>
-    <button id="explore" popovertarget="explorer">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>
-      Explore grounds <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg>
-    </button>
-    <button id="aerial" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Aerial view</button>
+    <div class="navigation">
+      <button id="explore" popovertarget="explorer">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>
+        <span>Explore<span class="long"> grounds</span></span> <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg>
+      </button>
+      <div id="perspective" class="camera" hidden role="group" aria-label="Camera perspective">
+        <button id="cam-1st" aria-pressed="true" aria-keyshortcuts="V" aria-label="First person" title="First person (V)">FP</button>
+        <span aria-hidden="true">/</span>
+        <button id="cam-3rd" aria-pressed="false" aria-keyshortcuts="V" aria-label="Third person" title="Third person (V)">TP</button>
+        <button id="switch-camera" aria-label="Switch camera" title="Switch camera (V)"><kbd>V</kbd></button>
+      </div>
+    </div>
+    <button id="aerial" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span>Aerial<span class="long"> view</span></span></button>
     <div id="walk-actions" role="group" aria-label="Walking controls" hidden>
-      <span class="touch-help">Left to move<br>Right to look</span>
+      <span class="touch-help">Left side &middot; Move<br>Right side &middot; Look</span>
       <span class="action keyboard" aria-label="Move with WASD or arrow keys" title="Move with WASD or arrow keys">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/></svg>
         <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Move</span>
@@ -364,13 +386,8 @@
       </button>
       <button id="roll" class="action" aria-keyshortcuts="Control C" hidden>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>
-        <kbd>Ctrl</kbd><span>360° spin</span>
+        <kbd>Ctrl</kbd><span>Spin</span>
       </button>
-      <div class="camera" role="group" aria-label="Camera perspective">
-        <button id="cam-1st" aria-pressed="true" aria-keyshortcuts="V" aria-label="First person" title="First person (V)">FP</button>
-        <button id="cam-3rd" aria-pressed="false" aria-keyshortcuts="V" aria-label="Third person" title="Third person (V)">TP</button>
-        <kbd aria-hidden="true">V</kbd>
-      </div>
     </div>
     <div class="tools-row">
       <div class="tools">

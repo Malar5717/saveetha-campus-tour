@@ -199,6 +199,7 @@ function boot() {
 
   const walkActions = $('walk-actions');
   const walkToggles = $('walk-toggles');
+  const perspective = $('perspective');
   const cam1stBtn = $('cam-1st');
   const cam3rdBtn = $('cam-3rd');
   const maleBtn = $('avatar-male');
@@ -262,9 +263,10 @@ function boot() {
     walk.roll();
   });
   rollBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.roll(); });
-  for (const button of [cam1stBtn, cam3rdBtn]) {
+  for (const button of [cam1stBtn, cam3rdBtn, $('switch-camera')]) {
     button.addEventListener('click', event => {
-      walk.setThirdPerson(button === cam3rdBtn);
+      if (button.id === 'switch-camera') walk.toggleThirdPerson();
+      else walk.setThirdPerson(button === cam3rdBtn);
       if (event.detail) canvas.focus({ preventScroll: true });
     });
   }
@@ -341,6 +343,7 @@ function boot() {
     dropWalker.setActive(m === 'aerial' && view !== 'solai');
     aerialBtn.hidden = m !== 'walk';
     walkActions.hidden = m !== 'walk';
+    perspective.hidden = m !== 'walk';
     walkToggles.hidden = m !== 'walk';
     jumpBtn.hidden = m !== 'walk';
     rollBtn.hidden = m !== 'walk';
@@ -793,7 +796,7 @@ function boot() {
           toggleCamera();
           const switched = walk.thirdPerson && cam3rdBtn.getAttribute('aria-pressed') === 'true';
           toggleCamera();
-          const cameraKey = walkActions.querySelector('.camera kbd');
+          const cameraKey = perspective.querySelector('kbd');
           document.body.dataset.cameraKey = String(switched && !walk.thirdPerson &&
             cam1stBtn.getAttribute('aria-pressed') === 'true' && cameraKey.textContent === 'V' && cameraKey.offsetWidth > 0);
           // Synthetic clicks have no user activation for native pointer lock.
@@ -945,7 +948,7 @@ function boot() {
         const controls = [...document.querySelectorAll('.tools')];
         const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         document.body.dataset.aerialClear = String(!walkActions.getClientRects().length &&
-          !aerialBtn.getClientRects().length && !walkToggles.getClientRects().length);
+          !perspective.getClientRects().length && !aerialBtn.getClientRects().length && !walkToggles.getClientRects().length);
         let labelsClear = true;
         let turnsEveryTap = true;
         // Tap the arrow centres a full turn each way, as a finger would, so a label drawn over them is caught.
