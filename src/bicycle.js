@@ -85,6 +85,9 @@ function wheelGeometry() {
   return mergeGeometries(parts);
 }
 
+const STAND_DOWN = new THREE.Vector3(-0.14, -0.3, 0.06);
+const STAND_FOLDED = new THREE.Quaternion().setFromUnitVectors(STAND_DOWN.clone().normalize(), new THREE.Vector3(-0.08, 0.05, 1).normalize());
+
 // A plain city bicycle. It illustrates riding and does not copy a campus bicycle.
 export function createBicycle() {
   const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0 });
@@ -111,8 +114,11 @@ export function createBicycle() {
     paint(new THREE.SphereGeometry(1, 10, 6).scale(0.085, 0.032, 0.13).translate(0, 0.88, 0.22), DARK),
     paint(new THREE.TorusGeometry(WHEEL + 0.025, 0.012, 4, 14, Math.PI * 0.8).rotateY(-Math.PI / 2).rotateX(0.2).translate(...rear), FRAME),
     paint(new THREE.CylinderGeometry(0.095, 0.095, 0.008, 18).rotateZ(Math.PI / 2).translate(0.055, CRANK.y, CRANK.z), STEEL),
-    paint(tube([-0.06, 0.32, 0.3], [-0.2, 0.02, 0.36], 0.008), STEEL),
   ]));
+  // The stand swings back along the frame for riding and down to hold a parked bicycle.
+  const stand = add(group, paint(tube([0, 0, 0], STAND_DOWN.toArray(), 0.008), STEEL));
+  stand.name = 'stand';
+  stand.position.set(-0.06, 0.32, 0.3);
   const wheel = wheelGeometry();
   const rearWheel = add(group, wheel);
   rearWheel.position.set(...rear);
@@ -149,6 +155,7 @@ export function createBicycle() {
     group,
     update(x, y, z, ride) {
       group.visible = true;
+      stand.quaternion.copy(STAND_FOLDED);
       group.position.set(x, y, z);
       group.rotation.set(0, ride.heading, ride.lean);
       steering.rotation.y = ride.steer;
@@ -158,6 +165,7 @@ export function createBicycle() {
       for (const pad of pedalPads) pad.rotation.x = -pedals.rotation.x;
     },
     park() {
+      stand.quaternion.identity();
       group.rotation.z = LEAN_ON_STAND;
       steering.rotation.y = 0.35;
     },

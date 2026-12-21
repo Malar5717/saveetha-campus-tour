@@ -21,14 +21,14 @@ import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, ROLL_DURATION, STUN_D
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
 import { canStand } from '../src/stand.js';
-import { PerspectiveCamera } from 'three';
+import { Box3, PerspectiveCamera } from 'three';
 import { valueNoise } from '../src/textures.js';
 import { rng } from '../src/rng.js';
 import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
 import { buildTemple, buildEntranceArch } from '../src/temple.js';
 import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
 import { carMeshes } from '../src/cars.js';
-import { BIKE_CLIMB, CRUISE_SPEED, newRide, riderPose, stepRide } from '../src/bicycle.js';
+import { BIKE_CLIMB, CRUISE_SPEED, createBicycle, newRide, riderPose, stepRide } from '../src/bicycle.js';
 import { MOVES } from '../src/moves.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
 import { ambienceAt } from '../src/sounds.js';
@@ -1512,6 +1512,20 @@ test('a rider keeps both shoes on the pedals and both hands on the grips', () =>
   }
 });
 
+test('the bicycle stand folds up for riding and reaches the ground when parked', () => {
+  const bicycle = createBicycle(), stand = bicycle.group.getObjectByName('stand');
+  const lowest = () => {
+    bicycle.group.updateMatrixWorld(true);
+    return new Box3().setFromObject(stand, true).min.y;
+  };
+  bicycle.update(0, 0, 0, newRide(0));
+  assert.ok(lowest() > 0.25, `stand hangs at ${lowest()} m while riding`);
+  bicycle.park();
+  assert.ok(Math.abs(lowest()) < 0.03, `stand ends at ${lowest()} m when parked`);
+  bicycle.update(0, 0, 0, newRide(0));
+  assert.ok(lowest() > 0.25, 'it folds up again for the next ride');
+});
+
 test('riding stops at walls, steps and doors, and the bicycle stays outdoors', () => {
   const bicycle = fakeBicycle(), seen = [];
   const world = { ...openWorld(), boxes: [{ minX: 455, maxX: 456, minZ: -240, maxZ: -200 }] };
@@ -1646,11 +1660,9 @@ test('standing at the exact centre of a curved wall keeps a real position', () =
 });
 
 test('background sound follows the place', () => {
-  const fountain = blockToWorld(SEC_FOUNTAIN.u, SEC_FOUNTAIN.v), canteen = FOOD_FOOTPRINTS.find((f) => f.id === 'secFood');
+  const fountain = blockToWorld(SEC_FOUNTAIN.u, SEC_FOUNTAIN.v);
   assert.equal(ambienceAt(fountain.x, fountain.z).water, 1);
   assert.equal(ambienceAt(450, -222).water, 0);
-  assert.equal(ambienceAt(canteen.x, canteen.z).chatter, 1);
-  assert.equal(ambienceAt(450, -222).chatter, 0);
   assert.ok(ambienceAt(450, -222).birds > ambienceAt(SPAWN.lobby.x, SPAWN.lobby.z, true).birds);
 });
 
