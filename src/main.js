@@ -716,7 +716,6 @@ function boot() {
   let lastYaw = walk.yaw;
   let lastPitch = walk.pitch;
   let moving = false;
-  let revealTimer;
   function updateTourControls() {
     const walking = mode === 'walk' && Boolean(
       walk.held.size || walk.joy.x || walk.joy.y || walk.flight || walk.rolling?.remaining ||
@@ -727,13 +726,10 @@ function boot() {
     const active = walking || (mode === 'aerial' && (orbiting || Boolean(glide)));
     if (active === moving) return;
     moving = active;
-    clearTimeout(revealTimer);
+    tour.classList.toggle('moving', moving);
     if (moving) {
       if (explorer.matches(':popover-open')) explorer.hidePopover();
       if (tour.contains(document.activeElement)) canvas.focus({ preventScroll: true });
-      tour.classList.add('moving');
-    } else {
-      revealTimer = setTimeout(() => tour.classList.remove('moving'), 900);
     }
   }
 
@@ -791,6 +787,14 @@ function boot() {
             walkActions.getClientRects().length && tour.classList.contains('moving'));
           canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }));
           updateTourControls();
+          document.body.dataset.restored = String(!tour.classList.contains('moving') &&
+            getComputedStyle(tour).opacity === '1' && getComputedStyle(tour).transitionDuration === '0s');
+          const toggleCamera = () => canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV', bubbles: true }));
+          toggleCamera();
+          const switched = walk.thirdPerson && cam3rdBtn.getAttribute('aria-pressed') === 'true';
+          toggleCamera();
+          document.body.dataset.cameraKey = String(switched && !walk.thirdPerson &&
+            cam1stBtn.getAttribute('aria-pressed') === 'true' && walkActions.querySelector('.camera kbd').textContent === 'V');
           // Synthetic clicks have no user activation for native pointer lock.
           const yaw = walk.yaw;
           canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));

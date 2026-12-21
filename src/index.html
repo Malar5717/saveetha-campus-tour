@@ -113,7 +113,6 @@
     color: white; text-shadow: 0 1px 5px #000b;
     background: linear-gradient(#06131bb3, transparent 105px),
       linear-gradient(to top, #041517cc, transparent 145px);
-    transition: opacity 300ms ease;
   }
   .tour > * { pointer-events: auto; }
   #tour [hidden] { display: none; }
@@ -128,7 +127,7 @@
     opacity: 0; transition: opacity 120ms ease;
   }
   .tour.moving:not(:has(:focus-visible)) > *, body:not([data-mode="walk"], [data-mode="aerial"]) .tour > * { pointer-events: none; }
-  .tag, #explore, #aerial, #walk-actions, .camera, .keys, .tools-row {
+  .tag, #explore, #aerial, #walk-actions, .keys, .tools-row {
     display: flex; align-items: center;
   }
   .tag, #explore, #aerial, #walk-actions, .tools-row { position: absolute; }
@@ -155,7 +154,8 @@
     padding: 4px 8px; border-radius: 5px; background: #122022de; opacity: 0;
   }
   .action:is(:hover,:focus-visible) span:last-child { opacity: 1; }
-  .camera { gap: 4px; margin-left: 4px; }
+  .camera { display: grid; grid-template-columns: repeat(2, auto); gap: 4px; margin-left: 4px; }
+  .camera kbd { grid-column: span 2; justify-self: center; }
   .tour .camera button { min-height: 36px; min-width: 38px; }
   .tour .camera button[aria-pressed="true"], #walk-actions button:active kbd {
     background: white; color: #122422; text-shadow: none;
@@ -369,6 +369,7 @@
       <div class="camera" role="group" aria-label="Camera perspective">
         <button id="cam-1st" aria-pressed="true" aria-keyshortcuts="V" aria-label="First person" title="First person (V)">FP</button>
         <button id="cam-3rd" aria-pressed="false" aria-keyshortcuts="V" aria-label="Third person" title="Third person (V)">TP</button>
+        <kbd class="keyboard" aria-hidden="true">V</kbd>
       </div>
     </div>
     <div class="tools-row">
