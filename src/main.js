@@ -793,8 +793,9 @@ function boot() {
           toggleCamera();
           const switched = walk.thirdPerson && cam3rdBtn.getAttribute('aria-pressed') === 'true';
           toggleCamera();
+          const cameraKey = walkActions.querySelector('.camera kbd');
           document.body.dataset.cameraKey = String(switched && !walk.thirdPerson &&
-            cam1stBtn.getAttribute('aria-pressed') === 'true' && walkActions.querySelector('.camera kbd').textContent === 'V');
+            cam1stBtn.getAttribute('aria-pressed') === 'true' && cameraKey.textContent === 'V' && cameraKey.offsetWidth > 0);
           // Synthetic clicks have no user activation for native pointer lock.
           const yaw = walk.yaw;
           canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
