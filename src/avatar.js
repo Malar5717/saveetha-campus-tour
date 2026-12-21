@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { moveBlend, movePose } from './moves.js';
+import { riderPose } from './bicycle.js';
 
 const PALETTES = {
   male: {
@@ -282,6 +284,7 @@ export function createWalkerAvatar(initialGender = 'male') {
     speed: 0,
     hipX: 0,
     hipY: 0.8,
+    hipZ: 0,
     torsoTilt: 0,
     torsoYaw: 0,
     lThigh: 0,
@@ -292,8 +295,12 @@ export function createWalkerAvatar(initialGender = 'male') {
     rShPitch: 0,
     lShRoll: -0.12,
     rShRoll: 0.12,
+    lShYaw: 0,
+    rShYaw: 0,
     lElbow: 0.12,
     rElbow: 0.12,
+    headNod: 0,
+    headTilt: 0,
     landSquash: 0,
     wasAirborne: false,
   };
@@ -315,10 +322,12 @@ export function createWalkerAvatar(initialGender = 'male') {
       stunDuration,
       leafHaloTimer = 0,
       leafHaloDuration = 0.85,
+      ride = null,
+      gesture = null,
     } = state;
 
     group.position.set(x, y, z);
-    group.rotation.y = yaw;
+    group.rotation.set(0, yaw, ride ? ride.lean : 0);
 
     const step = dt > 0 ? Math.min(dt, 0.05) : 0;
     const damp = (rate) => (step > 0 ? 1 - Math.exp(-rate * step) : 1);
@@ -435,8 +444,20 @@ export function createWalkerAvatar(initialGender = 'male') {
     pose.lElbow = mix(pose.lElbow, lElbow, kLimb);
     pose.rElbow = mix(pose.rElbow, rElbow, kLimb);
 
-    pivot.position.set(pose.hipX, pose.hipY, 0);
-    pivot.rotation.set(bodyRoll, pose.torsoYaw * 0.35, 0);
+    // Joints the walk cycle leaves alone ease back to rest by themselves.
+    for (const joint of ['hipZ', 'lShYaw', 'rShYaw', 'headNod', 'headTilt']) pose[joint] = mix(pose[joint], 0, kLimb);
+    // Damping would drag the shoes off the pedals, so a rider is posed directly.
+    if (ride) Object.assign(pose, riderPose(ride));
+    let spin = 0;
+    if (gesture) {
+      const target = movePose(gesture.kind, gesture.t), blend = moveBlend(gesture.kind, gesture.t);
+      for (const joint in target) if (joint in pose) pose[joint] = mix(pose[joint], target[joint], blend);
+      // Turn round to face the camera behind the walker.
+      spin = blend * Math.PI + (target.spin || 0);
+    }
+
+    pivot.position.set(pose.hipX, pose.hipY, pose.hipZ);
+    pivot.rotation.set(bodyRoll, pose.torsoYaw * 0.35 + spin, 0);
     body.position.y = rollShiftY;
 
     torso.rotation.set(pose.torsoTilt, pose.torsoYaw * 0.65, stunWobble * 0.45);
@@ -445,9 +466,10 @@ export function createWalkerAvatar(initialGender = 'male') {
     rightLeg.hip.rotation.x = pose.rThigh;
     rightLeg.knee.rotation.x = pose.rShin;
 
-    leftArm.shoulder.rotation.set(pose.lShPitch, 0, pose.lShRoll);
+    headGroup.rotation.set(pose.headNod, 0, pose.headTilt);
+    leftArm.shoulder.rotation.set(pose.lShPitch, pose.lShYaw, pose.lShRoll);
     leftArm.elbow.rotation.x = pose.lElbow;
-    rightArm.shoulder.rotation.set(pose.rShPitch, 0, pose.rShRoll);
+    rightArm.shoulder.rotation.set(pose.rShPitch, pose.rShYaw, pose.rShRoll);
     rightArm.elbow.rotation.x = pose.rElbow;
 
     if (ponytail.visible) {
