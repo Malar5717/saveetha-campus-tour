@@ -205,6 +205,10 @@ function boot() {
   const cam3rdBtn = $('cam-3rd');
   const maleBtn = $('avatar-male');
   const femaleBtn = $('avatar-female');
+  const sitBtn = $('sit');
+  const sitLabel = $('sit-label');
+  const turnSeatBtn = $('turn-seat');
+  const turnSeatLabel = $('turn-seat-label');
   const rollBtn = $('roll');
   const dizzyEl = $('dizzy-stars');
   const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
@@ -240,17 +244,39 @@ function boot() {
     }
   };
 
+  const syncSeatUi = ({ near, seated, canTurn, facingTable }) => {
+    sitBtn.hidden = !(near || seated);
+    sitLabel.textContent = seated ? 'Stand' : 'Sit';
+    sitBtn.title = seated ? 'Stand up (E)' : 'Sit down (E)';
+    turnSeatBtn.hidden = !(seated && canTurn);
+    turnSeatLabel.textContent = 'Turn';
+    turnSeatBtn.title = facingTable ? 'Face outward (T)' : 'Turn around (T)';
+  };
+
   const walk = new WalkControls(camera, canvas, world, {
     stick: $('stick'),
     knob: $('knob'),
     avatar,
     onViewChange: syncWalkUi,
     onDizzy: updateDizzyOverlay,
+    onSeatChange: syncSeatUi,
     onFoliage: (evt) => {
       if (evt.type === 'burst') vegetation.leafBurst.burst(evt.x, evt.y, evt.z, evt);
       else if (evt.type === 'rustle') foliageDisturb.value.set(evt.x, evt.intensity, evt.z, 0);
     },
   });
+  sitBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    walk.toggleSit();
+  });
+  sitBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.toggleSit(); });
+  turnSeatBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    walk.turnSeat();
+  });
+  turnSeatBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.turnSeat(); });
   const jumpBtn = $('jump');
   jumpBtn.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
