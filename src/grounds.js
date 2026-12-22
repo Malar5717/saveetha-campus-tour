@@ -151,7 +151,8 @@ export function campusDetails(scene, obbs, tex) {
   for(const s of [.67,1.04]) for(const v of [-6.54,-6.16]) gatePart(s,v,.22,.05,.44,.05,chair);
   for(const v of [-6.56,-6.14]) gatePart(.83,v,.66,.4,.04,.05,chair);
   const chairAt=at(.85,-6.35);
-  obbs.push({...chairAt,hu:.3,hv:.3,ux:dx,uz:dz});
+  obbs.push({...chairAt,hu:.23,hv:.23,ux:dx,uz:dz,maxY:.48,surface:true});
+  obbs.push({...at(.64,-6.35),hu:.03,hv:.22,ux:dx,uz:dz,minY:.48,maxY:1});
   // Trimmed hedge bed with a painted kerb below the billboard.
   gatePart(7.3,-10.4,.17,1.5,.33,7.25,'#817b68',true);
   gatePart(7.25,-10.4,.64,.82,.78,6.9,'#2c4320');
@@ -279,13 +280,18 @@ export function campusDetails(scene, obbs, tex) {
   piece(85.6,.48,-95.95,.08,.08,.5,'#242c2b');
   collision(85,-96,2.2,3.8);
   addBusParking(scene, obbs, piece);
-  obbs.push(divider, ...treeBeds);
+  // Low bus-stand divider (0.95 m) is jump-overable, not standable.
+  obbs.push({ ...divider, maxY: divider.height });
   scene.add(dividerWall(tex));
   for (const { x, z, hu, hv } of treeBeds) {
     piece(x, 0.14, z, hu * 2, 0.2, hv * 2, '#725a42');
+    // Inner soil bed (0.24 m) and 4 perimeter curbs (0.46 m) are walkable around the center tree trunk.
+    obbs.push({ x, z, hu: hu - 0.16, hv: hv - 0.16, ux: 1, uz: 0, maxY: 0.24, surface: true });
     for (const side of [-1, 1]) {
       piece(x + side * (hu - 0.08), 0.25, z, 0.16, 0.42, hv * 2, '#afa899');
       piece(x, 0.25, z + side * (hv - 0.08), hu * 2 - 0.32, 0.42, 0.16, '#afa899');
+      obbs.push({ x: x + side * (hu - 0.08), z, hu: 0.08, hv, ux: 1, uz: 0, maxY: 0.46, surface: true });
+      obbs.push({ x, z: z + side * (hv - 0.08), hu: hu - 0.16, hv: 0.08, ux: 1, uz: 0, maxY: 0.46, surface: true });
     }
   }
   // The compound wall starts where the gate railing ends, at 8.5 + 7.45 / 2 m.

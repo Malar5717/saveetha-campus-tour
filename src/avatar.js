@@ -35,6 +35,14 @@ function makeStarGeometry(outerR = 0.068, innerR = 0.03) {
   return new THREE.ShapeGeometry(shape);
 }
 
+function makeLeafGeometry(len = 0.11, wid = 0.055) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -len * 0.5);
+  shape.quadraticCurveTo(wid, -len * 0.05, 0, len * 0.55);
+  shape.quadraticCurveTo(-wid, -len * 0.05, 0, -len * 0.5);
+  return new THREE.ShapeGeometry(shape, 5);
+}
+
 // Builds a lightweight procedural stylized low-poly student avatar (Option 1)
 // using shared Three.js primitives with articulated 2-segment arms and legs,
 // male/female styling, and a 3D halo of spinning dizzy stars on obstacle hits.
@@ -52,6 +60,7 @@ export function createWalkerAvatar(initialGender = 'male') {
     bottom: new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }),
     shoe: new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0.05 }),
     star: new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide }),
+    leaf: new THREE.MeshBasicMaterial({ color: 0x52a33a, side: THREE.DoubleSide }),
   };
 
   // Shared geometries across limbs to keep draw overhead and memory small.
@@ -219,6 +228,22 @@ export function createWalkerAvatar(initialGender = 'male') {
   }
   headGroup.add(dizzyHalo);
 
+  // Spinning green leaves orbiting above the head when jumping into tall bushes.
+  const leafHalo = new THREE.Group();
+  leafHalo.name = 'leaf-halo';
+  leafHalo.position.y = 0.45;
+  leafHalo.visible = false;
+  const leafGeo = makeLeafGeometry();
+  const leafMeshes = [];
+  for (let i = 0; i < 4; i++) {
+    const angle = (i * Math.PI * 2) / 4;
+    const leaf = new THREE.Mesh(leafGeo, mats.leaf);
+    leaf.position.set(Math.cos(angle) * 0.29, 0, Math.sin(angle) * 0.29);
+    leafHalo.add(leaf);
+    leafMeshes.push(leaf);
+  }
+  headGroup.add(leafHalo);
+
   let gender = 'male';
   function setGender(next) {
     gender = next === 'female' ? 'female' : 'male';
@@ -288,6 +313,8 @@ export function createWalkerAvatar(initialGender = 'male') {
       wobbleTimer = 0,
       starTimer = 0,
       stunDuration,
+      leafHaloTimer = 0,
+      leafHaloDuration = 0.85,
     } = state;
 
     group.position.set(x, y, z);
@@ -442,11 +469,29 @@ export function createWalkerAvatar(initialGender = 'male') {
         star.scale.setScalar(Math.max(0.01, scale));
       }
     }
+
+    // Spinning green leaves halo above the head when jumping into tall bushes (instead of stars).
+    const leafFrac = leafHaloDuration > 0 ? Math.min(1, Math.max(0, leafHaloTimer / leafHaloDuration)) : 0;
+    leafHalo.visible = !dizzyHalo.visible && leafFrac > 0;
+    if (leafHalo.visible) {
+      const progress = 1 - leafFrac;
+      leafHalo.rotation.y = progress * Math.PI * 4.5;
+      const scale = progress > 0.75 ? (1 - progress) / 0.25 : 1;
+      for (let i = 0; i < leafMeshes.length; i++) {
+        const leaf = leafMeshes[i];
+        leaf.position.y = Math.sin(progress * Math.PI * 6 + i * 1.6) * 0.045;
+        leaf.rotation.x = 0.55 + Math.sin(progress * Math.PI * 8 + i) * 0.35;
+        leaf.rotation.y = -leafHalo.rotation.y + i * 0.8;
+        leaf.rotation.z = Math.cos(progress * Math.PI * 5 + i) * 0.5;
+        leaf.scale.setScalar(Math.max(0.01, scale));
+      }
+    }
   }
 
   return {
     group,
     dizzyHalo,
+    leafHalo,
     get gender() { return gender; },
     setGender,
     update,

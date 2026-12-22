@@ -11,7 +11,7 @@ export function buildSolai() {
   const add=(key,geo,top=false)=>{const bucket=top?overhead:parts;(bucket[key] ||= []).push(geo);};
   const box=(key,w,h,d,x,y,z,top=false)=>add(key,new THREE.BoxGeometry(w,h,d).translate(x,y,z),top);
   const cyl=(key,r1,r2,h,x,y,z,top=false)=>add(key,new THREE.CylinderGeometry(r1,r2,h,12).translate(x,y,z),top);
-  const obstacle=(x,z,w,d)=>obbs.push({x,z,hu:w/2,hv:d/2,ux:1,uz:0});
+  const obstacle=(x,z,w,d,extra)=>obbs.push({x,z,hu:w/2,hv:d/2,ux:1,uz:0,...extra});
   box('floor',24,.15,36,0,-.075,0);
   // Narrow seams and alternating boards suggest a polished wood floor.
   for(let x=-11.75;x<12;x+=.5) box('grain',.018,.004,36,x,.005,0);
@@ -47,7 +47,11 @@ export function buildSolai() {
       box('seat',1.2,.11,.6,x,.48,z+dz);box('pink',1.2,.65,.1,x,.82,z+dz+Math.sign(dz)*.25);
       for(const dx of [-.48,.48]) for(const d of [-.2,.2]) box('metal',.045,.45,.045,x+dx,.23,z+dz+d);
     }
-    obstacle(x,z,2.2,4);
+    obstacle(x,z,2.2,2.5,{maxY:.81,surface:true});
+    for(const dz of [-1.7,1.7]) {
+      obstacle(x,z+dz,1.2,.6,{maxY:.535,surface:true});
+      obstacle(x,z+dz+Math.sign(dz)*.25,1.2,.1,{minY:.535,maxY:1.15});
+    }
   }
   // The photographed sign is the only named frontage in this interpretation.
   const signCanvas=document.createElement('canvas');signCanvas.width=1024;signCanvas.height=256;

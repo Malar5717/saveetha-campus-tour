@@ -51,15 +51,16 @@ export const BLOCK = {
   // between the two longer openings. Coordinates are approximate.
   wings: [
     [-70,-59,-26,26], [-59,-42,-26,-14], [-59,-42,14,26],
-    [-42,-30,-40,40], [-30,0,-40,-27], [-30,0,-13,-6],
+    // December 2026 bench-yard frames: the near face is estimated at v=-24.
+    [-42,-30,-40,40], [-30,0,-24,-21.5], [-30,0,-13,-6],
     [-30,0,6,13], [-30,0,27,40],
     // Light wells #7 and #6 cut the wing at u 3..9, v -20..-14 and 14..20 (estimates).
-    [0,12,-40,-20], [0,3,-20,-14], [9,12,-20,-14], [0,12,-14,14], [0,3,14,20], [9,12,14,20], [0,12,20,40],
-    [12,24,-40,-24], [12,24,24,40],
+    [0,12,-24,-20], [0,3,-20,-14], [9,12,-20,-14], [0,12,-14,14], [0,3,14,20], [9,12,14,20], [0,12,20,40],
+    [12,24,24,40],
     [23,41,-24,24,'orange'], [24,39,-28,-24,'orange'], [24,39,24,28,'orange'], [12,23,-24,-15,'orange'], [12,23,15,24,'orange'],
   ].map(([u0,u1,v0,v1,kind='white'])=>({u0,u1,v0,v1,kind,solar:true})),
   courts: [
-    [-59,-42,-14,14], [-30,0,-27,-13], [-30,0,-6,6],
+    [-59,-42,-14,14], [-30,0,-21.5,-13], [-30,0,-6,6],
     [-30,0,13,27], [12,23,-15,15],
   ].map(([u0,u1,v0,v1])=>({u0,u1,v0,v1,u:(u0+u1)/2,v:(v0+v1)/2})),
   flanks: [
@@ -164,6 +165,61 @@ export function blockObb(u0, u1, v0, v1) {
   return { x: c.x, z: c.z, hu: (u1 - u0) / 2, hv: (v1 - v0) / 2, ux: cosB, uz: sinB };
 }
 
+// The vehicle drive continues around the glass front.
+export const DRIVE = { u: 37, v: 0, R: 48 };
+
+// The right turn lies between the 36 LPA and 44 LPA boards (contributor, 20 December 2026).
+// Radius and distances are estimates. The last straight approaches the orange wing.
+export const WALK = { r: 41.72, u0: -26, turnR: 5.5, turnU: 39 };
+WALK.run = WALK.turnU - WALK.u0;
+WALK.turnV = WALK.turnR - WALK.r;
+WALK.corner = WALK.run + WALK.turnR * Math.PI / 4;
+WALK.exit = WALK.run + WALK.turnR * Math.PI / 2;
+WALK.end = WALK.exit - WALK.turnV - BLOCK.drum.colR - .4;
+// Raised kerb beside the rings in 111433. Height above the ground is estimated.
+export const WALK_LIFT = .32;
+
+// Lateral bands across the walk, in metres outward (towards the road) from the
+// seat centre line. The outer kerb follows the pavement.
+export const WALK_BANDS = {
+  soil: [-1.62, -.42], ledge: [-.42, .5], trench: [.5, .9], strip: [.9, 2.04], kerb: [2.04, 2.28],
+};
+
+// Block point and heading (radians from +u towards +v) at arc length s along
+// the centre line and w metres outward.
+export function walkPoint(s, w = 0) {
+  if (s <= WALK.run) return { u: WALK.u0 + s, v: DRIVE.v - WALK.r - w, h: 0 };
+  if (s >= WALK.exit) return { u: WALK.turnU + WALK.turnR + w, v: WALK.turnV + (s - WALK.exit), h: Math.PI / 2 };
+  const phi = (s - WALK.run) / WALK.turnR, r = WALK.turnR + w;
+  return { u: WALK.turnU + r * Math.sin(phi), v: WALK.turnV - r * Math.cos(phi), h: phi };
+}
+
+// December bench-yard views show scattered trees behind the net. Positions are estimates.
+export const BENCH_YARD_TREES = [[6, -7], [15, -5.7], [18, -12], [31, -11], [42, -8.8], [50, -10]].map(([s, w], i) => {
+  const p = walkPoint(s, w);
+  return { ...blockToWorld(p.u, p.v), s: 1.05 + (i % 3) * .12, r: .45, rot: i * 2.4 };
+});
+
+export function walkLocal(u, v) {
+  if (u <= WALK.turnU) return { s: u - WALK.u0, w: -WALK.r - v };
+  const du = u - WALK.turnU, dv = v - WALK.turnV;
+  if (dv >= 0) return { s: WALK.exit + dv, w: du - WALK.turnR };
+  return { s: WALK.run + WALK.turnR * Math.atan2(du, -dv), w: Math.hypot(du, dv) - WALK.turnR };
+}
+
+// Collision box centred at arc length s and w metres outward, turned to the
+// walk heading. hu runs along the walk and hv across it.
+export function walkObb(s, w, hu, hv) {
+  const p = walkPoint(s, w), c = blockToWorld(p.u, p.v), a = BLOCK.a + p.h;
+  return { x: c.x, z: c.z, hu, hv, ux: Math.cos(a), uz: Math.sin(a) };
+}
+
+// True on the ledge, trench, paver strip and kerb, padded all round.
+export function onRoadsideWalk(u, v, pad = 0) {
+  const { s, w } = walkLocal(u, v);
+  return s > -pad && s < WALK.end + pad && w > WALK_BANDS.ledge[0] - pad && w < WALK_BANDS.kerb[1] + pad;
+}
+
 export function ringWingObb(th, ra, rb) {
   const rm = (ra + rb) / 2;
   return {
@@ -218,7 +274,7 @@ export function avenuePoint(distance,side=0) {
   const dx=(GATE.x-AVENUE_START.x)/AVENUE_LENGTH, dz=(GATE.z-AVENUE_START.z)/AVENUE_LENGTH;
   return {x:AVENUE_START.x+dx*distance-dz*side,z:AVENUE_START.z+dz*distance+dx*side};
 }
-const drive = blockToWorld(37,0);
+const drive = blockToWorld(DRIVE.u, DRIVE.v);
 export const ROADS = [
   { kind: 'arc', x: 0, z: 0, R: 102, mid: Math.PI, half: Math.PI / 2 },
   { kind: 'line', a: { x: -102, z: 0 }, b: { x: -102, z: 102 } },
@@ -226,7 +282,7 @@ export const ROADS = [
   { kind: 'line', a: { x: -235, z: 102 }, b: { x: -21, z: 102 } },
   { kind: 'line', a: R5A, b: R5B },
   { kind: 'line', a: R6A, b: R6B },
-  { kind: 'arc', ...drive, R: 48, mid: Math.PI/2-BLOCK.a, half: Math.PI/2, campus: true },
+  { kind: 'arc', ...drive, R: DRIVE.R, mid: Math.PI/2-BLOCK.a, half: Math.PI/2, campus: true },
   { kind: 'line', a: blockToWorld(37,48), b: blockToWorld(37,62), campus: true },
   // Keep the back lane north of the tensile roof and its service apron.
   ...[[37,-48,5,-48],[5,-48,-16,-70],[-16,-70,-87,-70],[-87,-70,-87,-54]].reverse()
@@ -590,6 +646,30 @@ export function onRoad(x, z, pad = 0, skip = null) {
   return false;
 }
 
+// Join the kerb to the existing back lane without changing any road centre line.
+export function roadsideRoadEdge(s) {
+  if (s > WALK.run) return 3.5; // Narrow apron beside the turn, away from the road.
+  let w = WALK_BANDS.kerb[1];
+  for (; w < 35; w += .1) {
+    const p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
+    if (onRoad(c.x, c.z, -.15)) break;
+  }
+  return w + .2;
+}
+
+let roadsideEdges;
+export function onRoadsideApproach(x, z) {
+  const p = worldToBlock(x, z), { s, w } = walkLocal(p.u, p.v);
+  if (s < 0 || s > WALK.end || w < WALK_BANDS.kerb[1] - .02) return false;
+  if (!roadsideEdges) {
+    const count = Math.ceil(WALK.end / .5);
+    roadsideEdges = Array.from({ length: count + 1 }, (_, i) => roadsideRoadEdge(WALK.end * i / count));
+  }
+  const at = s / WALK.end * (roadsideEdges.length - 1), i = Math.floor(at), t = at - i;
+  const edge = roadsideEdges[i] * (1 - t) + roadsideEdges[Math.min(i + 1, roadsideEdges.length - 1)] * t;
+  return w <= edge;
+}
+
 function inObb(x, z, o, pad) {
   const dx = x - o.x;
   const dz = z - o.z;
@@ -641,9 +721,12 @@ export function onPaved(x, z, pad = 0) {
   return false;
 }
 
-// A tiered fountain in the lawn between the SEC sign and the entrance canopy.
+// 8UjUCtYwEAo, 10:22: palm island beside the covered drive. Dimensions estimated.
+export const SEC_SIGN = { u: 79, v: 6.8, width: 6.4, depth: .74, base: .7, height: 1.82 };
+
+// A tiered fountain on the lawn near the entrance canopy.
 // Block coordinates and size are estimates; r is the outer basin radius.
-export const SEC_FOUNTAIN = { u: 70.6, v: -12, r: 2.5 };
+export const SEC_FOUNTAIN = { u: 75.65, v: 9.8, r: 2.5 };
 
 function reservedForLandmark(x,z,pad=0) {
   if (Math.abs(x-85)<5+pad && z>82-pad && z<108+pad) return true;
@@ -651,12 +734,21 @@ function reservedForLandmark(x,z,pad=0) {
   if (Math.abs(x-TEMPLE.x)<TEMPLE.half*TEMPLE.size+4+pad && Math.abs(z-TEMPLE.z)<TEMPLE.half*TEMPLE.size+1.5+pad) return true;
   if (Math.abs(x-ENTRANCE_ARCH.x)<12+pad && Math.abs(z-ENTRANCE_ARCH.z)<ENTRANCE_ARCH.divider+1+pad) return true;
   if (Math.hypot(x,z)<(z<=0?21:10)+pad) return true;
-  const {u,v}=worldToBlock(x,z);
-  if (Math.hypot(u-SEC_FOUNTAIN.u, v-SEC_FOUNTAIN.v) < SEC_FOUNTAIN.r+1+pad) return true;
-  return Math.abs(u-75)<3+pad && Math.abs(v+12)<6+pad;
+  return false;
+}
+
+function onEntranceFeature(u, v, pad) {
+  if (Math.abs(u - SEC_SIGN.u) < SEC_SIGN.depth / 2 + pad &&
+      Math.abs(v - SEC_SIGN.v) < SEC_SIGN.width / 2 + pad) return true;
+  return Math.hypot(u - SEC_FOUNTAIN.u, v - SEC_FOUNTAIN.v) < SEC_FOUNTAIN.r + pad;
 }
 
 export function blocked(x, z, pad = 0) {
+  const { u, v } = worldToBlock(x, z);
+  return onEntranceFeature(u, v, pad) || unavailable(x, z, pad);
+}
+
+function unavailable(x, z, pad) {
   if (reservedForLandmark(x,z,pad) || inBusLot(x, z, pad)) return true;
   if (x > 258-pad && x < 302+pad && z > -154-pad && z < -126+pad) return true;
   return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad) || onRoad(x, z, pad) || onParking(x, z, pad) || onPaved(x, z, pad);
@@ -678,16 +770,24 @@ export function planSite(q) {
   const grass = [];
   const trunks = [];
 
+  // Keep the original planting gaps during generation so moving landmarks
+  // doesn't change the random sequence elsewhere. Hide overlaps afterwards.
+  const plantingGap = (x, z, pad) => {
+    const { u, v } = worldToBlock(x, z);
+    return (Math.abs(u - 75) < 3 + pad && Math.abs(v + 12) < 6 + pad) ||
+      Math.hypot(u - 70.6, v + 12) < 3.5 + pad;
+  };
   const spaced = (x, z, gap) => !trunks.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + gap) ** 2);
   const plant = (list, x, z, trunkR, extra = {}, { pad = 1.2, gap = 1.2, force = false } = {}) => {
     if (x > 256 && x < 304 && z > -156 && z < -124) return false;
-    if (reservedForLandmark(x,z,1.5) || inYard(x,z,1.5)) return false;
+    if (plantingGap(x, z, 1.5) || reservedForLandmark(x,z,1.5) || inYard(x,z,1.5)) return false;
     if (Math.abs(x)<26 && z>87 && z<131) return false;
     const local=worldToBlock(x,z);
     if(!force && Math.abs(x-GATE.x)<14 && Math.abs(z-GATE.z)<16) return false;
     if(segDist(x,z,AVENUE_START,GATE)<4.6) return false;
     if(local.u>-28 && local.u<29 && local.v>40 && local.v<61) return false;
-    if (!force && blocked(x, z, pad)) return false;
+    if (onRoadsideWalk(local.u, local.v, .2)) return false;
+    if (!force && unavailable(x, z, pad)) return false;
     if (!spaced(x, z, trunkR + gap)) return false;
     list.push({ x, z, ...extra });
     trunks.push({ x, z, r: trunkR, hidden: extra.hidden });
@@ -872,7 +972,7 @@ export function planSite(q) {
       if(i>76 || i%3===0) plant(trees,q.x,q.z,.42,{s:i>76?1.24:.82},{gap:2});
       for(let j=0;j<5;j++){
         const edge=avenuePoint(i+j*.78,side*4.66);
-        if(!blocked(edge.x,edge.z,.32)) shrubs.push({...edge,s:.48+.07*Math.sin(i+j)});
+        if(!unavailable(edge.x,edge.z,.32)) shrubs.push({...edge,s:.48+.07*Math.sin(i+j)});
       }
     }
   }
@@ -954,7 +1054,7 @@ export function planSite(q) {
   for (let i = 0; i < 1400; i++) {
     const x = -130 + r() * 480;
     const z = -360 + r() * 500;
-    if (!nearLandmark(x, z) || blocked(x, z, 1.5) || !spaced(x, z, 1.2)) continue;
+    if (!nearLandmark(x, z) || unavailable(x, z, 1.5) || !spaced(x, z, 1.2)) continue;
     (r() < 0.3 ? flowers : shrubs).push({ x, z });
     if (shrubs.length + flowers.length > 260 * scale + 120) break;
   }
@@ -965,11 +1065,11 @@ export function planSite(q) {
     const a = j() * Math.PI * 2;
     const cx = base ? base.x + Math.sin(a) * (0.9 + j() * 1.6) : -130 + j() * 480;
     const cz = base ? base.z + Math.cos(a) * (0.9 + j() * 1.6) : -360 + j() * 500;
-    if (!nearLandmark(cx, cz) || blocked(cx, cz, 0.4)) continue;
+    if (!nearLandmark(cx, cz) || plantingGap(cx, cz, .4) || unavailable(cx, cz, 0.4)) continue;
     const n = 4 + Math.floor(j() * 8);
     for (let k = 0; k < n; k++) {
       const x = cx + wobble(2.2), z = cz + wobble(2.2);
-      if (blocked(x, z, 0.3)) continue;
+      if (plantingGap(x, z, .3) || unavailable(x, z, 0.3)) continue;
       grass.push({ x, z, s: 0.55 + j() * 0.6 });
     }
   }
@@ -979,6 +1079,18 @@ export function planSite(q) {
     }
   }
   // Some decorative rows bypass plant(), including the courtyard flower beds.
-  const clear = p => !reservedForLandmark(p.x,p.z,.35);
+  const clear = p => !plantingGap(p.x, p.z, .35) && !reservedForLandmark(p.x,p.z,.35);
+  // Keep seeded slots so clearing the entrance bend leaves other plants unchanged.
+  for (const list of [shrubs, grass, flowers]) for (const p of list) {
+    const { u, v } = worldToBlock(p.x, p.z);
+    if (onRoadsideWalk(u, v, .35) || onEntranceFeature(u, v, .75)) p.hidden = true;
+  }
+  // Use explicit rotations so the yard does not shift plants elsewhere.
+  courtPlants.trees.push(...BENCH_YARD_TREES);
+  courtPlants.trunks.push(...BENCH_YARD_TREES);
+  for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
+    const p = walkPoint(s, w);
+    courtPlants.shrubs.push({ ...blockToWorld(p.u, p.v), s: scale, rot: s });
+  }
   return { palms, trees, columns, shrubs: shrubs.filter(clear), flowers: flowers.filter(clear), grass, far, courtPlants, trunks: [...trunks.filter((t) => !t.hidden), ...courtPlants.trunks] };
 }

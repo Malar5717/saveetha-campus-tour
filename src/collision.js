@@ -115,6 +115,33 @@ export function pushOutOfArc(p, radius, a) {
   return true;
 }
 
+export function pushOutOfPolygon(p, radius, poly) {
+  const pts = poly.points;
+  const inset = poly.inset || 0;
+  let minDist = Infinity;
+  let bestNx = 0;
+  let bestNz = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % pts.length];
+    const ex = bx - ax;
+    const ez = bz - az;
+    const len = Math.hypot(ex, ez);
+    if (len < 1e-9) continue;
+    const dIn = (ex * (p.z - az) - ez * (p.x - ax)) / len - inset;
+    if (dIn <= -radius) return false;
+    if (dIn < minDist) {
+      minDist = dIn;
+      bestNx = ez / len;
+      bestNz = -ex / len;
+    }
+  }
+  const push = minDist + radius;
+  p.x += bestNx * push;
+  p.z += bestNz * push;
+  return true;
+}
+
 const HEAD_ZONE_HEIGHT = 0.35;
 
 function overlapsHeight(collider, span) {
@@ -125,6 +152,7 @@ function overlapsHeight(collider, span) {
 }
 
 function overlapsHead(collider, span) {
+  if (collider.noHeadHit) return false;
   if (!span) return true;
   const headMinY = Math.max(span.minY, span.maxY - HEAD_ZONE_HEIGHT);
   if (collider.maxY !== undefined && headMinY >= collider.maxY) return false;
@@ -159,6 +187,12 @@ export function resolveImpact(p, radius, world, span) {
       if (overlapsHeight(a, span) && pushOutOfArc(p, radius, a)) {
         hit = true;
         if (overlapsHead(a, span)) headHit = true;
+      }
+    }
+    for (const poly of world.polygons || []) {
+      if (overlapsHeight(poly, span) && pushOutOfPolygon(p, radius, poly)) {
+        hit = true;
+        if (overlapsHead(poly, span)) headHit = true;
       }
     }
     if (world.bound && keepInside(p, radius, world.bound)) {
@@ -205,27 +239,47 @@ export function move(p, dx, dz, radius, world, maxStep = 0.25, span) {
   return p;
 }
 
+// Returns the lowest underside height (minY) of any elevated collider overlapping
+// (p.x, p.z) within [minY, maxY], or Infinity when headroom is clear.
+export function ceilingHeightAt(p, radius, world, minY, maxY) {
+  const probe = { x: p.x, z: p.z };
+  const span = { minY, maxY };
+  let lowest = Infinity;
+  for (const c of world.circles || []) {
+    if (c.minY !== undefined && c.minY < lowest && overlapsHeight(c, span) && pushOutOfCircle({ ...probe }, radius, c)) {
+      lowest = c.minY;
+    }
+  }
+  for (const b of world.boxes || []) {
+    if (b.minY !== undefined && b.minY < lowest && overlapsHeight(b, span) && pushOutOfBox({ ...probe }, radius, b)) {
+      lowest = b.minY;
+    }
+  }
+  for (const o of world.obbs || []) {
+    if (o.minY !== undefined && o.minY < lowest && overlapsHeight(o, span) && pushOutOfObb({ ...probe }, radius, o)) {
+      lowest = o.minY;
+    }
+  }
+  for (const a of world.arcs || []) {
+    if (a.minY !== undefined && a.minY < lowest && overlapsHeight(a, span) && pushOutOfArc({ ...probe }, radius, a)) {
+      lowest = a.minY;
+    }
+  }
+  for (const poly of world.polygons || []) {
+    if (poly.minY !== undefined && poly.minY < lowest && overlapsHeight(poly, span) && pushOutOfPolygon({ ...probe }, radius, poly)) {
+      lowest = poly.minY;
+    }
+  }
+  return lowest;
+}
+
 // Returns true when an elevated collider overlaps [minY, maxY] above (p.x, p.z),
 // so a rolling walker stays crouched until clear of overhead beams.
 export function hasOverhead(p, radius, world, minY, maxY) {
-  const probe = { x: p.x, z: p.z };
-  const span = { minY, maxY };
-  for (const c of world.circles) {
-    if (c.minY !== undefined && overlapsHeight(c, span) && pushOutOfCircle({ ...probe }, radius, c)) return true;
-  }
-  for (const b of world.boxes) {
-    if (b.minY !== undefined && overlapsHeight(b, span) && pushOutOfBox({ ...probe }, radius, b)) return true;
-  }
-  for (const o of world.obbs || []) {
-    if (o.minY !== undefined && overlapsHeight(o, span) && pushOutOfObb({ ...probe }, radius, o)) return true;
-  }
-  for (const a of world.arcs || []) {
-    if (a.minY !== undefined && overlapsHeight(a, span) && pushOutOfArc({ ...probe }, radius, a)) return true;
-  }
-  return false;
+  return ceilingHeightAt(p, radius, world, minY, maxY) < Infinity;
 }
 
-// Returns the highest walkable surface (seat, bench, tabletop) beneath (p.x, p.z)
+// Returns the highest walkable surface (seat, bench, tabletop, rim, tier) beneath (p.x, p.z)
 // whose top is at or below maxHeight, so a walker can jump onto seats and tables.
 export function surfaceHeightAt(p, radius, world, maxHeight) {
   let top = 0;
@@ -251,12 +305,49 @@ export function surfaceHeightAt(p, radius, world, maxHeight) {
       top = c.maxY;
     }
   }
+  for (const a of world.arcs || []) {
+    if (!a.surface || a.maxY === undefined || a.maxY > maxHeight || a.maxY <= top) continue;
+    const dx = p.x - a.x;
+    const dz = p.z - a.z;
+    const d = Math.hypot(dx, dz);
+    if (d < a.rIn - radius || d > a.rOut + radius) continue;
+    const rel = Math.abs(wrap(Math.atan2(dx, dz) - a.mid));
+    if (rel <= a.half || (d > 1e-6 && rel - a.half < Math.PI / 2 && d * Math.sin(rel - a.half) <= radius)) {
+      top = a.maxY;
+    }
+  }
   return top;
 }
 
 function rotorBlocked(rotors, p, radius) {
   if (rotors) for (const rotor of rotors) if (rotor.blocks(p, radius)) return true;
   return false;
+}
+
+// Returns the strongest overlapping soft foliage zone (shrub or flower bush)
+// for a walker at (p.x, p.z) with vertical span [minY, maxY], or null when clear.
+export function foliageAt(p, radius, world, span) {
+  let best = null;
+  for (const f of world.foliage || []) {
+    const baseY = f.y || 0;
+    if (span && (span.minY >= f.maxY || span.maxY <= baseY)) continue;
+    const dx = p.x - f.x;
+    const dz = p.z - f.z;
+    const reach = f.r + radius;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= reach * reach) continue;
+    const d = Math.sqrt(d2);
+    const depth = 1 - d / reach;
+    if (!best || depth > best.depth) {
+      best = {
+        bush: f,
+        depth,
+        nx: d > 1e-6 ? dx / d : 1,
+        nz: d > 1e-6 ? dz / d : 0,
+      };
+    }
+  }
+  return best;
 }
 
 // Steps along a horizontal ray behind the walker and returns the furthest

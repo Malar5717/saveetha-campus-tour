@@ -45,7 +45,6 @@ export function buildTreeCanteen() {
     paving:new THREE.MeshStandardMaterial({map:pavingTexture(),color:0xe6dbcc,roughness:1}),
     red:new THREE.MeshStandardMaterial({color:0x9d3027,roughness:.85}),
     cap:new THREE.MeshStandardMaterial({color:0x453b34,roughness:.74}),
-    coping:new THREE.MeshStandardMaterial({color:0xaf9c89,roughness:.8}),
     soil:new THREE.MeshStandardMaterial({color:0x887967,roughness:1}),
     wall:new THREE.MeshStandardMaterial({color:0xc6c3b9,roughness:.9}),
     roof:new THREE.MeshStandardMaterial({color:0xa7afb0,roughness:.85}),
@@ -84,10 +83,10 @@ export function buildTreeCanteen() {
   // Interlocking pavement; the building row occupies its far edge.
   box('paving',24,.08,38,0,.02,0);
   for(const {x,z} of treeSeats) {
-    // Raised red octagonal tree pit with a pale top and a lower bench ring.
+    // Raised red octagonal tree pit with a dark cap matching the lower bench ring.
     add('red',new THREE.CylinderGeometry(1.47,1.47,.75,8,1,false,Math.PI/8).translate(x,.375,z));
     add('soil',new THREE.CylinderGeometry(1.23,1.23,.035,8,1,false,Math.PI/8).translate(x,.757,z));
-    ring('coping',1.53,1.19,.06,x,.75,z);
+    ring('cap',1.53,1.19,.06,x,.75,z);
     ring('red',2.05,1.64,.13,x,.39,z);
     ring('cap',2.08,1.63,.055,x,.52,z);
     // Weathered foot of the painted masonry.

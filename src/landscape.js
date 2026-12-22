@@ -13,7 +13,8 @@ import { MeshBuilder, ringSolid, prism, cap } from './geometry.js';
 import { facadeMaterial, concreteMaterial, mesh } from './materials.js';
 import {
   RING, BLOCK, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE,
-  blockToWorld, contextObb, onRoad, onPaved, ringWingObb, secCars,
+  blockToWorld, worldToBlock, onRoadsideWalk, contextObb, onRoad, onPaved, ringWingObb, secCars,
+  WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach,
 } from './site.js';
 
 function overlay(mat, units) {
@@ -186,6 +187,15 @@ function roadMeshes(scene, tex) {
   driveway.receiveShadow = true;
   scene.add(driveway);
 
+  // The December walk frames show a lighter surface beside these benches.
+  const benchRoad = concreteMaterial(tex, '#e8e0cf');
+  benchRoad.emissive.set('#8d8678');
+  benchRoad.emissiveIntensity = .7;
+  const approach = new THREE.Mesh(worldUV(roadsideApproachGeometry().toNonIndexed(), 6), overlay(benchRoad, 4));
+  approach.receiveShadow = true;
+  approach.name = 'bench-road-concrete';
+  scene.add(approach);
+
   const plain = tex.road.clone();
   plain.repeat.set(0.07, 0.2);
   plain.offset.set(0.1, 0);
@@ -198,9 +208,10 @@ function roadMeshes(scene, tex) {
 
   const kerbs = [];
   const near = (x, z) => JUNCTIONS.some((j) => Math.hypot(x - j.x, z - j.z) < ROAD_W);
+  const walkKerb = (x, z) => { const l = worldToBlock(x, z); return onRoadsideWalk(l.u, l.v, .4); };
   const addKerb = (x, z, rot, road, i) => {
     if (x>70 && x<82 && Math.abs(z+112)<1) return;
-    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || onParkingEdge(x, z)) return;
+    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z)) return;
     kerbs.push({ x, z, rot, c: i % 2 ? (road.campus || road===ROADS[3] ? '#f8bf30' : '#efede6') : '#1c1d1e' });
   };
   for (const road of ROADS) {
@@ -237,6 +248,29 @@ function roadMeshes(scene, tex) {
   km.computeBoundingSphere();
   scene.add(km);
   return kerbs.length;
+}
+
+export function roadsideApproachGeometry() {
+  const positions = [], uv = [], indices = [];
+  const count = Math.ceil(WALK.end / .5);
+  for (let i = 0; i <= count; i++) {
+    const s = WALK.end * i / count;
+    for (const w of [WALK_BANDS.kerb[1] - .02, roadsideRoadEdge(s)]) {
+      const p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
+      positions.push(c.x, .031, c.z);
+      uv.push(w / 8, s / 16);
+    }
+    if (i < count) {
+      const a = i * 2;
+      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
 }
 
 function stripToBasics(g) {
@@ -365,7 +399,7 @@ function parkCars(scene, parked, r, meshes, { y = 0, jitter = 0 }) {
     for (const m of meshes) m.setMatrixAt(i, m4);
     meshes[0].setColorAt(i, col.set(palette[Math.floor(r() * palette.length)]));
     const { hu = 0.95, hv = 2.2 } = s;
-    boxes.push({ minX: s.x - hu, maxX: s.x + hu, minZ: s.z - hv, maxZ: s.z + hv });
+    boxes.push({ minX: s.x - hu, maxX: s.x + hu, minZ: s.z - hv, maxZ: s.z + hv, maxY: 1.55, noHeadHit: true });
   });
   for (const m of meshes) {
     m.castShadow = !m.material.transparent;
@@ -397,7 +431,7 @@ function entranceLights(scene, obbs) {
   scene.add(mesh(mergeGeometries(lenses), new THREE.MeshStandardMaterial({color:'#dedfd7',roughness:.48}),{name:'lamp-lenses'}));
 }
 
-function addPond(scene, tex, obbs) {
+function addPond(scene, tex, obbs, polygons) {
   const outline = new THREE.Shape(BANK.map(([x,z]) => new THREE.Vector2(x,-z)));
   const plane = new THREE.ShapeGeometry(outline).rotateX(-Math.PI/2);
   worldUV(plane, 13);
@@ -416,8 +450,10 @@ function addPond(scene, tex, obbs) {
     const cx = (x+xx)/2, cz = (z+zz)/2;
     const angle = Math.atan2(zz-z,xx-x);
     edges.push(new THREE.BoxGeometry(length+.22,.32,.65).rotateY(-angle).translate(cx,.08,cz));
-    obbs.push({ x:cx,z:cz,hu:length/2+.12,hv:.33,ux:Math.cos(angle),uz:Math.sin(angle) });
+    // Concrete pond bank (0.24 m tall, 0.65 m wide) is jumpable and walkable; water inside stays blocked.
+    obbs.push({ x:cx,z:cz,hu:length/2+.12,hv:.33,ux:Math.cos(angle),uz:Math.sin(angle),maxY:.24,surface:true });
   });
+  polygons.push({ points: BANK, inset: 0.33, noHeadHit: true });
   scene.add(mesh(mergeGeometries(edges),concreteMaterial(tex,'#ab9e83'),{name:'pond-bank'}));
 }
 
@@ -437,12 +473,13 @@ export function buildLandscape(scene, tex, q) {
   const kerbCount = roadMeshes(scene, tex);
   const carBoxes = parking(scene, tex);
   const obbs = buildContext(scene, tex);
-  addPond(scene,tex,obbs);
+  const polygons = [];
+  addPond(scene,tex,obbs,polygons);
   entranceLights(scene,obbs);
   campusDetails(scene,obbs,tex);
   buildBenchPath(scene,obbs);
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 
-  return { colliders: { boxes: carBoxes, obbs }, kerbCount, furniture };
+  return { colliders: { boxes: carBoxes, obbs, polygons }, kerbCount, furniture };
 }

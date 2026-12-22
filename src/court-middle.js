@@ -35,9 +35,8 @@ export function middleCourtHeight(u, v) {
 
 export function middleCourtHuts() {
   const c = BLOCK.courts[1];
-  const out = [];
-  for (const du of [-7.5, 7.5]) for (const dv of [-3.8, 3.8]) out.push({ u: c.u + du, v: c.v + dv, sideV: -Math.sign(dv) });
-  return out;
+  // The narrowed court keeps all four huts in one row. This layout is estimated.
+  return [-10.5, -3.5, 3.5, 10.5].map(du => ({ u: c.u + du, v: c.v }));
 }
 
 // One diamond of chain-link wire as an alpha cutout, tiled by the panel uvs.
@@ -151,7 +150,7 @@ export function buildMiddleCourts(tex, quality) {
         box(base, a, b, .05, .05 + seatH, e, f);
         const slabMin = e - (sv < 0 ? .04 : 0), slabMax = f + (sv > 0 ? .04 : 0);
         box(seat, a - .04, b + .04, .05 + seatH, .05 + seatH + slab, slabMin, slabMax);
-        obbs.push({ ...blockObb(a - .04, b + .04, slabMin, slabMax), maxY: seatH, surface: true });
+        obbs.push({ ...blockObb(a - .04, b + .04, slabMin, slabMax), maxY: .05 + seatH + slab, surface: true });
       }
     }
     // Green steel frame: six posts, eave beams, a ridge and three gable rafters.
