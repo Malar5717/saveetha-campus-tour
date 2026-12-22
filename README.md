@@ -83,7 +83,7 @@ npm test
 npm run smoke
 ```
 
-Open the rebuilt `index.html`. The smoke tests use Chrome or Edge and save captures under `tests/out/`. Set `CHROME` to the browser executable if needed. A simulated mobile viewport cannot establish performance on a real phone.
+Open the rebuilt `index.html`. The smoke tests use Chrome or Edge and save captures under `tests/out/`. Set `CHROME` to the browser executable if needed. Set `SMOKE_PART` to `aerial`, `walk`, `flow` or `shots` to run one part. A simulated mobile viewport cannot establish performance on a real phone.
 
 Read the [contributor guide](CONTRIBUTING.md) and [module map](AGENTS.md) before editing.
 

@@ -18,7 +18,7 @@ jobs:
   verify:
     name: Verify campus tour
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,8 +37,25 @@ jobs:
           bun-version: 1.x
       - name: Test the report handler on Bun
         run: bun test tools/reports/bun.test.js
+
+  smoke:
+    name: Smoke test (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [aerial, walk, flow, shots]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Exercise navigation, collisions and desktop and mobile views
         env:
           SMOKE_SHOTS: lobby-walk,mobile-college-aerial
           SMOKE_GL: swiftshader
+          SMOKE_PART: ${{ matrix.part }}
         run: npm run smoke
