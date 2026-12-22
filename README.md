@@ -53,6 +53,12 @@ Select **Help us improve this place** in the [tour](https://campus.visalan.me/?r
 
 Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim. For those changes, [search for similar issues](https://github.com/Visalan-H/saveetha-campus-tour/issues) first. Use the matching issue or open one if none exists. [Claim it](CONTRIBUTING.md#reserve-one-task) and start once you are the sole assignee. You can report a mismatch and fix it yourself. Submit a pull request with tests and matching before and after views for visual changes.
 
+## Contributors
+
+<a href="https://github.com/Visalan-H/saveetha-campus-tour/graphs/contributors"><img width="100%" src="https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/contributors-banner/contributors.gif" alt="Glowing 3D cards with the name and profile picture of everyone who has contributed code, in front of the campus model"></a>
+
+Your card joins the banner on its own after your first pull request is merged.
+
 ## Controls
 
 | Action | Desktop | Phone |
