@@ -378,13 +378,11 @@ export function seatAt(p, reach, world, groundY = 0) {
     const dx = p.x - c.x;
     const dz = p.z - c.z;
     const d = Math.hypot(dx, dz);
-    const inner = c.seat.ringIn ?? 0;
-    const dist = Math.max(0, d - c.r, inner - d);
+    const dist = Math.max(0, d - c.r);
     if (dist > reach || dist >= bestDist) continue;
     const rx = d > 1e-6 ? dx / d : 0;
     const rz = d > 1e-6 ? dz / d : 1;
-    const rSeat = inner ? (inner + c.r) / 2 : 0;
-    offer(dist, c.seat, c.x + rx * rSeat, c.maxY, c.z + rz * rSeat, c.seat.faceX ?? rx, c.seat.faceZ ?? rz, (c.r - inner) / (inner ? 2 : 1) - SEAT_LIP);
+    offer(dist, c.seat, c.x, c.maxY, c.z, c.seat.faceX ?? rx, c.seat.faceZ ?? rz, c.r - SEAT_LIP);
   }
 
   for (const a of world.arcs || []) {

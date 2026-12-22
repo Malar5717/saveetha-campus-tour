@@ -50,6 +50,11 @@ const UPPER_ARM = 0.27;
 const FOREARM = 0.26;
 const SHOULDER = 0.48;
 const SIT_HIP = 0.095;
+// Thigh angle that carries the soles over the seat while turning round on it.
+const LIFTED_SLOPE = -1.12;
+
+// Arms resting beside the hips.
+const SEAT_ARM = { shoulder: -0.16, elbow: 0.18, spread: 0.26 };
 
 // Builds a lightweight procedural stylized low-poly student avatar (Option 1)
 // using shared Three.js primitives with articulated 2-segment arms and legs,
@@ -321,6 +326,7 @@ export function createWalkerAvatar(initialGender = 'male') {
       sitBlend = 0,
       sitPose = 'lap',
       sitDrop = 0.5,
+      legLift = 0,
       sitTime = 0,
       wobbleTimer = 0,
       starTimer = 0,
@@ -436,19 +442,17 @@ export function createWalkerAvatar(initialGender = 'male') {
       const breath = Math.sin(sitTime * 2.1);
       // Slope the thighs so the soles meet the floor, or let the feet hang from a high seat.
       const slope = Math.asin(THREE.MathUtils.clamp((SIT_HIP + sitDrop - SHIN_TO_SOLE) / THIGH, -0.55, 0.48));
-      const thigh = Math.PI / 2 - slope;
+      const thigh = Math.PI / 2 - mix(slope, LIFTED_SLOPE, legLift);
       hipX = mix(hipX, 0, sitBlend);
       // Rest hips directly on top of the seat surface (group.position.y = seat.y).
       hipY = mix(hipY, SIT_HIP + breath * 0.006, sitBlend);
-      torsoTilt = mix(torsoTilt, 0.05 + breath * 0.018, sitBlend);
+      torsoTilt = mix(torsoTilt, 0.05 + breath * 0.018 + legLift * 0.26, sitBlend);
       torsoYaw = mix(torsoYaw, 0, sitBlend);
       lThigh = mix(lThigh, thigh, sitBlend);
       rThigh = mix(rThigh, thigh, sitBlend);
       lShin = mix(lShin, -thigh, sitBlend);
       rShin = mix(rShin, -thigh, sitBlend);
-      let shoulder = -0.16;
-      let elbow = 0.18;
-      let spread = 0.26;
+      let { shoulder, elbow, spread } = SEAT_ARM;
       if (sitPose === 'lap') {
         // Bend both arms so the hands rest on top of the sloping thighs.
         const ahead = 0.2;
@@ -458,6 +462,10 @@ export function createWalkerAvatar(initialGender = 'male') {
         shoulder = Math.atan2(ahead, down) - Math.acos((UPPER_ARM ** 2 + reach ** 2 - FOREARM ** 2) / (2 * UPPER_ARM * reach));
         spread = -0.14;
       }
+      // Hands go to the seat for balance while the legs are up.
+      shoulder = mix(shoulder, SEAT_ARM.shoulder, legLift);
+      elbow = mix(elbow, SEAT_ARM.elbow, legLift);
+      spread = mix(spread, SEAT_ARM.spread, legLift);
       lShPitch = mix(lShPitch, shoulder, sitBlend);
       rShPitch = mix(rShPitch, shoulder, sitBlend);
       lShRoll = mix(lShRoll, -spread, sitBlend);
