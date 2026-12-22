@@ -167,6 +167,7 @@ function boot() {
     obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
     arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
     polygons: [...(land.colliders.polygons || [])],
+    kerbs: [...(land.colliders.kerbs || [])],
     foliage: vegetation.foliage,
     bound: BOUND,
   };
@@ -218,6 +219,7 @@ function boot() {
   const sitLabel = $('sit-label');
   const turnSeatBtn = $('turn-seat');
   const turnSeatLabel = $('turn-seat-label');
+  const strideBtn = $('stride');
   const rollBtn = $('roll');
   const dizzyEl = $('dizzy-stars');
   const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
@@ -277,7 +279,7 @@ function boot() {
       rideBtn.setAttribute('aria-pressed', String(riding));
       rideBtn.querySelector('span').textContent = riding ? 'Get off' : 'Ride';
       jumpLabel.textContent = riding ? 'Horn' : 'Jump';
-      rollBtn.hidden = movesBtn.hidden = riding || mode !== 'walk';
+      strideBtn.hidden = rollBtn.hidden = movesBtn.hidden = riding || mode !== 'walk';
       closeMoves();
       $('ride-keys').hidden = !riding || mobile;
       if (riding && mobile) showHint('Push up to pedal, sideways to steer, down to brake.', 5000);
@@ -313,6 +315,12 @@ function boot() {
     walk.jump();
   });
   jumpBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.jump(); });
+  strideBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    walk.stride();
+  });
+  strideBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.stride(); });
   rollBtn.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -472,7 +480,7 @@ function boot() {
     perspective.hidden = m !== 'walk';
     walkToggles.hidden = m !== 'walk';
     jumpBtn.hidden = m !== 'walk';
-    rollBtn.hidden = movesBtn.hidden = m !== 'walk';
+    strideBtn.hidden = rollBtn.hidden = movesBtn.hidden = m !== 'walk';
     rideBtn.hidden = m !== 'walk' || view === 'solai';
     $('map-near').hidden = m !== 'walk' || view === 'solai';
     closeMoves();
