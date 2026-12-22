@@ -7,7 +7,7 @@ import { gritAndLeaves, redClay, ringPaint, GRIT_TILE, CLAY_TILE } from './roads
 // Seat centres as arc length s along the walk (0 is the canteen end, WALK.run
 // is where the bend starts). The straight run keeps the earlier 8.5 m centres.
 // Close-set seats follow the banner around the corner. Spacing is estimated.
-export const BENCH_S = [2.5, 10, 18.5, 27.5, 36, 44.5, 56, 62, WALK.corner - 3, WALK.corner, WALK.corner + 3, WALK.exit + 2, WALK.exit + 5];
+export const BENCH_S = [2.5, 10, 18.5, 27.5, 36, 44.5, 56, 62, WALK.corner - 3, WALK.corner + 3, WALK.exit + 5];
 
 // Concrete rings stand two high on the kerb-side paver strip, not at the seats
 // (December clips 111402 and 111433). About 1.12 m across and 0.94 m for

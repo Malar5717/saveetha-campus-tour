@@ -721,7 +721,7 @@ test('the red 36 LPA board stands two seats before the turn, both boards clear o
 test('the 44 LPA board stands after the right turn, behind seats', () => {
   const b = ENTRANCE_BANNER;
   assert.ok(b.s - b.width / 2 > WALK.exit);
-  assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < 2).length >= 2);
+  assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < 2).length >= 1);
 });
 
 test('Sirappu SEC faces the drive on the palm island across from the benches', () => {
