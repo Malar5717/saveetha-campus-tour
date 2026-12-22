@@ -8,7 +8,7 @@ const result = await esbuild.build({
   format: 'iife',
   target: ['chrome90', 'safari15', 'firefox90'],
   write: false,
-  legalComments: 'none',
+  legalComments: 'eof',
 });
 
 const js = result.outputFiles[0].text.replaceAll('</script', '<\\/script');
