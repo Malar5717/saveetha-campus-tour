@@ -460,7 +460,7 @@ export function buildBenchPath(scene, obbs) {
       add(rim, s, side * (depth / 2 - .015), top + .006, length, .012, .03);
       add(rim, s + side * (length / 2 - .015), 0, top + .006, .03, .012, depth - .06);
     }
-    obbs.push({ ...walkObb(s, 0, length / 2, depth / 2), maxY: top, surface: true });
+    obbs.push({ ...walkObb(s, 0, length / 2, depth / 2), maxY: top, surface: true, seat: { canTurn: true } });
     for (const offset of [-.82, .82]) {
       add(concrete, s + offset, 0, WALK_LIFT + (BENCH.top - slab) / 2, .18, BENCH.top - slab, .32);
     }
