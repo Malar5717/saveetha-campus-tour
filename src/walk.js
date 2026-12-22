@@ -86,7 +86,6 @@ export class WalkControls {
     this.run = false;
     this.joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
     this.look = { id: null, x: 0, y: 0 };
-    this.drag = false;
     this.bob = 0;
     this.runPhase = 0;
     this.lastMoveSpeed = 0;
@@ -115,6 +114,7 @@ export class WalkControls {
   bind() {
     window.addEventListener('keydown', (e) => {
       if (!this.enabled) return;
+      if (e.code === 'Escape') this.dom.classList.remove('mouse-look');
       const inField = Boolean(e.target.closest?.('button,select,input,textarea,[contenteditable]'));
       if (e.code === 'Space') {
         if (inField || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -159,6 +159,7 @@ export class WalkControls {
       if (e.key === 'Shift') this.run = false;
     });
     window.addEventListener('blur', () => {
+      this.dom.classList.remove('mouse-look');
       this.held.clear();
       this.run = false;
     });
@@ -166,7 +167,8 @@ export class WalkControls {
     this.dom.addEventListener('mousedown', (e) => {
       if (!this.enabled || e.button !== 0) return;
       this.dom.focus({preventScroll:true});
-      this.drag = true;
+      // Keep looking inside the canvas if the browser declines pointer lock.
+      this.dom.classList.add('mouse-look');
       if (document.pointerLockElement !== this.dom && this.dom.requestPointerLock) {
         try {
           const p = this.dom.requestPointerLock();
@@ -174,10 +176,14 @@ export class WalkControls {
         } catch {}
       }
     });
-    window.addEventListener('mouseup', () => (this.drag = false));
+    this.dom.addEventListener('blur', () => this.dom.classList.remove('mouse-look'));
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement !== this.dom) this.dom.classList.remove('mouse-look');
+    });
     document.addEventListener('mousemove', (e) => {
       if (!this.enabled) return;
-      if (document.pointerLockElement === this.dom || this.drag) this.turn(e.movementX, e.movementY, 0.0022);
+      const fallback = e.target === this.dom && this.dom.classList.contains('mouse-look');
+      if (document.pointerLockElement === this.dom || fallback) this.turn(e.movementX, e.movementY, 0.0022);
     });
 
     const opts = { passive: false };
@@ -442,7 +448,7 @@ export class WalkControls {
     this.resetSeat();
     this.run = false;
     this.held.clear();
-    this.drag = false;
+    this.dom?.classList.remove('mouse-look');
     Object.assign(this.joy, { id: null, x: 0, y: 0 });
     this.look.id = null;
     this.stick.classList.remove('on');

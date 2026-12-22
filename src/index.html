@@ -27,16 +27,8 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--haze); font-family: var(--font); color: var(--ink); }
   body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  #scene.mouse-look { cursor: none; }
   #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
-
-  .tag {
-    position: fixed; top: max(16px, env(safe-area-inset-top)); left: 16px;
-    background: var(--ink); color: var(--paper); border-radius: 10px;
-    padding: 10px 16px 11px; max-width: calc(100vw - 32px);
-    box-shadow: 0 8px 24px rgba(8, 28, 20, 0.28);
-  }
-  .tag h1 { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 650; letter-spacing: -0.01em; }
-  .tag p { margin: 3px 0 0; font-size: 13px; line-height: 1.3; opacity: 0.78; }
 
   .pill {
     font: 600 15px/1 var(--font); color: var(--ink); background: var(--paper);
@@ -58,24 +50,6 @@
     content: ""; position: absolute; left: 50%; top: calc(100% + 20px); width: 10px; height: 10px;
     margin-left: -5px; border-radius: 50%; background: var(--paper); border: 2px solid var(--ink);
   }
-
-  .views {
-    position: fixed; top: max(16px, env(safe-area-inset-top)); right: 16px;
-    display: flex; gap: 4px; padding: 4px; border-radius: 999px;
-    background: rgba(18, 58, 43, 0.9); box-shadow: 0 8px 24px rgba(8, 28, 20, 0.28);
-  }
-  .views button {
-    font: 600 14px/1 var(--font); color: var(--paper); background: transparent; border: 0;
-    border-radius: 999px; padding: 10px 16px; cursor: pointer; white-space: nowrap;
-    transition: background-color 140ms ease, color 140ms ease;
-  }
-  .views button:hover { background: rgba(251, 250, 246, 0.14); }
-  .views button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
-  .views button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
-  .views .short { display: none; }
-  body[data-mode="flying"] .views button, body[data-mode="intro"] .views button, body[data-mode="loading"] .views button { cursor: progress; }
-
-  #aerial { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
 
   #hint {
     position: fixed; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 60px);
@@ -131,93 +105,138 @@
   @keyframes walkBob { 50% { transform: translateY(-1.2px); } }
   #loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
 
-  body:not([data-mode="aerial"]) .note { display: none; }
-  @media (max-width: 900px) {
-    .views { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); }
-    body[data-mode="walk"] .views { bottom: calc(max(24px, env(safe-area-inset-bottom)) + 58px); }
-    .views .long { display: none; }
-    .views .short { display: inline; }
-    #hint { bottom: calc(max(24px, env(safe-area-inset-bottom)) + 118px); }
+  .tour {
+    --edge: max(18px, 2.2vw);
+    --bottom: max(18px, env(safe-area-inset-bottom));
+    --top: max(16px, env(safe-area-inset-top));
+    position: fixed; inset: 0; z-index: 2; pointer-events: none;
+    color: white; text-shadow: 0 1px 5px #000b;
+    transition: opacity 120ms ease-out;
+    background: linear-gradient(#06131bb3, transparent 105px),
+      linear-gradient(to top, #041517cc, transparent 145px);
   }
-  @media (max-width: 560px) {
-    .tag h1 { font-size: 17px; }
-    .tag p { font-size: 12px; }
-    .views button { padding: 10px 13px; font-size: 13px; }
+  .tour > * { pointer-events: auto; }
+  #tour [hidden] { display: none; }
+  .tour button, #explorer button {
+    background: transparent; border: 0; color: inherit; cursor: pointer;
+    font: 500 14px var(--font); text-shadow: inherit; min-height: 44px;
+  }
+  .tour button:hover { background: #ffffff20; border-radius: 8px; }
+  .tour :focus-visible, #explorer :focus-visible { outline: 2px solid var(--sun); outline-offset: 1px; }
+  .tour button svg { width: 20px; height: 20px; }
+  .tour.moving:not(:has(:focus-visible)), body:not([data-mode="walk"], [data-mode="aerial"]) .tour {
+    opacity: 0; transition: opacity 120ms ease;
+  }
+  .tour.moving:not(:has(:focus-visible)) > *, body:not([data-mode="walk"], [data-mode="aerial"]) .tour > * { pointer-events: none; }
+  .tag, .navigation, .camera, #explore, #aerial, #walk-actions, .keys, .tools-row {
+    display: flex; align-items: center;
+  }
+  .tag, .navigation, #aerial, #walk-actions, .tools-row { position: absolute; }
+  .tag { left: var(--edge); bottom: var(--bottom); gap: 2px; }
+  .tag div { max-width: calc(100vw - 550px); }
+  .tag h1 { margin: 0 12px 0 0; font: 400 clamp(23px, 2.2vw, 34px)/1.1 Georgia, serif; letter-spacing: -.025em; }
+  .tag p { margin: 5px 12px 0 0; font-size: 12px; }
+  .tag button { flex: none; width: 40px; padding: 0; }
+  .navigation { top: var(--top); right: var(--edge); gap: 12px; }
+  #explore, #aerial { gap: 7px; padding: 0 6px; font-size: 13px; }
+  #explore { font-weight: 600; }
+  #explore svg:last-child { width: 14px; }
+  #aerial { top: var(--top); left: var(--edge); }
+  #walk-actions, .tools-row { right: var(--edge); bottom: var(--bottom); gap: 10px; }
+  #walk-actions { touch-action: none; user-select: none; }
+  .action { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+  .action.keyboard { margin-right: 10px; }
+  .tour .action svg { width: 18px; height: 18px; }
+  .keys { gap: 3px; }
+  kbd {
+    display: inline-grid; place-items: center; min-width: 18px; min-height: 20px;
+    padding: 0 4px; font: 500 12px var(--font); border-radius: 4px;
+    border: 1px solid #ffffff80; background: #0f191c45;
+  }
+  .action span:last-child:not(.keys) {
+    position: absolute; bottom: 100%; font-size: 12px; white-space: nowrap;
+    padding: 4px 8px; border-radius: 5px; background: #122022de; opacity: 0;
+  }
+  .action:is(:hover,:focus-visible) span:last-child { opacity: 1; }
+  .camera { padding-left: 10px; position: relative; }
+  .camera::before { content: ""; position: absolute; left: 0; height: 17px; border-left: 1px solid #fff6; }
+  .camera span { opacity: .5; }
+  .tour .camera button { min-width: 36px; font: 600 13px var(--font); }
+  .camera button[aria-pressed="false"] { opacity: .78; }
+  .camera button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 6px; }
+  .camera button:hover kbd, .action:hover kbd { background: white; color: #122422; text-shadow: none; }
+  .touch-help { display: none; }
+  #explorer {
+    position: fixed; inset: max(70px, calc(env(safe-area-inset-top) + 50px)) max(16px, 2vw) auto auto;
+    margin: 0; width: min(298px, 100vw - 32px); max-height: calc(100% - 92px);
+    padding: 10px; border: 1px solid #ffffff36; border-radius: 14px;
+    color: white; background: #102022f2; box-shadow: 0 8px 32px #0003;
+    overscroll-behavior: contain; scrollbar-width: thin;
+  }
+  #explorer button, #walk-toggles { display: flex; align-items: center; gap: 10px; padding: 0 12px; }
+  #explorer button { width: 100%; border-radius: 7px; text-align: left; }
+  #explorer button:hover, #explorer button[aria-pressed="true"] { background: #ffffff20; }
+  #explorer kbd { margin-left: auto; }
+  #explorer select { width: 100%; padding: 10px; color: white; background: #233738; border: 1px solid #ffffff50; border-radius: 7px; font: 14px var(--font); }
+  #walk-toggles { margin: 8px 0; }
+  #explorer [hidden] { display: none; }
+  #walk-toggles button { width: 44px; }
+  #walk-toggles button:first-child { margin-left: auto; }
+  .views { margin-bottom: 8px; }
+  .tools-row { display: none; gap: 4px; }
+  body[data-mode="aerial"] .tools-row, .tools { display: flex; }
+  .tools button { display: grid; place-items: center; width: 44px; padding: 0; font-size: 24px; }
+  .tools button[aria-pressed="true"] { background: #ffffff38; border-radius: 8px; }
+  #drop-walker { cursor: grab; touch-action: none; }
+  #drop-walker.lifted svg { opacity: .25; }
+  .drop-ghost { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; width: 40px; height: 40px; filter: drop-shadow(0 3px 4px #0006); }
+  body[data-mode="aerial"][data-pan="true"] #scene { cursor: grab; }
+  body[data-mode="aerial"][data-pan="true"] #scene:active { cursor: grabbing; }
+  #loader { z-index: 6; }
+  #walk, .pin { z-index: 1; }
+  .pin { position: fixed; top: 0; left: 0; font-size: 13px; padding: 10px 15px; }
+  .pin::after { content: ''; position: absolute; top: 100%; left: 50%; border: 7px solid transparent; border-top-color: var(--paper); }
+  #hint { bottom: 100px; pointer-events: none; }
+  @media (max-width: 900px) {
+    .tag { bottom: calc(var(--bottom) + 60px); right: var(--edge); }
+    .tag div { max-width: none; margin-right: auto; }
+    #walk-actions, .tools-row { left: var(--edge); justify-content: space-between; gap: 0; }
+    .tools button { width: min(44px, 12.5vw); }
+    .tag button { flex: 0 0 38px; }
+    #hint { bottom: 170px; }
+    .tour { --edge: 14px; background: linear-gradient(#06131ba6, transparent 90px), linear-gradient(to top, #041517e6, transparent 215px); }
+  }
+  @media (pointer: coarse) {
+    .keyboard, .action kbd, #explorer kbd { display: none; }
+    #walk-actions { justify-content: flex-end; gap: 16px; pointer-events: none; }
+    #walk-actions .action { pointer-events: auto; flex-direction: column; min-width: 48px; gap: 3px; }
+    .touch-help { margin-right: auto; display: block; font-size: 12px; line-height: 1.5; }
+    .action span:last-child:not(.keys) { position: static; opacity: 1; background: none; padding: 0; }
+    .tour .camera button { min-width: 40px; }
+  }
+  @media (max-width: 640px) {
+    .long { display: none; }
+    .navigation { gap: 4px; }
+    .camera { padding-left: 4px; }
+    .tour .camera button { min-width: 34px; padding: 0 4px; }
+    .tag p { display: none; }
+    .action.keyboard { margin-right: 0; }
+    .tour .action { padding: 0 2px; gap: 3px; }
+  }
+  @media (max-width: 380px) {
+    .tour { --edge: 8px; }
+    #aerial, #explore { font-size: 12px; padding: 0 4px; }
+    #explore svg:last-child { display: none; }
+    .tour .camera button { min-width: 32px; }
+    .keys { gap: 1px; }
   }
   @media (prefers-reduced-motion: reduce) {
     #loader, #hint, #stick { transition: none; }
+    #tour { transition-duration: 0s; }
   }
-
-  .tag{background:transparent;box-shadow:none;color:white;top:max(26px,env(safe-area-inset-top));left:3vw;display:flex;flex-direction:column-reverse;pointer-events:none;padding:0;text-shadow:0 2px 12px #081a22a6}
-  .tag h1{font:600 clamp(18px,1.9vw,28px)/1.15 var(--font);letter-spacing:-.02em}
-  .tag p{text-transform:uppercase;letter-spacing:.09em;font-weight:650;font-size:11px;opacity:1;margin-bottom:8px}
-  body:before{content:'';position:fixed;inset:0 0 auto;height:122px;pointer-events:none;background:linear-gradient(#10252799,transparent);z-index:1}
-  .tag,.views,.tools,#loader,#walk,#aerial,#hint{z-index:2}
-  #loader{z-index:6}
-  .views{top:auto;left:50%;right:auto;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#122e2bef;backdrop-filter:blur(14px);padding:6px}
-  .views button{padding:14px 20px}
-  #aerial{bottom:95px}
-  #walk-actions{position:fixed;z-index:3;right:max(14px,env(safe-area-inset-right));bottom:max(84px,calc(env(safe-area-inset-bottom) + 68px));display:flex;gap:6px;touch-action:none;user-select:none;-webkit-user-select:none}
-  #walk-actions[hidden]{display:none}
-  #walk-actions .pill{display:grid;justify-items:center;align-content:center;gap:2px;padding:0;width:46px;height:46px;border-radius:14px;font-size:10px;line-height:1}
-  #walk-actions .pill:active{transform:scale(.94)}
-  #walk-actions .pill[hidden]{display:none}
-  /* A full row would cover the aerial button, so the seat buttons sit above Roll and Jump. */
-  @media (max-width: 560px) {
-    #walk-actions{width:98px;flex-wrap:wrap-reverse;justify-content:flex-end}
-    #turn-seat,#sit{order:1}
-  }
-  #walk-toggles{position:fixed;z-index:3;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px;user-select:none;-webkit-user-select:none}
-  #walk-toggles[hidden]{display:none}
-  .toggle-pair{display:flex;align-items:center;gap:4px}
-  .view-opt{font:600 11px/1 var(--font);letter-spacing:.02em;height:28px;min-width:36px;padding:0 9px;border-radius:6px;border:1px solid rgba(255,255,255,.38);background:rgba(18,46,43,.42);color:rgba(255,255,255,.88);backdrop-filter:blur(6px);cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease}
-  .char-opt{display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.38);background:rgba(18,46,43,.42);color:rgba(255,255,255,.88);backdrop-filter:blur(6px);cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease}
-  .view-opt:hover,.char-opt:hover{background:rgba(18,46,43,.65);color:#fff}
-  .view-opt[aria-pressed="true"],.char-opt[aria-pressed="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper);box-shadow:0 2px 10px rgba(8,28,20,.28)}
-  .view-opt:focus-visible,.char-opt:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
   #dizzy-stars{position:fixed;z-index:3;top:0;left:50%;width:min(760px,96vw);height:100px;transform:translateX(-50%);pointer-events:none;background:radial-gradient(ellipse 76% 74% at 50% 0%,rgba(253,224,71,.24),transparent 75%)}
   #dizzy-stars[hidden]{display:none}
   #dizzy-stars svg{position:absolute;left:50%;top:30px;width:34px;height:34px;margin:-17px 0 0 -17px;filter:drop-shadow(0 0 8px rgba(253,224,71,.85)) drop-shadow(0 2px 4px rgba(0,0,0,.4));will-change:transform,opacity}
-  #hint{bottom:150px}
-  .tools{position:fixed;right:24px;top:24px;background:var(--paper);border-radius:24px;box-shadow:0 3px 12px #11242240;overflow:hidden;display:none}
-  body[data-mode="aerial"] .tools{display:grid}
-  .tools button{display:grid;place-items:center;height:44px;width:44px;padding:0;background:none;font:24px var(--font);border:0;color:var(--ink);cursor:pointer}
-  .tools button+button{border-top:1px solid #d9dedb}
-  .tools button:hover{background:#e0eae2}
-  .tools.directions { margin-top: 186px; grid-template-columns: repeat(2, 44px); }
-  .directions button { touch-action: manipulation; }
-  .directions button + button { border-top: 0; border-left: 1px solid #d9dedb; }
-  .directions button:active { background: var(--ink); color: var(--paper); }
-  .tools button:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; border-radius: 50%; }
-  .tools.walker { margin-top: 240px; }
-  .tools.walker:has(> [hidden]) { display: none; }
-  #drop-walker { cursor: grab; touch-action: none; }
-  #drop-walker[aria-pressed="true"] { background: #18483d; }
-  #drop-walker.lifted svg { opacity: .25; }
-  .drop-ghost { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; width: 40px; height: 40px; filter: drop-shadow(0 3px 4px #0006); }
-  @media (max-height: 380px) {
-    .tools.directions { margin: 0 54px 0 0; }
-    .tools.walker { margin: 0 152px 0 0; }
-  }
-  .tools #pan[aria-pressed="true"]{background:#18483d;color:white}
-  body[data-mode="aerial"][data-pan="true"] #scene{cursor:grab}
-  body[data-mode="aerial"][data-pan="true"] #scene:active{cursor:grabbing}
-  #walk {background:#fffdf8;box-shadow:0 3px 18px #122e2b55}
-  .pin {position:fixed;top:0;left:0;z-index:2;font-size:13px;padding:10px 15px}
-  .pin::after {content:'';position:absolute;top:100%;left:50%;border:7px solid transparent;border-top-color:var(--paper)}
-  .note {
-    position: fixed; z-index: 2; right: 24px; bottom: max(16px, env(safe-area-inset-bottom));
-    display: flex; align-items: center; gap: 7px; padding: 0; height: 44px;
-    border: 0; background: transparent; color: white; cursor: pointer;
-    font: 600 13px var(--font); text-shadow: 0 1px 4px #071e1b;
-  }
-  body[data-mode="aerial"]::after {
-    content: ''; position: fixed; inset: auto 0 0; height: 112px; z-index: 1; pointer-events: none;
-    background: linear-gradient(transparent, #061d1be6);
-  }
-  .note svg { color: #ffda91; }
-  .note:hover { text-decoration: underline; text-underline-offset: 4px; }
-  .note:focus-visible { outline: 2px solid var(--sun); outline-offset: 3px; }
   #tour-info {
     width: min(390px, 100% - 32px); max-height: calc(100% - 32px); padding: 26px;
     border: none; border-radius: 20px; color: var(--ink); background: var(--paper);
@@ -227,32 +246,12 @@
   #tour-info h2 { margin: 0; font: 400 30px/1.1 Georgia, serif; letter-spacing: -.04em; }
   #tour-info p { margin: 14px 0 0; }
   #tour-info button { float: right; cursor: pointer; font-size: 22px; }
-  @media (max-width: 900px) {
-    body[data-mode="aerial"] .views { bottom: calc(44px + env(safe-area-inset-bottom)); }
-    .note { inset: auto 0 env(safe-area-inset-bottom); margin: auto; width: fit-content; }
-  }
-  @media(max-width:900px){.tag{left:18px;max-width:calc(100vw - 85px)}.tools{right:14px;top:18px}.views button{padding:12px 14px}body[data-mode="walk"] .views{bottom:24px}}
-  @media(max-width:355px){.views button{padding:12px 9px}}
-  .destinations {
-    position: fixed; z-index: 2; left: 3vw; top: max(98px, calc(env(safe-area-inset-top) + 83px));
-    display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 92px);
-  }
-  #places, .report {
-    min-width: 0; padding: 0 15px; min-height: 40px; border: 0; border-radius: 22px;
-    background: var(--paper); color: var(--ink); font: 600 13px var(--font);
-    box-shadow: 0 2px 12px #051d2238; cursor: pointer;
-  }
-  .report, .report-submit {
-    display: inline-flex; align-items: center; gap: 9px; background: #123c34; color: white;
-  }
-  #places { appearance: none; padding-right: 34px; background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23123a2b' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 13px center / 14px; }
-  .report { border: 1px solid #ffffff42; }
-  .report svg { color: #f7cf80; }
+  .report-submit { display: inline-flex; align-items: center; gap: 9px; background: #123c34; color: white; }
   .report svg, #report-dialog svg {
     width: 19px; height: 19px; flex: none; stroke: currentColor; stroke-width: 1.7;
     fill: none; stroke-linecap: round; stroke-linejoin: round;
   }
-  .report:hover, .report-submit:hover { background: #205448; }
+  .report-submit:hover { background: #205448; }
   .report:focus-visible, #report-dialog :focus-visible { outline: 3px solid #ce8c25; outline-offset: 2px; }
   #report-dialog {
     --muted: #516660; --line: #d5ddd7;
@@ -335,8 +334,6 @@
   .report-status { font-size: 13px; margin: 0 0 14px; }
   .report-status:empty { display: none; }
   @media (max-width: 600px) {
-    .destinations { left: 16px; max-width: calc(100vw - 82px); }
-    #places, .report { font-size: 12px; min-height: 40px; }
     #report-dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; max-height: calc(100% - 12px); }
     .report-content { padding: 22px 18px max(18px,env(safe-area-inset-bottom)); }
     .report-heading h2 { font-size: clamp(25px,7.4vw,31px); }
@@ -352,13 +349,81 @@
 </head>
 <body data-mode="loading">
   <canvas id="scene" tabindex="-1" aria-label="3D model of two campus landmarks, Saveetha Engineering College and SIMATS Engineering"></canvas>
-  <header class="tag">
-    <h1 id="title">Saveetha Engineering College</h1>
-    <p id="subtitle">Thandalam / Chennai</p>
-  </header>
-  <div class="destinations">
+  <div class="tour" id="tour">
+    <header class="tag">
+      <div>
+        <h1 id="title">Saveetha Engineering College</h1>
+        <p id="subtitle">Thandalam / Chennai</p>
+      </div>
+      <button id="previous" aria-label="Previous place"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
+      <button id="next" aria-label="Next place"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+    </header>
+    <div class="navigation">
+      <button id="explore" popovertarget="explorer">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>
+        <span>Explore<span class="long"> grounds</span></span> <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg>
+      </button>
+      <div id="perspective" class="camera" hidden role="group" aria-label="Camera perspective">
+        <button id="cam-1st" aria-pressed="true" aria-keyshortcuts="V" aria-label="First person" title="First person (V)">FP</button>
+        <span aria-hidden="true">/</span>
+        <button id="cam-3rd" aria-pressed="false" aria-keyshortcuts="V" aria-label="Third person" title="Third person (V)">TP</button>
+        <button id="switch-camera" aria-label="Switch camera" title="Switch camera (V)"><kbd>V</kbd></button>
+      </div>
+    </div>
+    <button id="aerial" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span>Aerial<span class="long"> view</span></span></button>
+    <div id="walk-actions" role="group" aria-label="Walking controls" hidden>
+      <span class="touch-help">Left side &middot; Move<br>Right side &middot; Look</span>
+      <span class="action keyboard" aria-label="Move with WASD or arrow keys" title="Move with WASD or arrow keys">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/></svg>
+        <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Move</span>
+      </span>
+      <span class="action keyboard" aria-label="Hold Shift to run">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5a2 2 0 1 0-4 0 2 2 0 1 0 4 0M4 12l3-4 5 1 3 4h5M12 9l-3 6 6 2 1 5M9 15l-3 5H2"/></svg>
+        <kbd>Shift</kbd><span>Run</span>
+      </span>
+      <button id="turn-seat" class="action" aria-keyshortcuts="KeyT" title="Turn around (T)" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+        <kbd>T</kbd><span id="turn-seat-label">Turn</span>
+      </button>
+      <button id="sit" class="action" aria-keyshortcuts="KeyE" title="Sit / Stand (E)" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v10h10v6"/><path d="M6 14v6"/><path d="M16 14h2"/></svg>
+        <kbd>E</kbd><span id="sit-label">Sit</span>
+      </button>
+      <button id="jump" class="action" aria-keyshortcuts="Space" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-6 6 6-6 6 6M5 21h14"/></svg>
+        <kbd>Space</kbd><span>Jump</span>
+      </button>
+      <button id="roll" class="action" aria-keyshortcuts="Control C" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>
+        <kbd>Ctrl</kbd><span>Spin</span>
+      </button>
+    </div>
+    <div class="tools-row">
+      <div class="tools">
+        <button id="pan" aria-label="Pan aerial view" aria-pressed="false" title="Pan with one finger or left drag. Right drag always pans."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg></button>
+        <button id="reset" aria-label="Reset aerial camera" title="Reset view"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-6v6h6"/></svg></button>
+        <button id="closer" aria-label="Zoom in">+</button><button id="farther" aria-label="Zoom out">-</button>
+      </div>
+      <div class="tools directions">
+        <button id="orbit-left" aria-label="Rotate view left" title="Rotate view left"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
+        <button id="orbit-right" aria-label="Rotate view right" title="Rotate view right"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+      <div class="tools walker">
+        <button id="drop-walker" type="button" aria-label="Drop the walker to start walking" aria-pressed="false" title="Drag or tap to walk" hidden><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="white" stroke="var(--ink)" stroke-width="1.3" stroke-linejoin="round"><circle cx="12" cy="4.8" r="3"/><path d="M8.6 9.2h6.8a1.6 1.6 0 0 1 1.6 1.6v5h-2.1v6.6h-2.3v-5.2h-1.2v5.2H9.1v-6.6H7v-5a1.6 1.6 0 0 1 1.6-1.6z"/></svg></button>
+      </div>
+    </div>
+    <p id="hint" role="status" aria-live="polite"></p>
+  </div>
+  <div id="explorer" popover aria-label="Explore grounds">
+    <nav class="views" aria-label="Choose a landmark">
+      <button type="button" data-view="both" aria-pressed="false" title="Overview of both (1)">Campus<kbd>1</kbd></button>
+      <button type="button" data-view="ring" aria-pressed="false" title="University (2)">University<kbd>2</kbd></button>
+      <button type="button" data-view="block" aria-pressed="true" title="Engineering College (3)">Engineering College<kbd>3</kbd></button>
+      <button type="button" data-view="free" aria-pressed="false" title="Free roam over the whole campus (0)">Free roam<kbd>0</kbd></button>
+      <button type="button" data-view="entrance" aria-pressed="false">College entrance<kbd>4</kbd></button>
+    </nav>
     <select id="places" aria-label="Explore campus grounds">
-      <option value="" disabled>Explore grounds</option>
+      <option value="" disabled>Choose a destination</option>
       <option value="entrance">College entrance</option>
       <option value="lobby">College lobby</option>
       <option value="classroom">Classroom</option>
@@ -378,7 +443,7 @@
       <option value="theatre">Inner amphitheatre</option>
       <option value="clock">Clock roundabout</option>
       <optgroup label="Food and seating">
-        <option value="solai">Solai Hall ? interior</option>
+        <option value="solai">Solai Hall interior</option>
         <option value="secFood">Engineering canteen</option>
         <option value="roadFood">Roadside food stalls</option>
         <option value="drumFood">Drum seating court</option>
@@ -389,6 +454,21 @@
       <option value="court">University courtyard</option>
     </select>
     <button class="report" id="report-open" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7m5-1 4 4-10 10-5 1 1-5zM15 5l4 4"/></svg>Help us improve this place</button>
+    <div id="walk-toggles" role="group" aria-label="Character" hidden>
+      Character
+      <button id="avatar-male" class="char-opt" type="button" aria-pressed="true" aria-label="Male character" title="Male character">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5c-3.1 0-5.4 2.1-5.4 5.1 0 1.2.3 2.1.7 2.8.4 2.4 2.3 4.3 4.7 4.3s4.3-1.9 4.7-4.3c.4-.7.7-1.6.7-2.8 0-3-2.3-5.1-5.4-5.1zm-4.5 14.2c1.2-1 2.8-1.5 4.5-1.5s3.3.5 4.5 1.5c.8.6 1.2 1.4 1.3 2.3H6.2c.1-.9.5-1.7 1.3-2.3z"/></svg>
+      </button>
+      <button id="avatar-female" class="char-opt" type="button" aria-pressed="false" aria-label="Female character" title="Female character">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16.2 5.4c1.7-.1 3 .9 3.6 2.5.4 1.2.4 2.8-.1 4.1-.5 1.3-1.4 2.1-2.3 2.4.2-1.2.1-2.6-.4-3.7-.3-.7-.8-1.2-1.4-1.5.1 2.7-1.8 5.2-4.6 5.2-2.7 0-4.8-2.2-4.8-5.1 0-3 2.2-5.1 5.1-5.1 1.7 0 3.2.7 4.1 1.9.3-.4.5-.7.8-.7zm-9.7 13.3c1.2-1 2.8-1.5 4.5-1.5s3.3.5 4.5 1.5c.8.6 1.2 1.4 1.3 2.3H5.2c.1-.9.5-1.7 1.3-2.3z"/></svg>
+      </button>
+    </div>
+    <button class="note" type="button" popovertarget="tour-info">
+      <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <circle cx="10" cy="10" r="8.5"/><path d="M10 9v5M10 5.5v1.8"/>
+      </svg>
+      Unofficial student tour
+    </button>
   </div>
   <dialog id="report-dialog" aria-labelledby="report-heading">
     <div class="report-content">
@@ -449,56 +529,9 @@
       <p id="report-success" role="status" hidden></p>
     </div>
   </dialog>
-  <nav class="views" aria-label="Choose a landmark">
-    <button type="button" data-view="both" aria-pressed="false" title="Overview of both (1)"><span class="long">Campus</span><span class="short">Campus</span></button>
-    <button type="button" data-view="ring" aria-pressed="false" title="University (2)"><span class="long">University</span><span class="short">University</span></button>
-    <button type="button" data-view="block" aria-pressed="true" title="Engineering College (3)"><span class="long">Engineering College</span><span class="short">College</span></button>
-    <button type="button" data-view="free" aria-pressed="false" title="Free roam over the whole campus (0)"><span class="long">Free roam</span><span class="short">Roam</span></button>
-  </nav>
-  <div class="tools">
-    <button id="pan" aria-label="Pan aerial view" aria-pressed="false" title="Pan with one finger or left drag. Right drag always pans."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg></button>
-    <button id="reset" aria-label="Reset aerial camera" title="Reset view"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-6v6h6"/></svg></button>
-    <button id="closer" aria-label="Zoom in">+</button><button id="farther" aria-label="Zoom out">-</button>
-  </div>
-  <div class="tools directions">
-    <button id="orbit-left" aria-label="Rotate view left" title="Rotate view left"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
-    <button id="orbit-right" aria-label="Rotate view right" title="Rotate view right"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
-  </div>
-  <div class="tools walker">
-    <button id="drop-walker" type="button" aria-label="Drop the walker to start walking" aria-pressed="false" title="Drag or tap to walk" hidden><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="white" stroke="var(--ink)" stroke-width="1.3" stroke-linejoin="round"><circle cx="12" cy="4.8" r="3"/><path d="M8.6 9.2h6.8a1.6 1.6 0 0 1 1.6 1.6v5h-2.1v6.6h-2.3v-5.2h-1.2v5.2H9.1v-6.6H7v-5a1.6 1.6 0 0 1 1.6-1.6z"/></svg></button>
-  </div>
   <button id="walk" class="pill" type="button" hidden>Walk to entrance</button>
   <button id="pin-block" class="pill pin" type="button" hidden>Engineering College</button>
   <button id="pin-ring" class="pill pin" type="button" hidden>University</button>
-  <button id="aerial" class="pill" type="button" hidden>Aerial view</button>
-  <div id="walk-toggles" aria-label="View and character toggles" hidden>
-    <div class="toggle-pair" role="group" aria-label="Camera perspective">
-      <button id="cam-1st" class="view-opt" type="button" aria-pressed="true" aria-keyshortcuts="KeyV" title="1st person view (V)">1st</button>
-      <button id="cam-3rd" class="view-opt" type="button" aria-pressed="false" aria-keyshortcuts="KeyV" title="3rd person view (V)">3rd</button>
-    </div>
-    <div class="toggle-pair" role="group" aria-label="Character">
-      <button id="avatar-male" class="char-opt" type="button" aria-pressed="true" aria-label="Male character" title="Male character">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5c-3.1 0-5.4 2.1-5.4 5.1 0 1.2.3 2.1.7 2.8.4 2.4 2.3 4.3 4.7 4.3s4.3-1.9 4.7-4.3c.4-.7.7-1.6.7-2.8 0-3-2.3-5.1-5.4-5.1zm-4.5 14.2c1.2-1 2.8-1.5 4.5-1.5s3.3.5 4.5 1.5c.8.6 1.2 1.4 1.3 2.3H6.2c.1-.9.5-1.7 1.3-2.3z"/></svg>
-      </button>
-      <button id="avatar-female" class="char-opt" type="button" aria-pressed="false" aria-label="Female character" title="Female character">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16.2 5.4c1.7-.1 3 .9 3.6 2.5.4 1.2.4 2.8-.1 4.1-.5 1.3-1.4 2.1-2.3 2.4.2-1.2.1-2.6-.4-3.7-.3-.7-.8-1.2-1.4-1.5.1 2.7-1.8 5.2-4.6 5.2-2.7 0-4.8-2.2-4.8-5.1 0-3 2.2-5.1 5.1-5.1 1.7 0 3.2.7 4.1 1.9.3-.4.5-.7.8-.7zm-9.7 13.3c1.2-1 2.8-1.5 4.5-1.5s3.3.5 4.5 1.5c.8.6 1.2 1.4 1.3 2.3H5.2c.1-.9.5-1.7 1.3-2.3z"/></svg>
-      </button>
-    </div>
-  </div>
-  <div id="walk-actions" role="group" aria-label="Walk actions" hidden>
-    <button id="turn-seat" class="pill" type="button" aria-keyshortcuts="KeyT" title="Turn around (T)" hidden>
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span id="turn-seat-label">Turn</span>
-    </button>
-    <button id="sit" class="pill" type="button" aria-keyshortcuts="KeyE" title="Sit / Stand (E)" hidden>
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v10h10v6"/><path d="M6 14v6"/><path d="M16 14h2"/></svg><span id="sit-label">Sit</span>
-    </button>
-    <button id="roll" class="pill" type="button" aria-keyshortcuts="KeyC" title="360° Roll (C)" hidden>
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a8 8 0 1 1-7.4 5M4 4v5h5"/></svg>Roll
-    </button>
-    <button id="jump" class="pill" type="button" aria-keyshortcuts="Space" title="Jump (Space)" hidden>
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-6 6 6-6 6 6M5 21h14"/></svg>Jump
-    </button>
-  </div>
   <div id="dizzy-stars" aria-hidden="true" hidden>
     <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.2 6.8.7-5 4.6 1.4 6.7L12 16.9 5.9 20.2l1.4-6.7-5-4.6 6.8-.7z" fill="#fde047" stroke="#d97706" stroke-width="1.4"/></svg>
     <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.2 6.8.7-5 4.6 1.4 6.7L12 16.9 5.9 20.2l1.4-6.7-5-4.6 6.8-.7z" fill="#fde047" stroke="#d97706" stroke-width="1.4"/></svg>
@@ -506,13 +539,6 @@
     <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.2 6.8.7-5 4.6 1.4 6.7L12 16.9 5.9 20.2l1.4-6.7-5-4.6 6.8-.7z" fill="#fde047" stroke="#d97706" stroke-width="1.4"/></svg>
     <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.2 6.8.7-5 4.6 1.4 6.7L12 16.9 5.9 20.2l1.4-6.7-5-4.6 6.8-.7z" fill="#fde047" stroke="#d97706" stroke-width="1.4"/></svg>
   </div>
-  <p id="hint" role="status" aria-live="polite"></p>
-  <button class="note" type="button" popovertarget="tour-info">
-    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-      <circle cx="10" cy="10" r="8.5"/><path d="M10 9v5M10 5.5v1.8"/>
-    </svg>
-    Unofficial student tour
-  </button>
   <section id="tour-info" popover aria-labelledby="tour-info-title">
     <button class="report-close" type="button" popovertarget="tour-info" popovertargetaction="hide" aria-label="Close tour information">&times;</button>
     <h2 id="tour-info-title">About this tour</h2>
