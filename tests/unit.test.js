@@ -2,7 +2,7 @@ import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, seatAt, cameraClearDistance } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
@@ -17,7 +17,7 @@ import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from 
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, BENCH_YARD_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
 import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
-import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
+import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
 import { canStand } from '../src/stand.js';
@@ -1700,4 +1700,76 @@ test('a walker stepping off the planter never comes to rest in the leg gap', () 
     const onPaving = w.ground === 0 && w.pos.z > SEAT_RING.outer * Math.cos(Math.PI / 8);
     assert.ok(onPlanter || onRing || onPaving, `stopped at ${w.pos.z.toFixed(2)} m, ${w.ground} m up`);
   }
+});
+
+test('crossing road kerbs causes a light/strong micro-stumble, while jumping or Long Stride clears them cleanly', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const avatar = createWalkerAvatar('male');
+  const kerb = { x: 0, z: -1.4, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
+  const world = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs: [kerb] };
+
+  // kerbAt detects kerb at foot level and skips it when feet are lifted above maxY.
+  assert.ok(kerbAt({ x: 0, z: -1.4 }, 0.22, world, { minY: 0, maxY: 1.72 }) !== null);
+  assert.equal(kerbAt({ x: 0, z: -1.4 }, 0.22, world, { minY: 0.25, maxY: 1.97 }), null);
+
+  // Walking across a kerb triggers a light stumble (no stars) and continues smoothly past it.
+  const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } }, avatar });
+  camera.position.set(0, 1.65, -0.4);
+  w.enable();
+  w.held.add('f');
+  let walkStrength = 0;
+  for (let i = 0; i < 60; i++) {
+    w.update(1 / 60);
+    if (w.stumbleTimer > 0) walkStrength = Math.max(walkStrength, w.stumbleStrength);
+  }
+  w.held.clear();
+  assert.ok(walkStrength > 0.5 && walkStrength < 0.85, `expected light walk stumble, got ${walkStrength}`);
+  assert.equal(w.starTimer, 0);
+  assert.ok(w.pos.z < -2.2, `walker should continue past kerb, ended at z=${w.pos.z.toFixed(2)}`);
+
+  // Sprinting across a kerb triggers a stronger stumble (strength 1) and keeps going.
+  camera.position.set(0, 1.65, -0.4);
+  w.enable();
+  w.run = true;
+  w.held.add('f');
+  let sprintStrength = 0;
+  for (let i = 0; i < 40; i++) {
+    w.update(1 / 60);
+    if (w.stumbleTimer > 0) sprintStrength = Math.max(sprintStrength, w.stumbleStrength);
+  }
+  w.held.clear();
+  w.run = false;
+  assert.equal(sprintStrength, 1);
+  assert.ok(sprintStrength > walkStrength);
+  assert.equal(w.starTimer, 0);
+  assert.ok(w.pos.z < -2.6);
+
+  // Long Stride (F) clears the kerb cleanly with zero stumble.
+  camera.position.set(0, 1.65, -0.6);
+  w.enable();
+  w.held.add('f');
+  assert.equal(w.stride(), true);
+  let strideStumbled = false;
+  for (let i = 0; i < 35; i++) {
+    w.update(1 / 60);
+    if (w.stumbleTimer > 0) strideStumbled = true;
+  }
+  w.held.clear();
+  assert.equal(strideStumbled, false, 'Long Stride should clear kerb without stumbling');
+  assert.ok(w.pos.z < -2.0);
+
+  // Jumping (Space) also clears the kerb cleanly with zero stumble.
+  camera.position.set(0, 1.65, -0.6);
+  w.enable();
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  let jumpStumbled = false;
+  for (let i = 0; i < 45; i++) {
+    w.update(1 / 60);
+    if (w.stumbleTimer > 0) jumpStumbled = true;
+  }
+  w.held.clear();
+  assert.equal(jumpStumbled, false, 'Jump should clear kerb without stumbling');
+  assert.ok(STUMBLE_DURATION > 0 && STRIDE_DURATION > 0);
 });
