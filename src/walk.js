@@ -745,8 +745,9 @@ export class WalkControls {
       const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + THIRD_PERSON_HEIGHT + 0.3 };
       const targetDist = cameraClearDistance(this.pos, sin, cos, THIRD_PERSON_DIST, 0.3, this.world, camSpan);
       // Pull in immediately before walls so the camera never clips, and ease smoothly back out when clear.
-      const distRate = targetDist < this.camDist ? 24 : 8;
-      this.camDist = dt > 0 ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-distRate * dt)) : targetDist;
+      this.camDist = dt > 0 && targetDist > this.camDist
+        ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-8 * dt))
+        : targetDist;
       const targetCamY = Math.max(rise + 0.55, currentFeet + THIRD_PERSON_HEIGHT - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * 0.08 - Math.sin(this.pitch) * this.camDist * 0.45);
       this.camY = this.camY === null || dt <= 0
         ? targetCamY

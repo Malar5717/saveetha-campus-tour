@@ -36,6 +36,19 @@ export function diningFloor() {
     ctx.ellipse(random() * 48 - 18, random() * 22 - 11, size * random(), size * random(), 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Sand reaches the tiled edge by Cassandra in the 15 Dec gate view.
+  const dust = ctx.createLinearGradient(-18, 0, -15, 0);
+  dust.addColorStop(0, '#b98f61');
+  dust.addColorStop(.42, 'rgba(185,143,97,.58)');
+  dust.addColorStop(1, 'rgba(185,143,97,0)');
+  ctx.fillStyle = dust;
+  for (let z = -2; z < 11; z += .05) {
+    const spread = 2.1 + .42 * Math.sin(3 * z) + random() * .55;
+    ctx.globalAlpha = Math.min(1, (z + 2) / 1.4) * (.87 + random() * .13);
+    ctx.fillRect(-18, z, spread, .08);
+  }
+  ctx.globalAlpha = 1;
+
   function shade(x, z, width, depth) {
     ctx.save();
     ctx.translate(x, z);
