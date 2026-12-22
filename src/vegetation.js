@@ -1,16 +1,33 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './textures.js';
+import { finishAfterDay } from './materials.js';
 
 export const windTime = { value: 0 };
+// Shared walker foliage disturbance: (walkerX, intensity 0..1, walkerZ, unused).
+export const foliageDisturb = { value: new THREE.Vector4(0, 0, 0, 0) };
 
-function addSway(mat, strength, from = 0) {
+function addSway(mat, strength, from = 0, { disturb = false, transmit = true } = {}) {
   mat.onBeforeCompile = (sh) => {
     // Transmission through thin leaves, including the shaded underside of fronds.
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
-      'outgoingLight += diffuseColor.rgb * vec3(.2,.22,.1);\n#include <opaque_fragment>');
+    if (transmit) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
+        'outgoingLight += diffuseColor.rgb * vec3(.2,.22,.1);\n#include <opaque_fragment>');
+    }
     sh.uniforms.uTime = windTime;
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace(
+    if (disturb) sh.uniforms.uDisturb = foliageDisturb;
+    const disturbDecl = disturb ? 'uniform vec4 uDisturb;\n' : '';
+    const disturbCode = disturb
+      ? `
+        vec2 dVec = instanceMatrix[3].xz - uDisturb.xz;
+        float dDist = length(dVec);
+        float dNear = max(0.0, 1.0 - dDist / 2.2) * uDisturb.y;
+        vec2 dDir = dDist > 0.001 ? dVec / dDist : vec2(1.0, 0.0);
+        float dBend = max(position.y, 0.0) * dNear;
+        transformed.xz += dDir * dBend * 0.28 + vec2(sin(uTime * 22.0 + ph * 3.0), cos(uTime * 19.0 + ph * 2.3)) * dBend * 0.14;
+        transformed.y -= dBend * 0.06;`
+      : '';
+    sh.vertexShader = 'uniform float uTime;\n' + disturbDecl + sh.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -19,12 +36,121 @@ function addSway(mat, strength, from = 0) {
         float sw = swayH * swayH * ${strength.toFixed(5)};
         transformed.x += sin(uTime * 1.3 + ph) * sw;
         transformed.z += cos(uTime * 1.05 + ph * 1.3) * sw * 0.7;
-        transformed.y += sin(uTime * 2.1 + ph + position.x) * sw * 0.15;
+        transformed.y += sin(uTime * 2.1 + ph + position.x) * sw * 0.15;${disturbCode}
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => `sway${strength}${from}`;
+  mat.customProgramCacheKey = () => `sway${strength}${from}${disturb ? 'd' : ''}${transmit ? 't' : ''}`;
   return mat;
+}
+
+const LEAF_COLORS = [0x3e6e2b, 0x4f8435, 0x659a3e, 0x2f5a22];
+const FLOWER_COLORS = [0xd9586a, 0xe8b339, 0xe97843, 0x4f8435, 0x659a3e];
+
+// One pooled InstancedMesh for flying/fluttering leaves and petals when brushing bushes.
+export function createLeafBurst(scene, capacity = 54) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.055);
+  shape.quadraticCurveTo(0.048, -0.01, 0, 0.06);
+  shape.quadraticCurveTo(-0.048, -0.01, 0, -0.055);
+  const geo = new THREE.ShapeGeometry(shape, 4);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide });
+  const mesh = new THREE.InstancedMesh(geo, mat, capacity);
+  mesh.name = 'foliage-leaf-burst';
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  scene.add(mesh);
+
+  const pool = Array.from({ length: capacity }, () => ({
+    active: false, age: 0, life: 1,
+    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+    rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0,
+    flutter: 0.4, phase: 0, baseScale: 1,
+  }));
+  const dummy = new THREE.Object3D();
+  const tmpColor = new THREE.Color();
+  let cursor = 0;
+  let activeCount = 0;
+
+  function burst(x, y, z, { kind = 'leaf', count = 6, dirX = 0, dirZ = 0, spread = 0.45 } = {}) {
+    const palette = kind === 'flower' ? FLOWER_COLORS : LEAF_COLORS;
+    for (let i = 0; i < count; i++) {
+      const slot = pool[cursor];
+      if (!slot.active) activeCount++;
+      const angle = Math.random() * Math.PI * 2;
+      const radial = 0.25 + Math.random() * 0.9;
+      slot.active = true;
+      slot.age = 0;
+      slot.life = 0.85 + Math.random() * 0.65;
+      slot.x = x + (Math.random() - 0.5) * spread;
+      slot.y = y + (Math.random() - 0.35) * 0.45;
+      slot.z = z + (Math.random() - 0.5) * spread;
+      slot.vx = Math.cos(angle) * radial + dirX * (0.45 + Math.random() * 0.55);
+      slot.vy = 0.85 + Math.random() * 1.15;
+      slot.vz = Math.sin(angle) * radial + dirZ * (0.45 + Math.random() * 0.55);
+      slot.rx = Math.random() * Math.PI * 2;
+      slot.ry = Math.random() * Math.PI * 2;
+      slot.rz = Math.random() * Math.PI * 2;
+      slot.vrx = (Math.random() - 0.5) * 10;
+      slot.vry = (Math.random() - 0.5) * 10;
+      slot.vrz = (Math.random() - 0.5) * 10;
+      slot.flutter = 0.35 + Math.random() * 0.55;
+      slot.phase = Math.random() * Math.PI * 2;
+      slot.baseScale = 0.75 + Math.random() * 0.65;
+      tmpColor.setHex(palette[Math.floor(Math.random() * palette.length)]);
+      mesh.setColorAt(cursor, tmpColor);
+      cursor = (cursor + 1) % capacity;
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.visible = true;
+  }
+
+  function update(dt) {
+    if (activeCount <= 0 || dt <= 0) return;
+    const drag = Math.exp(-3.1 * dt);
+    let alive = 0;
+    for (let i = 0; i < capacity; i++) {
+      const p = pool[i];
+      if (!p.active) {
+        dummy.scale.setScalar(0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+      p.age += dt;
+      if (p.age >= p.life) {
+        p.active = false;
+        dummy.scale.setScalar(0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+      alive++;
+      p.vx *= drag;
+      p.vz *= drag;
+      p.vy = Math.max(-0.9, p.vy - 2.3 * dt);
+      p.x += (p.vx + Math.sin(p.age * 8.5 + p.phase) * p.flutter) * dt;
+      p.y = Math.max(0.04, p.y + p.vy * dt);
+      p.z += (p.vz + Math.cos(p.age * 7.2 + p.phase) * p.flutter) * dt;
+      if (p.y > 0.045) {
+        p.rx += p.vrx * dt;
+        p.ry += p.vry * dt;
+        p.rz += p.vrz * dt;
+      }
+      const frac = p.age / p.life;
+      const fade = frac > 0.7 ? (1 - frac) / 0.3 : 1;
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(p.rx, p.ry, p.rz);
+      dummy.scale.setScalar(p.baseScale * Math.max(0.001, fade));
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    activeCount = alive;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (alive === 0) mesh.visible = false;
+  }
+
+  return { mesh, burst, update, get activeCount() { return activeCount; } };
 }
 
 function alphaDepth(map, alphaTest = 0.5) {
@@ -336,7 +462,19 @@ export function buildVegetation(scene, tex, layout, q) {
     0.0006,
     2,
   );
-  const flowerMat = new THREE.MeshStandardMaterial({ map: tex.flowers, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 });
+  // Separate bush material so contact rustle stays on bushes while tall tree canopies keep wind sway only.
+  const shrubLeafMat = addSway(
+    new THREE.MeshStandardMaterial({ map: tex.leaves, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }),
+    0.0006,
+    0,
+    { disturb: true },
+  );
+  const flowerMat = addSway(
+    new THREE.MeshStandardMaterial({ map: tex.flowers, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }),
+    0.0006,
+    0,
+    { disturb: true },
+  );
   const leafDepth = alphaDepth(tex.leaves, 0.4);
   const barkMat = new THREE.MeshStandardMaterial({ map: tex.treeBark, roughness: 0.95, emissive: '#403329', emissiveIntensity: 0.13 });
   const grassMat = addSway(
@@ -344,12 +482,11 @@ export function buildVegetation(scene, tex, layout, q) {
     0.05,
     0,
   );
-  for (const mat of [frondMat, leafMat, flowerMat]) {
+  for (const mat of [frondMat, leafMat, shrubLeafMat, flowerMat]) {
     mat.envMapIntensity = 0.5;
   }
-  // With multisampling, alpha to coverage softens cut-out leaf edges instead
-  // of the hard, shimmering fringe of a plain alpha test.
-  for (const mat of [frondMat, leafMat, flowerMat, grassMat]) mat.alphaToCoverage = q.antialias;
+  // Low light shows the shimmering fringe of a plain alpha test on leaf edges.
+  if (q.antialias) for (const mat of [frondMat, leafMat, shrubLeafMat, flowerMat, grassMat]) finishAfterDay(mat, { alphaToCoverage: true });
 
   const variants = 4;
   const palmVariants = [];
@@ -412,22 +549,36 @@ export function buildVegetation(scene, tex, layout, q) {
     }
     return g.translate(center.x, center.y, center.z);
   };
-  const coreMat = new THREE.MeshStandardMaterial({ color: '#2b4120', roughness: 0.95 });
+  const coreMat = addSway(
+    new THREE.MeshStandardMaterial({ color: '#2b4120', roughness: 0.95 }),
+    0.0004,
+    0,
+    { disturb: true, transmit: false },
+  );
   const shrubCore = core(new THREE.Vector3(0, 0.48, 0), new THREE.Vector3(0.6, 0.4, 0.6));
   const tallCore = core(new THREE.Vector3(0, 0.78, 0), new THREE.Vector3(0.46, 0.64, 0.46));
   // Hidden entries still take their random draws, so plants elsewhere keep their scale and rotation.
   const withRot = (list) => list.map((p) => ({ ...p, rot: r() * Math.PI * 2, s: p.s || 0.8 + r() * 0.5 })).filter((p) => !p.hidden);
   const lowShrubs = withRot(layout.shrubs.filter((_, i) => i % 2)).concat(layout.courtPlants?.shrubs ?? []);
   const tallShrubs = withRot(layout.shrubs.filter((_, i) => !(i % 2)));
-  forest.add(shrub, leafMat, lowShrubs, { depth: leafDepth });
-  forest.add(shrubTall, leafMat, tallShrubs, { depth: leafDepth });
+  forest.add(shrub, shrubLeafMat, lowShrubs, { depth: leafDepth });
+  forest.add(shrubTall, shrubLeafMat, tallShrubs, { depth: leafDepth });
   forest.add(shrubCore, coreMat, lowShrubs);
   forest.add(tallCore, coreMat, tallShrubs);
   const blooms = [0, 1, 2].map((cell) => canopyGeometry(r, { center: new THREE.Vector3(0, 0.55, 0), radii: new THREE.Vector3(0.75, 0.5, 0.75), cards: low ? 16 : 22, size: 0.72, cells: [cell], upBias: 0.7, facing: 0.8, low }));
   const bloomBuckets = blooms.map(() => []);
   withRot(layout.flowers).forEach((p, i) => bloomBuckets[i % 3].push(p));
   blooms.forEach((g, i) => forest.add(g, flowerMat, bloomBuckets[i], { shadow: false }));
-  forest.add(shrubCore, coreMat, bloomBuckets.flat().map((p) => ({ ...p, s: p.s * 0.95 })));
+  const flowerList = bloomBuckets.flat();
+  forest.add(shrubCore, coreMat, flowerList.map((p) => ({ ...p, s: p.s * 0.95 })));
+
+  // Soft foliage zones for bush resistance, rustling and leaf bursts (no RNG draws).
+  forest.foliage = [
+    ...lowShrubs.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.75 * p.s, maxY: (p.y || 0) + 1.05 * p.s, kind: 'leaf', tall: false })),
+    ...tallShrubs.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.6 * p.s, maxY: (p.y || 0) + 1.63 * p.s, kind: 'leaf', tall: true })),
+    ...flowerList.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.72 * p.s, maxY: (p.y || 0) + 1.05 * p.s, kind: 'flower', tall: false })),
+  ];
+  forest.leafBurst = createLeafBurst(scene);
 
   const blade = new THREE.PlaneGeometry(0.62, 0.4);
   blade.translate(0, 0.19, 0);

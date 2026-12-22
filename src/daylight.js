@@ -32,9 +32,21 @@ export function setupDaylight(renderer, scene) {
   if (su.cloudDensity) su.cloudDensity.value = 0.14;
   su.sunPosition.value.copy(sunDir);
 
-  scene.add(sky);
-  bakeEnvironment(renderer, scene, sky);
+  // The reflection probe sees the sky over a ground of lawn and laterite, so
+  // shaded undersides pick up a warm bounce instead of pure sky blue.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.add(sky);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(2500, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5a5438' }));
+  ground.position.y = -1;
+  envScene.add(ground);
+  scene.environment = pmrem.fromScene(envScene, 0.02).texture;
   scene.environmentIntensity = 0.08;
+  envScene.remove(ground);
+  ground.geometry.dispose();
+  ground.material.dispose();
+  scene.add(sky);
+  pmrem.dispose();
 
   // Pale paving and plaster bounce warm light into the covered galleries.
   // Give diffuse fill more weight than the blue sky probe in deep shade.
@@ -47,14 +59,12 @@ export function setupDaylight(renderer, scene) {
   return { sun, sunDir, sky, fill, haze };
 }
 
-// The reflection probe sees the sky over a ground of lawn and laterite, so
-// shaded undersides pick up a warm bounce instead of pure sky blue. Rebaked
-// whenever the time of day changes.
-export function bakeEnvironment(renderer, scene, source, groundColor = '#5a5438') {
+// Bake the reflection probe again for golden hour and night. Day keeps the one
+// from setupDaylight.
+export function bakeEnvironment(renderer, source, groundColor) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  const parent = source.parent;
-  const visible = source.visible;
+  const { parent, visible } = source;
   source.visible = true;
   envScene.add(source);
   const ground = new THREE.Mesh(new THREE.CircleGeometry(2500, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: groundColor }));
@@ -64,28 +74,27 @@ export function bakeEnvironment(renderer, scene, source, groundColor = '#5a5438'
   ground.geometry.dispose();
   ground.material.dispose();
   pmrem.dispose();
-  if (parent) parent.add(source);
+  parent.add(source);
   source.visible = visible;
-  scene.userData.envTarget?.dispose();
-  scene.userData.envTarget = target;
-  scene.environment = target.texture;
+  return target;
 }
 
 // Capture the actual driveway, palms and shaded soffit. The sky-only
-// environment cannot reflect nearby objects in the entrance windows.
-// Called again after the light changes; the cube target is reused.
+// environment cannot reflect nearby objects in the entrance windows. Runs again
+// after the light changes.
 let porch = null;
 export function capturePorch(renderer, scene, group, point) {
-  if (!porch) {
-    porch = new THREE.CubeCamera(.3, 4200, new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }));
-    porch.position.set(point.x, 3.2, point.z);
-    for (const name of ['porch-upper-glass', 'drum-entrance']) {
-      const glass = group.getObjectByName(name).material;
-      glass.envMap = porch.renderTarget.texture;
-      glass.envMapIntensity = name === 'porch-upper-glass' ? .38 : .6;
-      glass.roughness = .09;
-      glass.needsUpdate = true;
-    }
+  const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
+  const camera = new THREE.CubeCamera(.3, 4200, target);
+  camera.position.set(point.x, 3.2, point.z);
+  camera.update(renderer, scene);
+  for (const name of ['porch-upper-glass', 'drum-entrance']) {
+    const glass = group.getObjectByName(name).material;
+    glass.envMap = target.texture;
+    glass.envMapIntensity = name === 'porch-upper-glass' ? .38 : .6;
+    glass.roughness = .09;
+    glass.needsUpdate = true;
   }
-  porch.update(renderer, scene);
+  porch?.dispose();
+  porch = target;
 }

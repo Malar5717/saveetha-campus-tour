@@ -205,7 +205,7 @@ export function buildCourtyards(B, tex, circles, quality) {
             tufts.card({x:p.x,y:p.y-.004,z:p.z,az:tr()*3.14,len:.05+tr()*.03,wid:.14,pitch:1.1,droop:.4,cell,tint:[1,1,.95],base:.65,n:2});
           }
         }
-        circles.push({...blockToWorld(u,v),r:2.45,maxY:.14});
+        circles.push({...blockToWorld(u,v),r:2.45,maxY:.14,surface:true});
         continue;
       }
       ringSolid({...bed,rIn:r-.12,rOut:r,y0:.04,y1:.53,faces:'oit',su:1.76,sv:.64},ci===4?brick:planters);
@@ -223,7 +223,7 @@ export function buildCourtyards(B, tex, circles, quality) {
           tufts.card({x:p.x,y:p.y-.004,z:p.z,az:a+1.5,len:.06,wid:.16,pitch:1.1,droop:.4,cell,tint:[1,1,.95],base:.65,n:2});
         }
       }
-      circles.push({...blockToWorld(u,v),r:r+.035,maxY:.6});
+      circles.push({...blockToWorld(u,v),r:r+.035,maxY:.6,surface:true});
     }
   });
   const add=(b,color,name,paint=true)=>group.add(mesh(b.build(),concreteMaterial(tex,color,{paint}),{name}));

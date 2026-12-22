@@ -67,11 +67,14 @@ export function pushOutOfObb(p, radius, o) {
 }
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, limit) => Math.min(Math.max(v, -limit), limit);
 
 export function pushOutOfArc(p, radius, a) {
   const dx = p.x - a.x;
   const dz = p.z - a.z;
   const d = Math.hypot(dx, dz);
+  // Dead centre has no direction to be pushed in, and the ring is too far to touch.
+  if (d < 1e-9 && a.rIn >= radius) return false;
   const rel = wrap(Math.atan2(dx, dz) - a.mid);
   const inAngle = Math.abs(rel) <= a.half;
   if (inAngle && d > a.rIn && d < a.rOut) {
@@ -115,6 +118,33 @@ export function pushOutOfArc(p, radius, a) {
   return true;
 }
 
+export function pushOutOfPolygon(p, radius, poly) {
+  const pts = poly.points;
+  const inset = poly.inset || 0;
+  let minDist = Infinity;
+  let bestNx = 0;
+  let bestNz = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % pts.length];
+    const ex = bx - ax;
+    const ez = bz - az;
+    const len = Math.hypot(ex, ez);
+    if (len < 1e-9) continue;
+    const dIn = (ex * (p.z - az) - ez * (p.x - ax)) / len - inset;
+    if (dIn <= -radius) return false;
+    if (dIn < minDist) {
+      minDist = dIn;
+      bestNx = ez / len;
+      bestNz = -ex / len;
+    }
+  }
+  const push = minDist + radius;
+  p.x += bestNx * push;
+  p.z += bestNz * push;
+  return true;
+}
+
 const HEAD_ZONE_HEIGHT = 0.35;
 
 function overlapsHeight(collider, span) {
@@ -125,6 +155,7 @@ function overlapsHeight(collider, span) {
 }
 
 function overlapsHead(collider, span) {
+  if (collider.noHeadHit) return false;
   if (!span) return true;
   const headMinY = Math.max(span.minY, span.maxY - HEAD_ZONE_HEIGHT);
   if (collider.maxY !== undefined && headMinY >= collider.maxY) return false;
@@ -161,6 +192,12 @@ export function resolveImpact(p, radius, world, span) {
         if (overlapsHead(a, span)) headHit = true;
       }
     }
+    for (const poly of world.polygons || []) {
+      if (overlapsHeight(poly, span) && pushOutOfPolygon(p, radius, poly)) {
+        hit = true;
+        if (overlapsHead(poly, span)) headHit = true;
+      }
+    }
     if (world.bound && keepInside(p, radius, world.bound)) {
       hit = true;
     }
@@ -183,10 +220,17 @@ export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / maxStep));
   let hit = false;
   let headHit = false;
+  const rotors = world.rotors;
   for (let i = 0; i < steps; i++) {
+    const fromX = p.x;
+    const fromZ = p.z;
     p.x += dx / steps;
     p.z += dz / steps;
+    // A turnstile turns when pushed, so it resolves first. The fixed colliders then
+    // settle the result and the turnstile checks it once more.
+    if (rotors) for (const rotor of rotors) rotor.push(p, fromX, fromZ);
     const impact = resolveImpact(p, radius, world, span);
+    if (rotors && impact.hit) for (const rotor of rotors) rotor.push(p, p.x, p.z);
     if (impact.hit) hit = true;
     if (impact.headHit) headHit = true;
   }
@@ -198,27 +242,47 @@ export function move(p, dx, dz, radius, world, maxStep = 0.25, span) {
   return p;
 }
 
+// Returns the lowest underside height (minY) of any elevated collider overlapping
+// (p.x, p.z) within [minY, maxY], or Infinity when headroom is clear.
+export function ceilingHeightAt(p, radius, world, minY, maxY) {
+  const probe = { x: p.x, z: p.z };
+  const span = { minY, maxY };
+  let lowest = Infinity;
+  for (const c of world.circles || []) {
+    if (c.minY !== undefined && c.minY < lowest && overlapsHeight(c, span) && pushOutOfCircle({ ...probe }, radius, c)) {
+      lowest = c.minY;
+    }
+  }
+  for (const b of world.boxes || []) {
+    if (b.minY !== undefined && b.minY < lowest && overlapsHeight(b, span) && pushOutOfBox({ ...probe }, radius, b)) {
+      lowest = b.minY;
+    }
+  }
+  for (const o of world.obbs || []) {
+    if (o.minY !== undefined && o.minY < lowest && overlapsHeight(o, span) && pushOutOfObb({ ...probe }, radius, o)) {
+      lowest = o.minY;
+    }
+  }
+  for (const a of world.arcs || []) {
+    if (a.minY !== undefined && a.minY < lowest && overlapsHeight(a, span) && pushOutOfArc({ ...probe }, radius, a)) {
+      lowest = a.minY;
+    }
+  }
+  for (const poly of world.polygons || []) {
+    if (poly.minY !== undefined && poly.minY < lowest && overlapsHeight(poly, span) && pushOutOfPolygon({ ...probe }, radius, poly)) {
+      lowest = poly.minY;
+    }
+  }
+  return lowest;
+}
+
 // Returns true when an elevated collider overlaps [minY, maxY] above (p.x, p.z),
 // so a rolling walker stays crouched until clear of overhead beams.
 export function hasOverhead(p, radius, world, minY, maxY) {
-  const probe = { x: p.x, z: p.z };
-  const span = { minY, maxY };
-  for (const c of world.circles) {
-    if (c.minY !== undefined && overlapsHeight(c, span) && pushOutOfCircle({ ...probe }, radius, c)) return true;
-  }
-  for (const b of world.boxes) {
-    if (b.minY !== undefined && overlapsHeight(b, span) && pushOutOfBox({ ...probe }, radius, b)) return true;
-  }
-  for (const o of world.obbs || []) {
-    if (o.minY !== undefined && overlapsHeight(o, span) && pushOutOfObb({ ...probe }, radius, o)) return true;
-  }
-  for (const a of world.arcs || []) {
-    if (a.minY !== undefined && overlapsHeight(a, span) && pushOutOfArc({ ...probe }, radius, a)) return true;
-  }
-  return false;
+  return ceilingHeightAt(p, radius, world, minY, maxY) < Infinity;
 }
 
-// Returns the highest walkable surface (seat, bench, tabletop) beneath (p.x, p.z)
+// Returns the highest walkable surface (seat, bench, tabletop, rim, tier) beneath (p.x, p.z)
 // whose top is at or below maxHeight, so a walker can jump onto seats and tables.
 export function surfaceHeightAt(p, radius, world, maxHeight) {
   let top = 0;
@@ -244,7 +308,131 @@ export function surfaceHeightAt(p, radius, world, maxHeight) {
       top = c.maxY;
     }
   }
+  for (const a of world.arcs || []) {
+    if (!a.surface || a.maxY === undefined || a.maxY > maxHeight || a.maxY <= top) continue;
+    const dx = p.x - a.x;
+    const dz = p.z - a.z;
+    const d = Math.hypot(dx, dz);
+    if (d < a.rIn - radius || d > a.rOut + radius) continue;
+    const rel = Math.abs(wrap(Math.atan2(dx, dz) - a.mid));
+    if (rel <= a.half || (d > 1e-6 && rel - a.half < Math.PI / 2 && d * Math.sin(rel - a.half) <= radius)) {
+      top = a.maxY;
+    }
+  }
   return top;
+}
+
+function rotorBlocked(rotors, p, radius) {
+  if (rotors) for (const rotor of rotors) if (rotor.blocks(p, radius)) return true;
+  return false;
+}
+
+// Returns the strongest overlapping soft foliage zone (shrub or flower bush)
+// for a walker at (p.x, p.z) with vertical span [minY, maxY], or null when clear.
+export function foliageAt(p, radius, world, span) {
+  let best = null;
+  for (const f of world.foliage || []) {
+    const baseY = f.y || 0;
+    if (span && (span.minY >= f.maxY || span.maxY <= baseY)) continue;
+    const dx = p.x - f.x;
+    const dz = p.z - f.z;
+    const reach = f.r + radius;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= reach * reach) continue;
+    const d = Math.sqrt(d2);
+    const depth = 1 - d / reach;
+    if (!best || depth > best.depth) {
+      best = {
+        bush: f,
+        depth,
+        nx: d > 1e-6 ? dx / d : 1,
+        nz: d > 1e-6 ? dz / d : 0,
+      };
+    }
+  }
+  return best;
+}
+
+// Hips rest this far behind the front edge of a seat, so the shins hang clear of it.
+const SEAT_LIP = 0.08;
+
+// Returns the first striped road/pavement kerb overlapping (p.x, p.z) below span.minY,
+// or null when clear (jumping or long-striding lifts feet above kerb.maxY).
+export function kerbAt(p, radius, world, span) {
+  for (const k of world.kerbs || []) {
+    if (span && span.minY >= k.maxY) continue;
+    const dx = p.x - k.x;
+    const dz = p.z - k.z;
+    const bound = k.hu + k.hv + radius;
+    if (dx * dx + dz * dz > bound * bound) continue;
+    const lu = dx * k.ux + dz * k.uz;
+    const lv = -dx * k.uz + dz * k.ux;
+    if (Math.abs(lu) <= k.hu + radius && Math.abs(lv) <= k.hv + radius) return k;
+  }
+  return null;
+}
+
+// Finds the nearest sittable collider (bench, dining seat, tier, fountain rim) within
+// reach of (p.x, p.z) at groundY. x and z lie on the seat's centre line. The hips go
+// `lean` metres from there towards the facing, so turning round uses the other edge.
+export function seatAt(p, reach, world, groundY = 0) {
+  let best = null;
+  let bestDist = Infinity;
+  const offer = (dist, seat, x, y, z, fx, fz, lean) => {
+    bestDist = dist;
+    best = { x, y, z, yaw: Math.atan2(-fx, -fz), lean, canTurn: Boolean(seat.canTurn) };
+  };
+  const inReach = (c) => c.seat && c.maxY !== undefined && Math.abs(c.maxY - groundY) <= 1.05;
+
+  for (const o of world.obbs || []) {
+    if (!inReach(o)) continue;
+    const dx = p.x - o.x;
+    const dz = p.z - o.z;
+    const lu = dx * o.ux + dz * o.uz;
+    const lv = -dx * o.uz + dz * o.ux;
+    const dist = Math.hypot(lu - clamp(lu, o.hu), lv - clamp(lv, o.hv));
+    if (dist > reach || dist >= bestDist) continue;
+    const alongU = o.hu >= o.hv;
+    const su = alongU ? clamp(lu, Math.max(0, o.hu - 0.22)) : 0;
+    const sv = alongU ? 0 : clamp(lv, Math.max(0, o.hv - 0.22));
+    const side = (alongU ? lv : lu) >= 0 ? 1 : -1;
+    const fx = o.seat.faceX ?? (alongU ? -o.uz : o.ux) * side;
+    const fz = o.seat.faceZ ?? (alongU ? o.ux : o.uz) * side;
+    // A seat backed by a wall is only offered from its open side.
+    if (o.seat.frontOnly && dx * fx + dz * fz < 0) continue;
+    offer(dist, o.seat, o.x + su * o.ux - sv * o.uz, o.maxY, o.z + su * o.uz + sv * o.ux, fx, fz, Math.min(o.hu, o.hv) - SEAT_LIP);
+  }
+
+  for (const c of world.circles || []) {
+    if (!inReach(c)) continue;
+    const dx = p.x - c.x;
+    const dz = p.z - c.z;
+    const d = Math.hypot(dx, dz);
+    const dist = Math.max(0, d - c.r);
+    if (dist > reach || dist >= bestDist) continue;
+    const rx = d > 1e-6 ? dx / d : 0;
+    const rz = d > 1e-6 ? dz / d : 1;
+    offer(dist, c.seat, c.x, c.maxY, c.z, c.seat.faceX ?? rx, c.seat.faceZ ?? rz, c.r - SEAT_LIP);
+  }
+
+  for (const a of world.arcs || []) {
+    if (!inReach(a)) continue;
+    const dx = p.x - a.x;
+    const dz = p.z - a.z;
+    const d = Math.hypot(dx, dz);
+    const rel = wrap(Math.atan2(dx, dz) - a.mid);
+    if (Math.abs(rel) > a.half + 0.15) continue;
+    const dist = Math.max(0, d - a.rOut, a.rIn - d);
+    if (dist > reach || dist >= bestDist) continue;
+    const ang = a.mid + clamp(rel, a.half);
+    const rx = Math.sin(ang);
+    const rz = Math.cos(ang);
+    const sign = a.seat.inward ? -1 : 1;
+    const rSeat = (a.rIn + a.rOut) / 2;
+    offer(dist, a.seat, a.x + rx * rSeat, a.maxY, a.z + rz * rSeat, rx * sign, rz * sign, (a.rOut - a.rIn) / 2 - SEAT_LIP);
+  }
+
+  return best;
 }
 
 // Steps along a horizontal ray behind the walker and returns the furthest
@@ -257,6 +445,8 @@ export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, 
     const d = (maxDist * i) / steps;
     probe.x = origin.x + dirX * d;
     probe.z = origin.z + dirZ * d;
+    // A rotating wing can pass closer than the normal 45 cm camera minimum.
+    if (rotorBlocked(world.rotors, probe, radius)) return clear;
     if (resolveHit(probe, radius, world, span)) break;
     clear = d;
   }

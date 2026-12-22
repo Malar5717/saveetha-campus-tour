@@ -10,6 +10,20 @@ export const treeSeats = [
   {x:-7,z:11.1},{x:0,z:11.1},{x:7,z:11.1}
 ];
 
+// Corner radii. The gap inside the ring leaves room for a seated walker's knees and feet.
+const SIDES=8;
+export const SEAT_RING={inner:1.63,outer:2.08};
+export const PLANTER={r:1.1,wall:1.04,top:.81};
+const flat=Math.cos(Math.PI/SIDES);
+
+// One straight seat for each side of the ring, in planter coordinates.
+export const ringSeats=Array.from({length:SIDES},(_,i)=>{
+  const a=i*2*Math.PI/SIDES;
+  const x=Math.cos(a), z=Math.sin(a);
+  const reach=(SEAT_RING.inner+SEAT_RING.outer)/2*flat;
+  return {x:x*reach,z:z*reach,nx:x,nz:z,hu:SEAT_RING.inner*Math.sin(Math.PI/SIDES),hv:(SEAT_RING.outer-SEAT_RING.inner)/2*flat};
+});
+
 function pavingTexture() {
   const canvas = interlockingPavers();
   // Bake the sheltered patches under the benches directly into the paving.
@@ -45,7 +59,6 @@ export function buildTreeCanteen() {
     paving:new THREE.MeshStandardMaterial({map:pavingTexture(),color:0xe6dbcc,roughness:1}),
     red:new THREE.MeshStandardMaterial({color:0x9d3027,roughness:.85}),
     cap:new THREE.MeshStandardMaterial({color:0x453b34,roughness:.74}),
-    coping:new THREE.MeshStandardMaterial({color:0xaf9c89,roughness:.8}),
     soil:new THREE.MeshStandardMaterial({color:0x887967,roughness:1}),
     wall:new THREE.MeshStandardMaterial({color:0xc6c3b9,roughness:.9}),
     roof:new THREE.MeshStandardMaterial({color:0xa7afb0,roughness:.85}),
@@ -84,17 +97,18 @@ export function buildTreeCanteen() {
   // Interlocking pavement; the building row occupies its far edge.
   box('paving',24,.08,38,0,.02,0);
   for(const {x,z} of treeSeats) {
-    // Raised red octagonal tree pit with a pale top and a lower bench ring.
-    add('red',new THREE.CylinderGeometry(1.47,1.47,.75,8,1,false,Math.PI/8).translate(x,.375,z));
-    add('soil',new THREE.CylinderGeometry(1.23,1.23,.035,8,1,false,Math.PI/8).translate(x,.757,z));
-    ring('coping',1.53,1.19,.06,x,.75,z);
-    ring('red',2.05,1.64,.13,x,.39,z);
-    ring('cap',2.08,1.63,.055,x,.52,z);
+    // Raised red octagonal tree pit with a dark cap matching the lower bench ring.
+    add('red',new THREE.CylinderGeometry(PLANTER.wall,PLANTER.wall,.75,8,1,false,Math.PI/8).translate(x,.375,z));
+    add('soil',new THREE.CylinderGeometry(PLANTER.r-.3,PLANTER.r-.3,.035,8,1,false,Math.PI/8).translate(x,.757,z));
+    ring('cap',PLANTER.r,PLANTER.r-.34,.06,x,.75,z);
+    ring('red',SEAT_RING.outer-.03,SEAT_RING.inner+.01,.13,x,.39,z);
+    ring('cap',SEAT_RING.outer,SEAT_RING.inner,.055,x,.52,z);
     // Weathered foot of the painted masonry.
-    ring('wornRed',1.48,1.42,.055,x,.045,z);
+    ring('wornRed',PLANTER.wall+.01,PLANTER.wall-.05,.055,x,.045,z);
     for(let i=0;i<8;i++) {
       const a=Math.PI/8+i*Math.PI/4;
-      box('red',.15,.4,.15,x+Math.cos(a)*1.85,.2,z+Math.sin(a)*1.85);
+      const post=(SEAT_RING.inner+SEAT_RING.outer)/2;
+      box('red',.15,.4,.15,x+Math.cos(a)*post,.2,z+Math.sin(a)*post);
     }
   }
   // Low one-storey shopfronts facing the courtyard (+z).

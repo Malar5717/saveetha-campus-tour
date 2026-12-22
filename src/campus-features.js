@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { blockToWorld, BLOCK, SEC_FOUNTAIN } from './site.js';
+import { BLOCK, blockObb, blockToWorld, SEC_SIGN, SEC_FOUNTAIN } from './site.js';
 import { windTime } from './vegetation.js';
 import { rng } from './rng.js';
 import { MeshBuilder, ringSolid } from './geometry.js';
@@ -8,7 +8,6 @@ import { concreteMaterial, mesh } from './materials.js';
 
 // Approximate positions from the campus visual audit, in scene metres.
 export const CLOCK = { x: 44, z: 239, r: 7 };
-export const SEC_SIGN = blockToWorld(75, -12);
 
 function labelTexture(draw, width = 1024, height = 256) {
   const canvas = document.createElement('canvas');
@@ -121,6 +120,46 @@ function buildFountain(tex) {
   return group;
 }
 
+// The red letter extends down over the plinth in the close view (flqiz3CWzG8, 0:08).
+function buildSecSign(colliders) {
+  const { u, v, width, depth, base, height } = SEC_SIGN;
+  const at = blockToWorld(u, v);
+  const sign = new THREE.Group();
+  sign.name = 'sirappu-sec';
+  sign.rotation.y = Math.PI / 2 - BLOCK.a;
+  sign.position.set(at.x, 0, at.z);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(width, base, depth),
+    new THREE.MeshStandardMaterial({ color: '#f4f1e8', roughness: .86 }));
+  plinth.position.y = base / 2;
+  sign.add(plinth);
+  const map = labelTexture(c => {
+    c.textBaseline = 'alphabetic';
+    c.fillStyle = '#fffefa';
+    c.font = 'bold 165px "Nirmala UI", sans-serif';
+    c.fillText('\u0b9a\u0bbf', 15, 175, 120);
+    c.fillText('\u0baa\u0bcd\u0baa\u0bc1', 358, 175, 205);
+    c.fillStyle = '#cd1220';
+    c.font = 'bold 205px Arial';
+    c.fillText('SEC', 582, 175, 424);
+    c.strokeStyle = '#cd1220';
+    c.lineWidth = 24;
+    c.beginPath();
+    c.moveTo(191, 172);
+    c.bezierCurveTo(84, 133, 175, 5, 241, 100);
+    c.bezierCurveTo(312, -2, 444, 127, 216, 233);
+    c.stroke();
+  });
+  const letters = new THREE.Mesh(new THREE.PlaneGeometry(width, 1.6),
+    new THREE.MeshStandardMaterial({ map, alphaTest: .45, side: THREE.DoubleSide, roughness: .5 }));
+  letters.position.set(0, height - .8, depth / 2 + .012);
+  sign.add(letters);
+  const box = blockObb(u - depth / 2, u + depth / 2, v - width / 2, v + width / 2);
+  colliders.obbs.push({ ...box, maxY: base, surface: true });
+  colliders.obbs.push({ ...blockObb(u + depth / 2 - .06, u + depth / 2 + .06,
+    v - width / 2, v + width / 2), minY: base, maxY: height });
+  return sign;
+}
+
 export function buildCampusFeatures(tex) {
   const group = new THREE.Group();
   group.name = 'campus-identity-and-inner-amphitheatre';
@@ -133,7 +172,7 @@ export function buildCampusFeatures(tex) {
     for (const [th0, th1] of sectors) {
       ringSolid({ rIn: inner, rOut: outer, y0: 0, y1: y, th0, th1, faces: 'tiose', su: 1.3, sv: .5 }, stone);
       ringSolid({ rIn: inner, rOut: inner + .12, y0: y + .006, y1: y + .006, th0, th1, faces: 't' }, band);
-      if (row >= 2) colliders.arcs.push({ x: 0, z: 0, rIn: inner, rOut: outer, mid: (th0 + th1) / 2, half: (th1 - th0) / 2, maxY: y });
+      colliders.arcs.push({ x: 0, z: 0, rIn: inner, rOut: outer, mid: (th0 + th1) / 2, half: (th1 - th0) / 2, maxY: y, surface: true, seat: { inward: true } });
     }
   }
   group.add(mesh(stone.build(), concreteMaterial(tex, '#a7a49b', { roughness: .97 }), { name: 'inner-stone-seating' }));
@@ -164,23 +203,12 @@ export function buildCampusFeatures(tex) {
   face.rotation.x = -Math.PI / 2 + .3; face.position.set(0,2.27,0); clock.add(face);
   group.add(clock); colliders.circles.push({ ...CLOCK });
 
-  const sign = new THREE.Group(); sign.position.set(SEC_SIGN.x,0,SEC_SIGN.z); sign.rotation.y = Math.PI / 2 - BLOCK.a;
-  const base = new THREE.Mesh(new THREE.BoxGeometry(10,.45,1.1), new THREE.MeshStandardMaterial({ color:'#eee9dc', roughness:.9 })); base.position.y=.23; sign.add(base);
-  const label = labelTexture((c,w,h) => {
-    c.clearRect(0,0,w,h); c.textAlign='center'; c.textBaseline='middle';
-    c.font='bold 115px sans-serif'; c.fillStyle='#f8f6ef'; c.fillText('\u0b9a\u0bbf\u0bb1\u0baa\u0bcd\u0baa\u0bc1',w*.31,h*.51);
-    c.font='bold 170px sans-serif'; c.fillStyle='#b63228'; c.fillText('SEC',w*.74,h*.53);
-  });
-  const letters = new THREE.Mesh(new THREE.PlaneGeometry(9.5,2.35), new THREE.MeshStandardMaterial({ map:label, transparent:true, side:THREE.DoubleSide, roughness:.8, alphaTest:.05 }));
-  letters.position.y=1.58; sign.add(letters); group.add(sign);
-  const c = Math.cos(BLOCK.a), s = Math.sin(BLOCK.a);
-  // Low concrete plinth is jumpable; the two standing lettering panels block walking through the text.
-  colliders.obbs.push({ x:SEC_SIGN.x,z:SEC_SIGN.z,hu:.55,hv:5,ux:c,uz:s,maxY:.46,surface:true });
-  for (const [offset, halfW] of [[-2.5, 2.05], [2.55, 2.0]]) {
-    colliders.obbs.push({ x:SEC_SIGN.x+s*offset,z:SEC_SIGN.z-c*offset,hu:.06,hv:halfW,ux:c,uz:s,minY:.46,maxY:2.76 });
-  }
+  group.add(buildSecSign(colliders));
   const fountain = buildFountain(tex);
   group.add(fountain);
-  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: SEC_FOUNTAIN.r, maxY: .85 });
+  // Basin rim (0.58 m tall, 0.34 m wide) is jumpable and walkable; inner water stays blocked
+  // (r = 2.0 + walker radius 0.35 keeps feet centered on the 2.16–2.50 m stone coping).
+  colliders.arcs.push({ x: fountain.position.x, z: fountain.position.z, rIn: 2.16, rOut: SEC_FOUNTAIN.r, mid: 0, half: Math.PI, maxY: .58, surface: true, seat: true });
+  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: 2.0, noHeadHit: true });
   return { group, colliders };
 }

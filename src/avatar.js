@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { moveBlend, movePose } from './moves.js';
+import { riderPose } from './bicycle.js';
 
 const PALETTES = {
   male: {
@@ -35,6 +37,27 @@ function makeStarGeometry(outerR = 0.068, innerR = 0.03) {
   return new THREE.ShapeGeometry(shape);
 }
 
+function makeLeafGeometry(len = 0.11, wid = 0.055) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -len * 0.5);
+  shape.quadraticCurveTo(wid, -len * 0.05, 0, len * 0.55);
+  shape.quadraticCurveTo(-wid, -len * 0.05, 0, -len * 0.5);
+  return new THREE.ShapeGeometry(shape, 5);
+}
+
+// Limb lengths the seated pose solves against, matching the meshes below.
+const THIGH = 0.4;
+const SHIN_TO_SOLE = 0.4325;
+const UPPER_ARM = 0.27;
+const FOREARM = 0.26;
+const SHOULDER = 0.48;
+const SIT_HIP = 0.095;
+// Thigh angle that carries the soles over the seat while turning round on it.
+const LIFTED_SLOPE = -1.12;
+
+// Arms resting beside the hips.
+const SEAT_ARM = { shoulder: -0.16, elbow: 0.18, spread: 0.26 };
+
 // Builds a lightweight procedural stylized low-poly student avatar (Option 1)
 // using shared Three.js primitives with articulated 2-segment arms and legs,
 // male/female styling, and a 3D halo of spinning dizzy stars on obstacle hits.
@@ -52,6 +75,7 @@ export function createWalkerAvatar(initialGender = 'male') {
     bottom: new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }),
     shoe: new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0.05 }),
     star: new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide }),
+    leaf: new THREE.MeshBasicMaterial({ color: 0x52a33a, side: THREE.DoubleSide }),
   };
 
   // Shared geometries across limbs to keep draw overhead and memory small.
@@ -219,6 +243,22 @@ export function createWalkerAvatar(initialGender = 'male') {
   }
   headGroup.add(dizzyHalo);
 
+  // Spinning green leaves orbiting above the head when jumping into tall bushes.
+  const leafHalo = new THREE.Group();
+  leafHalo.name = 'leaf-halo';
+  leafHalo.position.y = 0.45;
+  leafHalo.visible = false;
+  const leafGeo = makeLeafGeometry();
+  const leafMeshes = [];
+  for (let i = 0; i < 4; i++) {
+    const angle = (i * Math.PI * 2) / 4;
+    const leaf = new THREE.Mesh(leafGeo, mats.leaf);
+    leaf.position.set(Math.cos(angle) * 0.29, 0, Math.sin(angle) * 0.29);
+    leafHalo.add(leaf);
+    leafMeshes.push(leaf);
+  }
+  headGroup.add(leafHalo);
+
   let gender = 'male';
   function setGender(next) {
     gender = next === 'female' ? 'female' : 'male';
@@ -257,6 +297,7 @@ export function createWalkerAvatar(initialGender = 'male') {
     speed: 0,
     hipX: 0,
     hipY: 0.8,
+    hipZ: 0,
     torsoTilt: 0,
     torsoYaw: 0,
     lThigh: 0,
@@ -267,8 +308,12 @@ export function createWalkerAvatar(initialGender = 'male') {
     rShPitch: 0,
     lShRoll: -0.12,
     rShRoll: 0.12,
+    lShYaw: 0,
+    rShYaw: 0,
     lElbow: 0.12,
     rElbow: 0.12,
+    headNod: 0,
+    headTilt: 0,
     landSquash: 0,
     wasAirborne: false,
   };
@@ -285,17 +330,32 @@ export function createWalkerAvatar(initialGender = 'male') {
       ground,
       rolling,
       rollBlend,
+      strideProgress = 0,
+      strideBlend = 0,
+      stumbleFrac = 0,
+      stumbleStrength = 0,
+      stumbleSide = 1,
+      sitBlend = 0,
+      sitPose = 'lap',
+      sitDrop = 0.5,
+      legLift = 0,
+      sitTime = 0,
       wobbleTimer = 0,
       starTimer = 0,
       stunDuration,
+      leafHaloTimer = 0,
+      leafHaloDuration = 0.85,
+      ride = null,
+      gesture = null,
     } = state;
 
     group.position.set(x, y, z);
-    group.rotation.y = yaw;
+    group.rotation.set(0, yaw, ride ? ride.lean : 0);
 
     const step = dt > 0 ? Math.min(dt, 0.05) : 0;
     const damp = (rate) => (step > 0 ? 1 - Math.exp(-rate * step) : 1);
-    const kLimb = damp(18);
+    // Sitting already eases in and out, so the joints follow it without a second lag.
+    const kLimb = mix(damp(18), 1, sitBlend);
     const kMove = damp(12);
 
     // Trigger a soft landing cushion squash right as the avatar touches down.
@@ -369,6 +429,48 @@ export function createWalkerAvatar(initialGender = 'male') {
       }
     }
 
+    let stumbleRoll = 0;
+    if (stumbleFrac > 0 && !flight && !rolling && sitBlend < 0.05) {
+      // Expressive toe-catch forward lurch, arm balance-flare and recovery step readable from behind.
+      const arc = Math.sin(stumbleFrac * Math.PI) * stumbleStrength;
+      stumbleRoll = Math.sin(stumbleFrac * Math.PI * 3) * 0.24 * stumbleStrength * stumbleSide;
+      hipY -= arc * 0.16;
+      hipX += arc * 0.09 * stumbleSide;
+      torsoTilt -= arc * 0.52;
+      torsoYaw += arc * 0.3 * stumbleSide;
+      lShPitch += arc * 0.85;
+      rShPitch += arc * 0.65;
+      lShRoll -= arc * 0.68;
+      rShRoll += arc * 0.68;
+      lElbow += arc * 0.45;
+      rElbow += arc * 0.45;
+      if (stumbleSide > 0) {
+        lThigh -= arc * 0.75;
+        lShin -= arc * 1.05;
+        rThigh += arc * 0.65;
+      } else {
+        rThigh -= arc * 0.75;
+        rShin -= arc * 1.05;
+        lThigh += arc * 0.65;
+      }
+    }
+
+    if (strideBlend > 0.01 && !flight && !rolling) {
+      // Athletic low step-over: lead leg reaches over the kerb, trail leg extends back.
+      const arc = Math.sin(strideProgress * Math.PI);
+      hipY = mix(hipY, 0.78 + arc * 0.04, strideBlend);
+      torsoTilt = mix(torsoTilt, -0.22 * arc, strideBlend);
+      torsoYaw = mix(torsoYaw, -0.16 * arc, strideBlend);
+      lThigh = mix(lThigh, 1.05 * arc, strideBlend);
+      lShin = mix(lShin, -0.38 * arc, strideBlend);
+      rThigh = mix(rThigh, -0.78 * arc, strideBlend);
+      rShin = mix(rShin, -0.52 * arc, strideBlend);
+      lShPitch = mix(lShPitch, -0.75 * arc, strideBlend);
+      rShPitch = mix(rShPitch, 1.15 * arc, strideBlend);
+      lElbow = mix(lElbow, 0.65 * arc + 0.15, strideBlend);
+      rElbow = mix(rElbow, 0.85 * arc + 0.15, strideBlend);
+    }
+
     if (rollBlend > 0.01) {
       // Subway Surfers 360-degree forward tucked parkour roll around hip-centered pivot.
       const p = rolling ? Math.max(0, Math.min(1, rolling.progress)) : 1;
@@ -392,6 +494,42 @@ export function createWalkerAvatar(initialGender = 'male') {
       rElbow = mix(rElbow, 1.1 + dive * 0.3, rollBlend);
     }
 
+    if (sitBlend > 0.01) {
+      const breath = Math.sin(sitTime * 2.1);
+      // Slope the thighs so the soles meet the floor, or let the feet hang from a high seat.
+      const slope = Math.asin(THREE.MathUtils.clamp((SIT_HIP + sitDrop - SHIN_TO_SOLE) / THIGH, -0.55, 0.48));
+      const thigh = Math.PI / 2 - mix(slope, LIFTED_SLOPE, legLift);
+      hipX = mix(hipX, 0, sitBlend);
+      // Rest hips directly on top of the seat surface (group.position.y = seat.y).
+      hipY = mix(hipY, SIT_HIP + breath * 0.006, sitBlend);
+      torsoTilt = mix(torsoTilt, 0.05 + breath * 0.018 + legLift * 0.26, sitBlend);
+      torsoYaw = mix(torsoYaw, 0, sitBlend);
+      lThigh = mix(lThigh, thigh, sitBlend);
+      rThigh = mix(rThigh, thigh, sitBlend);
+      lShin = mix(lShin, -thigh, sitBlend);
+      rShin = mix(rShin, -thigh, sitBlend);
+      let { shoulder, elbow, spread } = SEAT_ARM;
+      if (sitPose === 'lap') {
+        // Bend both arms so the hands rest on top of the sloping thighs.
+        const ahead = 0.2;
+        const down = SHOULDER + ahead * Math.tan(slope) - 0.1 / Math.cos(slope);
+        const reach = Math.min(Math.hypot(ahead, down), UPPER_ARM + FOREARM - 0.005);
+        elbow = Math.PI - Math.acos((UPPER_ARM ** 2 + FOREARM ** 2 - reach ** 2) / (2 * UPPER_ARM * FOREARM));
+        shoulder = Math.atan2(ahead, down) - Math.acos((UPPER_ARM ** 2 + reach ** 2 - FOREARM ** 2) / (2 * UPPER_ARM * reach));
+        spread = -0.14;
+      }
+      // Hands go to the seat for balance while the legs are up.
+      shoulder = mix(shoulder, SEAT_ARM.shoulder, legLift);
+      elbow = mix(elbow, SEAT_ARM.elbow, legLift);
+      spread = mix(spread, SEAT_ARM.spread, legLift);
+      lShPitch = mix(lShPitch, shoulder, sitBlend);
+      rShPitch = mix(rShPitch, shoulder, sitBlend);
+      lShRoll = mix(lShRoll, -spread, sitBlend);
+      rShRoll = mix(rShRoll, spread, sitBlend);
+      lElbow = mix(lElbow, elbow, sitBlend);
+      rElbow = mix(rElbow, elbow, sitBlend);
+    }
+
     // Smoothly damp every joint toward its target pose so run, jump, landing, and roll blend like Subway Surfers.
     pose.hipX = mix(pose.hipX, hipX, kLimb);
     pose.hipY = mix(pose.hipY, hipY, kLimb);
@@ -408,19 +546,32 @@ export function createWalkerAvatar(initialGender = 'male') {
     pose.lElbow = mix(pose.lElbow, lElbow, kLimb);
     pose.rElbow = mix(pose.rElbow, rElbow, kLimb);
 
-    pivot.position.set(pose.hipX, pose.hipY, 0);
-    pivot.rotation.set(bodyRoll, pose.torsoYaw * 0.35, 0);
+    // Joints the walk cycle leaves alone ease back to rest by themselves.
+    for (const joint of ['hipZ', 'lShYaw', 'rShYaw', 'headNod', 'headTilt']) pose[joint] = mix(pose[joint], 0, kLimb);
+    // Damping would drag the shoes off the pedals, so a rider is posed directly.
+    if (ride) Object.assign(pose, riderPose(ride));
+    let spin = 0;
+    if (gesture) {
+      const target = movePose(gesture.kind, gesture.t), blend = moveBlend(gesture.kind, gesture.t);
+      for (const joint in target) if (joint in pose) pose[joint] = mix(pose[joint], target[joint], blend);
+      // Turn round to face the camera behind the walker.
+      spin = blend * Math.PI + (target.spin || 0);
+    }
+
+    pivot.position.set(pose.hipX, pose.hipY, pose.hipZ);
+    pivot.rotation.set(bodyRoll, pose.torsoYaw * 0.35 + spin, 0);
     body.position.y = rollShiftY;
 
-    torso.rotation.set(pose.torsoTilt, pose.torsoYaw * 0.65, stunWobble * 0.45);
+    torso.rotation.set(pose.torsoTilt, pose.torsoYaw * 0.65, stunWobble * 0.45 + stumbleRoll);
     leftLeg.hip.rotation.x = pose.lThigh;
     leftLeg.knee.rotation.x = pose.lShin;
     rightLeg.hip.rotation.x = pose.rThigh;
     rightLeg.knee.rotation.x = pose.rShin;
 
-    leftArm.shoulder.rotation.set(pose.lShPitch, 0, pose.lShRoll);
+    headGroup.rotation.set(pose.headNod, 0, pose.headTilt);
+    leftArm.shoulder.rotation.set(pose.lShPitch, pose.lShYaw, pose.lShRoll);
     leftArm.elbow.rotation.x = pose.lElbow;
-    rightArm.shoulder.rotation.set(pose.rShPitch, 0, pose.rShRoll);
+    rightArm.shoulder.rotation.set(pose.rShPitch, pose.rShYaw, pose.rShRoll);
     rightArm.elbow.rotation.x = pose.rElbow;
 
     if (ponytail.visible) {
@@ -442,11 +593,29 @@ export function createWalkerAvatar(initialGender = 'male') {
         star.scale.setScalar(Math.max(0.01, scale));
       }
     }
+
+    // Spinning green leaves halo above the head when jumping into tall bushes (instead of stars).
+    const leafFrac = leafHaloDuration > 0 ? Math.min(1, Math.max(0, leafHaloTimer / leafHaloDuration)) : 0;
+    leafHalo.visible = !dizzyHalo.visible && leafFrac > 0;
+    if (leafHalo.visible) {
+      const progress = 1 - leafFrac;
+      leafHalo.rotation.y = progress * Math.PI * 4.5;
+      const scale = progress > 0.75 ? (1 - progress) / 0.25 : 1;
+      for (let i = 0; i < leafMeshes.length; i++) {
+        const leaf = leafMeshes[i];
+        leaf.position.y = Math.sin(progress * Math.PI * 6 + i * 1.6) * 0.045;
+        leaf.rotation.x = 0.55 + Math.sin(progress * Math.PI * 8 + i) * 0.35;
+        leaf.rotation.y = -leafHalo.rotation.y + i * 0.8;
+        leaf.rotation.z = Math.cos(progress * Math.PI * 5 + i) * 0.5;
+        leaf.scale.setScalar(Math.max(0.01, scale));
+      }
+    }
   }
 
   return {
     group,
     dizzyHalo,
+    leafHalo,
     get gender() { return gender; },
     setGender,
     update,

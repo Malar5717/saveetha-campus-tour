@@ -32,7 +32,7 @@ function dividerWall(tex) {
 }
 
 // Shared batches keep the park furniture and bus rows at a few draw calls.
-export function campusDetails(scene, obbs, tex) {
+export function campusDetails(scene, obbs, tex, kerbs = []) {
   const blocks=[],round=[];
   const piece=(x,y,z,w,h,d,color,angle=0,tilt=0)=>{
     const matrix=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt,angle,0,'YXZ'));
@@ -56,7 +56,7 @@ export function campusDetails(scene, obbs, tex) {
     piece(p.x,y,p.z,w,h,d,color,angle);
     if(solid) obbs.push({...p,hu:w/2,hv:d/2,ux:dx,uz:dz});
   }
-  const spikes=[],lamps=[];
+  const spikes=[],lamps=[],bulbs=[];
   const spike=(s,v,y)=>{
     const p=at(s,v);
     spikes.push([new THREE.Matrix4().makeScale(.045,.17,.045).setPosition(p.x,y,p.z),'#1b2020']);
@@ -100,6 +100,7 @@ export function campusDetails(scene, obbs, tex) {
     gatePart(0,side*4.4,3.38,.3,.14,.3,'#34403e');
     const lamp=at(0,side*4.4);
     lamps.push(new THREE.SphereGeometry(.22,16,12).translate(lamp.x,3.64,lamp.z));
+    bulbs.push({ x:lamp.x, y:3.64, z:lamp.z, kind:'street' });
     gatePart(0,side*4.4,3.87,.3,.05,.3,'#34403e');
     gateLeaf(side);
     gatePart(0,side*8.5,.25,.32,.5,7.45,'#b7a28e',true);
@@ -109,10 +110,14 @@ export function campusDetails(scene, obbs, tex) {
     }
     for(const y of [.65,2.05,2.3]) gatePart(0,side*8.5,y,.07,.07,7.45,'#202525');
   }
-  scene.add(mesh(mergeGeometries(lamps),glowAtNight(new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc'}),9),{name:'gate-lamps',cast:false}));
-  for(const side of [-1,1]) for(let s=-roadLength+5;s<11.5;s+=1) {
-    const len=Math.min(1,11.5-s);
-    gatePart(s+len/2,side*4.08,.12,len,.22,.2,Math.floor(s+roadLength)%2?'#d9a634':'#292923');
+  scene.add(mesh(mergeGeometries(lamps),glowAtNight(new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc'}),9,1.4),{name:'gate-lamps',cast:false}));
+  for(const side of [-1,1]) {
+    for(let s=-roadLength+5;s<11.5;s+=1) {
+      const len=Math.min(1,11.5-s);
+      gatePart(s+len/2,side*4.08,.12,len,.22,.2,Math.floor(s+roadLength)%2?'#d9a634':'#292923');
+    }
+    const startS = -roadLength + 5;
+    kerbs.push({ ...at((startS + 11.5) / 2, side * 4.08), hu: (11.5 - startS) / 2, hv: 0.1, ux: dx, uz: dz, maxY: 0.23 });
   }
   for(let i=0;i<20;i++) {
     const v=(i-9.5)*.38, color=i%2?'#d5aa36':'#292928';
@@ -151,7 +156,8 @@ export function campusDetails(scene, obbs, tex) {
   for(const s of [.67,1.04]) for(const v of [-6.54,-6.16]) gatePart(s,v,.22,.05,.44,.05,chair);
   for(const v of [-6.56,-6.14]) gatePart(.83,v,.66,.4,.04,.05,chair);
   const chairAt=at(.85,-6.35);
-  obbs.push({...chairAt,hu:.3,hv:.3,ux:dx,uz:dz});
+  obbs.push({...chairAt,hu:.23,hv:.23,ux:dx,uz:dz,maxY:.48,surface:true,seat:{faceX:dx,faceZ:dz}});
+  obbs.push({...at(.64,-6.35),hu:.03,hv:.22,ux:dx,uz:dz,minY:.48,maxY:1});
   // Trimmed hedge bed with a painted kerb below the billboard.
   gatePart(7.3,-10.4,.17,1.5,.33,7.25,'#817b68',true);
   gatePart(7.25,-10.4,.64,.82,.78,6.9,'#2c4320');
@@ -279,13 +285,18 @@ export function campusDetails(scene, obbs, tex) {
   piece(85.6,.48,-95.95,.08,.08,.5,'#242c2b');
   collision(85,-96,2.2,3.8);
   addBusParking(scene, obbs, piece);
-  obbs.push(divider, ...treeBeds);
+  // Low bus-stand divider (0.95 m) is jump-overable and sittable on top (both sides).
+  obbs.push({ ...divider, maxY: divider.height, seat: { canTurn: true } });
   scene.add(dividerWall(tex));
   for (const { x, z, hu, hv } of treeBeds) {
     piece(x, 0.14, z, hu * 2, 0.2, hv * 2, '#725a42');
+    // Inner soil bed (0.24 m) and 4 perimeter curbs (0.46 m) are walkable around the center tree trunk.
+    obbs.push({ x, z, hu: hu - 0.16, hv: hv - 0.16, ux: 1, uz: 0, maxY: 0.24, surface: true });
     for (const side of [-1, 1]) {
       piece(x + side * (hu - 0.08), 0.25, z, 0.16, 0.42, hv * 2, '#afa899');
       piece(x, 0.25, z + side * (hv - 0.08), hu * 2 - 0.32, 0.42, 0.16, '#afa899');
+      obbs.push({ x: x + side * (hu - 0.08), z, hu: 0.08, hv, ux: 1, uz: 0, maxY: 0.46, surface: true });
+      obbs.push({ x, z: z + side * (hv - 0.08), hu: hu - 0.16, hv: 0.08, ux: 1, uz: 0, maxY: 0.46, surface: true });
     }
   }
   // The compound wall starts where the gate railing ends, at 8.5 + 7.45 / 2 m.
@@ -316,4 +327,5 @@ export function campusDetails(scene, obbs, tex) {
     batch.castShadow=batch.receiveShadow=true;
     scene.add(batch);
   }
+  return bulbs;
 }

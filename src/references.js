@@ -127,9 +127,7 @@
     <style>
       :host{font:14px/1.4 system-ui;color:#172e2a}
       button,select{cursor:pointer;font:inherit;color:inherit;border:0;border-radius:8px;padding:9px 12px;background:#eff3ef}
-      #toggle,aside{position:fixed;z-index:5;box-shadow:0 5px 24px #132f3830}
-      #toggle{top:max(142px,calc(env(safe-area-inset-top) + 128px));left:3vw;display:flex;align-items:center;gap:8px;background:#183f39;color:white;font-weight:600}
-      #toggle[aria-expanded=true]{background:#286555}
+      aside{position:fixed;z-index:5;box-shadow:0 5px 24px #132f3830}
       aside{background:#fcfbf6;right:82px;top:24px;width:min(385px,calc(100vw - 106px));max-height:calc(100dvh - 48px);border-radius:15px;overflow:auto;overscroll-behavior:contain}
       header{position:sticky;top:0;background:#fcfbf6;padding:14px 16px 10px;border-bottom:1px solid #dfe4dd}
       div{display:flex;align-items:center;justify-content:space-between}
@@ -150,9 +148,9 @@
       dialog{background:#10241f;border:none;border-radius:14px;color:white;padding:12px;max-width:92vw;max-height:92dvh}
       dialog::backdrop{background:#071614bb}dialog img{max-width:85vw;max-height:72dvh;width:auto;margin:auto}
       dialog div{gap:16px;margin-top:10px}dialog a{color:#c6efdd}
-      @media(max-width:700px){#toggle{left:16px;font-size:12px}aside{right:12px;width:calc(100vw - 24px);top:auto;bottom:10px;max-height:65dvh}}
+      @media(max-width:700px){aside{right:12px;width:calc(100vw - 24px);top:auto;bottom:10px;max-height:65dvh}}
     </style>
-    <button id="toggle" aria-expanded="false" aria-controls="photos" title="Reference photos (R)"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="16" height="14" rx="2"/><circle cx="7" cy="8" r="1.5"/><path d="m3 15 4-4 3 3 4-6 4 6"/></svg>Reference photos</button>
+    <button id="toggle" aria-expanded="false" title="Reference photos (R)"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="16" height="14" rx="2"/><circle cx="7" cy="8" r="1.5"/><path d="m3 15 4-4 3 3 4-6 4 6"/></svg>Reference photos<kbd>R</kbd></button>
     <aside hidden id="photos" aria-label="Development references"><header><div><strong>REFERENCE PHOTOS · LOCAL</strong><button id="close">Close</button></div><select aria-label="Reference location"></select>
     <div id="actions"><button id="pick">Pick a spot in 3D</button><span id="count"></span></div>
     <p id="status" role="status"></p></header><section></section></aside>
@@ -291,9 +289,14 @@
     mark.hidden=true;
     panel.hidden=!value;toggle.setAttribute('aria-expanded',String(value));
     if(value){document.exitPointerLock?.();show(current());}
-    else toggle.focus({preventScroll:true});
+    else document.getElementById('explore').focus({preventScroll:true});
   }
-  toggle.onclick=()=>open(panel.hidden);
+  const explorer = document.getElementById('explorer');
+  explorer.append(toggle);
+  toggle.onclick = () => {
+    explorer.hidePopover();
+    open(panel.hidden);
+  };
   ui.querySelector('#close').onclick=()=>open(false);
   menu.onchange=()=>show(menu.value,'Selected from the location list');
   let last=current();

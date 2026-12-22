@@ -67,7 +67,7 @@ export function buildRearCourt(B, tex, circles = []) {
   }
   const tree = rearTreeSpot(c);
   ringSolid({ cx: tree.u, cz: tree.v, segments: 20, rIn: .85, rOut: 1.0, y0: .05, y1: .22, faces: 'oit' }, planters);
-  circles.push({ ...blockToWorld(tree.u, tree.v), r: 1.0 });
+  circles.push({ ...blockToWorld(tree.u, tree.v), r: 1.0, maxY: .22, surface: true });
 
   const edges = [
     { axis: 'u', at: c.u0, sign: -1, start: c.v0, end: c.v1 },

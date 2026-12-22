@@ -5,10 +5,25 @@ import * as THREE from 'three';
 export const NIGHT = { value: 0 };
 export const nightGlow = [];
 
-export function glowAtNight(mat, intensity) {
-  nightGlow.push({ mat, intensity });
-  mat.emissiveIntensity = 0;
+export function glowAtNight(mat, intensity, day = 0) {
+  nightGlow.push({ mat, intensity, day });
+  mat.emissiveIntensity = day;
   return mat;
+}
+
+// Finishes that only golden hour and night use. Day keeps its own values.
+const finishes = [];
+export function finishAfterDay(mat, props) {
+  finishes.push({ mat, props, day: Object.fromEntries(Object.keys(props).map((k) => [k, mat[k]?.isColor ? mat[k].clone() : mat[k]])) });
+}
+
+// Shader changes that golden hour and night use, so day compiles without them.
+export function shadeAfterDay(mat, change) {
+  const { onBeforeCompile, customProgramCacheKey } = mat;
+  change(mat);
+  const after = { onBeforeCompile: mat.onBeforeCompile, customProgramCacheKey: mat.customProgramCacheKey };
+  Object.assign(mat, { onBeforeCompile, customProgramCacheKey });
+  finishAfterDay(mat, after);
 }
 
 // Some finishes carry a small constant emissive as stand-in bounce light.
@@ -28,7 +43,14 @@ export function findBounceGlow(root) {
 
 export function setNight(level) {
   NIGHT.value = level;
-  for (const { mat, intensity } of nightGlow) mat.emissiveIntensity = intensity * level;
+  for (const { mat, intensity, day } of nightGlow) mat.emissiveIntensity = day + (intensity - day) * level;
+  for (const { mat, props, day } of finishes) {
+    for (const [k, v] of Object.entries(level > 0 ? props : day)) {
+      if (mat[k]?.isColor) mat[k].set(v);
+      else mat[k] = v;
+    }
+    mat.needsUpdate = true;
+  }
   for (const { mat, intensity } of bounce) mat.emissiveIntensity = intensity * (1 - 0.85 * level);
 }
 
@@ -60,6 +82,7 @@ export function groundShade(mat, { reach = 2.6, floor = 0.6 } = {}) {
 // meets: back wall, side wall, floor or ceiling. Rooms shift with the camera
 // like real ones, and the pane itself turns smooth so it reflects the sky.
 // One room per window cell; the facade texture packs cols x rows cells per tile.
+// By day the panes keep their painted finish.
 function roomWindows(mat, { cols, rows }) {
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey();
@@ -100,6 +123,9 @@ function roomWindows(mat, { cols, rows }) {
           // Daylight leaves rooms dim behind the glass; after dark only the
           // lit ones glow. A furniture band runs along each back wall.
           vec3 inside = tone * ((1. - uNight) * vec3(.075, .072, .066) + totalEmissiveRadiance * .4);
+          // Grazing rays and pane edges can overflow on some graphics cards,
+          // and bloom would spread one bad pixel over the whole view.
+          inside = clamp(inside, 0., 3.);
           totalEmissiveRadiance = mix(totalEmissiveRadiance, inside, glass);
           // Tinted, coated glazing: little diffuse, a strong sky reflection.
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .19, .21), glass);
@@ -124,12 +150,12 @@ export function facadeMaterial(t, { envMapIntensity = 1, color = '#ffffff' } = {
       metalness: 0.25,
       color,
       envMapIntensity,
-      emissiveMap: t.em ?? null,
-      emissive: t.em ? '#ffffff' : '#000000',
     }),
   );
-  if (t.layout) roomWindows(mat, t.layout);
-  return t.em ? glowAtNight(mat, 2.4) : mat;
+  if (!t.em) return mat;
+  shadeAfterDay(mat, (m) => roomWindows(m, t.layout));
+  finishAfterDay(mat, { emissiveMap: t.em, emissive: '#ffffff' });
+  return glowAtNight(mat, 2.4);
 }
 
 export function concreteMaterial(tex, color, { roughness = 0.9, paint = false, bumpScale = paint ? 0.055 : 0.13 } = {}) {

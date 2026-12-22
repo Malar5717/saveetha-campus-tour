@@ -4,29 +4,24 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 
 // Reuse the colour pass depth. A second campus render is too costly for a
 // laptop, and the low and mobile presets keep the direct rendering path.
-// The detail path is a small photographic pipeline: multisampled HDR scene,
-// contact shading, bloom from bright lamps and sky, then a colour grade.
 export function campusRenderer(renderer, scene, camera, enabled) {
   if (!enabled) {
-    const render = () => renderer.render(scene, camera);
-    render.setLook = () => {};
-    return render;
+    const direct = () => renderer.render(scene, camera);
+    direct.setLook = () => {};
+    return direct;
   }
 
   const size = new THREE.Vector2();
   const target = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
     depthTexture: new THREE.DepthTexture(1, 1),
-    samples: 4,
+    samples: 2,
   });
-  const hdr = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.12, 0.5, 1.6);
   const uniforms = {
     image: { value: target.texture },
     depth: { value: target.depthTexture },
     projection: { value: camera.projectionMatrix },
     resolution: { value: size },
-    strength: { value: 1 },
   };
   const composite = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms,
@@ -44,7 +39,102 @@ export function campusRenderer(renderer, scene, camera, enabled) {
       uniform sampler2D image, depth;
       uniform mat4 projection;
       uniform vec2 resolution;
-      uniform float strength;
+
+      vec3 viewPosition(vec2 uv) {
+        float z = texture2D(depth, uv).r * 2. - 1.;
+        float d = projection[3][2] / (z + projection[2][2]);
+        return vec3((uv * 2. - 1.) * d / vec2(projection[0][0], projection[1][1]), -d);
+      }
+
+      float contact(vec3 p, vec3 normal) {
+        // A short spiral in screen space covers chair legs at eye level and
+        // roof edges from above. Reject distant surfaces across silhouettes.
+        float radius = clamp(-p.z * .075, .38, 2.5);
+        float pixels = min(48., radius * resolution.y * projection[1][1] / (-2. * p.z));
+        float angle = 6.283185 * fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))));
+        vec2 direction = vec2(cos(angle), sin(angle));
+        float occlusion = 0.;
+        for (int i = 0; i < 12; i++) {
+          float t = (float(i) + .5) / 12.;
+          vec2 uv = coord + direction * (1. + t*t*pixels) / resolution;
+          vec3 delta = viewPosition(uv) - p;
+          float dist = max(length(delta), .0001);
+          float facing = max(0., dot(normal, delta) / dist - .075);
+          occlusion += facing * (1. - smoothstep(radius*.25, radius, dist));
+          direction = mat2(-.73737, .67549, -.67549, -.73737) * direction;
+        }
+        return min(.56, occlusion * .17) * (1. - smoothstep(45., 125., -p.z));
+      }
+
+      void main() {
+        vec3 p = viewPosition(coord);
+        vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+        vec3 light = texture2D(image, coord).rgb;
+        if (-p.z < 125.) light *= 1. - contact(p, n);
+        gl_FragColor = vec4(light, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  }));
+  renderer.info.autoReset = false;
+  let photo = null, graded = false;
+  const render = () => {
+    renderer.info.reset();
+    if (graded) return photo.render();
+    renderer.getDrawingBufferSize(size);
+    target.setSize(size.x, size.y);
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    composite.render(renderer);
+  };
+  // Day has no post settings and keeps the plain path above.
+  render.setLook = (post) => {
+    graded = Boolean(post);
+    if (!post) return;
+    photo ??= photographic(renderer, scene, camera);
+    photo.setLook(post);
+  };
+  return render;
+}
+
+// Golden hour and night on the high tier: a multisampled HDR scene, contact
+// shading, bloom from bright lamps and sky, then a colour grade.
+function photographic(renderer, scene, camera) {
+  const size = new THREE.Vector2();
+  const target = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    depthTexture: new THREE.DepthTexture(1, 1),
+    samples: 4,
+  });
+  const hdr = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.12, 0.5, 1.6);
+  const uniforms = {
+    image: { value: target.texture },
+    depth: { value: target.depthTexture },
+    projection: { value: camera.projectionMatrix },
+    resolution: { value: size },
+    strength: { value: 1 },
+    cap: { value: 32 },
+  };
+  const composite = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 coord;
+      void main() {
+        coord = uv;
+        gl_Position = vec4(position.xy, 0., 1.);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 coord;
+      uniform sampler2D image, depth;
+      uniform mat4 projection;
+      uniform vec2 resolution;
+      uniform float strength, cap;
 
       vec3 viewPosition(vec2 uv) {
         float z = texture2D(depth, uv).r * 2. - 1.;
@@ -100,7 +190,7 @@ export function campusRenderer(renderer, scene, camera, enabled) {
           light *= 1. + .22 * max(-c, 0.) - .18 * max(c, 0.);
         }
         // Cap the sun disc so its bloom stays a glow instead of a white-out.
-        gl_FragColor = vec4(min(light, vec3(32.)), 1.);
+        gl_FragColor = vec4(min(light, vec3(cap)), 1.);
       }
     `,
   }));
@@ -146,9 +236,7 @@ export function campusRenderer(renderer, scene, camera, enabled) {
       }
     `,
   }));
-  renderer.info.autoReset = false;
   const render = () => {
-    renderer.info.reset();
     renderer.getDrawingBufferSize(size);
     if (size.x !== hdr.width || size.y !== hdr.height) {
       target.setSize(size.x, size.y);
@@ -164,8 +252,9 @@ export function campusRenderer(renderer, scene, camera, enabled) {
     renderer.setRenderTarget(null);
     grade.render(renderer);
   };
-  render.setLook = (look) => {
+  const setLook = (look) => {
     uniforms.strength.value = look.ao;
+    uniforms.cap.value = look.cap;
     [bloom.strength, bloom.radius, bloom.threshold] = look.bloom;
     graded.tint.value.fromArray(look.tint);
     graded.lift.value.fromArray(look.lift);
@@ -174,5 +263,5 @@ export function campusRenderer(renderer, scene, camera, enabled) {
     graded.vignette.value = look.vignette;
     graded.grain.value = look.grain;
   };
-  return render;
+  return { render, setLook };
 }

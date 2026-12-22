@@ -125,7 +125,7 @@ function twoWheelers(scene, obbs) {
   for (const bay of secBikes) {
     const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
     court[kind].push({ ...bay, yaw: Math.PI + (r() - 0.5) * 0.26, colour: colours[Math.floor(r() * colours.length)] });
-    obbs.push(bay);
+    obbs.push({ ...bay, maxY: 1.1 });
   }
   const lensMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16 });
   const trimMat = new THREE.MeshStandardMaterial({ color: '#1f2224', roughness: 0.6, metalness: 0.3 });
@@ -161,7 +161,7 @@ function twoWheelers(scene, obbs) {
       scene.add(im);
     }
   }
-  obbs.push(blockObb(BIKES.u0, BIKES.u1, BIKES.v - 1.1, BIKES.v + 1.1));
+  obbs.push({ ...blockObb(BIKES.u0, BIKES.u1, BIKES.v - 1.1, BIKES.v + 1.1), maxY: 1.1 });
   return row.motorcycle.length + row.scooter.length + court.motorcycle.length + court.scooter.length;
 }
 
