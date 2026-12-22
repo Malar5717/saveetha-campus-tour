@@ -721,6 +721,10 @@ export function onPaved(x, z, pad = 0) {
   return false;
 }
 
+// Roads and paving are drawn slightly above the lawn. Walk heights ignore this,
+// so small things that stand on the ground add it to avoid sinking in.
+export const pavingRise = (x, z) => (onRoad(x, z) || onPaved(x, z) || onParking(x, z) ? 0.05 : 0);
+
 // 8UjUCtYwEAo, 10:22: palm island beside the covered drive. Dimensions estimated.
 export const SEC_SIGN = { u: 79, v: 6.8, width: 6.4, depth: .74, base: .7, height: 1.82 };
 

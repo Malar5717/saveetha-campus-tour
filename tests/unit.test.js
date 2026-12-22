@@ -1,8 +1,10 @@
+import { TURNSTILES, GATE as canteenGate, buildYardWorks } from '../src/canteen-works.js';
+import { createRotor, createTurnstile, stepRotor, settleRotor, rotorBlocks, ROTOR, STEP } from '../src/turnstile.js';
 import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
@@ -15,7 +17,7 @@ import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_B
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, BENCH_YARD_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
-import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
+import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
@@ -28,6 +30,12 @@ import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
 import { buildTemple, buildEntranceArch } from '../src/temple.js';
 import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
 import { carMeshes } from '../src/cars.js';
+import { BIKE_CLIMB, CRUISE_SPEED, createBicycle, newRide, riderPose, stepRide } from '../src/bicycle.js';
+import { MOVES } from '../src/moves.js';
+import { alarmDistance, buildAnimals } from '../src/animals.js';
+import { ambienceAt } from '../src/sounds.js';
+import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
+import { TOUR_STOPS, createTourRun } from '../src/guided-tour.js';
 
 test('SEC car mirrors and bumpers fit their collision boxes at both parking angles', () => {
   for (const hatch of [false, true]) {
@@ -1198,6 +1206,206 @@ test('walker can jump from ground onto a canteen seat, then from the seat onto t
   assert.equal(w.ground, 0);
 });
 
+// Walks a body along local z at lane x for n frames at walking pace, like the keyboard.
+function turnstileWalk(rotor, lane, dir, frames, settle = true) {
+  const p = { x: lane, z: -dir * 1.6 };
+  for (let i = 0; i < frames; i++) {
+    const x = p.x, z = p.z;
+    p.z += dir * .053;
+    stepRotor(rotor, x, z, p);
+    if (settle) settleRotor(rotor, 1 / 60, p.x, p.z);
+  }
+  return p;
+}
+
+test('turnstile wings are solid until the walker turns the rotor', () => {
+  for (const dir of [1, -1]) for (const lane of [0, .3]) {
+    const rotor = createRotor();
+    rotor.locked = true;
+    const p = turnstileWalk(rotor, lane, dir, 200, false);
+    assert.ok(p.z * dir < 0, 'walker stays on the entry side of the hub');
+    assert.equal(rotor.theta, 0);
+  }
+});
+
+test('a full crossing turns the rotor 120 degrees in either direction', () => {
+  for (const dir of [1, -1]) {
+    const rotor = createRotor(), p = turnstileWalk(rotor, .3, dir, 200);
+    assert.ok(p.z * dir > 1, 'walker leaves on the far side');
+    assert.ok(Math.abs(Math.abs(rotor.theta) - STEP) < 1e-6);
+    assert.equal(rotor.rest, rotor.theta);
+  }
+});
+
+test('the ratchet stops a reversal after half a step', () => {
+  const rotor = createRotor(), p = { x: .3, z: -1.6 };
+  let peak = 0;
+  for (let i = 0; i < 80; i++) {
+    const x = p.x, z = p.z;
+    p.z += .053;
+    stepRotor(rotor, x, z, p);
+    peak = Math.max(peak, Math.abs(rotor.theta));
+    if (peak > STEP * .6) break;
+  }
+  assert.ok(peak > STEP / 2 && peak < STEP);
+  const held = rotor.theta;
+  for (let i = 0; i < 40; i++) {
+    const x = p.x, z = p.z;
+    p.z -= .053;
+    stepRotor(rotor, x, z, p);
+    assert.ok(Math.abs(rotor.theta) >= Math.abs(held) - 1e-9);
+  }
+});
+
+test('the detent returns an abandoned rotor to its rest angle', () => {
+  const rotor = createRotor(), p = { x: .3, z: -1.6 };
+  for (let i = 0; i < 28; i++) {
+    const x = p.x, z = p.z;
+    p.z += .053;
+    stepRotor(rotor, x, z, p);
+    settleRotor(rotor, 1 / 60, p.x, p.z);
+  }
+  assert.ok(rotor.theta > .1 && rotor.theta < STEP / 2);
+  for (let i = 0; i < 240; i++) settleRotor(rotor, 1 / 60, 5, 5);
+  assert.equal(rotor.theta, 0);
+});
+
+test('turnstile wings, hub and side bars never let the walker through', () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const lim = ROTOR.body + ROTOR.wingHalf;
+  for (let trial = 0; trial < 6; trial++) {
+    const rotor = createRotor(), p = { x: random() - .5, z: -1.4 };
+    let heading = random() * 6.28;
+    for (let i = 0; i < 1500; i++) {
+      if (i % 40 === 0) heading = random() * 6.28;
+      const x = p.x, z = p.z;
+      p.x += Math.cos(heading) * .053;
+      p.z += Math.sin(heading) * .053;
+      stepRotor(rotor, x, z, p);
+      settleRotor(rotor, 1 / 60, p.x, p.z);
+      assert.ok(Math.hypot(p.x, p.z) >= ROTOR.hub + ROTOR.body - 1e-6, 'hub is solid');
+      for (let k = 0; k < 3; k++) {
+        const phi = rotor.theta + k * STEP, dx = Math.cos(phi), dz = Math.sin(phi);
+        const t = Math.min(ROTOR.wingLength, Math.max(0, p.x * dx + p.z * dz));
+        if (Math.hypot(p.x, p.z) < 1.2) assert.ok(Math.hypot(p.x - t * dx, p.z - t * dz) >= lim - 1e-6, 'wing is solid');
+      }
+    }
+  }
+});
+
+test('the scaffold stops walkers but leaves the Tree Canteen path open both ways', () => {
+  const world = { boxes: [], obbs: [], circles: [] };
+  buildYardWorks({
+    box() {}, tube() {}, add() {}, transform: g => g, world: (x, z) => ({ x, z }),
+    circles: world.circles,
+    obstacle(x, z, w, d) {
+      world.obbs.push({ x, z, hu: w / 2, hv: d / 2, ux: 1, uz: 0 });
+    },
+  });
+  const p = { x: -18, z: 25 };
+  move(p, 0, 5, .35, world);
+  assert.ok(p.z < 27.2, 'stopped before the first rail');
+  const path = { x: -21, z: 25 };
+  move(path, 0, 5, .35, world);
+  assert.equal(path.z, 30);
+  move(path, 0, -5, .35, world);
+  assert.equal(path.z, 25);
+});
+
+test('third-person camera stays outside moving bars throughout a crossing', () => {
+  class Walker extends WalkControls { bind() {} }
+  const angle = Math.PI / 6;
+  for (const x of TURNSTILES) for (const dir of [1, -1]) {
+    const turn = createTurnstile(diningPoint(x, canteenGate.z), angle + Math.PI, { rotation: {} });
+    const world = { boxes: [], circles: [], obbs: [], rotors: [turn] };
+    const camera = new PerspectiveCamera();
+    const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } } });
+    const start = diningPoint(x - .26, canteenGate.z - dir * 1.6);
+    camera.position.set(start.x, 1.65, start.z);
+    w.enable();
+    w.yaw = (dir === 1 ? Math.PI : 0) - angle;
+    w.pitch = .55;
+    w.setThirdPerson(true);
+    w.update(0);
+    w.held.add('f');
+    for (let i = 0; i < 120; i++) {
+      w.update(1 / 60);
+      turn.update(1 / 60, w.pos);
+      assert.equal(turn.blocks(camera.position, .02), false, `camera hit at frame ${i}`);
+    }
+    assert.ok(Math.hypot(w.pos.x - start.x, w.pos.z - start.z) > 4);
+    assert.ok(w.camDist > 2, 'camera pulls back after the crossing');
+  }
+});
+
+test('a turnstile bound to the world follows the walker through its rotated frame', () => {
+  for (const [angle, quarter] of [[0, 0], [Math.PI / 6, 0], [Math.PI / 6, Math.PI]]) {
+    const view = { rotation: { y: 0 } }, centre = { x: 40, z: -12 };
+    const turn = createTurnstile(centre, angle + quarter, view);
+    const cos = Math.cos(angle + quarter), sin = Math.sin(angle + quarter);
+    const world = (lx, lz) => ({ x: centre.x + lx * cos - lz * sin, z: centre.z + lx * sin + lz * cos });
+    const p = world(.3, -1.6);
+    for (let i = 0; i < 200; i++) {
+      const fromX = p.x, fromZ = p.z;
+      p.x -= sin * .02;
+      p.z += cos * .02;
+      turn.push(p, fromX, fromZ);
+      turn.update(1 / 60, p);
+    }
+    assert.ok(Math.abs(Math.abs(turn.rotor.theta) - STEP) < 1e-6);
+    assert.ok(Math.abs(view.rotation.y + angle + quarter + turn.rotor.theta) < 1e-9);
+  }
+});
+
+// Walks the body at the given heading (radians from +z) for a number of frames.
+function turnstileHeading(rotor, p, heading, frames) {
+  for (let i = 0; i < frames; i++) {
+    const x = p.x, z = p.z;
+    p.x += Math.sin(heading) * .053;
+    p.z += Math.cos(heading) * .053;
+    stepRotor(rotor, x, z, p);
+    settleRotor(rotor, 1 / 60, p.x, p.z);
+  }
+}
+
+// A walker who stops pushing can always find a way out of the cage.
+function turnstileExit(rotor, p) {
+  for (let k = 0; k < 24; k++) {
+    const trial = { ...rotor }, at = { x: p.x, z: p.z };
+    turnstileHeading(trial, at, k * Math.PI / 12, 240);
+    if (Math.hypot(at.x, at.z) > 1.1) return true;
+  }
+  return false;
+}
+
+test('aiming at the closed half of a turnstile cannot trap the walker', () => {
+  for (const dir of [1, -1]) for (const [heading, lane] of [[14 * Math.PI / 180, 0], [-14 * Math.PI / 180, 0], [0, -.3], [0, .3]]) {
+    const rotor = createRotor(), h = dir === 1 ? heading : Math.PI - heading;
+    const p = { x: lane - Math.sin(h) * 1.6, z: -dir * 1.6 };
+    turnstileHeading(rotor, p, h, 240);
+    assert.ok(turnstileExit(rotor, p), `exit from ${dir} ${heading} ${lane}`);
+    assert.ok(p.x > ROTOR.comb || Math.abs(p.z) > ROTOR.combDepth, 'walker never enters the comb');
+  }
+});
+
+test('no heading or offset leaves a walker inside the turnstile with no exit', () => {
+  for (const dir of [1, -1]) for (let lane = -.7; lane <= .71; lane += .1) {
+    for (let deg = -40; deg <= 40; deg += 10) {
+      const rotor = createRotor(), heading = deg * Math.PI / 180, h = dir === 1 ? heading : Math.PI - heading;
+      const p = { x: lane, z: -dir * 1.6 };
+      turnstileHeading(rotor, p, h, 240);
+      assert.ok(turnstileExit(rotor, p), `trapped at lane ${lane} heading ${deg} dir ${dir}`);
+    }
+  }
+});
+
+test('the third-person camera probe sees wings, hub, side bars and comb', () => {
+  const rotor = createRotor();
+  for (const [x, z] of [[.3, 0], [0, 0], [.74, 0], [-.4, .3]]) assert.ok(rotorBlocks(rotor, x, z, .3), `blocked at ${x},${z}`);
+  assert.equal(rotorBlocks(rotor, 3, 3, .3), false);
+});
+
 test('hip-height jump lands on 0.73m drum stools and 0.85m tables, hurdles 0.95m dividers, and bonks ceilings', () => {
   class Walker extends WalkControls { bind() {} }
   const camera = new PerspectiveCamera();
@@ -1468,6 +1676,253 @@ test('tree beds are walkable around solid tree trunks that trigger dizzy stars o
   for (let i = 0; i < 12; i++) w.update(1 / 60);
   w.held.clear();
   assert.ok(w.pos.z < -2.6 && Math.abs(w.ground - 0.81) < 1e-6, 'expected to walk around trunk on inner tree bed');
+});
+
+const openWorld = () => ({ circles: [], boxes: [], obbs: [], arcs: [], polygons: [], foliage: [], bound: BOUND });
+class TestWalker extends WalkControls { bind() {} }
+const testWalker = (world, options = {}) => new TestWalker(new PerspectiveCamera(), null, world, { stick: { classList: { remove() {} } }, ...options });
+const steps = (walker, seconds) => { for (let i = 0; i < seconds * 60; i++) walker.update(1 / 60); };
+const fakeBicycle = () => ({ parked: 0, update() {}, park() { this.parked++; } });
+
+test('the bicycle speeds up, coasts, brakes and leans into its turns', () => {
+  const ride = newRide(0), go = (input, seconds) => { for (let i = 0; i < seconds * 60; i++) stepRide(ride, { throttle: 0, steer: 0, sprint: false, ...input }, 1 / 60); };
+  go({ throttle: 1 }, 4);
+  assert.ok(Math.abs(ride.speed - CRUISE_SPEED) < 0.01, `cruises at ${ride.speed}`);
+  go({ throttle: 1, sprint: true }, 2);
+  assert.ok(ride.speed > CRUISE_SPEED + 1, 'Shift goes faster');
+  go({ throttle: 1, steer: -1 }, 1);
+  assert.ok(ride.heading > 0.3 && ride.lean > 0.2, 'left turns left and leans left');
+  const before = ride.speed;
+  go({}, 1);
+  assert.ok(ride.speed < before && ride.speed > before - 3, 'it coasts when nobody pedals');
+  go({ throttle: -1 }, 3);
+  assert.ok(ride.speed < 0 && ride.speed > -1.5, 'braking ends in a slow walk backwards');
+});
+
+test('a rider keeps both shoes on the pedals and both hands on the grips', () => {
+  for (let crank = 0; crank < 6.3; crank += 0.4) {
+    const pose = riderPose({ crank });
+    for (const [thigh, shin, phase] of [[pose.lThigh, pose.lShin, crank], [pose.rThigh, pose.rShin, crank + Math.PI]]) {
+      const y = pose.hipY - 0.4 * Math.cos(thigh) - 0.43 * Math.cos(thigh + shin);
+      const z = pose.hipZ - 0.4 * Math.sin(thigh) - 0.43 * Math.sin(thigh + shin);
+      assert.ok(Math.hypot(y - (0.32 + Math.cos(phase) * 0.165), z - (0.095 - Math.sin(phase) * 0.165)) < 0.02, `shoe off the pedal at ${crank}`);
+    }
+    const pitch = pose.torsoTilt + pose.lShPitch;
+    const y = pose.hipY + 0.48 * Math.cos(pose.torsoTilt) - 0.27 * Math.cos(pitch) - 0.27 * Math.cos(pitch + pose.lElbow);
+    const z = pose.hipZ + 0.48 * Math.sin(pose.torsoTilt) - 0.27 * Math.sin(pitch) - 0.27 * Math.sin(pitch + pose.lElbow);
+    assert.ok(Math.hypot(y - 1.03, z + 0.36) < 0.02, 'hand off the grip');
+  }
+});
+
+test('the bicycle stand folds up for riding and reaches the ground when parked', () => {
+  const bicycle = createBicycle(), stand = bicycle.group.getObjectByName('stand');
+  const lowest = () => {
+    bicycle.group.updateMatrixWorld(true);
+    return new Box3().setFromObject(stand, true).min.y;
+  };
+  bicycle.update(0, 0, 0, newRide(0));
+  assert.ok(lowest() > 0.25, `stand hangs at ${lowest()} m while riding`);
+  bicycle.park();
+  assert.ok(Math.abs(lowest()) < 0.03, `stand ends at ${lowest()} m when parked`);
+  bicycle.update(0, 0, 0, newRide(0));
+  assert.ok(lowest() > 0.25, 'it folds up again for the next ride');
+});
+
+test('riding stops at walls, steps and doors, and the bicycle stays outdoors', () => {
+  const bicycle = fakeBicycle(), seen = [];
+  const world = { ...openWorld(), boxes: [{ minX: 455, maxX: 456, minZ: -240, maxZ: -200 }] };
+  const walker = testWalker(world, { bicycle, onRide: (riding, refused) => seen.push([riding, refused]) });
+  walker.camera.position.set(440, 1.65, -222);
+  walker.enable();
+  walker.yaw = -Math.PI / 2;
+  assert.equal(walker.toggleRide(), true);
+  walker.held.add('f');
+  steps(walker, 6);
+  assert.ok(walker.pos.x < 455 && walker.pos.x > 452, `stopped by the wall at ${walker.pos.x}`);
+  assert.ok(Math.abs(walker.ride.speed) < 1, 'the wall takes the speed away');
+  assert.equal(walker.startGesture('wave'), false);
+  assert.equal(walker.roll(), false);
+  walker.toggleRide();
+  assert.equal(walker.ride, null);
+  assert.equal(bicycle.parked, 1);
+
+  // Straight at the college steps and doors from the drive.
+  const start = blockToWorld(80, 0);
+  walker.held.clear();
+  Object.assign(walker.pos, start);
+  walker.yaw = BLOCK.a + Math.PI / 2;
+  walker.ground = 0;
+  steps(walker, 0.1);
+  walker.toggleRide();
+  walker.held.add('f');
+  let highest = 0;
+  for (let i = 0; i < 600; i++) {
+    const before = walker.ground;
+    walker.update(1 / 60);
+    highest = Math.max(highest, walker.ground - before);
+    assert.equal(walker.room, null, 'the bicycle never goes indoors');
+  }
+  assert.ok(highest <= BIKE_CLIMB, `climbed ${highest} m at once`);
+
+  walker.held.clear();
+  walker.getOff();
+  Object.assign(walker.pos, SPAWN.lobby);
+  steps(walker, 1);
+  assert.equal(walker.toggleRide(), false);
+  assert.deepEqual(seen.at(-1), [false, true]);
+});
+
+test('nobody sits on a bicycle or rides off a bench', () => {
+  const { w } = seatedWalker([testBench], { x: 0, z: -0.5 });
+  w.bicycle = fakeBicycle();
+  assert.equal(w.toggleRide(), true);
+  w.update(1 / 60);
+  assert.equal(w.nearSeat, null, 'no Sit button while riding');
+  assert.equal(w.sit(), false);
+  w.getOff();
+  w.update(1 / 60);
+  assert.equal(w.sit(), true);
+  assert.equal(w.toggleRide(), false, 'stand up before riding');
+  assert.equal(w.startGesture('dance'), false, 'no dancing on the bench');
+  assert.equal(w.ride, null);
+});
+
+test('space and H sound the horn on a bicycle, and space still jumps on foot', () => {
+  let toots = 0;
+  const walker = testWalker(openWorld(), { bicycle: fakeBicycle(), onHorn: () => toots++ });
+  walker.camera.position.set(440, 1.65, -222);
+  walker.enable();
+  walker.toggleRide();
+  assert.equal(walker.jump(), false);
+  assert.equal(toots, 1);
+  walker.toggleRide();
+  assert.equal(walker.jump(), true);
+  assert.equal(toots, 1);
+});
+
+test('avatar moves step the view back, finish by themselves and stop when walking', () => {
+  const walker = testWalker(openWorld(), { avatar: createWalkerAvatar('male') });
+  walker.camera.position.set(440, 1.65, -222);
+  walker.enable();
+  for (const kind of Object.keys(MOVES)) {
+    assert.equal(walker.startGesture(kind), true);
+    assert.equal(walker.thirdPerson, true, 'the avatar is in view');
+    steps(walker, MOVES[kind].duration + 0.1);
+    assert.equal(walker.gesture, null);
+    assert.equal(walker.thirdPerson, false, 'first person comes back');
+  }
+  walker.setThirdPerson(true);
+  walker.startGesture('dance');
+  walker.held.add('f');
+  steps(walker, 0.1);
+  assert.equal(walker.gesture, null);
+  assert.equal(walker.thirdPerson, true, 'a view the visitor chose is kept');
+  walker.held.clear();
+  walker.startGesture('wave');
+  assert.equal(walker.jump(), true);
+  assert.equal(walker.gesture, null);
+});
+
+test('palms meet in front of the chest in a namaste', () => {
+  const avatar = createWalkerAvatar('male'), hands = [];
+  for (let i = 0; i < 80; i++) avatar.update({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, runPhase: 0, flight: null, ground: 0, rolling: null, rollBlend: 0, stunDuration: 0.5, gesture: { kind: 'namaste', t: i / 60 } }, 1 / 60);
+  avatar.group.updateMatrixWorld(true);
+  avatar.group.traverse((o) => { if (o.geometry?.type === 'SphereGeometry' && o.geometry.parameters.radius === 0.042) hands.push(o.matrixWorld.elements.slice(12, 15)); });
+  assert.equal(hands.length, 2);
+  assert.ok(Math.abs(hands[0][0] - hands[1][0]) < 0.09, 'palms touching');
+  // The avatar turns round to face the camera, which sits at +z.
+  for (const [, y, z] of hands) assert.ok(z > 0.2 && y > 1 && y < 1.35, `hand at ${y}, ${z}`);
+});
+
+test('pigeons ignore a stroll, scatter from a run or a horn, and land on open ground', () => {
+  const layout = planSite(pickQuality({ override: 'low' })), camera = new PerspectiveCamera();
+  assert.ok(alarmDistance(6.5) > alarmDistance(3.2));
+  for (const horn of [false, true]) {
+    const world = openWorld(), animals = buildAnimals(world, layout.trees, pickQuality({ override: 'low' }));
+    assert.ok(animals.flocks.length >= 5 && animals.squirrels.length === 4 && animals.dogSpot);
+    const flock = animals.flocks[0], { x, z } = flock.centre, visitor = { x: x + 14, z };
+    camera.position.set(x, 2, z);
+    const approach = (speed, stop) => { while (visitor.x > x + stop) { visitor.x -= speed / 60; animals.update(1 / 60, camera, visitor); } };
+    approach(3, 7);
+    assert.ok(flock.birds.every((b) => !b.from), 'a stroll at 7 m does not bother them');
+    if (horn) { animals.honk(); assert.equal(animals.update(1 / 60, camera, visitor), 1); } else approach(6.5, 1);
+    assert.ok(flock.birds.every((b) => b.from), 'the whole flock leaves');
+    let top = 0;
+    for (let i = 0; i < 60 * 9; i++) { animals.update(1 / 60, camera, null); top = Math.max(top, ...flock.birds.map((b) => b.y)); }
+    assert.ok(top > 3, `flew ${top} m up`);
+    for (const bird of flock.birds) {
+      assert.equal(bird.from, null);
+      assert.ok(bird.y < 0.1 && canStand(bird.x, bird.z, 0, world), 'landed on open ground');
+      assert.ok(Math.hypot(bird.x - x, bird.z - z) > 6, 'landed somewhere else');
+    }
+  }
+});
+
+test('squirrels climb when someone comes near and return once it is quiet', () => {
+  const q = pickQuality({ override: 'low' }), animals = buildAnimals(openWorld(), planSite(q).trees, q), camera = new PerspectiveCamera();
+  const squirrel = animals.squirrels[0], visitor = { x: squirrel.feed.x + 9, z: squirrel.feed.z };
+  camera.position.set(squirrel.feed.x, 2, squirrel.feed.z);
+  for (let i = 0; i < 120; i++) { visitor.x -= 3 / 60; animals.update(1 / 60, camera, visitor); }
+  assert.notEqual(squirrel.state, 'feed');
+  for (let i = 0; i < 60; i++) animals.update(1 / 60, camera, visitor);
+  assert.equal(squirrel.state, 'hide');
+  for (let i = 0; i < 60 * 12; i++) animals.update(1 / 60, camera, null);
+  assert.equal(squirrel.state, 'feed');
+});
+
+test('standing at the exact centre of a curved wall keeps a real position', () => {
+  const p = { x: 5, z: -3 };
+  assert.equal(pushOutOfArc(p, 0.35, { x: 5, z: -3, rIn: 17.2, rOut: 17.7, mid: 0.1, half: 0.8 }), false);
+  assert.deepEqual(p, { x: 5, z: -3 });
+});
+
+test('background sound follows the place', () => {
+  const fountain = blockToWorld(SEC_FOUNTAIN.u, SEC_FOUNTAIN.v);
+  assert.equal(ambienceAt(fountain.x, fountain.z).water, 1);
+  assert.equal(ambienceAt(450, -222).water, 0);
+  assert.ok(ambienceAt(450, -222).birds > ambienceAt(SPAWN.lobby.x, SPAWN.lobby.z, true).birds);
+});
+
+test('the campus map round-trips positions, finds open ground and keeps labels apart', () => {
+  for (const p of [SPAWN.secGate, SPAWN.ring, SPAWN.treeCanteen]) {
+    const m = worldToMap(p.x, p.z), back = mapToWorld(m.x, m.y);
+    assert.ok(m.x > 0 && m.x < 1 && m.y > 0 && m.y < 1);
+    assert.ok(Math.hypot(back.x - p.x, back.z - p.z) < 1e-9);
+  }
+  const world = { ...openWorld(), circles: [{ x: 440, z: -222, r: 5 }] };
+  const spot = nearestStand(440, -222, (x, z) => canStand(x, z, 0, world));
+  assert.ok(Math.abs(Math.hypot(spot.x - 440, spot.z + 222) - 6) < 0.01, 'a tap on a building lands beside it');
+  assert.equal(nearestStand(0, 0, () => false), null);
+  for (const [width, px] of [[900, 15], [320, 10]]) {
+    const labels = placeLabels(MAP_PLACES, width, width * 0.756, px, (text) => text.length * px * 0.55);
+    assert.ok(labels.length >= MAP_PLACES.length - 1, `${labels.length} labels at ${width}px`);
+    labels.forEach((a, i) => labels.slice(i + 1).forEach((b) => assert.ok(Math.abs(a.x - b.x) >= a.half + b.half || Math.abs(a.y - b.y) >= px, `${a.name} covers ${b.name}`)));
+  }
+});
+
+test('the guided tour visits every stop, carries on where it should and finishes', () => {
+  TOUR_STOPS.forEach((stop, i) => {
+    if (stop.cut) return;
+    const last = TOUR_STOPS[i - 1].path.at(-1);
+    assert.ok(Math.hypot(stop.path[0].x - last.x, stop.path[0].z - last.z) < 1e-6, `${stop.title} jumps without a fade`);
+  });
+  for (const still of [false, true]) {
+    const run = createTourRun(TOUR_STOPS, { still }), seen = new Set();
+    let seconds = 0, result = '', before = null;
+    while (result !== 'finished' && seconds < 300) {
+      seen.add(run.stop.title);
+      result = run.step(1 / 60);
+      const pose = run.pose();
+      assert.ok(Number.isFinite(pose.x + pose.z + pose.yaw));
+      if (before) assert.ok(Math.hypot(pose.x - before.x, pose.z - before.z) < 0.4, `jumped during ${run.stop.title}`);
+      before = pose;
+      if (result === 'arrived') { run.goTo(run.index + 1); before = null; }
+      seconds += 1 / 60;
+    }
+    assert.equal(result, 'finished');
+    assert.equal(seen.size, TOUR_STOPS.length);
+    assert.ok(seconds > 40 && seconds < 150, `took ${seconds} s`);
+  }
 });
 
 test('walker can sit on benches and rims, randomize lap/seat hands, turn toward tables, and stand cleanly', () => {
@@ -1772,4 +2227,56 @@ test('crossing road kerbs causes a light/strong micro-stumble, while jumping or 
   w.held.clear();
   assert.equal(jumpStumbled, false, 'Jump should clear kerb without stumbling');
   assert.ok(STUMBLE_DURATION > 0 && STRIDE_DURATION > 0);
+});
+
+const kerbWalker = (kerbs, at, towards, lift = 0) => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const w = new Walker(camera, null, { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs }, { stick: { classList: { remove() {} } } });
+  camera.position.set(at.x, 1.65 + lift, at.z);
+  w.enable();
+  w.yaw = Math.atan2(at.x - towards.x, at.z - towards.z);
+  w.held.add('f');
+  return w;
+};
+const countStumbles = (w, frames) => {
+  let count = 0;
+  for (let i = 0; i < frames; i++) {
+    const before = w.stumbleTimer;
+    w.update(1 / 60);
+    if (w.stumbleTimer > before) count++;
+  }
+  return count;
+};
+
+test('the roadside bench kerb trips a walker once in both directions, on the straight and round the bend', () => {
+  const kerbs = [];
+  buildBenchPath({ add() {}, environment: null }, [], kerbs);
+  const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
+  for (let s = 1.5; s < WALK.end - 1.5; s += s > WALK.run - 1 && s < WALK.exit + 1 ? 0.1 : 0.7) {
+    const road = spot(s, 3.6), path = spot(s, 0.9), where = `at ${s.toFixed(1)} m`;
+    assert.equal(countStumbles(kerbWalker(kerbs, road, path), 90), 1, `stepping up ${where}`);
+    assert.equal(countStumbles(kerbWalker(kerbs, path, road, WALK_LIFT), 90), 1, `stepping down ${where}`);
+    for (const move of ['stride', 'jump']) {
+      for (const [from, to, lift] of [[road, path, 0], [path, road, WALK_LIFT]]) {
+        const w = kerbWalker(kerbs, from, to, lift);
+        assert.equal(countStumbles(w, 14), 0);
+        assert.equal(w[move](), true);
+        assert.equal(countStumbles(w, 76), 0, `${move} should clear the kerb ${where}`);
+      }
+    }
+  }
+  // Strolling along the middle of the path stays clear of its kerb.
+  assert.equal(countStumbles(kerbWalker(kerbs, spot(5, 1.2), spot(12, 1.2), WALK_LIFT), 90), 0);
+});
+
+test('a bicycle rolls over a kerb without a stumble or a Stride', () => {
+  const kerb = { x: 0, z: -3, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
+  const w = kerbWalker([kerb], { x: 0, z: 0 }, { x: 0, z: -1 });
+  w.bicycle = fakeBicycle();
+  assert.equal(w.toggleRide(), true);
+  assert.equal(w.stride(), false);
+  assert.equal(countStumbles(w, 180), 0);
+  assert.equal(w.striding, null);
+  assert.ok(w.pos.z < -3.5, 'the ride should cross the kerb');
 });

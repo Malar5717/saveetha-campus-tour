@@ -73,6 +73,8 @@ export function pushOutOfArc(p, radius, a) {
   const dx = p.x - a.x;
   const dz = p.z - a.z;
   const d = Math.hypot(dx, dz);
+  // Dead centre has no direction to be pushed in, and the ring is too far to touch.
+  if (d < 1e-9 && a.rIn >= radius) return false;
   const rel = wrap(Math.atan2(dx, dz) - a.mid);
   const inAngle = Math.abs(rel) <= a.half;
   if (inAngle && d > a.rIn && d < a.rOut) {
@@ -218,10 +220,17 @@ export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / maxStep));
   let hit = false;
   let headHit = false;
+  const rotors = world.rotors;
   for (let i = 0; i < steps; i++) {
+    const fromX = p.x;
+    const fromZ = p.z;
     p.x += dx / steps;
     p.z += dz / steps;
+    // A turnstile turns when pushed, so it resolves first. The fixed colliders then
+    // settle the result and the turnstile checks it once more.
+    if (rotors) for (const rotor of rotors) rotor.push(p, fromX, fromZ);
     const impact = resolveImpact(p, radius, world, span);
+    if (rotors && impact.hit) for (const rotor of rotors) rotor.push(p, p.x, p.z);
     if (impact.hit) hit = true;
     if (impact.headHit) headHit = true;
   }
@@ -311,6 +320,11 @@ export function surfaceHeightAt(p, radius, world, maxHeight) {
     }
   }
   return top;
+}
+
+function rotorBlocked(rotors, p, radius) {
+  if (rotors) for (const rotor of rotors) if (rotor.blocks(p, radius)) return true;
+  return false;
 }
 
 // Returns the strongest overlapping soft foliage zone (shrub or flower bush)
@@ -431,6 +445,8 @@ export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, 
     const d = (maxDist * i) / steps;
     probe.x = origin.x + dirX * d;
     probe.z = origin.z + dirZ * d;
+    // A rotating wing can pass closer than the normal 45 cm camera minimum.
+    if (rotorBlocked(world.rotors, probe, radius)) return clear;
     if (resolveHit(probe, radius, world, span)) break;
     clear = d;
   }
