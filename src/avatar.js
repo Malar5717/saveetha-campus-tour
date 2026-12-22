@@ -323,6 +323,11 @@ export function createWalkerAvatar(initialGender = 'male') {
       ground,
       rolling,
       rollBlend,
+      strideProgress = 0,
+      strideBlend = 0,
+      stumbleFrac = 0,
+      stumbleStrength = 0,
+      stumbleSide = 1,
       sitBlend = 0,
       sitPose = 'lap',
       sitDrop = 0.5,
@@ -415,6 +420,48 @@ export function createWalkerAvatar(initialGender = 'male') {
       }
     }
 
+    let stumbleRoll = 0;
+    if (stumbleFrac > 0 && !flight && !rolling && sitBlend < 0.05) {
+      // Expressive toe-catch forward lurch, arm balance-flare and recovery step readable from behind.
+      const arc = Math.sin(stumbleFrac * Math.PI) * stumbleStrength;
+      stumbleRoll = Math.sin(stumbleFrac * Math.PI * 3) * 0.24 * stumbleStrength * stumbleSide;
+      hipY -= arc * 0.16;
+      hipX += arc * 0.09 * stumbleSide;
+      torsoTilt -= arc * 0.52;
+      torsoYaw += arc * 0.3 * stumbleSide;
+      lShPitch += arc * 0.85;
+      rShPitch += arc * 0.65;
+      lShRoll -= arc * 0.68;
+      rShRoll += arc * 0.68;
+      lElbow += arc * 0.45;
+      rElbow += arc * 0.45;
+      if (stumbleSide > 0) {
+        lThigh -= arc * 0.75;
+        lShin -= arc * 1.05;
+        rThigh += arc * 0.65;
+      } else {
+        rThigh -= arc * 0.75;
+        rShin -= arc * 1.05;
+        lThigh += arc * 0.65;
+      }
+    }
+
+    if (strideBlend > 0.01 && !flight && !rolling) {
+      // Athletic low step-over: lead leg reaches over the kerb, trail leg extends back.
+      const arc = Math.sin(strideProgress * Math.PI);
+      hipY = mix(hipY, 0.78 + arc * 0.04, strideBlend);
+      torsoTilt = mix(torsoTilt, -0.22 * arc, strideBlend);
+      torsoYaw = mix(torsoYaw, -0.16 * arc, strideBlend);
+      lThigh = mix(lThigh, 1.05 * arc, strideBlend);
+      lShin = mix(lShin, -0.38 * arc, strideBlend);
+      rThigh = mix(rThigh, -0.78 * arc, strideBlend);
+      rShin = mix(rShin, -0.52 * arc, strideBlend);
+      lShPitch = mix(lShPitch, -0.75 * arc, strideBlend);
+      rShPitch = mix(rShPitch, 1.15 * arc, strideBlend);
+      lElbow = mix(lElbow, 0.65 * arc + 0.15, strideBlend);
+      rElbow = mix(rElbow, 0.85 * arc + 0.15, strideBlend);
+    }
+
     if (rollBlend > 0.01) {
       // Subway Surfers 360-degree forward tucked parkour roll around hip-centered pivot.
       const p = rolling ? Math.max(0, Math.min(1, rolling.progress)) : 1;
@@ -494,7 +541,7 @@ export function createWalkerAvatar(initialGender = 'male') {
     pivot.rotation.set(bodyRoll, pose.torsoYaw * 0.35, 0);
     body.position.y = rollShiftY;
 
-    torso.rotation.set(pose.torsoTilt, pose.torsoYaw * 0.65, stunWobble * 0.45);
+    torso.rotation.set(pose.torsoTilt, pose.torsoYaw * 0.65, stunWobble * 0.45 + stumbleRoll);
     leftLeg.hip.rotation.x = pose.lThigh;
     leftLeg.knee.rotation.x = pose.lShin;
     rightLeg.hip.rotation.x = pose.rThigh;

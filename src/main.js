@@ -160,6 +160,7 @@ function boot() {
     obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
     arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
     polygons: [...(land.colliders.polygons || [])],
+    kerbs: [...(land.colliders.kerbs || [])],
     foliage: vegetation.foliage,
     bound: BOUND,
   };
@@ -208,6 +209,7 @@ function boot() {
   const sitLabel = $('sit-label');
   const turnSeatBtn = $('turn-seat');
   const turnSeatLabel = $('turn-seat-label');
+  const strideBtn = $('stride');
   const rollBtn = $('roll');
   const dizzyEl = $('dizzy-stars');
   const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
@@ -283,6 +285,12 @@ function boot() {
     walk.jump();
   });
   jumpBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.jump(); });
+  strideBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    walk.stride();
+  });
+  strideBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.stride(); });
   rollBtn.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -372,6 +380,7 @@ function boot() {
     perspective.hidden = m !== 'walk';
     walkToggles.hidden = m !== 'walk';
     jumpBtn.hidden = m !== 'walk';
+    strideBtn.hidden = m !== 'walk';
     rollBtn.hidden = m !== 'walk';
     orbit.enabled = m === 'aerial';
     block.interior.visible = m === 'walk' || m === 'flying';

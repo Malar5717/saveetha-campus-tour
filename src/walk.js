@@ -1,6 +1,6 @@
 import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight, onRoadsideWalk, WALK_LIFT } from './site.js';
 import * as THREE from 'three';
-import { moveAndDetect, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, seatAt, resolveHit } from './collision.js';
+import { moveAndDetect, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, kerbAt, seatAt, resolveHit } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 
 const KEYS = {
@@ -28,6 +28,10 @@ const KNEE_REACH = 0.4;
 const LEG_LIFT_TIME = 0.24;
 const SWIVEL_TIME = 0.5;
 export const ROLL_DURATION = 0.62;
+export const STRIDE_DURATION = 0.42;
+export const STRIDE_CLEARANCE = 0.28;
+export const STUMBLE_DURATION = 0.52;
+export const STUMBLE_COOLDOWN = 0.9;
 export const STUN_DURATION = 0.5;
 export const LEAF_HALO_DURATION = 0.85;
 export const HIT_PAUSE_DURATION = 0.14;
@@ -94,6 +98,13 @@ export class WalkControls {
     this.rolling = null;
     this.rollBlend = 0;
     this.queuedRoll = false;
+    this.striding = null;
+    this.strideBlend = 0;
+    this.stumbleTimer = 0;
+    this.stumbleStrength = 0;
+    this.stumbleSide = 1;
+    this.stumbleCooldown = 0;
+    this.onKerb = false;
     this.thirdPerson = false;
     this.camDist = THIRD_PERSON_DIST;
     this.camY = null;
@@ -146,6 +157,12 @@ export class WalkControls {
           e.preventDefault();
           if (!e.repeat) this.turnSeat();
         }
+        return;
+      }
+      if (e.code === 'KeyF') {
+        if (inField || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        if (!e.repeat) this.stride();
         return;
       }
       if (KEYS[e.code]) {
@@ -259,6 +276,12 @@ export class WalkControls {
     this.rolling = null;
     this.rollBlend = 0;
     this.queuedRoll = false;
+    this.striding = null;
+    this.strideBlend = 0;
+    this.stumbleTimer = 0;
+    this.stumbleStrength = 0;
+    this.stumbleCooldown = 0;
+    this.onKerb = false;
     this.camDist = THIRD_PERSON_DIST;
     this.camY = null;
     this.wobbleTimer = 0;
@@ -397,6 +420,8 @@ export class WalkControls {
     }
     this.rolling = null;
     this.queuedRoll = false;
+    this.striding = null;
+    this.stumbleTimer = 0;
     const style = this.random() < 0.5 ? 'tucked' : 'hurdle';
     this.flight = { height: this.ground, takeoffY: this.ground, speed: TAKEOFF, style, jumped: true };
     return true;
@@ -405,6 +430,7 @@ export class WalkControls {
   roll() {
     if (!this.enabled) return false;
     if (this.seated) this.stand();
+    this.striding = null;
     if (this.flight) {
       this.flight.speed = Math.min(this.flight.speed, FAST_FALL_SPEED);
       this.queuedRoll = true;
@@ -412,6 +438,14 @@ export class WalkControls {
     }
     if (this.rolling) return false;
     this.rolling = { remaining: ROLL_DURATION, duration: ROLL_DURATION, progress: 0 };
+    return true;
+  }
+
+  stride() {
+    if (!this.enabled || this.flight || this.rolling || this.striding) return false;
+    if (this.seated) this.stand();
+    this.stumbleTimer = 0;
+    this.striding = { remaining: STRIDE_DURATION, duration: STRIDE_DURATION, progress: 0 };
     return true;
   }
 
@@ -434,6 +468,12 @@ export class WalkControls {
     this.rolling = null;
     this.rollBlend = 0;
     this.queuedRoll = false;
+    this.striding = null;
+    this.strideBlend = 0;
+    this.stumbleTimer = 0;
+    this.stumbleStrength = 0;
+    this.stumbleCooldown = 0;
+    this.onKerb = false;
     this.camDist = THIRD_PERSON_DIST;
     this.camY = null;
     this.wobbleTimer = 0;
@@ -464,22 +504,28 @@ export class WalkControls {
     if (!this.enabled) return;
     let f = (this.held.has('f') ? 1 : 0) - (this.held.has('b') ? 1 : 0) - this.joy.y;
     let s = (this.held.has('r') ? 1 : 0) - (this.held.has('l') ? 1 : 0) + this.joy.x;
-    // A 360-degree parkour roll carries forward momentum even when triggered from a standstill.
-    if (this.rolling && Math.hypot(f, s) < 0.1) f = 0.85;
+    // A 360-degree parkour roll or long stride carries forward momentum even from a standstill.
+    if ((this.rolling || this.striding) && Math.hypot(f, s) < 0.1) f = 0.85;
     const mag = Math.hypot(f, s);
     if (mag > 1) {
       f /= mag;
       s /= mag;
     }
-    const speed = this.run || this.rolling || Math.hypot(this.joy.x, this.joy.y) > 0.95 ? 6.5 : 3.2;
+    const baseSpeed = this.run || this.rolling || Math.hypot(this.joy.x, this.joy.y) > 0.95 ? 6.5 : 3.2;
+    const strideBoost = this.striding ? 1.28 : 1;
+    const stumbleFracNow = this.stumbleTimer > 0 ? this.stumbleTimer / STUMBLE_DURATION : 0;
+    const stumbleDrag = stumbleFracNow > 0
+      ? (stumbleFracNow > 0.65 ? 1 - 0.55 * this.stumbleStrength : 1 - (stumbleFracNow / 0.65) * 0.25 * this.stumbleStrength)
+      : 1;
+    const speed = baseSpeed * strideBoost * stumbleDrag;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     const feetBefore = this.flight ? this.flight.height : this.ground;
-    // Airborne knee-tuck adds clearance relative to takeoff height so crossing a seat
-    // mid-jump never cancels clearance (hurdles up to ~1.0 m, including low dividers).
+    // Airborne knee-tuck or Long Stride lifts feet cleanly over low kerbs.
     const airLift = this.flight?.jumped && (feetBefore - this.flight.takeoffY) > 0.16 ? JUMP_TUCK_CLEARANCE : 0;
+    const strideClear = this.striding ? Math.sin(this.striding.progress * Math.PI) * STRIDE_CLEARANCE : 0;
     const headHeight = STANDING_HEIGHT + (ROLL_HEIGHT - STANDING_HEIGHT) * (this.rolling ? 1 : this.rollBlend);
-    const span = { minY: feetBefore + airLift, maxY: feetBefore + headHeight };
+    const span = { minY: feetBefore + Math.max(airLift, strideClear), maxY: feetBefore + headHeight };
 
     // Soft foliage resistance: pushing into a bush catches briefly, slows movement,
     // rustles branches and scatters leaves without hard-stopping or dizzying the walker.
@@ -560,18 +606,37 @@ export class WalkControls {
       this.bob += intended * 2.2;
       this.runPhase += intended * (speed > 4 ? 2.6 : 3.2);
       this.lastMoveSpeed = Math.min(1, Math.hypot(f, s) * bushDrag * (speed > 4 ? 1 : 0.6));
+      // Crossing a striped road/pavement kerb without jumping or striding triggers a brief micro-stumble.
+      const kerbHit = !this.flight && !this.striding && !this.rolling && !this.seated
+        ? kerbAt(this.pos, 0.22, this.world, span)
+        : null;
+      if (kerbHit && !this.onKerb && this.stumbleCooldown <= 0) {
+        this.stumbleTimer = STUMBLE_DURATION;
+        this.stumbleStrength = baseSpeed > 4 ? 1 : 0.72;
+        this.stumbleSide = -this.stumbleSide;
+        this.stumbleCooldown = STUMBLE_COOLDOWN;
+      }
+      this.onKerb = Boolean(kerbHit);
     } else {
       this.lastMoveSpeed = 0;
+      if (!this.flight && !this.striding) this.onKerb = Boolean(kerbAt(this.pos, 0.22, this.world, span));
     }
     if (dt > 0) {
       if (this.wobbleTimer > 0) this.wobbleTimer = Math.max(0, this.wobbleTimer - dt);
       if (this.starTimer > 0) this.starTimer = Math.max(0, this.starTimer - dt);
       if (this.hitPauseTimer > 0) this.hitPauseTimer = Math.max(0, this.hitPauseTimer - dt);
       if (this.stunCooldown > 0) this.stunCooldown = Math.max(0, this.stunCooldown - dt);
+      if (this.stumbleTimer > 0) this.stumbleTimer = Math.max(0, this.stumbleTimer - dt);
+      if (this.stumbleCooldown > 0) this.stumbleCooldown = Math.max(0, this.stumbleCooldown - dt);
       if (this.bushCatchTimer > 0) this.bushCatchTimer = Math.max(0, this.bushCatchTimer - dt);
       if (this.bushBurstCooldown > 0) this.bushBurstCooldown = Math.max(0, this.bushBurstCooldown - dt);
       if (this.leafHaloTimer > 0) this.leafHaloTimer = Math.max(0, this.leafHaloTimer - dt);
       if (this.bushRustle > 0) this.bushRustle = Math.max(0, this.bushRustle - dt * 2.2);
+      if (this.striding) {
+        this.striding.remaining = Math.max(0, this.striding.remaining - dt);
+        this.striding.progress = Math.min(1, 1 - this.striding.remaining / this.striding.duration);
+        if (this.striding.remaining <= 0) this.striding = null;
+      }
     }
     this.onFoliage?.({ type: 'rustle', x: this.pos.x, z: this.pos.z, intensity: this.bushRustle });
     const bobY = Math.sin(this.bob) * 0.035 * Math.min(1, Math.hypot(f, s));
@@ -632,6 +697,8 @@ export class WalkControls {
     }
     const targetRoll = this.rolling ? 1 : 0;
     this.rollBlend = dt > 0 ? this.rollBlend + (targetRoll - this.rollBlend) * (1 - Math.exp(-16 * dt)) : targetRoll;
+    const targetStride = this.striding ? 1 : 0;
+    this.strideBlend = dt > 0 ? this.strideBlend + (targetStride - this.strideBlend) * (1 - Math.exp(-16 * dt)) : targetStride;
     const targetSit = this.seated ? 1 : 0;
     const sitStep = dt > 0 ? 1 - Math.exp(-12 * dt) : 1;
     this.sitBlend += (targetSit - this.sitBlend) * sitStep;
@@ -670,14 +737,17 @@ export class WalkControls {
     const { trail } = this;
     const seenX = this.pos.x + trail.x;
     const seenZ = this.pos.z + trail.z;
-    const currentFeet = (this.flight?.height ?? rise) + trail.y;
+    const strideLift = this.striding ? Math.sin(this.striding.progress * Math.PI) * 0.16 : 0;
+    const currentFeet = (this.flight?.height ?? rise) + trail.y + strideLift;
+    const stumbleFrac = this.stumbleTimer > 0 ? this.stumbleTimer / STUMBLE_DURATION : 0;
+    const stumbleDip = stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI) * this.stumbleStrength : 0;
     if (this.thirdPerson) {
       const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + THIRD_PERSON_HEIGHT + 0.3 };
       const targetDist = cameraClearDistance(this.pos, sin, cos, THIRD_PERSON_DIST, 0.3, this.world, camSpan);
       // Pull in immediately before walls so the camera never clips, and ease smoothly back out when clear.
       const distRate = targetDist < this.camDist ? 24 : 8;
       this.camDist = dt > 0 ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-distRate * dt)) : targetDist;
-      const targetCamY = Math.max(rise + 0.55, currentFeet + THIRD_PERSON_HEIGHT - this.rollBlend * 0.42 - this.sitBlend * 0.48 - Math.sin(this.pitch) * this.camDist * 0.45);
+      const targetCamY = Math.max(rise + 0.55, currentFeet + THIRD_PERSON_HEIGHT - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * 0.08 - Math.sin(this.pitch) * this.camDist * 0.45);
       this.camY = this.camY === null || dt <= 0
         ? targetCamY
         : this.camY + (targetCamY - this.camY) * (1 - Math.exp(-12 * dt));
@@ -688,10 +758,11 @@ export class WalkControls {
       const baseEye = this.eye + (SEATED_EYE - this.eye) * this.sitBlend;
       const eyeH = baseEye + (ROLL_EYE - baseEye) * this.rollBlend;
       const wobbleFrac = this.wobbleTimer / STUN_DURATION;
-      const headRoll = wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 5) * 0.045 * wobbleFrac : 0;
+      const headRoll = (wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 5) * 0.045 * wobbleFrac : 0)
+        + (stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI * 2) * 0.032 * this.stumbleStrength * this.stumbleSide : 0);
       const sway = this.flight ? 0 : bobY * (1 - this.rollBlend) * (1 - this.sitBlend);
-      this.camera.position.set(seenX, eyeH + currentFeet + sway, seenZ);
-      this.camera.rotation.set(this.pitch, this.yaw, headRoll, 'YXZ');
+      this.camera.position.set(seenX, eyeH + currentFeet + sway - stumbleDip * 0.09, seenZ);
+      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - stumbleDip * 0.065, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
     }
 
     if (this.avatar) {
@@ -708,6 +779,11 @@ export class WalkControls {
           ground: rise,
           rolling: this.rolling,
           rollBlend: this.rollBlend,
+          strideProgress: this.striding ? this.striding.progress : 0,
+          strideBlend: this.strideBlend,
+          stumbleFrac,
+          stumbleStrength: this.stumbleStrength,
+          stumbleSide: this.stumbleSide,
           sitBlend: this.sitBlend,
           sitPose: this.sitPose,
           sitDrop: this.sitDrop,
