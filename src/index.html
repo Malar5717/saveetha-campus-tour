@@ -234,6 +234,63 @@
     #loader, #hint, #stick { transition: none; }
     #tour { transition-duration: 0s; }
   }
+  #sound { width: 40px; padding: 0; }
+  #sound .sound-off, #sound[aria-pressed="false"] .sound-on { display: none; }
+  #sound[aria-pressed="false"] .sound-off { display: inline; }
+  .tour #ride[aria-pressed="true"] { background: #ffffff2e; border-radius: 8px; }
+  #moves-menu {
+    position: absolute; right: var(--edge); bottom: calc(var(--bottom) + 56px); display: grid; gap: 2px;
+    padding: 6px; border: 1px solid #ffffff36; border-radius: 12px; background: #102022f2; text-shadow: none;
+  }
+  #moves-menu button { display: flex; justify-content: space-between; align-items: center; gap: 18px; min-width: 140px; padding: 0 12px; border-radius: 7px; }
+  /* Outside the fading controls, so the map and the bicycle keys stay up while moving. */
+  #map-near {
+    position: fixed; z-index: 2; top: calc(max(16px, env(safe-area-inset-top)) + 58px); right: max(18px, 2.2vw);
+    width: 128px; height: 128px; padding: 0; border: 2px solid #fffffff0; border-radius: 50%;
+    background: #cfdcbd; box-shadow: 0 3px 14px #0005; cursor: pointer; overflow: hidden;
+  }
+  #map-near[hidden] { display: none; }
+  #map-near canvas { display: block; width: 100%; height: 100%; }
+  #map-near:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+  #map-dialog { width: min(940px, 100% - 28px, (100vh - 160px) * 1.323 + 44px); max-width: none; max-height: calc(100% - 28px); padding: 20px 22px 22px; border: 0; border-radius: 16px; color: var(--ink); background: var(--paper); box-shadow: 0 22px 85px #04171255; font: 14px/1.45 var(--font); }
+  #map-dialog::backdrop { background: #071e1b80; }
+  #map-dialog h2 { margin: 0; font: 400 28px/1.1 Georgia, serif; letter-spacing: -.03em; }
+  #map-dialog p { margin: 6px 0 14px; color: #516660; }
+  #map-dialog .report-close { font-size: 22px; cursor: pointer; }
+  #map-dialog canvas { display: block; width: 100%; aspect-ratio: 885/669; border-radius: 10px; cursor: pointer; }
+  #ride-keys {
+    position: fixed; z-index: 2; left: max(18px, 2.2vw); top: calc(max(16px, env(safe-area-inset-top)) + 58px);
+    padding: 12px 14px; border: 1px solid #ffffff36; border-radius: 12px; background: #102022e0;
+    color: white; font: 13px/1 var(--font); pointer-events: none;
+  }
+  #ride-keys[hidden] { display: none; }
+  #ride-keys h2 { margin: 0 0 10px; font: 600 13px/1 var(--font); }
+  #ride-keys dl { display: grid; gap: 6px; margin: 0; }
+  #ride-keys dl div { display: flex; align-items: center; gap: 10px; }
+  #ride-keys dt { display: flex; gap: 3px; min-width: 76px; }
+  #ride-keys dd { margin: 0; }
+  @media (max-height: 520px) { #ride-keys h2 { display: none; } #ride-keys dl { grid-template-columns: auto auto; gap: 5px 14px; } #ride-keys dt { min-width: 0; } }
+  #tour-fade { position: fixed; inset: 0; z-index: 1; background: #0d211c; opacity: 0; pointer-events: none; transition: opacity .55s ease; }
+  #tour-fade.on { opacity: 1; transition: none; }
+  #tour-panel {
+    position: fixed; z-index: 4; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(620px, 100vw - 28px); padding: 16px 20px; border: 1px solid #ffffff36; border-radius: 14px;
+    background: #102022f2; color: white; box-shadow: 0 8px 32px #0003;
+  }
+  #tour-panel[hidden] { display: none; }
+  #tour-panel small { font-size: 12px; opacity: .75; }
+  #tour-panel h2 { margin: 2px 0 0; font: 400 24px/1.15 Georgia, serif; letter-spacing: -.02em; }
+  #tour-panel p { margin: 6px 0 0; min-height: 2.9em; font-size: 15px; line-height: 1.45; color: #e4e9e2; }
+  .tour-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .tour-buttons button { min-height: 42px; padding: 0 16px; border: 1px solid #ffffff52; border-radius: 8px; background: transparent; color: inherit; font: 500 14px var(--font); cursor: pointer; }
+  .tour-buttons button:hover { background: #ffffff20; }
+  .tour-buttons button:disabled { opacity: .4; cursor: default; }
+  .tour-buttons button:focus-visible { outline: 2px solid var(--sun); outline-offset: 1px; }
+  .tour-buttons [data-tour="end"] { margin-left: auto; background: var(--paper); color: var(--ink); }
+  body:not([data-mode="aerial"]) #tour-start { display: none; }
+  @media (max-width: 640px) { #map-near { width: 92px; height: 92px; } #map-dialog { padding: 16px; } #tour-panel { padding: 14px 16px; } .tour-buttons button { padding: 0 12px; } }
+  @media (max-width: 380px) { #map-near { width: 76px; height: 76px; } .tag { bottom: calc(var(--bottom) + 84px); } }
+  @media (max-height: 430px) { #map-near { width: 84px; height: 84px; } #tour-panel p { min-height: 0; } }
   #dizzy-stars{position:fixed;z-index:3;top:0;left:50%;width:min(760px,96vw);height:100px;transform:translateX(-50%);pointer-events:none;background:radial-gradient(ellipse 76% 74% at 50% 0%,rgba(253,224,71,.24),transparent 75%)}
   #dizzy-stars[hidden]{display:none}
   #dizzy-stars svg{position:absolute;left:50%;top:30px;width:34px;height:34px;margin:-17px 0 0 -17px;filter:drop-shadow(0 0 8px rgba(253,224,71,.85)) drop-shadow(0 2px 4px rgba(0,0,0,.4));will-change:transform,opacity}
@@ -359,6 +416,7 @@
       <button id="next" aria-label="Next place"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
     </header>
     <div class="navigation">
+      <button id="sound" type="button" aria-pressed="true" aria-label="Mute campus sounds"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="sound-on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="sound-off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
       <button id="explore" popovertarget="explorer">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>
         <span>Explore<span class="long"> grounds</span></span> <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg>
@@ -381,6 +439,14 @@
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5a2 2 0 1 0-4 0 2 2 0 1 0 4 0M4 12l3-4 5 1 3 4h5M12 9l-3 6 6 2 1 5M9 15l-3 5H2"/></svg>
         <kbd>Shift</kbd><span>Run</span>
       </span>
+      <button id="ride" class="action" aria-pressed="false" aria-keyshortcuts="KeyB" title="Bicycle (B)" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 16.5a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 0 1 7.4 0zm13 0a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 0 1 7.4 0zM5.5 16.5 9 9h6.5l3 7.5M9 9l3.2 7.5L15.5 9M7.5 9H10m4.5-3h2"/></svg>
+        <kbd>B</kbd><span>Ride</span>
+      </button>
+      <button id="moves" class="action" aria-expanded="false" aria-controls="moves-menu" title="Wave, dance or namaste (Z, X, N)" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7.5a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6zM12 8v7m0-6L6 5m6 4 6-4m-6 10-3.5 6m3.5-6 3.5 6"/></svg>
+        <span class="keys"><kbd>Z</kbd><kbd>X</kbd><kbd>N</kbd></span><span>Moves</span>
+      </button>
       <button id="turn-seat" class="action" aria-keyshortcuts="KeyT" title="Turn around (T)" hidden>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
         <kbd>T</kbd><span id="turn-seat-label">Turn</span>
@@ -398,6 +464,11 @@
         <kbd>Ctrl</kbd><span>Spin</span>
       </button>
     </div>
+    <div id="moves-menu" role="group" aria-label="Avatar moves" hidden>
+      <button type="button" data-move="wave" aria-keyshortcuts="KeyZ">Wave<kbd>Z</kbd></button>
+      <button type="button" data-move="dance" aria-keyshortcuts="KeyX">Dance<kbd>X</kbd></button>
+      <button type="button" data-move="namaste" aria-keyshortcuts="KeyN">Namaste<kbd>N</kbd></button>
+    </div>
     <div class="tools-row">
       <div class="tools">
         <button id="pan" aria-label="Pan aerial view" aria-pressed="false" title="Pan with one finger or left drag. Right drag always pans."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg></button>
@@ -414,6 +485,38 @@
     </div>
     <p id="hint" role="status" aria-live="polite"></p>
   </div>
+  <button id="map-near" type="button" aria-label="Open the campus map" aria-keyshortcuts="KeyM" title="Campus map (M)" hidden><canvas width="120" height="120"></canvas></button>
+  <dialog id="map-dialog" aria-labelledby="map-heading">
+    <div class="report-heading">
+      <h2 id="map-heading">Campus map</h2>
+      <form method="dialog"><button class="report-close" aria-label="Close map">&times;</button></form>
+    </div>
+    <p>Tap a spot to go there. Building positions are approximate.</p>
+    <canvas aria-label="Map of the campus with your position"></canvas>
+  </dialog>
+  <div id="tour-fade" aria-hidden="true"></div>
+  <section id="tour-panel" aria-label="Guided tour" hidden>
+    <div aria-live="polite"><small data-tour="count"></small><h2 data-tour="title"></h2><p data-tour="text"></p></div>
+    <div class="tour-buttons">
+      <button type="button" data-tour="back">Back</button>
+      <button type="button" data-tour="pause">Pause</button>
+      <button type="button" data-tour="next">Next</button>
+      <button type="button" data-tour="end">Walk from here</button>
+    </div>
+  </section>
+  <section id="ride-keys" aria-label="Bicycle keys" hidden>
+    <h2>Bicycle keys</h2>
+    <dl>
+      <div><dt><kbd>W</kbd></dt><dd>Pedal</dd></div>
+      <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Steer</dd></div>
+      <div><dt><kbd>S</kbd></dt><dd>Brake</dd></div>
+      <div><dt><kbd>Shift</kbd></dt><dd>Go faster</dd></div>
+      <div><dt><kbd>H</kbd><kbd>Space</kbd></dt><dd>Horn</dd></div>
+      <div><dt><kbd>V</kbd></dt><dd>Change view</dd></div>
+      <div><dt><kbd>M</kbd></dt><dd>Map</dd></div>
+      <div><dt><kbd>B</kbd></dt><dd>Get off</dd></div>
+    </dl>
+  </section>
   <div id="explorer" popover aria-label="Explore grounds">
     <nav class="views" aria-label="Choose a landmark">
       <button type="button" data-view="both" aria-pressed="false" title="Overview of both (1)">Campus<kbd>1</kbd></button>
@@ -453,6 +556,7 @@
       </optgroup>
       <option value="court">University courtyard</option>
     </select>
+    <button class="report" id="tour-start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Guided tour</button>
     <button class="report" id="report-open" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7m5-1 4 4-10 10-5 1 1-5zM15 5l4 4"/></svg>Help us improve this place</button>
     <div id="walk-toggles" role="group" aria-label="Character" hidden>
       Character
