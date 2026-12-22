@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
-import { buildTreeCanteen, treeSeats } from './tree-canteen.js';
+import { buildTreeCanteen, treeSeats, ringSeats, SEAT_RING, PLANTER } from './tree-canteen.js';
+import { buildCanteenWorks } from './canteen-works.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rng } from './rng.js';
 import { diningFloor, membraneMap, pavingDetail, enamel, tileRoof, tableFinish, steelFinish } from './dining-materials.js';
@@ -28,14 +29,14 @@ function shadeSupport(g, frame) {
 
 // The layouts interpret photographic evidence within approximate search footprints.
 export function buildFoodCourts(scene, tex) {
-  const circles=[], boxes=[], obbs=[], trees=[];
+  const circles=[], boxes=[], obbs=[], trees=[], turnstiles=[];
   const materials={
     paving:0xc7c2b5, white:0xe7e6dd, fabric:0xf0eee5, steel:0x696e6d,
     dark:0x343632, wood:0x826b53, wall:0xd5c8b0, roof:0x99735e,
     glass:0x36443f, maroon:0x8d4d45, green:0x477b4a, blue:0x527b8e,
     red:0xb86651, yellow:0xb7a654, shutter:0x65615a, counter:0xb6aaa0, awning:0x765546,
     orange:0xb83821, window:0x63716e, lamp:0xffedd2,
-    frame:0xdedcd3
+    frame:0xdedcd3, block:0x8f8b82
   };
   const mats=Object.fromEntries(Object.entries(materials).map(([k,color])=>[k,new THREE.MeshStandardMaterial({color,roughness:.85,side:THREE.DoubleSide})]));
   mats.paving.map=tex.paving.map;
@@ -52,13 +53,14 @@ export function buildFoodCourts(scene, tex) {
     const box=(key,w,h,d,x,y,z,rx=0)=>add(key,transform(new THREE.BoxGeometry(w,h,d).rotateX(rx).translate(x,y,z)));
     const cyl=(key,r,h,x,y,z)=>add(key,transform(new THREE.CylinderGeometry(r,r,h,10).translate(x,y,z)));
     const obstacle=(x,z,w,d,extra)=>obbs.push({...world(x,z),hu:w/2,hv:d/2,ux:f.ux,uz:f.uz,...extra});
+    const faceDir=(lx,lz)=>({faceX:lx*f.ux-lz*f.uz,faceZ:lx*f.uz+lz*f.ux});
     const post=(x,z,h=3.5)=>{cyl('steel',.085,h,x,h/2,z);circles.push({...world(x,z),r:.12});};
     const table=(x,z,len=3.3)=>{
       box('wood',len,.09,.78,x,.79,z);
       for(const dx of [-len*.37,len*.37]) for(const dz of [-.28,.28]) box('steel',.06,.75,.06,x+dx,.39,z+dz);
       for(const dz of [-.85,.85]) {box('wood',len,.08,.35,x,.47,z+dz);for(const dx of [-len*.37,len*.37]) box('steel',.06,.45,.06,x+dx,.23,z+dz);}
       obstacle(x,z,len,.78,{maxY:.84,surface:true});
-      for(const dz of [-.85,.85]) obstacle(x,z+dz,len,.35,{maxY:.51,surface:true});
+      for(const dz of [-.85,.85]) obstacle(x,z+dz,len,.35,{maxY:.51,surface:true,seat:{...faceDir(0,Math.sign(dz)),canTurn:true}});
     };
     const stall=(x,z,w=5,d=3.2)=>{
       box('wall',w,2.8,.15,x,1.4,z+d/2); box('wall',.15,2.8,d,x-w/2,1.4,z); box('wall',.15,2.8,d,x+w/2,1.4,z);
@@ -109,8 +111,12 @@ export function buildFoodCourts(scene, tex) {
         const p=world(x,z);
         trees.push({...p,s:.85+.12*Math.sin(x+z)});
         // Outer bench ring (0.575 m) and inner raised bed (0.81 m) are walkable around the solid tree trunk.
-        circles.push({...p,r:2.08,maxY:.575,surface:true});
-        circles.push({...p,r:1.53,maxY:.81,surface:true});
+        circles.push({...p,r:SEAT_RING.outer,maxY:.575,surface:true});
+        circles.push({...p,r:PLANTER.r,maxY:PLANTER.top,surface:true});
+        for(const s of ringSeats) {
+          const n=faceDir(s.nx,s.nz);
+          obbs.push({...world(x+s.x,z+s.z),hu:s.hu,hv:s.hv,ux:-n.faceZ,uz:n.faceX,maxY:.575,surface:true,seat:{canTurn:true}});
+        }
         circles.push({...p,r:.38});
       }
       obstacle(0,-17.1,22,3.6);
@@ -122,7 +128,7 @@ export function buildFoodCourts(scene, tex) {
           for(const dz of [-.95,.95]) box('steel',.08,height,.08,10.65+side*.72,height/2,z+dz);
         }
         obstacle(10.65,z,.72,2.5,{maxY:.85,surface:true});
-        for(const side of [-1,1]) obstacle(10.65+side*.72,z,.32,2.5,{maxY:.52,surface:true});
+        for(const side of [-1,1]) obstacle(10.65+side*.72,z,.32,2.5,{maxY:.52,surface:true,seat:{...faceDir(side,0),canTurn:true}});
       }
       box('paving',12,.06,3,0,.023,20.5);
       // Blue sheet awning along the white wing in the food-court drone shot.
@@ -278,7 +284,7 @@ export function buildFoodCourts(scene, tex) {
           }
         }
         obstacle(x,z,2.9,.76,{maxY:.84,surface:true});
-        for(const side of [-1,1]) obstacle(x,z+side*.78,2.9,.34,{maxY:.53,surface:true});
+        for(const side of [-1,1]) obstacle(x,z+side*.78,2.9,.34,{maxY:.53,surface:true,seat:{...faceDir(0,side),canTurn:true}});
       }
       // A continuous row of service bays, beneath one low brown pitched awning.
       box('wall',30,3,.18,0,1.5,10.5);
@@ -555,19 +561,9 @@ export function buildFoodCourts(scene, tex) {
           cyl('yellow',.04,.066,p.x,p.y,p.z);
         }
       }
-      const gateX = -17.6;
-      for (let i=0; i<=16; i++) box('dark',.036,1.86,.04,gateX+.52+i*.12,1,7.5);
-      for (let i=0; i<10; i++) {
-        const x=gateX-2.5+i*.3;
-        tube('dark',[x,.16,7.5],[x+.3,1.85,7.5],.012);
-        tube('dark',[x,1.85,7.5],[x+.3,.16,7.5],.012);
-      }
-      box('dark',5,.04,.04,gateX,1,7.5);
-      for (const y of [.16,1.85]) box('dark',5,.065,.06,gateX,y,7.5);
-      for (const x of [gateX-2.5,gateX,gateX+2.5]) box('dark',.1,1.95,.1,x,1,7.5);
-      obstacle(gateX,7.5,5,.1);
-      // Paved approach west from the canteen gate.
-      box('paving',23,.07,6,-29,.035,6);
+      // Construction yard west of Cassandra, from the 15 Dec 2026 clips (#54).
+      // Every size and position below is an estimate from handheld video.
+      turnstiles.push(...buildCanteenWorks({add,box,tube,obstacle,transform,circles,world,scene,mats,angle}));
       // Temporary hoarding, no assumed shops on the two construction plots.
       for(let i=0;i<12;i++)box('green',.11,2.15,.98,-34,1.1,12+i);
       obstacle(-34,17.5,.15,12);
@@ -592,7 +588,7 @@ export function buildFoodCourts(scene, tex) {
         cyl('wood',.7,.1,x,.8,z);cyl('steel',.07,.75,x,.4,z);
         for(const dx of [-1.25,1.25]) {cyl(x===0?'blue':x<0?'red':'yellow',.47,.68,x+dx,.34,z);cyl('dark',.48,.06,x+dx,.7,z);}
         circles.push({...world(x,z),r:.7,maxY:.85,surface:true});
-        for(const dx of [-1.25,1.25]) circles.push({...world(x+dx,z),r:.48,maxY:.73,surface:true});
+        for(const dx of [-1.25,1.25]) circles.push({...world(x+dx,z),r:.48,maxY:.73,surface:true,seat:{...faceDir(Math.sign(dx),0),canTurn:true}});
       }
       stall(0,6,6,2);
     } else {
@@ -610,5 +606,5 @@ export function buildFoodCourts(scene, tex) {
     }
     const mesh=new THREE.Mesh(merged,mats[key]);mesh.castShadow=key!=='paving' && key!=='dining';mesh.receiveShadow=true;scene.add(mesh);
   }
-  return {circles,boxes,obbs,trees};
+  return {circles,boxes,obbs,trees,turnstiles};
 }

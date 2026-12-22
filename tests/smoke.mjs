@@ -64,6 +64,10 @@ try {
   }
 
   const ring = run('mode=walk&focus=ring&q=low&autowalk=20&jumpTest', '800,600');
+  check(ring['controls-ok'] === 'true', 'FP and TP switch cameras and W hides the walking controls');
+  check(ring.restored === 'true', 'Controls stay hidden through brief pauses and return promptly after movement');
+  check(ring['camera-key'] === 'true', 'The displayed V shortcut switches between FP and TP');
+  check(ring['mouse-ok'] === 'true', 'Mouse look survives button release without pointer lock and Escape restores the cursor');
   check(ring['jump-ok']==='true','Space and touch jump and land in walk mode');
   const [rx, rz] = (ring.walked || 'NaN,NaN').split(',').map(Number);
   const stop = RING.rWall + 0.1 + 0.35;
@@ -82,6 +86,8 @@ try {
   check(Number(flow['canteen-error'])<.1,'Gate to entrance, bench path and canteen aisles, deviation '+flow['canteen-error']+' m');
   check(Number(flow['tour-error'])<.05,'Every guided tour stop is walkable, deviation '+flow['tour-error']+' m');
   const inside = run('intro=0&q=low&flow=1&focus=block&to=orangeCourt', '390,844');
+  check([flow, inside].every(result => result['aerial-clear'] === 'true'),
+    'Walking controls stay out of both aerial layouts');
   check([flow, inside].every(result => result['orbit-ok'] === 'true'),
     'Tapped aerial arrows stay clear of labels, turn both ways, preserve zoom and hide on foot');
   check(inside.flow?.startsWith('aerial,walk:orangeCourt,walk,') && inside.flow.endsWith('aerial:both'),

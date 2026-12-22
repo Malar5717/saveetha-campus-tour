@@ -45,6 +45,19 @@ function makeLeafGeometry(len = 0.11, wid = 0.055) {
   return new THREE.ShapeGeometry(shape, 5);
 }
 
+// Limb lengths the seated pose solves against, matching the meshes below.
+const THIGH = 0.4;
+const SHIN_TO_SOLE = 0.4325;
+const UPPER_ARM = 0.27;
+const FOREARM = 0.26;
+const SHOULDER = 0.48;
+const SIT_HIP = 0.095;
+// Thigh angle that carries the soles over the seat while turning round on it.
+const LIFTED_SLOPE = -1.12;
+
+// Arms resting beside the hips.
+const SEAT_ARM = { shoulder: -0.16, elbow: 0.18, spread: 0.26 };
+
 // Builds a lightweight procedural stylized low-poly student avatar (Option 1)
 // using shared Three.js primitives with articulated 2-segment arms and legs,
 // male/female styling, and a 3D halo of spinning dizzy stars on obstacle hits.
@@ -317,6 +330,11 @@ export function createWalkerAvatar(initialGender = 'male') {
       ground,
       rolling,
       rollBlend,
+      sitBlend = 0,
+      sitPose = 'lap',
+      sitDrop = 0.5,
+      legLift = 0,
+      sitTime = 0,
       wobbleTimer = 0,
       starTimer = 0,
       stunDuration,
@@ -331,7 +349,8 @@ export function createWalkerAvatar(initialGender = 'male') {
 
     const step = dt > 0 ? Math.min(dt, 0.05) : 0;
     const damp = (rate) => (step > 0 ? 1 - Math.exp(-rate * step) : 1);
-    const kLimb = damp(18);
+    // Sitting already eases in and out, so the joints follow it without a second lag.
+    const kLimb = mix(damp(18), 1, sitBlend);
     const kMove = damp(12);
 
     // Trigger a soft landing cushion squash right as the avatar touches down.
@@ -426,6 +445,42 @@ export function createWalkerAvatar(initialGender = 'male') {
       rShRoll = mix(rShRoll, 0.22, rollBlend);
       lElbow = mix(lElbow, 1.1 + dive * 0.3, rollBlend);
       rElbow = mix(rElbow, 1.1 + dive * 0.3, rollBlend);
+    }
+
+    if (sitBlend > 0.01) {
+      const breath = Math.sin(sitTime * 2.1);
+      // Slope the thighs so the soles meet the floor, or let the feet hang from a high seat.
+      const slope = Math.asin(THREE.MathUtils.clamp((SIT_HIP + sitDrop - SHIN_TO_SOLE) / THIGH, -0.55, 0.48));
+      const thigh = Math.PI / 2 - mix(slope, LIFTED_SLOPE, legLift);
+      hipX = mix(hipX, 0, sitBlend);
+      // Rest hips directly on top of the seat surface (group.position.y = seat.y).
+      hipY = mix(hipY, SIT_HIP + breath * 0.006, sitBlend);
+      torsoTilt = mix(torsoTilt, 0.05 + breath * 0.018 + legLift * 0.26, sitBlend);
+      torsoYaw = mix(torsoYaw, 0, sitBlend);
+      lThigh = mix(lThigh, thigh, sitBlend);
+      rThigh = mix(rThigh, thigh, sitBlend);
+      lShin = mix(lShin, -thigh, sitBlend);
+      rShin = mix(rShin, -thigh, sitBlend);
+      let { shoulder, elbow, spread } = SEAT_ARM;
+      if (sitPose === 'lap') {
+        // Bend both arms so the hands rest on top of the sloping thighs.
+        const ahead = 0.2;
+        const down = SHOULDER + ahead * Math.tan(slope) - 0.1 / Math.cos(slope);
+        const reach = Math.min(Math.hypot(ahead, down), UPPER_ARM + FOREARM - 0.005);
+        elbow = Math.PI - Math.acos((UPPER_ARM ** 2 + FOREARM ** 2 - reach ** 2) / (2 * UPPER_ARM * FOREARM));
+        shoulder = Math.atan2(ahead, down) - Math.acos((UPPER_ARM ** 2 + reach ** 2 - FOREARM ** 2) / (2 * UPPER_ARM * reach));
+        spread = -0.14;
+      }
+      // Hands go to the seat for balance while the legs are up.
+      shoulder = mix(shoulder, SEAT_ARM.shoulder, legLift);
+      elbow = mix(elbow, SEAT_ARM.elbow, legLift);
+      spread = mix(spread, SEAT_ARM.spread, legLift);
+      lShPitch = mix(lShPitch, shoulder, sitBlend);
+      rShPitch = mix(rShPitch, shoulder, sitBlend);
+      lShRoll = mix(lShRoll, -spread, sitBlend);
+      rShRoll = mix(rShRoll, spread, sitBlend);
+      lElbow = mix(lElbow, elbow, sitBlend);
+      rElbow = mix(rElbow, elbow, sitBlend);
     }
 
     // Smoothly damp every joint toward its target pose so run, jump, landing, and roll blend like Subway Surfers.
