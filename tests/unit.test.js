@@ -2228,3 +2228,55 @@ test('crossing road kerbs causes a light/strong micro-stumble, while jumping or 
   assert.equal(jumpStumbled, false, 'Jump should clear kerb without stumbling');
   assert.ok(STUMBLE_DURATION > 0 && STRIDE_DURATION > 0);
 });
+
+const kerbWalker = (kerbs, at, towards, lift = 0) => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const w = new Walker(camera, null, { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs }, { stick: { classList: { remove() {} } } });
+  camera.position.set(at.x, 1.65 + lift, at.z);
+  w.enable();
+  w.yaw = Math.atan2(at.x - towards.x, at.z - towards.z);
+  w.held.add('f');
+  return w;
+};
+const countStumbles = (w, frames) => {
+  let count = 0;
+  for (let i = 0; i < frames; i++) {
+    const before = w.stumbleTimer;
+    w.update(1 / 60);
+    if (w.stumbleTimer > before) count++;
+  }
+  return count;
+};
+
+test('the roadside bench kerb trips a walker once in both directions, on the straight and round the bend', () => {
+  const kerbs = [];
+  buildBenchPath({ add() {}, environment: null }, [], kerbs);
+  const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
+  for (let s = 1.5; s < WALK.end - 1.5; s += s > WALK.run - 1 && s < WALK.exit + 1 ? 0.1 : 0.7) {
+    const road = spot(s, 3.6), path = spot(s, 0.9), where = `at ${s.toFixed(1)} m`;
+    assert.equal(countStumbles(kerbWalker(kerbs, road, path), 90), 1, `stepping up ${where}`);
+    assert.equal(countStumbles(kerbWalker(kerbs, path, road, WALK_LIFT), 90), 1, `stepping down ${where}`);
+    for (const move of ['stride', 'jump']) {
+      for (const [from, to, lift] of [[road, path, 0], [path, road, WALK_LIFT]]) {
+        const w = kerbWalker(kerbs, from, to, lift);
+        assert.equal(countStumbles(w, 14), 0);
+        assert.equal(w[move](), true);
+        assert.equal(countStumbles(w, 76), 0, `${move} should clear the kerb ${where}`);
+      }
+    }
+  }
+  // Strolling along the middle of the path stays clear of its kerb.
+  assert.equal(countStumbles(kerbWalker(kerbs, spot(5, 1.2), spot(12, 1.2), WALK_LIFT), 90), 0);
+});
+
+test('a bicycle rolls over a kerb without a stumble or a Stride', () => {
+  const kerb = { x: 0, z: -3, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
+  const w = kerbWalker([kerb], { x: 0, z: 0 }, { x: 0, z: -1 });
+  w.bicycle = fakeBicycle();
+  assert.equal(w.toggleRide(), true);
+  assert.equal(w.stride(), false);
+  assert.equal(countStumbles(w, 180), 0);
+  assert.equal(w.striding, null);
+  assert.ok(w.pos.z < -3.5, 'the ride should cross the kerb');
+});

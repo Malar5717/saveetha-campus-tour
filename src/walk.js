@@ -710,10 +710,10 @@ export class WalkControls {
       this.runPhase += intended * (speed > 4 ? 2.6 : 3.2);
       this.lastMoveSpeed = Math.min(1, Math.hypot(f, s) * bushDrag * (speed > 4 ? 1 : 0.6));
       // Crossing a striped road/pavement kerb without jumping or striding triggers a brief micro-stumble.
-      const kerbHit = !this.ride && !this.flight && !this.striding && !this.rolling && !this.seated
-        ? kerbAt(this.pos, 0.22, this.world, span)
-        : null;
-      if (kerbHit && !this.onKerb && this.stumbleCooldown <= 0) {
+      // Kerbs passed in the air, mid-stride or on the bicycle still count as touched, so landing on one is not a new trip.
+      const onFoot = !this.ride && !this.flight && !this.striding && !this.rolling && !this.seated;
+      const kerbHit = kerbAt(this.pos, 0.22, this.world, onFoot ? span : null);
+      if (onFoot && kerbHit && !this.onKerb && this.stumbleCooldown <= 0) {
         this.stumbleTimer = STUMBLE_DURATION;
         this.stumbleStrength = baseSpeed > 4 ? 1 : 0.72;
         this.stumbleSide = -this.stumbleSide;

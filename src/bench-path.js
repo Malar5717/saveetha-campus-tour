@@ -498,8 +498,16 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
   kerb.castShadow = kerb.receiveShadow = true;
   scene.add(kerb);
   const [kIn, kOut] = bands.kerb;
-  for (let s = 1; s < WALK.end; s += 2) {
-    kerbs.push({ ...walkObb(s, (kIn + kOut) / 2, 1.05, (kOut - kIn) / 2), maxY: 0.24 });
+  const kMid = (kIn + kOut) / 2;
+  // The zones reach just above the path so stepping down counts too. The kerb is
+  // longer than the centre line on the bend, so its zones are shorter and stretched to meet.
+  for (const [from, to, step, stretch] of [
+    [0, WALK.run, 2, 1], [WALK.run, WALK.exit, .7, (WALK.turnR + kMid) / WALK.turnR], [WALK.exit, WALK.end, 2, 1],
+  ]) {
+    const count = Math.ceil((to - from) / step), half = (to - from) / count / 2;
+    for (let i = 0; i < count; i++) {
+      kerbs.push({ ...walkObb(from + half * (2 * i + 1), kMid, half * stretch + .05, (kOut - kIn) / 2), maxY: WALK_LIFT + .02 });
+    }
   }
 
   // Fade from the foot of each face onto the road and the higher soil strip.
