@@ -401,7 +401,7 @@ function contactStrip(w0, w1, y, fadeOut) {
 
 // The benches and drain grates sit on the ledge of the roadside walk. Everything
 // follows the centre line in site.js, so the row bends round the drive with it.
-export function buildBenchPath(scene, obbs) {
+export function buildBenchPath(scene, obbs, kerbs = []) {
   const groups = new Map();
   const material = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .88, ...extra });
   // These layers lie within centimetres of the paving, which is itself depth
@@ -497,6 +497,10 @@ export function buildBenchPath(scene, obbs) {
   kerb.name = 'roadside-kerb';
   kerb.castShadow = kerb.receiveShadow = true;
   scene.add(kerb);
+  const [kIn, kOut] = bands.kerb;
+  for (let s = 1; s < WALK.end; s += 2) {
+    kerbs.push({ ...walkObb(s, (kIn + kOut) / 2, 1.05, (kOut - kIn) / 2), maxY: 0.24 });
+  }
 
   // Fade from the foot of each face onto the road and the higher soil strip.
   const road = bands.kerb[1], soilEdge = bands.ledge[0];

@@ -139,7 +139,7 @@ function aoDecal(scene, q) {
   scene.add(m);
 }
 
-function roadMeshes(scene, tex) {
+function roadMeshes(scene, tex, kerbZones) {
   const roadMat = overlay(new THREE.MeshStandardMaterial({ map: tex.road, roughness: 0.92 }), 3);
   const geos = [];
   const drives = [];
@@ -243,6 +243,7 @@ function roadMeshes(scene, tex) {
     qq.setFromAxisAngle(up, k.rot);
     km.setMatrixAt(i, m4.compose(new THREE.Vector3(k.x, 0.1, k.z), qq, one));
     km.setColorAt(i, col.set(k.c));
+    kerbZones.push({ x: k.x, z: k.z, hu: 0.49, hv: 0.12, ux: Math.cos(k.rot), uz: -Math.sin(k.rot), maxY: 0.2 });
   });
   km.receiveShadow = true;
   km.computeBoundingSphere();
@@ -470,16 +471,17 @@ export function buildLandscape(scene, tex, q) {
   scene.add(ground);
 
   pavedMeshes(scene, tex);
-  const kerbCount = roadMeshes(scene, tex);
+  const kerbZones = [];
+  const kerbCount = roadMeshes(scene, tex, kerbZones);
   const carBoxes = parking(scene, tex);
   const obbs = buildContext(scene, tex);
   const polygons = [];
   addPond(scene,tex,obbs,polygons);
   entranceLights(scene,obbs);
-  campusDetails(scene,obbs,tex);
-  buildBenchPath(scene,obbs);
+  campusDetails(scene,obbs,tex,kerbZones);
+  buildBenchPath(scene,obbs,kerbZones);
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 
-  return { colliders: { boxes: carBoxes, obbs, polygons }, kerbCount, furniture };
+  return { colliders: { boxes: carBoxes, obbs, polygons, kerbs: kerbZones }, kerbCount, furniture };
 }

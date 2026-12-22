@@ -32,7 +32,7 @@ function dividerWall(tex) {
 }
 
 // Shared batches keep the park furniture and bus rows at a few draw calls.
-export function campusDetails(scene, obbs, tex) {
+export function campusDetails(scene, obbs, tex, kerbs = []) {
   const blocks=[],round=[];
   const piece=(x,y,z,w,h,d,color,angle=0,tilt=0)=>{
     const matrix=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt,angle,0,'YXZ'));
@@ -110,9 +110,13 @@ export function campusDetails(scene, obbs, tex) {
     for(const y of [.65,2.05,2.3]) gatePart(0,side*8.5,y,.07,.07,7.45,'#202525');
   }
   scene.add(mesh(mergeGeometries(lamps),new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc',emissiveIntensity:1.4}),{name:'gate-lamps',cast:false}));
-  for(const side of [-1,1]) for(let s=-roadLength+5;s<11.5;s+=1) {
-    const len=Math.min(1,11.5-s);
-    gatePart(s+len/2,side*4.08,.12,len,.22,.2,Math.floor(s+roadLength)%2?'#d9a634':'#292923');
+  for(const side of [-1,1]) {
+    for(let s=-roadLength+5;s<11.5;s+=1) {
+      const len=Math.min(1,11.5-s);
+      gatePart(s+len/2,side*4.08,.12,len,.22,.2,Math.floor(s+roadLength)%2?'#d9a634':'#292923');
+    }
+    const startS = -roadLength + 5;
+    kerbs.push({ ...at((startS + 11.5) / 2, side * 4.08), hu: (11.5 - startS) / 2, hv: 0.1, ux: dx, uz: dz, maxY: 0.23 });
   }
   for(let i=0;i<20;i++) {
     const v=(i-9.5)*.38, color=i%2?'#d5aa36':'#292928';
