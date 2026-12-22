@@ -255,48 +255,54 @@ function shed({ box, add, transform, obstacle }) {
 
 // Tube scaffold on the college's south-west corner, with brick and steel on the sand.
 // Tube counts, heap sizes and beam lengths are estimates from handheld video.
-function works({ box, tube, add, transform, circles, world }) {
+export function buildYardWorks({ box, tube, add, transform, circles, world, obstacle }) {
   const { x0, x1, z, h, bay, lift } = SCAFFOLD;
   const random = rng(5401);
   const span = x1 - x0, mid = (x0 + x1) / 2;
+  // Continuous rails at waist height block the full bay up to the blockwork.
+  const front = z - 1.1, wallZ = z + .55, thickness = .2;
+  const back = wallZ + thickness / 2;
+  obstacle(mid, (front + back) / 2, span, back - front);
   // Outer and inner standards, ledgers every lift and wooden boards on the outer row.
-  for (const off of [0, -1.1]) {
-    for (let x = x0; x <= x1 + .01; x += bay) tube('scaffold', [x, 0, z + off], [x, h + 1.2 + random() * 1.4, z + off], .024);
-    for (let y = lift / 2; y <= h; y += lift / 2) tube('scaffold', [x0, y, z + off], [x1 + .2 + random() * .6, y, z + off], .024);
+  for (const row of [z, front]) {
+    for (let x = x0; x <= x1 + .01; x += bay) tube('scaffold', [x, 0, row], [x, h + 1.2 + random() * 1.4, row], .024);
+    for (let y = lift / 2; y <= h; y += lift / 2) tube('scaffold', [x0, y, row], [x1 + .2 + random() * .6, y, row], .024);
   }
   for (let y = lift; y <= h; y += lift) {
     box('wood', span, .04, .9, mid, y + .05, z - .55);
     // Transoms tie the two rows together at every standard.
-    for (let x = x0; x <= x1 + .01; x += bay) tube('scaffold', [x, y, z - 1.1], [x, y, z], .02);
+    for (let x = x0; x <= x1 + .01; x += bay) tube('scaffold', [x, y, front], [x, y, z], .02);
   }
   // Long diagonals on the face, alternating direction every two lifts, as in the frames.
   const run = bay * 2;
   for (let y = 0; y < h - lift; y += lift) {
     const flip = (y / lift) % 2;
     for (let x = x0; x + run <= x1 + .01; x += run) {
-      tube('scaffold', [flip ? x + run : x, y, z - 1.1], [flip ? x : x + run, y + lift, z - 1.1], .02);
+      tube('scaffold', [flip ? x + run : x, y, front], [flip ? x : x + run, y + lift, front], .02);
     }
   }
   // Side-on braces across the depth of the corner, and a few leaning bamboo-style props.
   for (let y = 0; y < h - lift; y += lift * 3) {
-    tube('scaffold', [x1, y, z - 1.1], [x1, y + lift * 3, z], .02);
-    tube('scaffold', [x0, y + lift * 3, z - 1.1], [x0, y, z], .02);
+    tube('scaffold', [x1, y, front], [x1, y + lift * 3, z], .02);
+    tube('scaffold', [x0, y + lift * 3, front], [x0, y, z], .02);
   }
   for (let i = 0; i < 5; i++) {
     const x = x0 + .6 + i * 2.1 + random() * .5;
-    tube('wood', [x, 0, z - 2.4], [x + .2, 5 + random() * 4, z - 1.1], .045);
+    const foot = z - 2.4, radius = .045;
+    tube('wood', [x, 0, foot], [x + .2, 5 + random() * 4, front], radius);
+    circles.push({ ...world(x, foot), r: radius });
   }
   // Loose tube ends and uneven standards sticking out at the top.
   for (let i = 0; i < 6; i++) {
     const y = h - random() * 6, x = x0 + random() * span;
-    tube('scaffold', [x, y, z - 1.1], [x + (random() - .5) * .5, y + .3, z - 1.1 - .8 - random() * 1.2], .02);
+    tube('scaffold', [x, y, front], [x + (random() - .5) * .5, y + .3, front - .8 - random() * 1.2], .02);
   }
   // Transom ends stand about a metre past the outer face on every other lift.
   for (let y = lift * 2; y <= h; y += lift * 2) {
-    for (let x = x0; x <= x1 + .01; x += bay) tube('scaffold', [x, y, z - 1.1], [x, y, z - 2.1], .02);
+    for (let x = x0; x <= x1 + .01; x += bay) tube('scaffold', [x, y, front], [x, y, z - 2.1], .02);
   }
   // The bare blockwork of the new section behind the tubes, with rebar and a safety net.
-  box('blockwork', span, h - 1, .2, mid, (h - 1) / 2, z + .55);
+  box('blockwork', span, h - 1, thickness, mid, (h - 1) / 2, wallZ);
   for (let x = x0 + .2; x < x1; x += .45 + random() * .4) {
     tube('scaffold', [x, h - 1, z + .5], [x, h - .1 + random() * .9, z + .5], .008);
   }
@@ -431,7 +437,7 @@ export function buildCanteenWorks(ctx) {
   gate(ctx);
   const turnstiles = TURNSTILES.map((cx) => turnstile(cx, ctx));
   shed(ctx);
-  works(ctx);
+  buildYardWorks(ctx);
   ctx.scene.add(sand(ctx));
   return turnstiles;
 }

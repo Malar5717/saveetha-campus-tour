@@ -1,4 +1,4 @@
-import { TURNSTILES, GATE as canteenGate } from '../src/canteen-works.js';
+import { TURNSTILES, GATE as canteenGate, buildYardWorks } from '../src/canteen-works.js';
 import { createRotor, createTurnstile, stepRotor, settleRotor, rotorBlocks, ROTOR, STEP } from '../src/turnstile.js';
 import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
@@ -1285,6 +1285,51 @@ test('turnstile wings, hub and side bars never let the walker through', () => {
         if (Math.hypot(p.x, p.z) < 1.2) assert.ok(Math.hypot(p.x - t * dx, p.z - t * dz) >= lim - 1e-6, 'wing is solid');
       }
     }
+  }
+});
+
+test('the scaffold stops walkers but leaves the Tree Canteen path open both ways', () => {
+  const world = { boxes: [], obbs: [], circles: [] };
+  buildYardWorks({
+    box() {}, tube() {}, add() {}, transform: g => g, world: (x, z) => ({ x, z }),
+    circles: world.circles,
+    obstacle(x, z, w, d) {
+      world.obbs.push({ x, z, hu: w / 2, hv: d / 2, ux: 1, uz: 0 });
+    },
+  });
+  const p = { x: -18, z: 25 };
+  move(p, 0, 5, .35, world);
+  assert.ok(p.z < 27.2, 'stopped before the first rail');
+  const path = { x: -21, z: 25 };
+  move(path, 0, 5, .35, world);
+  assert.equal(path.z, 30);
+  move(path, 0, -5, .35, world);
+  assert.equal(path.z, 25);
+});
+
+test('third-person camera stays outside moving bars throughout a crossing', () => {
+  class Walker extends WalkControls { bind() {} }
+  const angle = Math.PI / 6;
+  for (const x of TURNSTILES) for (const dir of [1, -1]) {
+    const turn = createTurnstile(diningPoint(x, canteenGate.z), angle + Math.PI, { rotation: {} });
+    const world = { boxes: [], circles: [], obbs: [], rotors: [turn] };
+    const camera = new PerspectiveCamera();
+    const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } } });
+    const start = diningPoint(x - .26, canteenGate.z - dir * 1.6);
+    camera.position.set(start.x, 1.65, start.z);
+    w.enable();
+    w.yaw = (dir === 1 ? Math.PI : 0) - angle;
+    w.pitch = .55;
+    w.setThirdPerson(true);
+    w.update(0);
+    w.held.add('f');
+    for (let i = 0; i < 120; i++) {
+      w.update(1 / 60);
+      turn.update(1 / 60, w.pos);
+      assert.equal(turn.blocks(camera.position, .02), false, `camera hit at frame ${i}`);
+    }
+    assert.ok(Math.hypot(w.pos.x - start.x, w.pos.z - start.z) > 4);
+    assert.ok(w.camDist > 2, 'camera pulls back after the crossing');
   }
 });
 

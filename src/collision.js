@@ -427,7 +427,9 @@ export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, 
     const d = (maxDist * i) / steps;
     probe.x = origin.x + dirX * d;
     probe.z = origin.z + dirZ * d;
-    if (resolveHit(probe, radius, world, span) || rotorBlocked(world.rotors, probe, radius)) break;
+    // A rotating wing can pass closer than the normal 45 cm camera minimum.
+    if (rotorBlocked(world.rotors, probe, radius)) return clear;
+    if (resolveHit(probe, radius, world, span)) break;
     clear = d;
   }
   return Math.max(0.45, clear);
