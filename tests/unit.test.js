@@ -1,3 +1,5 @@
+import { TURNSTILES, GATE as canteenGate, buildYardWorks } from '../src/canteen-works.js';
+import { createRotor, createTurnstile, stepRotor, settleRotor, rotorBlocks, ROTOR, STEP } from '../src/turnstile.js';
 import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
@@ -15,7 +17,7 @@ import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_B
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, BENCH_YARD_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
-import { treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
+import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
@@ -1196,6 +1198,206 @@ test('walker can jump from ground onto a canteen seat, then from the seat onto t
   for (let i = 0; i < 45; i++) w.update(1 / 60);
   assert.equal(w.flight, null);
   assert.equal(w.ground, 0);
+});
+
+// Walks a body along local z at lane x for n frames at walking pace, like the keyboard.
+function turnstileWalk(rotor, lane, dir, frames, settle = true) {
+  const p = { x: lane, z: -dir * 1.6 };
+  for (let i = 0; i < frames; i++) {
+    const x = p.x, z = p.z;
+    p.z += dir * .053;
+    stepRotor(rotor, x, z, p);
+    if (settle) settleRotor(rotor, 1 / 60, p.x, p.z);
+  }
+  return p;
+}
+
+test('turnstile wings are solid until the walker turns the rotor', () => {
+  for (const dir of [1, -1]) for (const lane of [0, .3]) {
+    const rotor = createRotor();
+    rotor.locked = true;
+    const p = turnstileWalk(rotor, lane, dir, 200, false);
+    assert.ok(p.z * dir < 0, 'walker stays on the entry side of the hub');
+    assert.equal(rotor.theta, 0);
+  }
+});
+
+test('a full crossing turns the rotor 120 degrees in either direction', () => {
+  for (const dir of [1, -1]) {
+    const rotor = createRotor(), p = turnstileWalk(rotor, .3, dir, 200);
+    assert.ok(p.z * dir > 1, 'walker leaves on the far side');
+    assert.ok(Math.abs(Math.abs(rotor.theta) - STEP) < 1e-6);
+    assert.equal(rotor.rest, rotor.theta);
+  }
+});
+
+test('the ratchet stops a reversal after half a step', () => {
+  const rotor = createRotor(), p = { x: .3, z: -1.6 };
+  let peak = 0;
+  for (let i = 0; i < 80; i++) {
+    const x = p.x, z = p.z;
+    p.z += .053;
+    stepRotor(rotor, x, z, p);
+    peak = Math.max(peak, Math.abs(rotor.theta));
+    if (peak > STEP * .6) break;
+  }
+  assert.ok(peak > STEP / 2 && peak < STEP);
+  const held = rotor.theta;
+  for (let i = 0; i < 40; i++) {
+    const x = p.x, z = p.z;
+    p.z -= .053;
+    stepRotor(rotor, x, z, p);
+    assert.ok(Math.abs(rotor.theta) >= Math.abs(held) - 1e-9);
+  }
+});
+
+test('the detent returns an abandoned rotor to its rest angle', () => {
+  const rotor = createRotor(), p = { x: .3, z: -1.6 };
+  for (let i = 0; i < 28; i++) {
+    const x = p.x, z = p.z;
+    p.z += .053;
+    stepRotor(rotor, x, z, p);
+    settleRotor(rotor, 1 / 60, p.x, p.z);
+  }
+  assert.ok(rotor.theta > .1 && rotor.theta < STEP / 2);
+  for (let i = 0; i < 240; i++) settleRotor(rotor, 1 / 60, 5, 5);
+  assert.equal(rotor.theta, 0);
+});
+
+test('turnstile wings, hub and side bars never let the walker through', () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const lim = ROTOR.body + ROTOR.wingHalf;
+  for (let trial = 0; trial < 6; trial++) {
+    const rotor = createRotor(), p = { x: random() - .5, z: -1.4 };
+    let heading = random() * 6.28;
+    for (let i = 0; i < 1500; i++) {
+      if (i % 40 === 0) heading = random() * 6.28;
+      const x = p.x, z = p.z;
+      p.x += Math.cos(heading) * .053;
+      p.z += Math.sin(heading) * .053;
+      stepRotor(rotor, x, z, p);
+      settleRotor(rotor, 1 / 60, p.x, p.z);
+      assert.ok(Math.hypot(p.x, p.z) >= ROTOR.hub + ROTOR.body - 1e-6, 'hub is solid');
+      for (let k = 0; k < 3; k++) {
+        const phi = rotor.theta + k * STEP, dx = Math.cos(phi), dz = Math.sin(phi);
+        const t = Math.min(ROTOR.wingLength, Math.max(0, p.x * dx + p.z * dz));
+        if (Math.hypot(p.x, p.z) < 1.2) assert.ok(Math.hypot(p.x - t * dx, p.z - t * dz) >= lim - 1e-6, 'wing is solid');
+      }
+    }
+  }
+});
+
+test('the scaffold stops walkers but leaves the Tree Canteen path open both ways', () => {
+  const world = { boxes: [], obbs: [], circles: [] };
+  buildYardWorks({
+    box() {}, tube() {}, add() {}, transform: g => g, world: (x, z) => ({ x, z }),
+    circles: world.circles,
+    obstacle(x, z, w, d) {
+      world.obbs.push({ x, z, hu: w / 2, hv: d / 2, ux: 1, uz: 0 });
+    },
+  });
+  const p = { x: -18, z: 25 };
+  move(p, 0, 5, .35, world);
+  assert.ok(p.z < 27.2, 'stopped before the first rail');
+  const path = { x: -21, z: 25 };
+  move(path, 0, 5, .35, world);
+  assert.equal(path.z, 30);
+  move(path, 0, -5, .35, world);
+  assert.equal(path.z, 25);
+});
+
+test('third-person camera stays outside moving bars throughout a crossing', () => {
+  class Walker extends WalkControls { bind() {} }
+  const angle = Math.PI / 6;
+  for (const x of TURNSTILES) for (const dir of [1, -1]) {
+    const turn = createTurnstile(diningPoint(x, canteenGate.z), angle + Math.PI, { rotation: {} });
+    const world = { boxes: [], circles: [], obbs: [], rotors: [turn] };
+    const camera = new PerspectiveCamera();
+    const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } } });
+    const start = diningPoint(x - .26, canteenGate.z - dir * 1.6);
+    camera.position.set(start.x, 1.65, start.z);
+    w.enable();
+    w.yaw = (dir === 1 ? Math.PI : 0) - angle;
+    w.pitch = .55;
+    w.setThirdPerson(true);
+    w.update(0);
+    w.held.add('f');
+    for (let i = 0; i < 120; i++) {
+      w.update(1 / 60);
+      turn.update(1 / 60, w.pos);
+      assert.equal(turn.blocks(camera.position, .02), false, `camera hit at frame ${i}`);
+    }
+    assert.ok(Math.hypot(w.pos.x - start.x, w.pos.z - start.z) > 4);
+    assert.ok(w.camDist > 2, 'camera pulls back after the crossing');
+  }
+});
+
+test('a turnstile bound to the world follows the walker through its rotated frame', () => {
+  for (const [angle, quarter] of [[0, 0], [Math.PI / 6, 0], [Math.PI / 6, Math.PI]]) {
+    const view = { rotation: { y: 0 } }, centre = { x: 40, z: -12 };
+    const turn = createTurnstile(centre, angle + quarter, view);
+    const cos = Math.cos(angle + quarter), sin = Math.sin(angle + quarter);
+    const world = (lx, lz) => ({ x: centre.x + lx * cos - lz * sin, z: centre.z + lx * sin + lz * cos });
+    const p = world(.3, -1.6);
+    for (let i = 0; i < 200; i++) {
+      const fromX = p.x, fromZ = p.z;
+      p.x -= sin * .02;
+      p.z += cos * .02;
+      turn.push(p, fromX, fromZ);
+      turn.update(1 / 60, p);
+    }
+    assert.ok(Math.abs(Math.abs(turn.rotor.theta) - STEP) < 1e-6);
+    assert.ok(Math.abs(view.rotation.y + angle + quarter + turn.rotor.theta) < 1e-9);
+  }
+});
+
+// Walks the body at the given heading (radians from +z) for a number of frames.
+function turnstileHeading(rotor, p, heading, frames) {
+  for (let i = 0; i < frames; i++) {
+    const x = p.x, z = p.z;
+    p.x += Math.sin(heading) * .053;
+    p.z += Math.cos(heading) * .053;
+    stepRotor(rotor, x, z, p);
+    settleRotor(rotor, 1 / 60, p.x, p.z);
+  }
+}
+
+// A walker who stops pushing can always find a way out of the cage.
+function turnstileExit(rotor, p) {
+  for (let k = 0; k < 24; k++) {
+    const trial = { ...rotor }, at = { x: p.x, z: p.z };
+    turnstileHeading(trial, at, k * Math.PI / 12, 240);
+    if (Math.hypot(at.x, at.z) > 1.1) return true;
+  }
+  return false;
+}
+
+test('aiming at the closed half of a turnstile cannot trap the walker', () => {
+  for (const dir of [1, -1]) for (const [heading, lane] of [[14 * Math.PI / 180, 0], [-14 * Math.PI / 180, 0], [0, -.3], [0, .3]]) {
+    const rotor = createRotor(), h = dir === 1 ? heading : Math.PI - heading;
+    const p = { x: lane - Math.sin(h) * 1.6, z: -dir * 1.6 };
+    turnstileHeading(rotor, p, h, 240);
+    assert.ok(turnstileExit(rotor, p), `exit from ${dir} ${heading} ${lane}`);
+    assert.ok(p.x > ROTOR.comb || Math.abs(p.z) > ROTOR.combDepth, 'walker never enters the comb');
+  }
+});
+
+test('no heading or offset leaves a walker inside the turnstile with no exit', () => {
+  for (const dir of [1, -1]) for (let lane = -.7; lane <= .71; lane += .1) {
+    for (let deg = -40; deg <= 40; deg += 10) {
+      const rotor = createRotor(), heading = deg * Math.PI / 180, h = dir === 1 ? heading : Math.PI - heading;
+      const p = { x: lane, z: -dir * 1.6 };
+      turnstileHeading(rotor, p, h, 240);
+      assert.ok(turnstileExit(rotor, p), `trapped at lane ${lane} heading ${deg} dir ${dir}`);
+    }
+  }
+});
+
+test('the third-person camera probe sees wings, hub, side bars and comb', () => {
+  const rotor = createRotor();
+  for (const [x, z] of [[.3, 0], [0, 0], [.74, 0], [-.4, .3]]) assert.ok(rotorBlocks(rotor, x, z, .3), `blocked at ${x},${z}`);
+  assert.equal(rotorBlocks(rotor, 3, 3, .3), false);
 });
 
 test('hip-height jump lands on 0.73m drum stools and 0.85m tables, hurdles 0.95m dividers, and bonks ceilings', () => {

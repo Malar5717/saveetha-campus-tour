@@ -155,6 +155,7 @@ function boot() {
   }
 
   const world = {
+    rotors: food.turnstiles,
     circles: [...ring.colliders.circles, ...block.colliders.circles, ...ahs.circles, ...layout.trunks, ...food.circles, ...features.colliders.circles],
     boxes: [...land.colliders.boxes, ...food.boxes],
     obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
@@ -785,6 +786,7 @@ function boot() {
       if (view !== 'solai') keepTargetInside(orbit.target, camera.position, BOUND);
     }
     walk.update(dt);
+    if (mode === 'walk') for (const turn of food.turnstiles) turn.update(dt, walk.pos);
     updateTourControls();
     vegetation.leafBurst.update(dt);
     if (mode === 'walk' && walk.room !== lastRoom) {
