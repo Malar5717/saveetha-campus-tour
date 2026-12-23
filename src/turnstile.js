@@ -121,7 +121,7 @@ function pushWings(rotor, p) {
     if (d >= lim + .01) continue;
     rotor.touch = true;
     if (d >= lim) continue;
-    const flank = along > 0 && along < wingLength && Math.hypot(p.x, p.z) < wall;
+    const flank = along > 0 && along < wingLength + body && Math.hypot(p.x, p.z) < wall + body;
     if (flank) {
       // Yield sideways, away from the walker, as a free-spinning rotor does.
       const side = vz * dx - vx * dz >= 0 ? 1 : -1;
@@ -153,6 +153,22 @@ function settle(rotor, p) {
   return moved;
 }
 
+// Gently guides open-side approaches around the hub into the pocket arc so walking
+// straight through does not snag on the hub or fight the curved outer wall.
+function guidePocket(rotor, p, stepZ) {
+  if (rotor.locked || Math.abs(stepZ) < 1e-5) return;
+  if (p.x <= -0.06 || p.x >= ROTOR.wall + 0.15 || Math.abs(p.z) >= 1.15) return;
+  // Only funnel when heading into or through the cage (never pull back someone leaving).
+  const inCage = Math.hypot(p.x, p.z) < ROTOR.wall + 0.2;
+  if (!inCage && stepZ * p.z >= 0) return;
+  const hubArc = Math.max(0, 1 - (p.z / 0.55) ** 2);
+  const minX = 0.28 + 0.08 * hubArc;
+  const maxX = 0.42;
+  const k = Math.min(0.42, Math.abs(stepZ) * 2.2);
+  if (p.x < minX) p.x += (minX - p.x) * k;
+  else if (p.x > maxX) p.x += (maxX - p.x) * k;
+}
+
 // Moves a walker of the cage's body size from (fromX, fromZ) to p, both in the
 // turnstile frame. Wings, hub and side bars are solid. A walker inside the cage who
 // pushes a wing sideways turns the rotor. Returns true when p was pushed back.
@@ -166,6 +182,7 @@ export function stepRotor(rotor, fromX, fromZ, p) {
   for (let i = 0; i < n; i++) {
     p.x += dx;
     p.z += dz;
+    guidePocket(rotor, p, dz);
     settle(rotor, p);
   }
   return p.x !== tx || p.z !== tz;
@@ -232,15 +249,21 @@ export function createTurnstile(centre, angle, view) {
   show();
   return {
     rotor,
+    turned: false,
     push(p, fromX, fromZ) {
       local(p.x, p.z, at);
       local(fromX, fromZ, last);
       const before = rotor.theta, pushed = stepRotor(rotor, last.x, last.z, at);
+      this.turned = Math.abs(rotor.theta - before) > 1e-5;
       if (rotor.theta !== before) show();
       if (!pushed) return false;
       p.x = centre.x + at.x * cos - at.z * sin;
       p.z = centre.z + at.x * sin + at.z * cos;
       return true;
+    },
+    near(p) {
+      local(p.x, p.z, at);
+      return Math.hypot(at.x, at.z) < ROTOR.wall + 0.35;
     },
     blocks(p, radius) {
       local(p.x, p.z, at);
