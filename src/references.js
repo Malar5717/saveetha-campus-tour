@@ -245,7 +245,7 @@
       return u<-58.7 && y>3.9 && y<8.5?'upperGallery':'rearCourt';
     if(u>=-32 && u<=2 && v>11 && v<29 && y<25)return 'greyCourt';
     if(u>10 && u<25 && Math.abs(v)<17 && y<25)return 'orangeCourt';
-    if(v<-40 && v>-46 && u>-28 && u<39 && y<4)return 'canteenPath';
+    if(v<-47 && v>-60 && u>-20 && u<62 && y<4)return 'canteenPath';
     if(u>58 && u<73 && Math.abs(v)<9 && y<4.2)return 'entrance';
     if(u>40 && Math.hypot(u-44,v)<26)return 'block';
     if(u>=-71 && u<=41 && Math.abs(v)<41)return 'wing';

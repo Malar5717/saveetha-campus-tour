@@ -205,3 +205,39 @@ export function sheerNet() {
     c.fillRect(0, h - 3, w, 3);
   }, 237);
 }
+
+// Worn grey concrete with one joint across the walk per tile.
+export const SLAB_TILE = 2.8;
+export function walkSlab() {
+  return canvasMap(256, 256, (c, r, w, h) => {
+    speckle('#bdb7ab', ['#b0aa9e', '#c9c4b9', '#a59f94'], 2600, 1.6)(c, r, w, h);
+    blot(c, r, w, h, 26, ['#a8a297', '#cbc6bb'], 14, 60, .2);
+    c.fillStyle = 'rgba(80,74,66,.45)';
+    c.fillRect(0, 0, 2, h);
+  }, 419);
+}
+
+// Weathered white plaster of the factory wall: rust and damp run down from the
+// coping and rise from the foot (YumWrTOYGYM, 16:21). One tile spans 12 m.
+export const WALL_TILE = 12;
+export function stainedWall() {
+  return canvasMap(1024, 360, (c, r, w, h) => {
+    speckle('#d5d0c4', ['#c4beb0', '#e2ded4', '#b7b0a2'], 9000, 2)(c, r, w, h);
+    blot(c, r, w, h, 60, ['#b9b2a4', '#e6e2d8', '#a79f90'], 20, 110, .22);
+    for (let i = 0; i < 90; i++) {
+      const x = r() * w, length = h * (.15 + r() * .6), top = c.createLinearGradient(0, 0, 0, length);
+      top.addColorStop(0, i % 3 ? 'rgba(74,70,62,.4)' : 'rgba(150,92,48,.42)');
+      top.addColorStop(1, 'rgba(110,90,66,0)');
+      c.fillStyle = top;
+      c.fillRect(x, 0, 2 + r() * 12, length);
+    }
+    const foot = c.createLinearGradient(0, h * .72, 0, h);
+    foot.addColorStop(0, 'rgba(140,92,56,0)');
+    foot.addColorStop(1, 'rgba(120,74,44,.62)');
+    c.fillStyle = foot;
+    c.fillRect(0, h * .72, w, h * .28);
+    // Precast panel joints every 3 m.
+    c.fillStyle = 'rgba(70,64,56,.5)';
+    for (let x = 0; x < w; x += w / 4) c.fillRect(x, 0, 3, h);
+  }, 311);
+}

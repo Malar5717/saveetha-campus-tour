@@ -411,7 +411,8 @@ function parkCars(scene, parked, r, meshes, { y = 0, jitter = 0 }) {
 // The slim twin floodlights set into the entrance palm bed in reference 001.
 function entranceLights(scene, obbs) {
   const steel = [], lenses = [], bulbs = [];
-  for (const a of [-.86,-.32,.32,.86]) {
+  // The first one stands behind the bench row, clear of the walk.
+  for (const a of [-1,-.32,.32,.86]) {
     const p = blockToWorld(BLOCK.drum.u+32*Math.cos(a),32*Math.sin(a));
     const yaw = Math.PI/2 - BLOCK.a - a;
     steel.push(new THREE.CylinderGeometry(.052,.095,6.4,10).translate(p.x,3.2,p.z));

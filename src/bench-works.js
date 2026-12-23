@@ -1,26 +1,31 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, WALK, WALK_BANDS, WALK_LIFT, walkPoint, walkObb } from './site.js';
+import { BLOCK, FACTORY_WALL, WALK, WALK_BANDS, WALK_LIFT, blockToWorld, walkLift, walkPoint, walkObb } from './site.js';
 import { rng } from './rng.js';
-import { gritAndLeaves, redClay, ringPaint, GRIT_TILE, CLAY_TILE } from './roadside-textures.js';
+import { gritAndLeaves, redClay, ringPaint, stainedWall, GRIT_TILE, CLAY_TILE, WALL_TILE } from './roadside-textures.js';
 
-// Seat centres as arc length s along the walk (0 is the canteen end, WALK.run
-// is where the bend starts). The straight run keeps the earlier 8.5 m centres.
-// Close-set seats follow the banner around the corner. Spacing is estimated.
-export const BENCH_S = [2.5, 10, 18.5, 27.5, 36, 44.5, 56, 62, WALK.corner - 3, WALK.corner, WALK.corner + 3, WALK.exit + 2, WALK.exit + 5];
+// Seat centres as arc length s along the walk (0 is the canteen end). Overhead film
+// (X19zIr9OjwU, 7 to 13 s) shows about eight dark grates alternating with pale bench
+// pads round the garden, and only grates beside the white block and the yard. The
+// right turn stays empty (Rohith, #77). A close row runs from the 44 LPA board to the
+// orange wall (111523, 0 to 5 s). The spacing is estimated.
+const GARDEN_SEATS = Array.from({ length: 6 }, (_, i) => 71.5 + 4.2 * i);
+export const BENCH_S = [...GARDEN_SEATS, ...[2, 4.7, 7.4, 10.1, 12.7].map(s => WALK.exit + s)];
+export const GRATE_S = [22, 25, 28, 31, 50, 53, 56, 59, ...GARDEN_SEATS.map(s => s - 2.1)];
 
 // Concrete rings stand two high on the kerb-side paver strip, not at the seats
 // (December clips 111402 and 111433). About 1.12 m across and 0.94 m for
 // the pair, scaled against a 0.9 by 0.6 m grate. Estimates, not measured.
 export const CONCRETE_RING = { radius: .56, wall: .06, height: .47, w: 1.5 };
 export const RING_STACKS = [{ s: 13.2, paint: 'green' }, { s: 15, paint: 'maroon' }];
+// Walking line along the pavement, in metres outward. It slips inside the rings.
+export const benchLane = (s) => RING_STACKS.some(r => Math.abs(r.s - s) < 1.4) ? .3 : .82;
 // Square inspection boxes with a stepped lip, about 0.8 m square and 0.6 m
 // tall, at the canteen end of the paver strip (111402 13.0 to 15.9 s).
-// They sit against the kerb so a walker still passes the first seat.
+// They sit against the kerb so a walker still passes.
 export const INSPECTION_BOXES = { s: [1, 2.15], w: 1.62, side: .8, height: .6 };
-// The works sit in the open yard between the middle block and the orange wall. The
-// clips do not show where the yard ends. Trunks of the earlier row stand at the soil edge every 8 to 9 m, so heaps
-// sit between them. Grit and soil heaps stand 1.5 to 2 m tall (111433 0 to 5 s, 8.25 to 9.75 s).
+// The works sit in the open yard between the white block and the garden. Grit and
+// soil heaps stand 1.5 to 2 m tall (111433 0 to 5 s, 8.25 to 9.75 s).
 export const HEAPS = [
   { s: 43.2, w: -4.2, rx: 2.2, rz: 1.5, height: 1.7, kind: 'grit' },
   { s: 60.6, w: -4.6, rx: 2.2, rz: 2.2, height: 1.9, kind: 'soil' },
@@ -58,7 +63,7 @@ export function buildBenchWorks(scene, obbs) {
   // Place a geometry built around the origin at arc length s, w outward.
   function put(bucket, geometry, s, w, y = 0, { color = null, mottled = false, turn = 0 } = {}) {
     const p = walkPoint(s, w);
-    if (w >= WALK_BANDS.ledge[0] && w <= WALK_BANDS.kerb[1]) y += WALK_LIFT;
+    if (w >= WALK_BANDS.ledge[0] && w <= WALK_BANDS.kerb[1]) y += walkLift(s);
     geometry.rotateY(-(p.h + turn)).translate(p.u, y, p.v);
     if (color !== null) tint(geometry, color, mottled);
     buckets[bucket].push(geometry);
@@ -195,6 +200,23 @@ export function buildBenchWorks(scene, obbs) {
     put('clay', bund, s, w, .05);
   }
 
+  // Factory wall as one mapped strip with a coping. Length along the wall drives the map.
+  const { points, height: wallH } = FACTORY_WALL, faces = [];
+  let along = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [u0, v0] = points[i - 1], [u1, v1] = points[i];
+    const length = Math.hypot(u1 - u0, v1 - v0), turn = Math.atan2(v1 - v0, u1 - u0);
+    const face = new THREE.BoxGeometry(length, wallH, .24), uv = face.attributes.uv;
+    for (let j = 0; j < uv.count; j++) uv.setX(j, (along + uv.getX(j) * length) / WALL_TILE);
+    const set = (g, y) => g.rotateY(-turn).translate((u0 + u1) / 2, y, (v0 + v1) / 2);
+    faces.push(set(face, wallH / 2));
+    buckets.plain.push(tint(set(box(length + .1, .1, .36), wallH + .05), 0xa39c8e));
+    const c = blockToWorld((u0 + u1) / 2, (v0 + v1) / 2), a = BLOCK.a + turn;
+    obbs.push({ x: c.x, z: c.z, hu: length / 2, hv: .18, ux: Math.cos(a), uz: Math.sin(a) });
+    along += length;
+  }
+  buckets.wall = faces;
+
   const mesh = (bucket, material) => {
     if (!buckets[bucket].length) return;
     const m = new THREE.Mesh(mergeGeometries(buckets[bucket]), material);
@@ -209,4 +231,5 @@ export function buildBenchWorks(scene, obbs) {
   mesh('clay', standard({ map: redClay(), roughness: 1 }));
   mesh('green', standard({ map: paints.green, roughness: .8 }));
   mesh('maroon', standard({ map: paints.maroon, roughness: .8 }));
+  mesh('wall', standard({ map: stainedWall() }));
 }

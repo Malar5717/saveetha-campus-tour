@@ -185,25 +185,46 @@ export function blockObb(u0, u1, v0, v1) {
 }
 
 // The vehicle drive continues around the glass front.
-// The canteen side swings wider to clear the middle block, as the R04 drone photo shows.
-export const DRIVE = { u: 37, v: 0, R: 48, east: 9 };
+// The canteen side is a wider arc that meets the front at the avenue. It follows the
+// road edge on the February 2017 satellite capture to about 2 m.
+export const DRIVE = { u: 37, v: 0, R: 48, side: { u: 31.5, v: -9, R: 53.5 } };
 
-// Point beside the drive at radius r, measured from its front towards +v.
-export const drivePoint = (a, r) => blockToWorld(DRIVE.u + r * Math.cos(a), r * Math.sin(a) - (a < 0 ? DRIVE.east : 0));
+// Point beside the drive, measured from its front towards +v. r counts from the
+// centre of the +v arc, and the canteen side keeps the same distance to the road.
+export const drivePoint = (a, r) => {
+  const c = a < 0 ? DRIVE.side : DRIVE, d = r + c.R - DRIVE.R;
+  return blockToWorld(c.u + d * Math.cos(a), c.v + d * Math.sin(a));
+};
 
+// Centre line of the bench walk: straight past the white block and the open yard,
+// one wide arc round the garden, concentric with the drive, a right turn at the
+// garden's front corner, then a last straight up to the orange wall beside the porch.
+// Traced on the 2017 capture and checked against a construction-era drone view and
+// the December clips. Allow about 2 m.
+export const WALK = { u: DRIVE.side.u, v: DRIVE.side.v, r: 47.2, u0: -19.5, sweep: .95, turnR: 5.5, heading: 2.74, last: 14 };
+WALK.run = WALK.u - WALK.u0;
 // The right turn lies between the 36 LPA and 44 LPA boards (contributor, 20 December 2026).
-// Radius and distances are estimates. The straight passes the middle block, then an
-// open yard, and the last straight approaches the orange wall.
-export const WALK = { r: 49.6, u0: -19.5, turnR: 5.5, turnU: 45.5, endV: -25.8 };
-WALK.run = WALK.turnU - WALK.u0;
-WALK.turnV = WALK.turnR - WALK.r;
-WALK.corner = WALK.run + WALK.turnR * Math.PI / 4;
-WALK.exit = WALK.run + WALK.turnR * Math.PI / 2;
-WALK.end = WALK.exit + WALK.endV - WALK.turnV;
-// Arc length where the middle block ends and the open yard behind the seats begins.
+WALK.turn = WALK.run + WALK.r * WALK.sweep;
+WALK.exit = WALK.turn + WALK.turnR * (WALK.heading - WALK.sweep);
+WALK.end = WALK.exit + WALK.last;
+// Centre of the right turn.
+const turnU = WALK.u + (WALK.r - WALK.turnR) * Math.sin(WALK.sweep);
+const turnV = WALK.v - (WALK.r - WALK.turnR) * Math.cos(WALK.sweep);
+// Arc length where the white block ends and the open yard behind the walk begins.
 WALK.yard = 19.4 - WALK.u0;
-// Raised kerb beside the rings in 111433. Height above the ground is estimated.
+// Concrete forecourt between the last straight and the planted bed by the doors (111523,
+// 4.7 to 6 s). The bed edge is read off the porch columns, one bay from the orange wall.
+export const FORECOURT_EDGE = -14;
+// Paved drive between the yard and the garden, block coordinates. Width estimated.
+export const CROSS_DRIVE = { u0: 44.6, u1: 48.2, v0: -54, v1: -26.2 };
+// The kerb stands high beside the rings (111433) and nearly level with the road
+// round the garden (YumWrTOYGYM, 16:21). The ramp between them is assumed.
 export const WALK_LIFT = .32;
+export const WALK_RAMP = { from: 44, to: 48, low: .06 };
+export function walkLift(s) {
+  const { from, to, low } = WALK_RAMP, t = Math.min(1, Math.max(0, (s - from) / (to - from)));
+  return WALK_LIFT + (low - WALK_LIFT) * t;
+}
 
 // Lateral bands across the walk, in metres outward (towards the road) from the
 // seat centre line. The outer kerb follows the pavement.
@@ -214,24 +235,50 @@ export const WALK_BANDS = {
 // Block point and heading (radians from +u towards +v) at arc length s along
 // the centre line and w metres outward.
 export function walkPoint(s, w = 0) {
-  if (s <= WALK.run) return { u: WALK.u0 + s, v: DRIVE.v - WALK.r - w, h: 0 };
-  if (s >= WALK.exit) return { u: WALK.turnU + WALK.turnR + w, v: WALK.turnV + (s - WALK.exit), h: Math.PI / 2 };
-  const phi = (s - WALK.run) / WALK.turnR, r = WALK.turnR + w;
-  return { u: WALK.turnU + r * Math.sin(phi), v: WALK.turnV - r * Math.cos(phi), h: phi };
+  if (s <= WALK.run) return { u: WALK.u0 + s, v: WALK.v - WALK.r - w, h: 0 };
+  if (s <= WALK.turn) {
+    const h = (s - WALK.run) / WALK.r, r = WALK.r + w;
+    return { u: WALK.u + r * Math.sin(h), v: WALK.v - r * Math.cos(h), h };
+  }
+  const h = Math.min(WALK.heading, WALK.sweep + (s - WALK.turn) / WALK.turnR), r = WALK.turnR + w;
+  const past = Math.max(0, s - WALK.exit);
+  return { u: turnU + r * Math.sin(h) + past * Math.cos(h), v: turnV - r * Math.cos(h) + past * Math.sin(h), h };
 }
-
-// December bench-yard views show scattered trees behind the net. Positions are estimates.
-export const BENCH_YARD_TREES = [[40.6, -8], [50, -8.8], [41.5, -14], [55, -10.4], [51, -17.6], [61, -12.6]].map(([s, w], i) => {
-  const p = walkPoint(s, w);
-  return { ...blockToWorld(p.u, p.v), s: 1.05 + (i % 3) * .12, r: .45, rot: i * 2.4 };
-});
 
 export function walkLocal(u, v) {
-  if (u <= WALK.turnU) return { s: u - WALK.u0, w: -WALK.r - v };
-  const du = u - WALK.turnU, dv = v - WALK.turnV;
-  if (dv >= 0) return { s: WALK.exit + dv, w: du - WALK.turnR };
-  return { s: WALK.run + WALK.turnR * Math.atan2(du, -dv), w: Math.hypot(du, dv) - WALK.turnR };
+  const du = u - WALK.u, dv = v - WALK.v;
+  if (du <= 0) return { s: u - WALK.u0, w: -WALK.r - dv };
+  const round = Math.atan2(du, -dv);
+  if (round <= WALK.sweep) return { s: WALK.run + WALK.r * round, w: Math.hypot(du, dv) - WALK.r };
+  const tu = u - turnU, tv = v - turnV, h = WALK.heading;
+  const past = tu * Math.cos(h) + tv * Math.sin(h);
+  if (past > 0) return { s: WALK.exit + past, w: tu * Math.sin(h) - tv * Math.cos(h) - WALK.turnR };
+  return { s: WALK.turn + WALK.turnR * (Math.atan2(tu, -tv) - WALK.sweep), w: Math.hypot(tu, tv) - WALK.turnR };
 }
+
+const treesBeside = (list) => list.map(([s, w, scale], i) => {
+  const p = walkPoint(s, w);
+  return { ...blockToWorld(p.u, p.v), s: scale, r: .45, rot: i * 2.4 };
+});
+// Large spreading trees shade the seats and fill the garden in the 2025 walk and the
+// college's own drone film. One dark tree stands beside the white block. Estimates.
+export const GARDEN_TREES = treesBeside([
+  [73.6, -3.2, 1.5], [79.4, -3.2, 1.6], [85.4, -3.3, 1.45], [91.4, -3.2, 1.6],
+  [76.5, -10, 1.45], [83.5, -10.5, 1.6], [90, -10, 1.5], [82.5, -17, 1.2], [90, -17, 1.05],
+  [33, -4.4, 1.2],
+]);
+// Trees on the verge between the road and the factory wall. Spacing estimated.
+export const VERGE_TREES = treesBeside([[16, 12.8, 1.2], [23, 13, 1.35], [30, 12.7, 1.2], [37, 13, 1.4], [44, 12.8, 1.25], [51, 13, 1.3]]);
+// Tall stained wall of the factory across the road (YumWrTOYGYM, 16:21 and
+// 8UjUCtYwEAo, 9:52), block coordinates. It ends where the films stop showing it.
+// Its line and height are estimates.
+export const FACTORY_WALL = {
+  height: 4.2,
+  points: [
+    ...Array.from({ length: 13 }, (_, i) => walkPoint(WALK.run + WALK.r * .079 * (12 - i), 16.3)).map(({ u, v }) => [u, v]),
+    [4, -72.5], [-17, -75.6],
+  ],
+};
 
 // Collision box centred at arc length s and w metres outward, turned to the
 // walk heading. hu runs along the walk and hv across it.
@@ -244,6 +291,14 @@ export function walkObb(s, w, hu, hv) {
 export function onRoadsideWalk(u, v, pad = 0) {
   const { s, w } = walkLocal(u, v);
   return s > -pad && s < WALK.end + pad && w > WALK_BANDS.ledge[0] - pad && w < WALK_BANDS.kerb[1] + pad;
+}
+
+// Seeded trees stay out of the garden, where the trees are placed by hand, and off the wall.
+function besideBenchWalk(u, v) {
+  const { s, w } = walkLocal(u, v);
+  if (u > CROSS_DRIVE.u0 && s < WALK.end + 2 && w > -24 && w < WALK_BANDS.kerb[1]) return true;
+  const { points } = FACTORY_WALL;
+  return points.some(([a, b], i) => i && segDist(u, v, { x: points[i - 1][0], z: points[i - 1][1] }, { x: a, z: b }) < 1);
 }
 
 export function ringWingObb(th, ra, rb) {
@@ -311,7 +366,8 @@ export const ROADS = [
   { kind: 'arc', ...drive, R: DRIVE.R, mid: Math.PI/4-BLOCK.a, half: Math.PI/4, campus: true },
   { kind: 'line', a: blockToWorld(37,48), b: blockToWorld(37,62), campus: true },
   // Keep the back lane north of the tensile roof and its service apron.
-  ...[[37,-57,6,-57],[6,-57,-16,-70],[-16,-70,-87,-70],[-87,-70,-87,-54]].reverse()
+  // These lengths keep the number of roadside trees, so planting keeps its random sequence.
+  ...[[31.5,-62.5,6,-62.5],[6,-62.5,-17.9,-70],[-17.9,-70,-88,-70],[-88,-70,-88,-54]].reverse()
     .map(([u,v,x,z])=>({kind:'line',a:blockToWorld(u,v),b:blockToWorld(x,z),campus:true})),
   { kind: 'line', a: R5A, b: S0 },
   { kind: 'line', a: {x:-102,z:102}, b:{x:-102,z:265} },
@@ -332,8 +388,8 @@ export const ROADS = [
     .map(([ax,az,bx,bz])=>({kind:'line',a:{x:ax,z:az},b:{x:bx,z:bz},gate:true})),
   { kind:'line',a:{x:44,z:313},b:{x:44,z:330},gate:true },
   // The canteen side of the drive comes last, because planting picks roads by index.
-  { kind: 'line', a: blockToWorld(DRIVE.u+DRIVE.R,0), b: blockToWorld(DRIVE.u+DRIVE.R,-DRIVE.east), campus: true },
-  { kind: 'arc', ...blockToWorld(DRIVE.u,-DRIVE.east), R: DRIVE.R, mid: 3*Math.PI/4-BLOCK.a, half: Math.PI/4, campus: true },
+  { kind: 'line', a: blockToWorld(DRIVE.u+DRIVE.R,0), b: blockToWorld(DRIVE.u+DRIVE.R,DRIVE.side.v), campus: true },
+  { kind: 'arc', ...blockToWorld(DRIVE.side.u,DRIVE.side.v), R: DRIVE.side.R, mid: 3*Math.PI/4-BLOCK.a, half: Math.PI/4, campus: true },
 ];
 
 export const JUNCTIONS = [
@@ -441,8 +497,9 @@ export const PAVED = [
   SEC_COURT,
   {kind:'strip',a:AVENUE_START,b:avenuePoint(AVENUE_LENGTH+25),w:8,surface:'avenue'},
   {kind:'strip',a:avenuePoint(AVENUE_LENGTH+16,-68),b:avenuePoint(AVENUE_LENGTH+16,88),w:9},
-  {kind:'block',u0:-20,u1:44,v0:-52.1,v1:-47.9},
-  {kind:'block',u0:-26,u1:-19.5,v0:-54,v1:-47.9},
+  {kind:'block',u0:-20,u1:CROSS_DRIVE.u0,v0:-54,v1:-47.9},
+  {kind:'block',u0:-26,u1:-19.5,v0:-66,v1:-47.9},
+  {kind:'block',...CROSS_DRIVE},
   { kind: 'rect', x0: 126, x1: 161.5, z0: -94, z1: -74 },
   { kind: 'rect', x0: 137, x1: 141, z0: -74, z1: 98.5 },
   // Paved apron where the college road meets the west end of the bus lot.
@@ -635,7 +692,11 @@ export const SPAWN = {
   grounds: { x: 156, z: -84, look: { x: 129, y: 2.7, z: -84 } },
   court: { x: 0, z: -21, look: { x: 0, y: 7, z: 36 } },
   secGate: { ...avenuePoint(AVENUE_LENGTH+11,.8), look: { ...avenuePoint(AVENUE_LENGTH,-1.7), y:1.8 } },
-  canteenPath: { ...blockToWorld(28.5,-50.9), look:{...blockToWorld(-6.5,-48.6),y:1.9} },
+  canteenPath: (() => {
+    // Same viewpoint as the 2025 walk film: garden seats on the left, road on the right.
+    const from = walkPoint(94.6, 1.4), to = walkPoint(78, .8);
+    return { ...blockToWorld(from.u, from.v), look: { ...blockToWorld(to.u, to.v), y: 1.3 } };
+  })(),
   drive: { ...avenuePoint(65), look: { ...blockToWorld(44,0), y: 8 } },
   wing: { ...blockToWorld(26, 62), look: { ...blockToWorld(0, 46), y: 11 } },
   ring: { x: 0, z: 100, look: { x: 0, y: 19, z: 0 } },
@@ -676,15 +737,21 @@ export function onRoad(x, z, pad = 0, skip = null) {
   return false;
 }
 
-// Join the kerb to the existing back lane without changing any road centre line.
+// Where the concrete beside the walk stops, in metres outward: at the road, or at the
+// planted bed on the forecourt side of the last straight.
 export function roadsideRoadEdge(s) {
-  if (s > WALK.run) return 3.5; // Narrow apron beside the turn, away from the road.
-  let w = WALK_BANDS.kerb[1];
-  for (; w < 35; w += .1) {
+  const stops = (w) => {
     const p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
-    if (onRoad(c.x, c.z, -.15)) break;
+    return p.v > FORECOURT_EDGE || onRoad(c.x, c.z, -.35);
+  };
+  let w = WALK_BANDS.kerb[1], step = .5;
+  while (w < 35 && !stops(w)) w += step;
+  // Close in on the edge so the concrete ends in a clean line.
+  while (step > .002) {
+    step /= 2;
+    w += stops(w) ? -step : step;
   }
-  return w + .2;
+  return Math.max(w, WALK_BANDS.kerb[1]);
 }
 
 let roadsideEdges;
@@ -827,6 +894,7 @@ export function planSite(q) {
     if(segDist(x,z,AVENUE_START,GATE)<4.6) return false;
     if(local.u>-28 && local.u<29 && local.v>40 && local.v<61) return false;
     if (onRoadsideWalk(local.u, local.v, .2)) return false;
+    if (!extra.royal && besideBenchWalk(local.u, local.v)) extra = { ...extra, hidden: true };
     if (!force && unavailable(x, z, pad)) return false;
     if (!spaced(x, z, trunkR + gap)) return false;
     list.push({ x, z, ...extra });
@@ -996,7 +1064,7 @@ export function planSite(q) {
   for (const { x, z } of treeBeds) plant(trees, x, z, 0.4, { s: 1.15 }, { force: true });
   for(const u of [29.5,20.5,12.5,3.5,-5.5,-13.5]) {
     const p=blockToWorld(u,-48.93);
-    plant(trees,p.x,p.z,.32,{s:.85},{force:true});
+    plant(trees,p.x,p.z,.32,{s:.85,...(u>19.4&&{hidden:true})},{force:true}); // The yard beyond the block is open.
   }
   for(const [s,v] of [[-9,-8],[-9,8],[-4,10],[3,11],[0,-18],[-4,-15],[-12,17],[8,17]]) {
     const p=avenuePoint(AVENUE_LENGTH+s,v);
@@ -1124,11 +1192,11 @@ export function planSite(q) {
   // Keep seeded slots so clearing the entrance bend leaves other plants unchanged.
   for (const list of [shrubs, grass, flowers]) for (const p of list) {
     const { u, v } = worldToBlock(p.x, p.z);
-    if (onRoadsideWalk(u, v, .35) || onEntranceFeature(u, v, .75)) p.hidden = true;
+    if (onRoadsideWalk(u, v, .35) || onEntranceFeature(u, v, .75) || onRoad(p.x, p.z)) p.hidden = true;
   }
   // Use explicit rotations so the yard does not shift plants elsewhere.
-  courtPlants.trees.push(...BENCH_YARD_TREES);
-  courtPlants.trunks.push(...BENCH_YARD_TREES);
+  courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES);
+  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES);
   for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
     const p = walkPoint(s, w);
     courtPlants.shrubs.push({ ...blockToWorld(p.u, p.v), s: scale, rot: s });
