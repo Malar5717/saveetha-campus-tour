@@ -59,8 +59,30 @@ export function setupDaylight(renderer, scene) {
   return { sun, sunDir, sky, fill, haze };
 }
 
-// Capture the actual driveway, palms and shaded soffit once. The sky-only
-// environment cannot reflect nearby objects in the entrance windows.
+// Bake the reflection probe again for golden hour and night. Day keeps the one
+// from setupDaylight.
+export function bakeEnvironment(renderer, source, groundColor) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const { parent, visible } = source;
+  source.visible = true;
+  envScene.add(source);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(2500, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: groundColor }));
+  ground.position.y = -1;
+  envScene.add(ground);
+  const target = pmrem.fromScene(envScene, 0.02);
+  ground.geometry.dispose();
+  ground.material.dispose();
+  pmrem.dispose();
+  parent.add(source);
+  source.visible = visible;
+  return target;
+}
+
+// Capture the actual driveway, palms and shaded soffit. The sky-only
+// environment cannot reflect nearby objects in the entrance windows. Runs again
+// after the light changes.
+let porch = null;
 export function capturePorch(renderer, scene, group, point) {
   const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
   const camera = new THREE.CubeCamera(.3, 4200, target);
@@ -73,4 +95,6 @@ export function capturePorch(renderer, scene, group, point) {
     glass.roughness = .09;
     glass.needsUpdate = true;
   }
+  porch?.dispose();
+  porch = target;
 }

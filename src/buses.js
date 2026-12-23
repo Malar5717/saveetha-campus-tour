@@ -508,6 +508,7 @@ export function addBusParking(scene, obbs, piece) {
 
 // On high quality, capture the aisle once for view-dependent reflections.
 // The other presets use the existing sky environment.
+let parking = null;
 export function captureParking(renderer, scene, campus) {
   const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
   const camera = new THREE.CubeCamera(0.3, 4200, target);
@@ -520,4 +521,6 @@ export function captureParking(renderer, scene, campus) {
     material.envMapIntensity = intensity;
     material.needsUpdate = true;
   }
+  parking?.dispose();
+  parking = target;
 }

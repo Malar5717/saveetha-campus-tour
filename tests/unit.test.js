@@ -13,6 +13,10 @@ import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, av
 import { VIEWS } from '../src/views.js';
 import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
+import * as THREE from 'three';
+import { LOOKS } from '../src/looks.js';
+import { createLightPool } from '../src/night.js';
+import { glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
 import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
@@ -721,7 +725,40 @@ test('the red 36 LPA board stands two seats before the turn, both boards clear o
 test('the 44 LPA board stands after the right turn, behind seats', () => {
   const b = ENTRANCE_BANNER;
   assert.ok(b.s - b.width / 2 > WALK.exit);
-  assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < 2).length >= 1);
+  assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < 2).length >= 2);
+});
+
+test('seats round the bend leave a metre between their slab corners', () => {
+  const corners = s => [-1, 1].flatMap(a => [-1, 1].map(b => {
+    const p = walkPoint(s), u = a * BENCH.length / 2, v = b * BENCH.depth / 2;
+    return { u: p.u + u * Math.cos(p.h) - v * Math.sin(p.h), v: p.v + u * Math.sin(p.h) + v * Math.cos(p.h) };
+  }));
+  const clearance = (a, b) => Math.min(...corners(a).flatMap(p => corners(b).map(q => Math.hypot(p.u - q.u, p.v - q.v))));
+  const onBend = s => s > WALK.run && s < WALK.exit;
+  assert.ok(BENCH_S.some(onBend), 'some seats stand round the bend');
+  for (let i = 1; i < BENCH_S.length; i++) {
+    const [a, b] = [BENCH_S[i - 1], BENCH_S[i]];
+    if (onBend(a) || onBend(b)) assert.ok(clearance(a, b) > 1, `${clearance(a, b).toFixed(2)} m between the seats at ${a.toFixed(1)} and ${b.toFixed(1)}`);
+  }
+  // The layout before this spacing, three metres between centres, must not pass.
+  assert.ok(clearance(WALK.corner - 3, WALK.corner) < 1);
+});
+
+test('drain grates keep to the seven gaps along the straight walk', () => {
+  const { meshes } = benchWorld();
+  const at = new THREE.Matrix4(), grates = [];
+  for (const mesh of meshes.filter(m => m.isInstancedMesh)) {
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, at);
+      const [x, y, z] = [0, 4, 8].map(k => Math.hypot(at.elements[k], at.elements[k + 1], at.elements[k + 2]));
+      if (Math.abs(x - .9) > 1e-6 || Math.abs(y - .009) > 1e-6 || Math.abs(z - .6) > 1e-6) continue;
+      const p = worldToBlock(at.elements[12], at.elements[14]);
+      grates.push(walkLocal(p.u, p.v).s);
+    }
+  }
+  const expected = [6.25, 14.25, 23, 31.75, 40.25, 50.25, 59].flatMap(s => [s - .55, s + .55]);
+  assert.equal(grates.length, expected.length);
+  grates.sort((a, b) => a - b).forEach((s, i) => assert.ok(Math.abs(s - expected[i]) < 1e-3, `grate at ${s.toFixed(2)}`));
 });
 
 test('Sirappu SEC faces the drive on the palm island across from the benches', () => {
@@ -2270,13 +2307,97 @@ test('the roadside bench kerb trips a walker once in both directions, on the str
   assert.equal(countStumbles(kerbWalker(kerbs, spot(5, 1.2), spot(12, 1.2), WALK_LIFT), 90), 0);
 });
 
-test('a bicycle rolls over a kerb without a stumble or a Stride', () => {
+test('a bicycle rolls over a kerb with a subtle bump and without an on-foot stumble or Stride', () => {
   const kerb = { x: 0, z: -3, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
   const w = kerbWalker([kerb], { x: 0, z: 0 }, { x: 0, z: -1 });
   w.bicycle = fakeBicycle();
   assert.equal(w.toggleRide(), true);
   assert.equal(w.stride(), false);
-  assert.equal(countStumbles(w, 180), 0);
+  let bumps = 0;
+  let maxStrength = 0;
+  let stumbles = 0;
+  for (let i = 0; i < 180; i++) {
+    const prevBump = w.ride.bump;
+    const prevStumble = w.stumbleTimer;
+    w.update(1 / 60);
+    if (w.ride.bump > prevBump) bumps++;
+    if (w.ride.bump > 0) maxStrength = Math.max(maxStrength, w.ride.bumpStrength);
+    if (w.stumbleTimer > prevStumble) stumbles++;
+  }
+  assert.equal(stumbles, 0);
+  assert.equal(bumps, 1, 'bicycle should register one subtle bump crossing the kerb');
+  assert.ok(maxStrength >= 0.4 && maxStrength <= 1.15, `expected bounded bump strength, got ${maxStrength}`);
+  assert.equal(w.starTimer, 0);
   assert.equal(w.striding, null);
   assert.ok(w.pos.z < -3.5, 'the ride should cross the kerb');
+});
+
+test('a bicycle climbs the raised roadside pavement kerb only with momentum and slows heavily', () => {
+  const kerbs = [];
+  buildBenchPath({ add() {}, environment: null }, [], kerbs);
+  const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
+  const road = spot(5, 3.6), path = spot(5, 0.9);
+
+  // Slow approach cannot mount the 0.32 m kerb and gets a light reject bump.
+  const slow = kerbWalker(kerbs, spot(5, 2.7), path);
+  slow.bicycle = fakeBicycle();
+  assert.equal(slow.toggleRide(), true);
+  slow.held.clear();
+  let rejected = false;
+  for (let i = 0; i < 90; i++) {
+    if (!rejected) slow.ride.speed = 1.2;
+    slow.update(1 / 60);
+    if (slow.ride.bumpKind === 'reject' && slow.ride.bump > 0) rejected = true;
+  }
+  assert.equal(rejected, true, 'slow bike should get a reject bump at the raised kerb');
+  assert.equal(slow.ground, 0, 'slow bike should stay on the road');
+
+  // Cruising approach climbs onto the raised pavement with a heavy slowdown and smooth climbOffset.
+  const fast = kerbWalker(kerbs, road, path);
+  fast.bicycle = fakeBicycle();
+  assert.equal(fast.toggleRide(), true);
+  fast.ride.speed = 6;
+  let climbed = false;
+  let sawSmoothOffset = false;
+  let speedDrop = 0;
+  for (let i = 0; i < 35; i++) {
+    const beforeSpeed = fast.ride.speed;
+    fast.update(1 / 60);
+    if (fast.ride.bumpKind === 'high' && fast.ride.bump > 0 && !climbed) {
+      climbed = true;
+      speedDrop = beforeSpeed - fast.ride.speed;
+    }
+    if (fast.ride.climbOffset < -0.05) sawSmoothOffset = true;
+  }
+  assert.equal(climbed, true, 'cruising bike should trigger a high kerb climb bump');
+  assert.equal(sawSmoothOffset, true, 'climbing should ease vertically instead of snapping');
+  assert.ok(speedDrop > 1.5, `expected heavy slowdown on high kerb, dropped ${speedDrop.toFixed(2)} m/s`);
+  assert.ok(Math.abs(fast.ground - WALK_LIFT) < 0.01, `expected bike on pavement (${WALK_LIFT}), got ${fast.ground}`);
+});
+
+test('day changes nothing and golden hour and night fall back to it', () => {
+  assert.deepEqual(LOOKS.day, { label: 'Day', haze: 1, night: 0, lamps: 0, rooms: 0 });
+  const mat = glowAtNight(new THREE.MeshStandardMaterial({ color: '#687e68', emissive: '#fff6dc' }), 9, 1.4);
+  finishAfterDay(mat, { color: '#3f5249', roughness: 0.05 });
+  const { onBeforeCompile } = mat;
+  shadeAfterDay(mat, (m) => { m.onBeforeCompile = () => {}; });
+  const state = () => [mat.color.getHexString(), mat.roughness, mat.emissiveIntensity, mat.onBeforeCompile === onBeforeCompile];
+  const day = state();
+  assert.deepEqual(day, ['687e68', 1, 1.4, true]);
+  setNight(LOOKS.night.night);
+  assert.deepEqual(state(), ['3f5249', 0.05, 9, false]);
+  setNight(LOOKS.day.night);
+  assert.deepEqual(state(), day);
+});
+
+test('night lights only stand at lamps the campus already has', () => {
+  const scene = new THREE.Scene(), pool = createLightPool(scene, 2);
+  const lights = scene.children;
+  assert.ok(lights.every((l) => !l.visible), 'day must not pay for hidden lights');
+  pool.setAnchors([{ x: 5, y: 6, z: 7, kind: 'street' }], { street: 1, room: 1, porch: 1 });
+  pool.update(new THREE.Vector3());
+  assert.deepEqual(lights[0].position.toArray(), [5, 6, 7]);
+  assert.ok(lights[0].intensity > 0 && lights[1].intensity === 0);
+  pool.setAnchors([], { street: 0, room: 0, porch: 0 });
+  assert.ok(lights.every((l) => !l.visible));
 });

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BLOCK, WALK, WALK_BANDS, WALK_LIFT, blockToWorld, walkPoint, walkObb } from './site.js';
-import { buildBenchWorks, HEAPS, BENCH_S } from './bench-works.js';
+import { buildBenchWorks, HEAPS, BENCH_S, GRATE_S } from './bench-works.js';
 import {
   canvasMap, speckle, yardEarth, buffPavers, redClay, sheerNet, PAVER_TILE, CLAY_TILE,
 } from './roadside-textures.js';
@@ -467,7 +467,7 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
   }
   BENCH_S.forEach(seat);
 
-  // One pair of cast grates in each gap between seats, the second set towards
+  // Cast grates in pairs between the seats, the second set towards
   // the road across the trench (111402 2.5 s). About 0.9 by 0.6 m (111433 5.0 s).
   const grate = (s, w) => {
     add(recess, s, w, WALK_LIFT + .001, .9, .009, .6);
@@ -477,11 +477,9 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
     }
     for (let i = 0; i < 6; i++) add(steel, s, w + (i - 2.5) * .09, WALK_LIFT + .015, .84, .026, .03);
   };
-  for (let i = 1; i < BENCH_S.length; i++) {
-    if (BENCH_S[i] - BENCH_S[i - 1] < BENCH.length + 2) continue;
-    const mid = (BENCH_S[i - 1] + BENCH_S[i]) / 2;
-    grate(mid - .55, 0);
-    grate(mid + .55, .72);
+  for (const s of GRATE_S) {
+    grate(s - .55, 0);
+    grate(s + .55, .72);
   }
 
   buildBenchWorks(scene, obbs);
