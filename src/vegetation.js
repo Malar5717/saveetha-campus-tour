@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './textures.js';
 import { finishAfterDay } from './materials.js';
+import { buildTreePosters } from './tree-posters.js';
 
 export const windTime = { value: 0 };
 // Shared walker foliage disturbance: (walkerX, intensity 0..1, walkerZ, unused).
@@ -518,6 +519,7 @@ export function buildVegetation(scene, tex, layout, q) {
     forest.add(treeVariants[v].trunk, barkMat, list);
     forest.add(treeVariants[v].canopy, leafMat, list, { depth: leafDepth });
   });
+  buildTreePosters(scene, treeBuckets.flatMap((list, v) => list.filter((tree) => tree.poster).map((tree) => ({ tree, trunk: treeVariants[v].trunk }))));
 
   // Mast trees (Polyalthia): a narrow drooping cone of long wavy leaves.
   const colTrunk = new THREE.CylinderGeometry(0.1, 0.18, 6.4, 6, 1).translate(0, 3.2, 0);
