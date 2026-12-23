@@ -286,6 +286,7 @@
   #canteen-scene p { margin: 2px 0 0; font: 14px/1.4 var(--font); }
   #canteen-scene p[lang="ta"] { font: 600 20px/1.45 'Nirmala UI', 'Noto Sans Tamil', 'Tamil Sangam MN', var(--font); }
   #canteen-scene button { position: absolute; z-index: 1; top: calc(11% + 12px); right: 14px; min-width: 64px; min-height: 44px; padding: 0 16px; border: 1px solid #ffffff4d; border-radius: 10px; background: #07100eb3; color: white; font: 600 14px var(--font); cursor: pointer; }
+  #canteen-scene button + button { right: auto; left: 14px; }
   #canteen-scene button:focus-visible { outline: 2px solid #f3c969; outline-offset: 2px; }
   body.filming :is(.tour, #map-near, #hint, #ride-keys, #stick) { visibility: hidden; }
   .menu-find { display: flex; gap: 8px; }
@@ -551,6 +552,7 @@
   </dialog>
   <section id="canteen-scene" aria-label="Canteen visit" hidden>
     <button type="button">Skip</button>
+    <button type="button">Mute</button>
     <div aria-live="polite"><b data-line="who"></b><p data-line="ta" lang="ta"></p><p data-line="say"></p></div>
   </section>
   <dialog id="menu-dialog" aria-labelledby="menu-heading">
@@ -558,7 +560,7 @@
       <h2 id="menu-heading">Menu</h2>
       <form method="dialog"><button class="report-close" aria-label="Close menu">&times;</button></form>
     </div>
-    <p>Pretend order for the tour. Nothing is paid or sent. Prices as listed on <span data-menu="date"></span>. Voices: Tamil Rasa by tinisoft and AI4Bharat, CC BY 4.0. Kitchen sounds: BigSoundBank.com.</p>
+    <p>Pretend order for the tour. Nothing is paid or sent. Prices as listed on <span data-menu="date"></span>. Voices: Tamil Rasa by tinisoft and AI4Bharat, edited, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Kitchen sounds: BigSoundBank.com.</p>
     <div class="menu-find"><input type="search" aria-label="Search the menu" placeholder="Search the menu" autocomplete="off"><button type="button" data-menu="back" hidden>Hand back the food</button></div>
     <div data-menu="list"></div>
     <p data-menu="none" role="status" hidden>Nothing on this menu matches.</p>

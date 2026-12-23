@@ -1,9 +1,11 @@
 import { SEC_FOUNTAIN, RING, blockToWorld, inPond, onBuilding } from './site.js';
-import { CLIPS } from './canteen-audio.js';
+import { CLIP_SECONDS } from './canteen-clips.js';
 import { LINE_GAP } from './canteen-talk.js';
 
 const STORE_KEY = 'campus-sound';
 const KITCHEN = 0.8;
+// A clip that arrives later than this no longer fits the scene.
+const LATE = 0.6;
 const fountain = blockToWorld(SEC_FOUNTAIN.u, SEC_FOUNTAIN.v);
 
 const nearness = (distance, full, silent) => {
@@ -94,16 +96,35 @@ export function createSounds(button) {
     osc.stop(at + seconds + 0.05);
   }
 
-  // Canteen scenes play short recorded clips, decoded the first time they are needed.
+  // Canteen scenes play short recorded clips, loaded and decoded the first time they are
+  // needed. A script tag also works from a saved copy with the clips file beside it.
   const decoded = new Map();
+  let clips = null;
   let kitchen = null, voice = null, cooking = null, line = 0;
 
+  function loadClips() {
+    clips ??= new Promise((done) => {
+      const tag = document.createElement('script');
+      tag.src = 'canteen-audio.js';
+      tag.onload = () => done(globalThis.CANTEEN_CLIPS);
+      tag.onerror = () => {
+        tag.remove();
+        clips = null;
+        done(null);
+      };
+      document.head.append(tag);
+    });
+    return clips;
+  }
+
   function clip(name) {
-    if (!decoded.has(name)) {
-      const text = atob(CLIPS[name][1]), bytes = new Uint8Array(text.length);
-      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
-      decoded.set(name, ctx.decodeAudioData(bytes.buffer).catch(() => null));
-    }
+    if (!decoded.has(name)) decoded.set(name, loadClips().then((data) => {
+      if (!data?.[name]) {
+        decoded.delete(name);
+        return null;
+      }
+      return ctx.decodeAudioData(Uint8Array.from(atob(data[name]), (c) => c.charCodeAt(0)).buffer).catch(() => null);
+    }));
     return decoded.get(name);
   }
 
@@ -133,8 +154,8 @@ export function createSounds(button) {
 
   function effect(name, options) {
     kitchen ??= bus(KITCHEN);
-    const out = kitchen;
-    clip(name).then((buffer) => { if (out === kitchen && audible()) play(buffer, out, options); });
+    const out = kitchen, asked = ctx.currentTime;
+    clip(name).then((buffer) => { if (out === kitchen && audible() && ctx.currentTime - asked < LATE) play(buffer, out, options); });
   }
 
   function release(gain, fade = 0.05) {
@@ -239,8 +260,11 @@ export function createSounds(button) {
         }
       }
     },
-    // Gets clips ready early, so that a scene starts on time.
-    load(names) {
+    // Gets clips ready early, so that a scene starts on time. The file can arrive before
+    // the first tap has finished turning the sound on.
+    load(names = []) {
+      if (muted) return;
+      loadClips();
       if (audible()) for (const name of names) clip(name);
     },
     // Starts the sound of getting food ready, and stops it again without a kind.
@@ -254,7 +278,7 @@ export function createSounds(button) {
       out.gain.setValueAtTime(0, at);
       out.gain.linearRampToValueAtTime(1, at + 0.2);
       out.connect(kitchen);
-      if (loop) clip(loop).then((buffer) => { if (out === cooking) play(buffer, out, { loop: CLIPS[loop][0], volume: kind === 'cook' ? 1 : volume }); });
+      if (loop) clip(loop).then((buffer) => { if (out === cooking) play(buffer, out, { loop: CLIP_SECONDS[loop], volume: kind === 'cook' ? 1 : volume }); });
       if (hit) clip(hit).then((buffer) => {
         if (out !== cooking) return;
         for (let t = first; t < 15; t += every) play(buffer, out, { at: ctx.currentTime + t, volume });
@@ -272,9 +296,9 @@ export function createSounds(button) {
       release(voice, 0.02);
       voice = null;
       if (!audible()) return;
-      const out = voice = bus(1), mine = ++line;
+      const out = voice = bus(1), mine = ++line, asked = ctx.currentTime;
       Promise.all(names.map(clip)).then((buffers) => {
-        if (out !== voice || !audible()) return;
+        if (out !== voice || !audible() || ctx.currentTime - asked > LATE) return;
         let at = ctx.currentTime + 0.03;
         for (const buffer of buffers) {
           play(buffer, out, { at });

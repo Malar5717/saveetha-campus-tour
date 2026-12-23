@@ -31,7 +31,7 @@ import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint } from './site.js';
 import { move, resolve } from './collision.js';
-import { VIEWS, OBSTACLES, clampCamera, keepTargetInside } from './views.js';
+import { VIEWS, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
 
 const $ = (id) => document.getElementById(id);
 const status = (window.__campus = { ready: false, mode: 'loading', errors: [] });
@@ -452,7 +452,7 @@ function boot() {
     onMiss: () => showHint('No open ground near there. Tap a road, path or lawn.', 3500),
   });
   const orders = createOrders({
-    scene, camera, walk, avatar, sounds, dialog: $('menu-dialog'), button: $('order'), stage: $('canteen-scene'), hint: showHint, reduceMotion,
+    scene, camera, walk, avatar, sounds, dialog: $('menu-dialog'), button: $('order'), stage: $('canteen-scene'), soundButton: $('sound'), hint: showHint, reduceMotion,
   });
   $('menu-dialog').addEventListener('close', () => canvas.focus({ preventScroll: true }));
   window.addEventListener('keydown', (e) => {
@@ -1255,7 +1255,7 @@ function boot() {
   const fit = () => {
     controlBoxes = null;
     camera.aspect = window.innerWidth / window.innerHeight;
-    camera.fov = camera.aspect < 0.8 ? 68 : 55;
+    camera.fov = viewFov(camera.aspect);
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   };

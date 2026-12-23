@@ -1,4 +1,4 @@
-import { CLIPS } from './canteen-audio.js';
+import { CLIP_SECONDS } from './canteen-clips.js';
 
 // What the shop anna and the student say. Each line has the Tamil as it is
 // spoken, the same words in English letters, what they mean, and its sound clips.
@@ -53,6 +53,6 @@ export function banter(item) {
 // The student has a male and a female voice, to match the chosen walker.
 export const clipsFor = ({ who, clips }, gender) => who === 'anna' ? clips : clips.map((name) => `${gender === 'female' ? 'her' : 'him'}.${name}`);
 
-const length = (names) => names.reduce((sum, name) => sum + CLIPS[name][0] + LINE_GAP, 0);
+const length = (names) => names.reduce((sum, name) => sum + CLIP_SECONDS[name] + LINE_GAP, 0);
 // Long enough for the slower of the two student voices, and to read the words.
 export const lineSeconds = (line) => Math.max(1.3, length(clipsFor(line, 'male')), length(clipsFor(line, 'female')));

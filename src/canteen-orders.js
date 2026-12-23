@@ -3,6 +3,7 @@ import { FOOD_FOOTPRINTS, diningPoint } from './food-sites.js';
 import { SECTIONS, MENU_DATE, shopAt } from './menus.js';
 import { buildMeal } from './meals.js';
 import { surfaceHeightAt } from './collision.js';
+import { viewFov } from './views.js';
 import { GREETINGS, clipsFor, lineSeconds } from './canteen-talk.js';
 import { CUSTOMER_YAW, addFace, createKeepers } from './canteen-keeper.js';
 import { CUSTOMER_Z, SEAT_Z, scenePlan, shotAt } from './canteen-scene.js';
@@ -40,11 +41,12 @@ export function tableAhead(walk) {
   return y > s.y + .15 ? { x, y, z } : null;
 }
 
-export function createOrders({ scene, camera, walk, avatar, sounds, dialog, button, stage, hint, reduceMotion }) {
+export function createOrders({ scene, camera, walk, avatar, sounds, dialog, button, stage, soundButton, hint, reduceMotion }) {
   const label = button.querySelector('span');
   const heading = dialog.querySelector('h2'), list = dialog.querySelector('[data-menu="list"]');
   const search = dialog.querySelector('input'), back = dialog.querySelector('[data-menu="back"]');
   const none = dialog.querySelector('[data-menu="none"]');
+  const [skip, mute] = stage.querySelectorAll('button');
   const caption = Object.fromEntries(['who', 'ta', 'say'].map((key) => [key, stage.querySelector(`[data-line="${key}"]`)]));
   dialog.querySelector('[data-menu="date"]').textContent = MENU_DATE;
   let shop = null, meal = null, active = false, greeted = null, film = null, fade = null, clock = 0;
@@ -88,16 +90,26 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
     stage.classList.toggle('talking', Boolean(line));
   }
 
+  const filmFov = () => camera.aspect < 1 ? 66 : 42;
+
+  function zoom(fov) {
+    if (camera.fov === fov) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+
+  const labelMute = () => { mute.textContent = sounds.muted ? 'Sound on' : 'Mute'; };
+
   function roll(at, item) {
     clear();
     fade = null;
-    film = { shop: at, item, plan: scenePlan(item, BITES, BITE_TIME), i: -1, t: 0, wasThird: walk.thirdPerson, fov: camera.fov, cooked: 0 };
+    film = { shop: at, item, plan: scenePlan(item, BITES, BITE_TIME), i: -1, t: 0, wasThird: walk.thirdPerson, cooked: 0 };
     walk.stopGesture();
     if (walk.seated) walk.stand();
     walk.setThirdPerson(true);
     walk.autopilot = { yaw: walk.yaw, move: false };
-    camera.fov = camera.aspect < 1 ? 66 : 42;
-    camera.updateProjectionMatrix();
+    zoom(filmFov());
+    labelMute();
     stage.hidden = false;
     document.body.classList.add('filming');
     sounds.load(film.plan.flatMap(({ line }) => line ? clipsFor(line, avatar.gender) : []));
@@ -121,7 +133,7 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
 
   // Ends the film. The food stays in hand, or on the table if it was being eaten.
   function cut(finished = false) {
-    const { item, wasThird, fov } = film, before = film.plan.findIndex((step) => step.give);
+    const { item, wasThird } = film, before = film.plan.findIndex((step) => step.give);
     const served = film.i >= before;
     film = null;
     walk.autopilot = null;
@@ -132,8 +144,7 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
     document.body.classList.remove('filming');
     if (walk.seated) walk.yaw = walk.seated.yaw;
     walk.pitch = 0;
-    camera.fov = fov;
-    camera.updateProjectionMatrix();
+    zoom(viewFov(camera.aspect));
     if (!active) { walk.setThirdPerson(wasThird); return; }
     if (!served) serve(item);
     else if (meal) meal.given = 1;
@@ -172,6 +183,8 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
     eye.set(p.x, shot.eye[1], p.z);
     look.set(q.x, shot.look[1], q.z);
     if (camera.aspect < 1) eye.sub(look).multiplyScalar(shot.tall).add(look);
+    // Turning a phone resets the zoom, so keep it here.
+    zoom(filmFov());
     camera.position.copy(eye);
     camera.quaternion.setFromRotationMatrix(aim.lookAt(eye, look, camera.up));
   }
@@ -224,6 +237,8 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
     fill(shop);
     back.hidden = !meal;
     dialog.showModal();
+    // The sounds arrive while the visitor picks a dish.
+    sounds.load();
   }
 
   function use() {
@@ -259,7 +274,11 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
     e.preventDefault();
     if (!e.repeat && e.code === 'Escape') cut();
   }, true);
-  stage.querySelector('button').addEventListener('click', () => { if (film) cut(); });
+  skip.addEventListener('click', () => { if (film) cut(); });
+  mute.addEventListener('click', () => {
+    soundButton.click();
+    labelMute();
+  });
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'KeyO' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || !active) return;
     if (e.target.closest?.('input,select,textarea,dialog')) return;

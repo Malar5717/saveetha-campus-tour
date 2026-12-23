@@ -1,4 +1,5 @@
-"""Makes src/canteen-audio.js, the voices and kitchen sounds of the canteen film.
+"""Makes canteen-audio.js, the voices and kitchen sounds of the canteen film, and
+src/canteen-clips.js, how long each one lasts.
 
 Only needed after changing a line, a dish or a price. Run from the repository root:
 
@@ -16,7 +17,8 @@ import numpy as np
 from piper import PiperVoice, SynthesisConfig
 
 VOICES, KITCHEN = sys.argv[1:3]
-OUT = 'src/canteen-audio.js'
+OUT = 'canteen-audio.js'
+SECONDS = 'src/canteen-clips.js'
 menu = json.loads(subprocess.run(['node', '--input-type=module', '-e', """
 import { SHOPS } from './src/menus.js';
 const items = SHOPS.flatMap((shop) => shop.items);
@@ -308,12 +310,13 @@ mouthful('sip.0', (0, slurp(1.0, 1.32, .1)), (.42, swallow(4.62, 4.8, .24)))
 mouthful('sip.1', (0, slurp(2.0, 2.3, .1)), (.4, swallow(5.52, 5.76, .22)))
 mouthful('sip.2', (0, slurp(2.7, 3.02, .1)), (.42, swallow(2.92, 3.16, .22)))
 
-rows = []
+rows, lengths = [], []
 
 
 def add(name, a, rate, kbps, seconds=None):
     data = base64.b64encode(mp3(a, rate, kbps)).decode()
-    rows.append(f"  {json.dumps(name)}: [{round(seconds or len(a) / SR, 2)}, '{data}'],\n")
+    rows.append(f"  {json.dumps(name)}: '{data}',\n")
+    lengths.append(f'  {json.dumps(name)}: {round(seconds or len(a) / SR, 2)},\n')
 
 
 for key, text in ANNA.items():
@@ -329,10 +332,12 @@ for name, (a, seconds) in kitchen.items():
     add(name, a, SR, 32, seconds)
 
 HEAD = '''// Sound clips for the canteen film, as MP3 in base64. Made by tools/canteen-audio.py.
+// The tour loads this file at a canteen counter, so it stays outside index.html.
 // Voices: Piper Tamil "Rasa" male and female by tinisoft, trained on AI4Bharat
-// Rasa, CC BY 4.0. Kitchen: recordings from BigSoundBank.com, CC0.
-// Each entry holds the seconds it lasts, or the length of the loop, and the clip.
+// Rasa, CC BY 4.0, edited. Kitchen: recordings from BigSoundBank.com, CC0.
 '''
 with open(OUT, 'w', newline='\n', encoding='utf-8') as file:
-    file.write(HEAD + 'export const CLIPS = {\n' + ''.join(rows) + '};\n')
+    file.write(HEAD + 'globalThis.CANTEEN_CLIPS = {\n' + ''.join(rows) + '};\n')
+with open(SECONDS, 'w', newline='\n', encoding='utf-8') as file:
+    file.write('// Seconds each clip in canteen-audio.js lasts, or the length of its loop.\n// Made by tools/canteen-audio.py.\nexport const CLIP_SECONDS = {\n' + ''.join(lengths) + '};\n')
 print(OUT, len(rows), 'clips,', sum(map(len, rows)) // 1024, 'KB')

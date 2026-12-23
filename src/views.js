@@ -80,6 +80,9 @@ export const OBSTACLES = [
   { x: 88, z: 131, r: 28, h: 56 },
 ];
 
+// Vertical field of view of the tour for a window shape.
+export const viewFov = (aspect) => aspect < 0.8 ? 68 : 55;
+
 // Keeps the orbit centre inside the campus. The camera moves by the same
 // amount, so panning stops at the edge instead of drifting off the map.
 export function keepTargetInside(target, pos, bound) {

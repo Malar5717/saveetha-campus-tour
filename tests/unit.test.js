@@ -41,7 +41,8 @@ import { buildMeal } from '../src/meals.js';
 import { BITES, BITE_TIME, eatStep, tableAhead } from '../src/canteen-orders.js';
 import { SHOTS, SEAT_Z, scenePlan, shotAt } from '../src/canteen-scene.js';
 import { GREETINGS, clipsFor, lineSeconds, prepFor } from '../src/canteen-talk.js';
-import { CLIPS } from '../src/canteen-audio.js';
+import { CLIP_SECONDS } from '../src/canteen-clips.js';
+import '../canteen-audio.js';
 import { POSTER, posterPlace, trunkSection } from '../src/tree-posters.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
 import { ambienceAt } from '../src/sounds.js';
@@ -2562,8 +2563,8 @@ test('every line of a canteen visit has a real sound clip and time to be heard',
     for (const gender of ['male', 'female']) {
       const names = clipsFor(line, gender);
       assert.ok(names.length);
-      for (const name of names) assert.ok(CLIPS[name], `${name} has no clip`);
-      assert.ok(names.reduce((sum, name) => sum + CLIPS[name][0], 0) < lineSeconds(line), line.say);
+      for (const name of names) assert.ok(CANTEEN_CLIPS[name], `${name} has no clip`);
+      assert.ok(names.reduce((sum, name) => sum + CLIP_SECONDS[name], 0) < lineSeconds(line), line.say);
       names.forEach((name) => used.add(name));
     }
   };
@@ -2575,9 +2576,10 @@ test('every line of a canteen visit has a real sound clip and time to be heard',
     }
   }
   const kitchen = ['fry', 'spatula', 'mixer', 'pour', 'packet', 'plate', 'glass', ...['crunch', 'soft', 'straw', 'sip'].flatMap((kind) => [0, 1, 2].map((turn) => `${kind}.${turn}`))];
-  assert.deepEqual(Object.keys(CLIPS).filter((name) => !used.has(name)).sort(), kitchen.map((name) => `kitchen.${name}`).sort(), 'no clip is left over');
-  for (const [name, [seconds, data]] of Object.entries(CLIPS)) {
-    const bytes = Buffer.from(data, 'base64');
+  assert.deepEqual(Object.keys(CANTEEN_CLIPS), Object.keys(CLIP_SECONDS));
+  assert.deepEqual(Object.keys(CLIP_SECONDS).filter((name) => !used.has(name)).sort(), kitchen.map((name) => `kitchen.${name}`).sort(), 'no clip is left over');
+  for (const [name, seconds] of Object.entries(CLIP_SECONDS)) {
+    const bytes = Buffer.from(CANTEEN_CLIPS[name], 'base64');
     assert.ok(seconds > 0.3 && seconds < 5 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0, `${name} is MP3`);
     if (/^kitchen\.\w+\.\d$/.test(name)) assert.ok(seconds < BITE_TIME, `${name} ends before the next bite`);
   }
