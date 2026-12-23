@@ -109,7 +109,8 @@ export function buildFoodCourts(scene, tex) {
       scene.add(court);
       for(const {x,z} of treeSeats) {
         const p=world(x,z);
-        trees.push({...p,s:.85+.12*Math.sin(x+z)});
+        // Posters face up and down the walking aisles.
+        trees.push({...p,s:.85+.12*Math.sin(x+z),poster:{x:-f.uz,z:f.ux}});
         // Outer bench ring (0.575 m) and inner raised bed (0.81 m) are walkable around the solid tree trunk.
         circles.push({...p,r:SEAT_RING.outer,maxY:.575,surface:true});
         circles.push({...p,r:PLANTER.r,maxY:PLANTER.top,surface:true});

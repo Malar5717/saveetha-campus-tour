@@ -343,6 +343,7 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
       stumbleFrac = 0,
       stumbleStrength = 0,
       stumbleSide = 1,
+      turnstilePush = 0,
       sitBlend = 0,
       sitPose = 'lap',
       sitDrop = 0.5,
@@ -537,6 +538,15 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
       rShRoll = mix(rShRoll, spread, sitBlend);
       lElbow = mix(lElbow, elbow, sitBlend);
       rElbow = mix(rElbow, elbow, sitBlend);
+    }
+
+    if (turnstilePush > 0.01 && !flight && !rolling && !ride && sitBlend < 0.05) {
+      torsoTilt -= 0.08 * turnstilePush;
+      rShPitch = mix(rShPitch, 1.15, turnstilePush);
+      rShRoll = mix(rShRoll, -0.08, turnstilePush);
+      rElbow = mix(rElbow, 0.55, turnstilePush);
+      lShPitch = mix(lShPitch, 0.45, turnstilePush);
+      lElbow = mix(lElbow, 0.75, turnstilePush);
     }
 
     // Smoothly damp every joint toward its target pose so run, jump, landing, and roll blend like Subway Surfers.

@@ -99,3 +99,7 @@ Open the repository's `index.html` from disk and press **R**. Select **Pick a sp
 The photo guide accepts an optional local pack. Notes and imported pictures stay in that browser. Export your notes and remove pictures after using a shared device.
 
 </details>
+
+## License
+
+The code is under the [MIT License](LICENSE). Photos and other media in issues stay with the people who shared them. Three.js ships under its own MIT notice inside the built page.
