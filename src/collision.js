@@ -220,6 +220,7 @@ export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / maxStep));
   let hit = false;
   let headHit = false;
+  let rotorTurned = false;
   const rotors = world.rotors;
   for (let i = 0; i < steps; i++) {
     const fromX = p.x;
@@ -228,13 +229,19 @@ export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
     p.z += dz / steps;
     // A turnstile turns when pushed, so it resolves first. The fixed colliders then
     // settle the result and the turnstile checks it once more.
-    if (rotors) for (const rotor of rotors) rotor.push(p, fromX, fromZ);
+    if (rotors) for (const rotor of rotors) {
+      rotor.push(p, fromX, fromZ);
+      if (rotor.turned) rotorTurned = true;
+    }
     const impact = resolveImpact(p, radius, world, span);
-    if (rotors && impact.hit) for (const rotor of rotors) rotor.push(p, p.x, p.z);
+    if (rotors && impact.hit) for (const rotor of rotors) {
+      rotor.push(p, p.x, p.z);
+      if (rotor.turned) rotorTurned = true;
+    }
     if (impact.hit) hit = true;
     if (impact.headHit) headHit = true;
   }
-  return { hit, headHit };
+  return { hit, headHit, rotorTurned };
 }
 
 export function move(p, dx, dz, radius, world, maxStep = 0.25, span) {
