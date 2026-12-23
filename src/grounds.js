@@ -3,7 +3,7 @@ import { GATE, AVENUE_START, SEC_COURT, treeBeds, divider } from './site.js';
 import {buildForecourt} from './route-landmarks.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { concreteMaterial, mesh } from './materials.js';
+import { concreteMaterial, mesh, glowAtNight } from './materials.js';
 import { rng } from './rng.js';
 
 // One continuous plastered wall with a rounded worn coping, grey plaster stained
@@ -56,7 +56,7 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
     piece(p.x,y,p.z,w,h,d,color,angle);
     if(solid) obbs.push({...p,hu:w/2,hv:d/2,ux:dx,uz:dz});
   }
-  const spikes=[],lamps=[];
+  const spikes=[],lamps=[],bulbs=[];
   const spike=(s,v,y)=>{
     const p=at(s,v);
     spikes.push([new THREE.Matrix4().makeScale(.045,.17,.045).setPosition(p.x,y,p.z),'#1b2020']);
@@ -100,6 +100,7 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
     gatePart(0,side*4.4,3.38,.3,.14,.3,'#34403e');
     const lamp=at(0,side*4.4);
     lamps.push(new THREE.SphereGeometry(.22,16,12).translate(lamp.x,3.64,lamp.z));
+    bulbs.push({ x:lamp.x, y:3.64, z:lamp.z, kind:'street' });
     gatePart(0,side*4.4,3.87,.3,.05,.3,'#34403e');
     gateLeaf(side);
     gatePart(0,side*8.5,.25,.32,.5,7.45,'#b7a28e',true);
@@ -109,7 +110,7 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
     }
     for(const y of [.65,2.05,2.3]) gatePart(0,side*8.5,y,.07,.07,7.45,'#202525');
   }
-  scene.add(mesh(mergeGeometries(lamps),new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc',emissiveIntensity:1.4}),{name:'gate-lamps',cast:false}));
+  scene.add(mesh(mergeGeometries(lamps),glowAtNight(new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc'}),9,1.4),{name:'gate-lamps',cast:false}));
   for(const side of [-1,1]) {
     for(let s=-roadLength+5;s<11.5;s+=1) {
       const len=Math.min(1,11.5-s);
@@ -326,4 +327,5 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
     batch.castShadow=batch.receiveShadow=true;
     scene.add(batch);
   }
+  return bulbs;
 }
