@@ -22,6 +22,8 @@ export function campusRenderer(renderer, scene, camera, enabled) {
     depth: { value: target.depthTexture },
     projection: { value: camera.projectionMatrix },
     resolution: { value: size },
+    saturation: { value: 1 },
+    contrast: { value: 1 },
   };
   const composite = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms,
@@ -39,6 +41,7 @@ export function campusRenderer(renderer, scene, camera, enabled) {
       uniform sampler2D image, depth;
       uniform mat4 projection;
       uniform vec2 resolution;
+      uniform float saturation, contrast;
 
       vec3 viewPosition(vec2 uv) {
         float z = texture2D(depth, uv).r * 2. - 1.;
@@ -74,6 +77,9 @@ export function campusRenderer(renderer, scene, camera, enabled) {
         gl_FragColor = vec4(light, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        vec3 c = gl_FragColor.rgb;
+        c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, saturation);
+        gl_FragColor.rgb = clamp((c - .5) * contrast + .5, 0., 1.);
       }
     `,
   }));
@@ -89,9 +95,11 @@ export function campusRenderer(renderer, scene, camera, enabled) {
     renderer.setRenderTarget(null);
     composite.render(renderer);
   };
-  // Day has no post settings and keeps the plain path above.
-  render.setLook = (post) => {
+  // Day has no post settings and keeps the plain path above, with a light grade.
+  render.setLook = (post, { saturation = 1, contrast = 1 } = {}) => {
     graded = Boolean(post);
+    uniforms.saturation.value = saturation;
+    uniforms.contrast.value = contrast;
     if (!post) return;
     photo ??= photographic(renderer, scene, camera);
     photo.setLook(post);

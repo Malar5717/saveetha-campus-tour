@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './textures.js';
+import { BOUND, onRoad } from './site.js';
 import { finishAfterDay } from './materials.js';
 import { buildTreePosters } from './tree-posters.js';
 
 export const windTime = { value: 0 };
+// Light that passes through thin leaves.
+export const leafGlow = { value: new THREE.Vector3(.2, .22, .1) };
 // Shared walker foliage disturbance: (walkerX, intensity 0..1, walkerZ, unused).
 export const foliageDisturb = { value: new THREE.Vector4(0, 0, 0, 0) };
 
@@ -13,7 +16,8 @@ function addSway(mat, strength, from = 0, { disturb = false, transmit = true } =
     // Transmission through thin leaves, including the shaded underside of fronds.
     if (transmit) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
-        'outgoingLight += diffuseColor.rgb * vec3(.2,.22,.1);\n#include <opaque_fragment>');
+        'outgoingLight += diffuseColor.rgb * leafGlow;\n#include <opaque_fragment>').replace('void main() {', 'uniform vec3 leafGlow;\nvoid main() {');
+      sh.uniforms.leafGlow = leafGlow;
     }
     sh.uniforms.uTime = windTime;
     if (disturb) sh.uniforms.uDisturb = foliageDisturb;
@@ -402,6 +406,23 @@ const SPECIES = [
   { reach: 7, trunk: 3, spread: [0.75, 0.62, 0.52, 0.45], cells: [2, 0], tint: [0.9, 1, 0.76], size: 1.8 },
 ];
 
+// Campus photographs always end in trees, so close the gaps outside the
+// boundary. Filler only: these stand past the walkable area and avoid roads.
+function skyline() {
+  const r = rng(733), out = [];
+  const w = BOUND.maxX - BOUND.minX, d = BOUND.maxZ - BOUND.minZ;
+  for (const [gap, step] of [[34, 8], [75, 9], [130, 11]]) {
+    const W = w + gap * 2, D = d + gap * 2, round = 2 * (W + D);
+    for (let s = 0; s < round; s += step * (.7 + r() * .6)) {
+      const side = s < W ? [s, 0] : s < W + D ? [W, s - W] : s < 2 * W + D ? [s - W - D, D] : [0, s - 2 * W - D];
+      const x = BOUND.minX - gap + side[0] + (r() - .5) * 14, z = BOUND.minZ - gap + side[1] + (r() - .5) * 14;
+      if (onRoad(x, z, 5)) continue;
+      out.push({ x, z, y: -.8 - r() * 1.4, s: 1 + r() * .75, sy: .95 + r() * .9, rot: r() * 6.283 });
+    }
+  }
+  return out;
+}
+
 class Forest {
   constructor(scene, cell = 220) {
     this.scene = scene;
@@ -531,6 +552,7 @@ export function buildVegetation(scene, tex, layout, q) {
   const farTree = canopyGeometry(r, { center: new THREE.Vector3(0, 5.5, 0), radii: new THREE.Vector3(4.4, 3, 4.4), cards: 30, size: 3.4, cells: [0, 2], tint: [0.86, 0.98, 0.74], low });
   forest.add(new THREE.CylinderGeometry(0.16, 0.36, 5, 5).translate(0, 2.5, 0), barkMat, layout.far, { shadow: false, receive: false });
   forest.add(farTree, leafMat, layout.far.map((p) => ({ ...p, rot: r() * Math.PI * 2 })), { shadow: false, receive: false });
+  forest.add(farTree, leafMat, low ? [] : skyline(), { shadow: false, receive: false });
 
   const hedge = { cells: [3], upBias: 0.7, facing: 0.8, tint: [0.84, 0.96, 0.74], low };
   const shrub = canopyGeometry(r, { center: new THREE.Vector3(0, 0.55, 0), radii: new THREE.Vector3(0.8, 0.5, 0.8), cards: low ? 16 : 24, size: 0.7, ...hedge });
@@ -552,7 +574,7 @@ export function buildVegetation(scene, tex, layout, q) {
     return g.translate(center.x, center.y, center.z);
   };
   const coreMat = addSway(
-    new THREE.MeshStandardMaterial({ color: '#2b4120', roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ name: 'bush-core', color: '#2b4120', roughness: 0.95 }),
     0.0004,
     0,
     { disturb: true, transmit: false },

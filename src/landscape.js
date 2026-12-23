@@ -43,27 +43,43 @@ function flatQuad(cx, cz, w, d, rot, y) {
   return g;
 }
 
+// Filled when the surface photographs arrive.
+export const groundPhotos = { soil: { value: null } };
+
 function macroGround(mat, macro, size) {
   mat.onBeforeCompile = (sh) => {
     const axis=new THREE.Vector2(GATE.x-AVENUE_START.x,GATE.z-AVENUE_START.z);
     sh.uniforms.uDrive={value:new THREE.Vector4(AVENUE_START.x,AVENUE_START.z,axis.x,axis.y)};
     sh.uniforms.uMacro = { value: macro };
+    sh.uniforms.uSoil = groundPhotos.soil;
     sh.vertexShader = 'varying vec2 vWorldXZ;\n' + sh.vertexShader.replace(
       '#include <project_vertex>',
       '#include <project_vertex>\nvWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
     );
-    sh.fragmentShader = 'uniform sampler2D uMacro;\nuniform vec4 uDrive;\nvarying vec2 vWorldXZ;\n' + sh.fragmentShader.replace(
+    sh.fragmentShader = 'uniform sampler2D uMacro, uSoil;\nuniform vec4 uDrive;\nvarying vec2 vWorldXZ;\n' + sh.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       vec3 macro = texture2D(uMacro, vWorldXZ / ${size.toFixed(1)} + 0.5).rgb;
       vec3 macro2 = texture2D(uMacro, vWorldXZ / ${(size / 7).toFixed(1)}).rgb;
       vec3 second = texture2D(map, mat2(.47,.63,-.63,.47)*vMapUv).rgb;
+      #ifndef PHOTO_GROUND
       diffuseColor.rgb = mix(diffuseColor.rgb,second,0.48) * mix(vec3(1.),macro*2.,.65) * mix(vec3(1.0), macro2 * 2.0, 0.28);
+      #endif
       // The maintained palm lawns are greener than the dry perimeter plots.
       vec2 delta=vWorldXZ-uDrive.xy;
       float along=clamp(dot(delta,uDrive.zw)/dot(uDrive.zw,uDrive.zw),0.,1.);
       float lawn=1.-smoothstep(14.,32.,length(delta-uDrive.zw*along));
-      diffuseColor.rgb *= mix(vec3(1.),vec3(.51,1.16,.44),lawn);`,
+      #ifdef PHOTO_GROUND
+        // Watered lawn along the avenue. Elsewhere the grass dries out and bare soil shows through.
+        float worn = macro.r - macro.g * .84 + (macro2.r - .47) * .5;
+        float height = dot(second, vec3(.33));
+        float bare = smoothstep(.02, .16, worn - height * .25 - lawn * .22 + .03);
+        vec3 soil = mix(texture2D(uSoil, vWorldXZ / 3.1).rgb, texture2D(uSoil, mat2(.8,.6,-.6,.8) * vWorldXZ / 7.3).rgb, .45);
+        vec3 turf = mix(diffuseColor.rgb, second, .4) * mix(vec3(1.16, 1.02, .92), vec3(.94, 1.04, .9), lawn) * (.72 + macro2.g * .56);
+        diffuseColor.rgb = mix(turf, soil, bare);
+      #else
+        diffuseColor.rgb *= mix(vec3(1.),vec3(.51,1.16,.44),lawn);
+      #endif`,
     );
   };
   mat.customProgramCacheKey = () => 'macroGround';

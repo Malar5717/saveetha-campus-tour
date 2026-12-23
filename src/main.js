@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { campusRenderer } from './contact-shadows.js';
 import { setupDaylight, capturePorch } from './daylight.js';
-import { LOOKS, LOOK_KEYS, applyLook } from './looks.js';
+import { loadSurfacePhotos, applySurfacePhotos, photoSky } from './surface-photos.js';
+import { LOOKS, LOOK_KEYS, applyLook, photographDay } from './looks.js';
 import { buildNightSky, interiorBulbs, createLightPool } from './night.js';
 import { settleFinishes, findBounceGlow } from './materials.js';
 import * as T from './textures.js';
@@ -810,7 +811,7 @@ function boot() {
     if (!detail) return;
     const visible = campus.visible;
     campus.visible = true;
-    capturePorch(renderer, scene, block.group, blockToWorld(COLLEGE_ENTRY.originU + .65, 0));
+    capturePorch(renderer, scene, block.group, blockToWorld(COLLEGE_ENTRY.originU + .65, 0), lookCtx.dome?.visible ? 2.6 : 1);
     captureParking(renderer, scene, campus);
     campus.visible = visible;
     renderer.shadowMap.needsUpdate = true;
@@ -1250,7 +1251,18 @@ function boot() {
   const walkBack = Number(params.get('back')) || 0;
   const captureAt = params.has('capture') ? Number(params.get('capture')) || 8 : -1;
   const stopAt = Number(params.get('frames')) || (captureAt > 0 ? captureAt : -1);
-  renderer.setAnimationLoop(frame);
+  // Photographed surfaces arrive after the first view. The generated ones stay if they cannot load.
+  const photographed = params.get('photos') === '0' ? Promise.resolve() : loadSurfacePhotos(q.tier).then((photos) => {
+    if (!photos) return;
+    applySurfacePhotos(photos, tex, scene);
+    lookCtx.dome = photoSky(photos.sky);
+    scene.add(lookCtx.dome);
+    photographDay(look, lookCtx);
+    reflect();
+    status.photos = true;
+  }).catch((error) => console.warn('Surface photos unavailable', error));
+  if (captureAt > 0) photographed.then(() => renderer.setAnimationLoop(frame));
+  else renderer.setAnimationLoop(frame);
 
   const fit = () => {
     controlBoxes = null;
