@@ -19,8 +19,11 @@ export function loadSurfacePhotos(tier) {
     delete globalThis.SURFACE_PHOTOS;
     const images = await Promise.all(Object.entries(pack).map(async ([name, data]) => {
       const image = new Image();
-      image.src = 'data:image/webp;base64,' + data;
-      await image.decode();
+      await new Promise((done, fail) => {
+        image.onload = done;
+        image.onerror = fail;
+        image.src = 'data:image/webp;base64,' + data;
+      });
       return [name, image];
     }));
     return Object.fromEntries(images);
@@ -130,7 +133,7 @@ export function photoSky(image) {
         float u = atan(d.x, -d.z) / 6.2831853 + turn;
         vec3 c = pow(texture2D(map, vec2(u, clamp(asin(d.y) / 1.5707963, .004, .998))).rgb, vec3(2.2)) * 4.;
         // The photograph comes from dry highveld air. Coastal haze lifts the blue and whitens the horizon.
-        c = mix(c * vec3(1.3, 1.75, 1.72), vec3(.6, .86, 1.05), .16);
+        c = mix(c * vec3(1.12, 1.62, 1.98), vec3(.55, .84, 1.12), .16);
         c = mix(c, vec3(.86, .97, 1.04), .75 * exp(-max(d.y, 0.) * 7.));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
