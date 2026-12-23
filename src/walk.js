@@ -117,6 +117,7 @@ export class WalkControls {
     this.stumbleSide = 1;
     this.stumbleCooldown = 0;
     this.onKerb = false;
+    this.turnstilePush = 0;
     this.thirdPerson = false;
     this.camDist = THIRD_PERSON_DIST;
     this.camY = null;
@@ -313,6 +314,7 @@ export class WalkControls {
     this.stumbleStrength = 0;
     this.stumbleCooldown = 0;
     this.onKerb = false;
+    this.turnstilePush = 0;
     this.camDist = THIRD_PERSON_DIST;
     this.camY = null;
     this.wobbleTimer = 0;
@@ -558,6 +560,7 @@ export class WalkControls {
     this.stumbleStrength = 0;
     this.stumbleCooldown = 0;
     this.onKerb = false;
+    this.turnstilePush = 0;
     this.camDist = THIRD_PERSON_DIST;
     this.camY = null;
     this.wobbleTimer = 0;
@@ -669,6 +672,7 @@ export class WalkControls {
     const paused = this.hitPauseTimer > 0 || Boolean(this.seated);
     const dx = paused ? 0 : moveDirX * speed * bushDrag * dt;
     const dz = paused ? 0 : moveDirZ * speed * bushDrag * dt;
+    let pushedRotor = false;
     if (this.seated) {
       this.sitTime += dt > 0 ? dt : 0;
       this.lastMoveSpeed = 0;
@@ -693,7 +697,8 @@ export class WalkControls {
       }
       const prevX = this.pos.x;
       const prevZ = this.pos.z;
-      const { hit, headHit } = moveAndDetect(this.pos, dx, dz, this.ride ? BIKE_RADIUS : this.radius, this.world, 0.25, span);
+      const { hit, headHit, rotorTurned } = moveAndDetect(this.pos, dx, dz, this.ride ? BIKE_RADIUS : this.radius, this.world, 0.25, span);
+      pushedRotor = rotorTurned;
       if (this.ride) this.holdBicycle(prevX, prevZ);
       const intended = Math.hypot(dx, dz);
       const actual = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
@@ -857,12 +862,19 @@ export class WalkControls {
     const bikeLift = this.ride ? bikeBumpLift(this.ride) : 0;
     const bikePitch = this.ride ? bikeBumpPitch(this.ride) : 0;
     const bikeRoll = this.ride ? bikeBumpRoll(this.ride) : 0;
+    const targetPush = pushedRotor && !this.ride && !this.flight && !this.rolling ? 1 : 0;
+    this.turnstilePush = dt > 0
+      ? this.turnstilePush + (targetPush - this.turnstilePush) * (1 - Math.exp(-(targetPush ? 14 : 8) * dt))
+      : targetPush;
+    const inTurnstile = Boolean(this.world.rotors?.some((r) => r.near?.(this.pos)));
     if (this.thirdPerson) {
       const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + THIRD_PERSON_HEIGHT + 0.3 };
       const targetDist = cameraClearDistance(this.pos, sin, cos, THIRD_PERSON_DIST, 0.3, this.world, camSpan);
-      // Pull in immediately before walls so the camera never clips, and ease smoothly back out when clear.
+      // Pull in immediately before walls/bars so the camera never clips; inside a turnstile,
+      // ease out very gently so moving wings do not make the camera snap in and out.
+      const outRate = inTurnstile ? 1.5 : 8;
       this.camDist = dt > 0 && targetDist > this.camDist
-        ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-8 * dt))
+        ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-outRate * dt))
         : targetDist;
       const targetCamY = Math.max(rise + 0.55, currentFeet + THIRD_PERSON_HEIGHT - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * 0.08 + bikeLift * 0.4 - Math.sin(this.pitch) * this.camDist * 0.45);
       this.camY = this.camY === null || dt <= 0
@@ -908,6 +920,7 @@ export class WalkControls {
           stumbleFrac,
           stumbleStrength: this.stumbleStrength,
           stumbleSide: this.stumbleSide,
+          turnstilePush: this.turnstilePush,
           sitBlend: this.sitBlend,
           sitPose: this.sitPose,
           sitDrop: this.sitDrop,
