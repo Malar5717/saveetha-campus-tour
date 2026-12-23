@@ -37,9 +37,11 @@ function paint(image, w = image.width, h = image.height) {
 }
 
 // Every material keeps its texture object, so one swap reaches all of them.
-function swap(texture, image, mipmaps = []) {
+// The photograph gets its own source. A clone may still hold the old one at its
+// old size, and the driver rejects a larger image there.
+export function swap(texture, image, mipmaps = []) {
   texture.dispose();
-  texture.image = image;
+  texture.source = new THREE.Source(image);
   texture.mipmaps = mipmaps;
   texture.needsUpdate = true;
 }
@@ -84,6 +86,7 @@ export function applySurfacePhotos(photos, tex, scene) {
   ctx.globalCompositeOperation = 'lighten';
   ctx.drawImage(tex.road.image, 0, 0, road.width, road.height);
   swap(tex.road, road);
+  swap(tex.junction, road);
 
   // Bush cores and the entrance glass take detail only when photographs exist.
   const cores = new Set();

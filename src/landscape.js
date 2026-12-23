@@ -212,7 +212,7 @@ function roadMeshes(scene, tex, kerbZones) {
   approach.name = 'bench-road-concrete';
   scene.add(approach);
 
-  const plain = tex.road.clone();
+  const plain = tex.junction = tex.road.clone();
   plain.repeat.set(0.07, 0.2);
   plain.offset.set(0.1, 0);
   plain.needsUpdate = true;

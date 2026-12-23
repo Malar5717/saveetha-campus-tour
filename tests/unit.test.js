@@ -30,6 +30,7 @@ import { canStand } from '../src/stand.js';
 import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { valueNoise } from '../src/textures.js';
 import { rng } from '../src/rng.js';
+import { swap } from '../src/surface-photos.js';
 import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
 import { buildTemple, buildEntranceArch } from '../src/temple.js';
 import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
@@ -2583,4 +2584,15 @@ test('every line of a canteen visit has a real sound clip and time to be heard',
     assert.ok(seconds > 0.3 && seconds < 5 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0, `${name} is MP3`);
     if (/^kitchen\.\w+\.\d$/.test(name)) assert.ok(seconds < BITE_TIME, `${name} ends before the next bite`);
   }
+});
+
+test('a surface photograph never lands in the storage of a cloned texture', () => {
+  const road = new THREE.Texture({ width: 8, height: 8 });
+  const junction = road.clone();
+  const version = road.version;
+  swap(road, { width: 16, height: 16 });
+  assert.notEqual(road.source, junction.source);
+  assert.equal(road.image.width, 16);
+  assert.equal(junction.image.width, 8);
+  assert.ok(road.version > version, 'the new image uploads');
 });
