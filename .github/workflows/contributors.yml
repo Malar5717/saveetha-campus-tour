@@ -1,0 +1,51 @@
+name: Contributors banner
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '20 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: contributors-banner
+  cancel-in-progress: false
+
+jobs:
+  draw:
+    if: github.repository == 'Visalan-H/saveetha-campus-tour'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Draw the banner when a person, a photo choice, the tour or the drawing code changes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/last"
+          if git fetch --depth=1 origin contributors-banner; then
+            git show FETCH_HEAD:contributors.json > "$RUNNER_TEMP/last/contributors.json"
+          fi
+          node tools/contributors/render.mjs "$RUNNER_TEMP/banner" "$RUNNER_TEMP/last"
+      # The image lives alone on its own branch with a single commit, so main stays free of media.
+      - name: Publish the banner
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/banner" 2>/dev/null || exit 0
+          git init -q -b contributors-banner
+          # Vercel reads this branch's own settings, so tell it not to deploy the banner.
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json
+          git add contributors.gif contributors.json vercel.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m 'Redraw the contributors banner'
+          git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" contributors-banner
