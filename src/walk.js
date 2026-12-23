@@ -393,7 +393,9 @@ export class WalkControls {
     if (!seat) return false;
     this.stopGesture();
     this.sitPose = this.random() < 0.5 ? 'lap' : 'seat';
-    this.seated = { ...seat, baseYaw: seat.yaw, facingTable: false, standPos: { x: this.pos.x, z: this.pos.z } };
+    // Benches at a table are sat on facing it, with T to turn outward.
+    const yaw = seat.yaw + (seat.table ? Math.PI : 0);
+    this.seated = { ...seat, yaw, baseYaw: seat.yaw, facingTable: seat.table, standPos: { x: this.pos.x, z: this.pos.z } };
     this.settleOnSeat();
     this.sitDrop = this.seated.drop;
     this.nearSeat = null;
@@ -402,7 +404,7 @@ export class WalkControls {
     this.ignoreHeldMove = true;
     // In 3rd-person keep the camera steady while the avatar turns smoothly;
     // in 1st-person ease the view smoothly toward the seat facing.
-    this.yawGoal = this.thirdPerson ? null : seat.yaw;
+    this.yawGoal = this.thirdPerson ? null : yaw;
     this._emitSeatState();
     return true;
   }

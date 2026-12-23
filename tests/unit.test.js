@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { LOOKS } from '../src/looks.js';
 import { createLightPool } from '../src/night.js';
 import { glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
-import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER, WORKSHOP_BANNER } from '../src/bench-path.js';
+import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER, WORKSHOP_BANNER, TURN_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, BENCH_YARD_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
@@ -668,15 +668,15 @@ test('works and net stay clear of trunks and inside their bands', () => {
   geometry.dispose();
 });
 
-test('three boards stand behind the seats beside the porch', () => {
+test('three boards stand behind the seats beside the porch and one before the turn', () => {
   const { obbs, meshes } = benchWorld();
   const boards = meshes.filter(m => m.name === 'placement-banner');
-  assert.equal(boards.length, 3);
+  assert.equal(boards.length, 4);
   // In the December view the board and last seats sit to the right of the porch.
   const edge = ENTRANCE_BANNER.s + ENTRANCE_BANNER.width / 2;
   assert.ok(walkPoint(edge, ENTRANCE_BANNER.w).v < -10);
   assert.ok(walkPoint(BENCH_S.at(-1) + BENCH.length / 2).v < -10);
-  for (const b of [ENTRANCE_BANNER, WORKSHOP_BANNER, PLACEMENT_BANNER]) {
+  for (const b of [ENTRANCE_BANNER, WORKSHOP_BANNER, PLACEMENT_BANNER, TURN_BANNER]) {
     const p = walkPoint(b.s, b.w), c = blockToWorld(p.u, p.v);
     assert.ok(boards.some(m => Math.hypot(m.position.x - c.x, m.position.z - c.z) < .001));
     assert.ok(obbs.some(o => Math.hypot(o.x - c.x, o.z - c.z) < .001));
@@ -686,7 +686,7 @@ test('three boards stand behind the seats beside the porch', () => {
 
 test('all boards stand behind the seats, parallel to the walk, print towards the path', () => {
   const { meshes } = benchWorld();
-  for (const b of [PLACEMENT_BANNER, WORKSHOP_BANNER, ENTRANCE_BANNER]) {
+  for (const b of [PLACEMENT_BANNER, WORKSHOP_BANNER, ENTRANCE_BANNER, TURN_BANNER]) {
     const p = walkPoint(b.s, b.w), c = blockToWorld(p.u, p.v);
     const board = meshes.find(m => m.name === 'placement-banner' && Math.hypot(m.position.x - c.x, m.position.z - c.z) < .001);
     const normal = { x: Math.sin(board.rotation.y), z: Math.cos(board.rotation.y) };
@@ -707,7 +707,11 @@ test('the boards run 44 LPA, workshop, 36 LPA from the turn to the doors, clear 
     assert.equal(b.bottom, 1);
   }
   assert.ok(last < WALK.end);
-  for (const board of row) {
+  // The board before the turn stays on the straight, in the gap between two net runs.
+  const [from, to] = [-1, 1].map(k => TURN_BANNER.s + k * TURN_BANNER.width / 2);
+  assert.ok(to < WALK.run);
+  assert.ok(NET_RUNS.every(({ ties }) => to + .3 < ties[0][0] || from - .3 > ties.at(-1)[0]), 'board stands in a net');
+  for (const board of [...row, TURN_BANNER]) {
     const p = walkPoint(board.s, board.w), c = blockToWorld(p.u, p.v);
     const banner = obbs.find(o => Math.hypot(o.x - c.x, o.z - c.z) < .001);
     const sides = [-1, 1].map(k => ({ x: banner.x + k * banner.ux * board.width / 2, z: banner.z + k * banner.uz * board.width / 2 }));
@@ -2018,6 +2022,21 @@ test('walker can sit on benches and rims, randomize lap/seat hands, turn toward 
   assert.equal(w.jump(), true);
   assert.equal(w.seated, null);
   assert.ok(w.flight !== null);
+});
+
+test('a bench at a table is sat on facing the table, and T still turns outward', () => {
+  const bench = { ...testBench, seat: { ...testBench.seat, table: true } };
+  for (const thirdPerson of [false, true]) {
+    const { w } = seatedWalker([bench], { x: 0, z: -.55 }, { thirdPerson });
+    assert.equal(w.sit(), true);
+    assert.equal(w.seated.facingTable, true);
+    // The bench faces +z outward, so the table lies towards -z.
+    assert.ok(-Math.cos(w.seated.yaw) < -.999);
+    assert.ok(w.pos.z < bench.z, 'hips on the outer edge');
+    w.turnSeat();
+    assert.equal(w.seated.facingTable, false);
+    assert.ok(-Math.cos(w.seated.yaw) > .999);
+  }
 });
 
 function seatedWalker(obbs, at, { thirdPerson = false, circles = [] } = {}) {

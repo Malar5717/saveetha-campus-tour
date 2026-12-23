@@ -52,6 +52,9 @@ export function shadeNetGeometry() {
 export const ENTRANCE_BANNER = { s: WALK.exit + 1.9, w: -1.15, width: 3.45, bottom: 1, height: 2.3 };
 export const WORKSHOP_BANNER = { s: WALK.exit + 5.65, w: -1.15, width: 2.3, bottom: 1, height: 2.3, pixels: [1024, 1024] };
 export const PLACEMENT_BANNER = { s: WALK.exit + 9.25, w: -1.15, width: 2.8, bottom: 1, height: 2.4 };
+// A second 36 LPA board fills the gap between the shade nets, behind the last
+// straight seat before the turn. The contributor asked for it on 23 December 2026.
+export const TURN_BANNER = { s: 62.2, w: -1.15, width: 2.8, bottom: 1, height: 2.4 };
 
 // Pill shapes by hand: CanvasRenderingContext2D.roundRect is missing in Safari 15.
 function pill(c, left, top, width, height, fill, r = height / 2) {
@@ -68,13 +71,24 @@ function pill(c, left, top, width, height, fill, r = height / 2) {
 
 // A drawn graduate in a dark suit with folded arms, where the printed banner
 // carries the student's photograph. No real likeness or name is used.
-function achiever(c, x, base) {
+function achiever(c, x, base, woman = false) {
   const glow = c.createRadialGradient(x, base - 260, 40, x, base - 260, 300);
   glow.addColorStop(0, 'rgba(120,160,255,.35)');
   glow.addColorStop(1, 'rgba(120,160,255,0)');
   c.fillStyle = glow;
   c.fillRect(x - 320, base - 560, 640, 560);
   const skin = '#b27b57';
+  if (woman) {
+    // Long hair falls behind the shoulders, so it goes in before the jacket.
+    c.fillStyle = '#17120f';
+    c.beginPath();
+    c.moveTo(x - 78, base - 400);
+    c.bezierCurveTo(x - 100, base - 330, x - 112, base - 250, x - 96, base - 205);
+    c.lineTo(x + 96, base - 205);
+    c.bezierCurveTo(x + 112, base - 250, x + 100, base - 330, x + 78, base - 400);
+    c.closePath();
+    c.fill();
+  }
   c.fillStyle = skin;
   c.fillRect(x - 30, base - 330, 60, 60);
   // Jacket: broad shoulders tapering to the bottom edge of the board.
@@ -113,7 +127,7 @@ function achiever(c, x, base) {
     c.ellipse(x + s * 118, base - 132, 26, 20, 0, 0, Math.PI * 2);
     c.fill();
   }
-  // Head with short dark hair and a trimmed beard, without facial detail.
+  // Head without facial detail: long parted hair, or short hair and a trimmed beard.
   c.fillStyle = skin;
   c.beginPath();
   c.ellipse(x, base - 380, 66, 82, 0, 0, Math.PI * 2);
@@ -127,6 +141,18 @@ function achiever(c, x, base) {
   c.beginPath();
   c.ellipse(x, base - 432, 70, 40, 0, Math.PI, Math.PI * 2);
   c.fill();
+  if (woman) {
+    for (const s of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(x + s * 4, base - 470);
+      c.bezierCurveTo(x + s * 96, base - 470, x + s * 92, base - 370, x + s * 104, base - 222);
+      c.quadraticCurveTo(x + s * 80, base - 196, x + s * 62, base - 222);
+      c.bezierCurveTo(x + s * 74, base - 330, x + s * 66, base - 400, x + s * 4, base - 446);
+      c.closePath();
+      c.fill();
+    }
+    return;
+  }
   c.fillRect(x - 70, base - 434, 140, 18);
   c.globalAlpha = .55;
   c.beginPath();
@@ -136,7 +162,7 @@ function achiever(c, x, base) {
 }
 
 // Red placement board and offer amount confirmed by the contributor.
-function placementBoard(c) {
+function placementBoard(c, woman = false) {
   const { width: w, height: h } = c.canvas;
   const sky = c.createLinearGradient(0, 0, w * .4, h);
   sky.addColorStop(0, '#ff3644');
@@ -151,7 +177,7 @@ function placementBoard(c) {
     c.lineTo(x + 300, 0);
     c.stroke();
   }
-  achiever(c, 800, h - 34);
+  achiever(c, 800, h - 34, woman);
 
   c.textAlign = 'left';
   c.textBaseline = 'alphabetic';
@@ -679,5 +705,6 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
   scene.add(mesh);
   buildPlacementBanner(scene, obbs, ENTRANCE_BANNER, highlightsBoard);
   buildPlacementBanner(scene, obbs, WORKSHOP_BANNER, workshopBoard);
-  buildPlacementBanner(scene, obbs, PLACEMENT_BANNER, placementBoard);
+  buildPlacementBanner(scene, obbs, PLACEMENT_BANNER, (c) => placementBoard(c));
+  buildPlacementBanner(scene, obbs, TURN_BANNER, (c) => placementBoard(c, true));
 }
