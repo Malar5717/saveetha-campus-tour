@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { moveBlend, movePose } from './moves.js';
-import { riderPose } from './bicycle.js';
+import { riderPose, bikeBumpLift, bikeBumpPitch, bikeBumpRoll } from './bicycle.js';
 
 const PALETTES = {
   male: {
@@ -349,8 +349,8 @@ export function createWalkerAvatar(initialGender = 'male') {
       gesture = null,
     } = state;
 
-    group.position.set(x, y, z);
-    group.rotation.set(0, yaw, ride ? ride.lean : 0);
+    group.position.set(x, y + (ride ? bikeBumpLift(ride) : 0), z);
+    group.rotation.set(ride ? bikeBumpPitch(ride) : 0, yaw, ride ? ride.lean + bikeBumpRoll(ride) : 0, 'YXZ');
 
     const step = dt > 0 ? Math.min(dt, 0.05) : 0;
     const damp = (rate) => (step > 0 ? 1 - Math.exp(-rate * step) : 1);

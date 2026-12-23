@@ -2270,13 +2270,70 @@ test('the roadside bench kerb trips a walker once in both directions, on the str
   assert.equal(countStumbles(kerbWalker(kerbs, spot(5, 1.2), spot(12, 1.2), WALK_LIFT), 90), 0);
 });
 
-test('a bicycle rolls over a kerb without a stumble or a Stride', () => {
+test('a bicycle rolls over a kerb with a subtle bump and without an on-foot stumble or Stride', () => {
   const kerb = { x: 0, z: -3, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
   const w = kerbWalker([kerb], { x: 0, z: 0 }, { x: 0, z: -1 });
   w.bicycle = fakeBicycle();
   assert.equal(w.toggleRide(), true);
   assert.equal(w.stride(), false);
-  assert.equal(countStumbles(w, 180), 0);
+  let bumps = 0;
+  let maxStrength = 0;
+  let stumbles = 0;
+  for (let i = 0; i < 180; i++) {
+    const prevBump = w.ride.bump;
+    const prevStumble = w.stumbleTimer;
+    w.update(1 / 60);
+    if (w.ride.bump > prevBump) bumps++;
+    if (w.ride.bump > 0) maxStrength = Math.max(maxStrength, w.ride.bumpStrength);
+    if (w.stumbleTimer > prevStumble) stumbles++;
+  }
+  assert.equal(stumbles, 0);
+  assert.equal(bumps, 1, 'bicycle should register one subtle bump crossing the kerb');
+  assert.ok(maxStrength >= 0.4 && maxStrength <= 1.15, `expected bounded bump strength, got ${maxStrength}`);
+  assert.equal(w.starTimer, 0);
   assert.equal(w.striding, null);
   assert.ok(w.pos.z < -3.5, 'the ride should cross the kerb');
+});
+
+test('a bicycle climbs the raised roadside pavement kerb only with momentum and slows heavily', () => {
+  const kerbs = [];
+  buildBenchPath({ add() {}, environment: null }, [], kerbs);
+  const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
+  const road = spot(5, 3.6), path = spot(5, 0.9);
+
+  // Slow approach cannot mount the 0.32 m kerb and gets a light reject bump.
+  const slow = kerbWalker(kerbs, spot(5, 2.7), path);
+  slow.bicycle = fakeBicycle();
+  assert.equal(slow.toggleRide(), true);
+  slow.held.clear();
+  let rejected = false;
+  for (let i = 0; i < 90; i++) {
+    if (!rejected) slow.ride.speed = 1.2;
+    slow.update(1 / 60);
+    if (slow.ride.bumpKind === 'reject' && slow.ride.bump > 0) rejected = true;
+  }
+  assert.equal(rejected, true, 'slow bike should get a reject bump at the raised kerb');
+  assert.equal(slow.ground, 0, 'slow bike should stay on the road');
+
+  // Cruising approach climbs onto the raised pavement with a heavy slowdown and smooth climbOffset.
+  const fast = kerbWalker(kerbs, road, path);
+  fast.bicycle = fakeBicycle();
+  assert.equal(fast.toggleRide(), true);
+  fast.ride.speed = 6;
+  let climbed = false;
+  let sawSmoothOffset = false;
+  let speedDrop = 0;
+  for (let i = 0; i < 35; i++) {
+    const beforeSpeed = fast.ride.speed;
+    fast.update(1 / 60);
+    if (fast.ride.bumpKind === 'high' && fast.ride.bump > 0 && !climbed) {
+      climbed = true;
+      speedDrop = beforeSpeed - fast.ride.speed;
+    }
+    if (fast.ride.climbOffset < -0.05) sawSmoothOffset = true;
+  }
+  assert.equal(climbed, true, 'cruising bike should trigger a high kerb climb bump');
+  assert.equal(sawSmoothOffset, true, 'climbing should ease vertically instead of snapping');
+  assert.ok(speedDrop > 1.5, `expected heavy slowdown on high kerb, dropped ${speedDrop.toFixed(2)} m/s`);
+  assert.ok(Math.abs(fast.ground - WALK_LIFT) < 0.01, `expected bike on pavement (${WALK_LIFT}), got ${fast.ground}`);
 });
