@@ -17,16 +17,96 @@ const CRANK = { y: 0.3, z: 0.05, arm: 0.165 };
 const HIP = { y: 0.93, z: 0.2 };
 const GRIP_AT = { y: 1.03, z: -0.36 };
 const LEAN_ON_STAND = 0.14;
+export const BIKE_BUMP_DURATION = 0.46;
+export const BIKE_BUMP_COOLDOWN = 0.65;
+export const BIKE_HIGH_KERB_SPEED = 2.2;
 
-export const newRide = (heading) => ({ heading, speed: 0, steer: 0, lean: 0, crank: 0, roll: 0, rise: 0, pedalling: false });
+export const newRide = (heading) => ({
+  heading, speed: 0, steer: 0, lean: 0, crank: 0, roll: 0, rise: 0, pedalling: false,
+  bump: 0, bumpDuration: BIKE_BUMP_DURATION, bumpStrength: 0, bumpDir: 1, bumpSide: 1,
+  bumpKind: 'low', bumpCooldown: 0, climbOffset: 0,
+});
+
+// Triggers a realistic hit -> slowdown -> rise-and-fall bump when rolling across a kerb.
+// kind: 'low' (road kerb/speed breaker), 'high' (climbing raised pavement), 'drop' (riding off), 'reject' (too slow for high kerb).
+export function triggerBikeBump(ride, kind = 'low') {
+  if (!ride || ride.bumpCooldown > 0) return false;
+  const speed = Math.abs(ride.speed);
+  if (kind !== 'reject' && speed < 0.35) return false;
+  const strength = kind === 'reject'
+    ? 0.6
+    : Math.min(1.15, Math.max(0.4, speed / CRUISE_SPEED));
+  const duration = kind === 'high' ? 0.56 : kind === 'reject' ? 0.28 : kind === 'drop' ? 0.38 : BIKE_BUMP_DURATION;
+  ride.bump = duration;
+  ride.bumpDuration = duration;
+  ride.bumpStrength = strength;
+  ride.bumpDir = Math.sign(ride.speed) || 1;
+  ride.bumpSide = -ride.bumpSide;
+  ride.bumpKind = kind;
+  ride.bumpCooldown = kind === 'reject' ? 0.45 : BIKE_BUMP_COOLDOWN;
+  if (kind === 'high') ride.speed *= 1 - 0.55 * Math.min(1, strength);
+  else if (kind === 'reject') ride.speed *= 0.25;
+  else if (kind === 'drop') ride.speed *= 1 - 0.12 * Math.min(1, strength);
+  else ride.speed *= 1 - 0.34 * Math.min(1, strength);
+  return true;
+}
+
+// Vertical rise and fall (m) as front then rear wheel roll over a kerb, with a light touchdown settle.
+export function bikeBumpLift(ride) {
+  if (!ride || ride.bump <= 0) return 0;
+  const dur = ride.bumpDuration || BIKE_BUMP_DURATION;
+  const u = 1 - ride.bump / dur;
+  if (ride.bumpKind === 'reject') return Math.sin(u * Math.PI) * 0.035 * ride.bumpStrength;
+  if (ride.bumpKind === 'drop') {
+    const bounce = u < 0.65 ? -Math.sin((u / 0.65) * Math.PI) * 0.045 : Math.sin(((u - 0.65) / 0.35) * Math.PI) * 0.018;
+    return bounce * ride.bumpStrength;
+  }
+  const scale = ride.bumpKind === 'high' ? 1.35 : 1;
+  const front = u < 0.52 ? Math.sin((u / 0.52) * Math.PI) : 0;
+  const rear = u > 0.34 && u < 0.9 ? Math.sin(((u - 0.34) / 0.56) * Math.PI) : 0;
+  const settle = u > 0.82 ? -Math.sin(((u - 0.82) / 0.18) * Math.PI) * 0.016 : 0;
+  return (front * 0.13 + rear * 0.095 + settle) * scale * ride.bumpStrength;
+}
+
+// Frame pitch (rad): nose lifts as the front tyre climbs, then dips as the rear tyre crests and drops.
+export function bikeBumpPitch(ride) {
+  if (!ride || ride.bump <= 0) return 0;
+  const dur = ride.bumpDuration || BIKE_BUMP_DURATION;
+  const u = 1 - ride.bump / dur;
+  if (ride.bumpKind === 'reject') return Math.sin(u * Math.PI) * 0.08 * ride.bumpStrength * ride.bumpDir;
+  if (ride.bumpKind === 'drop') return -Math.sin(u * Math.PI) * 0.1 * ride.bumpStrength * ride.bumpDir;
+  const scale = ride.bumpKind === 'high' ? 1.35 : 1;
+  const front = u < 0.5 ? Math.sin((u / 0.5) * Math.PI) : 0;
+  const rear = u > 0.42 && u < 0.96 ? Math.sin(((u - 0.42) / 0.54) * Math.PI) : 0;
+  return (front * 0.18 - rear * 0.13) * scale * ride.bumpStrength * ride.bumpDir;
+}
+
+// Slight damped lean twitch as the tyres absorb an uneven kerb edge.
+export function bikeBumpRoll(ride) {
+  if (!ride || ride.bump <= 0) return 0;
+  const dur = ride.bumpDuration || BIKE_BUMP_DURATION;
+  const u = 1 - ride.bump / dur;
+  const amp = ride.bumpKind === 'high' ? 0.075 : ride.bumpKind === 'reject' ? 0.035 : 0.055;
+  return Math.sin(u * Math.PI * 2.5) * (1 - u) * amp * ride.bumpStrength * ride.bumpSide;
+}
 
 // Advances the bicycle by one frame. Turning left is a negative steer input.
 export function stepRide(ride, { throttle, steer, sprint }, dt) {
+  if (ride.bump > 0) ride.bump = Math.max(0, ride.bump - dt);
+  if (ride.bumpCooldown > 0) ride.bumpCooldown = Math.max(0, ride.bumpCooldown - dt);
+  if (ride.climbOffset) {
+    ride.climbOffset *= Math.exp(-11 * dt);
+    if (Math.abs(ride.climbOffset) < 0.002) ride.climbOffset = 0;
+  }
+  const dur = ride.bumpDuration || BIKE_BUMP_DURATION;
+  const bumpClimb = ride.bumpKind === 'high' && ride.bump > dur * 0.45
+    ? 0.2
+    : ride.bump > dur * 0.65 ? 0.35 : 1;
   const top = sprint ? SPRINT_SPEED : CRUISE_SPEED;
   ride.pedalling = throttle > 0.1 && ride.speed < top + 0.2;
   if (throttle > 0.1) {
     const goal = top * throttle;
-    ride.speed = ride.speed < goal ? Math.min(goal, ride.speed + PEDALLING * dt) : Math.max(goal, ride.speed - COASTING * 2 * dt);
+    ride.speed = ride.speed < goal ? Math.min(goal, ride.speed + PEDALLING * bumpClimb * dt) : Math.max(goal, ride.speed - COASTING * 2 * dt);
   } else if (throttle < -0.1) {
     ride.speed = ride.speed > 0 ? Math.max(0, ride.speed - BRAKING * dt) : Math.max(-BACKING, ride.speed - PEDALLING * dt);
   } else ride.speed = Math.sign(ride.speed) * Math.max(0, Math.abs(ride.speed) - COASTING * dt);
@@ -156,8 +236,8 @@ export function createBicycle() {
     update(x, y, z, ride) {
       group.visible = true;
       stand.quaternion.copy(STAND_FOLDED);
-      group.position.set(x, y, z);
-      group.rotation.set(0, ride.heading, ride.lean);
+      group.position.set(x, y + bikeBumpLift(ride), z);
+      group.rotation.set(bikeBumpPitch(ride), ride.heading, ride.lean + bikeBumpRoll(ride), 'YXZ');
       steering.rotation.y = ride.steer;
       rearWheel.rotation.x = frontWheel.rotation.x = -ride.roll;
       // The left pedal is at the top when the rider's left foot is, crank angle 0.

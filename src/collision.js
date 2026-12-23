@@ -356,6 +356,22 @@ export function foliageAt(p, radius, world, span) {
 // Hips rest this far behind the front edge of a seat, so the shins hang clear of it.
 const SEAT_LIP = 0.08;
 
+// Returns the first striped road/pavement kerb overlapping (p.x, p.z) below span.minY,
+// or null when clear (jumping or long-striding lifts feet above kerb.maxY).
+export function kerbAt(p, radius, world, span) {
+  for (const k of world.kerbs || []) {
+    if (span && span.minY >= k.maxY) continue;
+    const dx = p.x - k.x;
+    const dz = p.z - k.z;
+    const bound = k.hu + k.hv + radius;
+    if (dx * dx + dz * dz > bound * bound) continue;
+    const lu = dx * k.ux + dz * k.uz;
+    const lv = -dx * k.uz + dz * k.ux;
+    if (Math.abs(lu) <= k.hu + radius && Math.abs(lv) <= k.hv + radius) return k;
+  }
+  return null;
+}
+
 // Finds the nearest sittable collider (bench, dining seat, tier, fountain rim) within
 // reach of (p.x, p.z) at groundY. x and z lie on the seat's centre line. The hips go
 // `lean` metres from there towards the facing, so turning round uses the other edge.

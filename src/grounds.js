@@ -3,7 +3,7 @@ import { GATE, AVENUE_START, SEC_COURT, treeBeds, divider } from './site.js';
 import {buildForecourt} from './route-landmarks.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { concreteMaterial, mesh } from './materials.js';
+import { concreteMaterial, mesh, glowAtNight } from './materials.js';
 import { rng } from './rng.js';
 
 // One continuous plastered wall with a rounded worn coping, grey plaster stained
@@ -32,7 +32,7 @@ function dividerWall(tex) {
 }
 
 // Shared batches keep the park furniture and bus rows at a few draw calls.
-export function campusDetails(scene, obbs, tex) {
+export function campusDetails(scene, obbs, tex, kerbs = []) {
   const blocks=[],round=[];
   const piece=(x,y,z,w,h,d,color,angle=0,tilt=0)=>{
     const matrix=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt,angle,0,'YXZ'));
@@ -56,7 +56,7 @@ export function campusDetails(scene, obbs, tex) {
     piece(p.x,y,p.z,w,h,d,color,angle);
     if(solid) obbs.push({...p,hu:w/2,hv:d/2,ux:dx,uz:dz});
   }
-  const spikes=[],lamps=[];
+  const spikes=[],lamps=[],bulbs=[];
   const spike=(s,v,y)=>{
     const p=at(s,v);
     spikes.push([new THREE.Matrix4().makeScale(.045,.17,.045).setPosition(p.x,y,p.z),'#1b2020']);
@@ -100,6 +100,7 @@ export function campusDetails(scene, obbs, tex) {
     gatePart(0,side*4.4,3.38,.3,.14,.3,'#34403e');
     const lamp=at(0,side*4.4);
     lamps.push(new THREE.SphereGeometry(.22,16,12).translate(lamp.x,3.64,lamp.z));
+    bulbs.push({ x:lamp.x, y:3.64, z:lamp.z, kind:'street' });
     gatePart(0,side*4.4,3.87,.3,.05,.3,'#34403e');
     gateLeaf(side);
     gatePart(0,side*8.5,.25,.32,.5,7.45,'#b7a28e',true);
@@ -109,15 +110,20 @@ export function campusDetails(scene, obbs, tex) {
     }
     for(const y of [.65,2.05,2.3]) gatePart(0,side*8.5,y,.07,.07,7.45,'#202525');
   }
-  scene.add(mesh(mergeGeometries(lamps),new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc',emissiveIntensity:1.4}),{name:'gate-lamps',cast:false}));
-  for(const side of [-1,1]) for(let s=-roadLength+5;s<11.5;s+=1) {
-    const len=Math.min(1,11.5-s);
-    gatePart(s+len/2,side*4.08,.12,len,.22,.2,Math.floor(s+roadLength)%2?'#d9a634':'#292923');
+  scene.add(mesh(mergeGeometries(lamps),glowAtNight(new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc'}),9,1.4),{name:'gate-lamps',cast:false}));
+  for(const side of [-1,1]) {
+    for(let s=-roadLength+5;s<11.5;s+=1) {
+      const len=Math.min(1,11.5-s);
+      gatePart(s+len/2,side*4.08,.12,len,.22,.2,Math.floor(s+roadLength)%2?'#d9a634':'#292923');
+    }
+    const startS = -roadLength + 5;
+    kerbs.push({ ...at((startS + 11.5) / 2, side * 4.08), hu: (11.5 - startS) / 2, hv: 0.1, ux: dx, uz: dz, maxY: 0.23 });
   }
   for(let i=0;i<20;i++) {
     const v=(i-9.5)*.38, color=i%2?'#d5aa36':'#292928';
     gatePart(-10,v,.085,.55,.09,.38,color);
   }
+  kerbs.push({ ...at(-10, 0), hu: 0.275, hv: 3.8, ux: dx, uz: dz, maxY: 0.14 });
   // Glazed guard booth on the right as visitors enter from outside.
   const salmon='#cc6f5b', trim='#a9493b', frame='#d9d8d0', glass='#2f464b';
   gatePart(-2,-7.7,1.3,4.2,2.6,3.6,salmon,true);
@@ -322,4 +328,5 @@ export function campusDetails(scene, obbs, tex) {
     batch.castShadow=batch.receiveShadow=true;
     scene.add(batch);
   }
+  return bulbs;
 }
