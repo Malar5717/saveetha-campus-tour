@@ -36,6 +36,9 @@ import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes
 import { carMeshes } from '../src/cars.js';
 import { BIKE_CLIMB, CRUISE_SPEED, createBicycle, newRide, riderPose, stepRide } from '../src/bicycle.js';
 import { MOVES } from '../src/moves.js';
+import { SHOPS, SECTIONS, shopAt } from '../src/menus.js';
+import { buildMeal } from '../src/meals.js';
+import { BITES, BITE_TIME, eatStep, tableAhead } from '../src/canteen-orders.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
 import { ambienceAt } from '../src/sounds.js';
 import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
@@ -2367,4 +2370,79 @@ test('night lights only stand at lamps the campus already has', () => {
   assert.ok(lights[0].intensity > 0 && lights[1].intensity === 0);
   pool.setAnchors([], { street: 0, room: 0, porch: 0 });
   assert.ok(lights.every((l) => !l.visible));
+});
+
+test('each canteen counter opens its own menu and nowhere else does', () => {
+  assert.deepEqual(SHOPS.map((shop) => [shop.id, shop.items.length]), [['cassandra', 23], ['cafe', 151], ['sankar', 23], ['gg', 36]]);
+  for (const shop of SHOPS) {
+    for (const side of [-2, 0, 2]) assert.equal(shopAt(diningPoint(shop.x + side, 6.4)), shop);
+    assert.equal(shopAt(diningPoint(shop.x, 4)), null);
+  }
+  assert.equal(shopAt(diningPoint(12, 6.4)), null, 'the closed bay sells nothing');
+  assert.equal(shopAt(treePoint(0, 0)), null);
+});
+
+test('every dish has a price, a section and food that can be finished', () => {
+  const kinds = SECTIONS.flatMap(([, list]) => list);
+  const built = new Set();
+  for (const shop of SHOPS) for (const item of shop.items) {
+    assert.ok(item.name && Number.isInteger(item.price) && item.price > 0, item.name);
+    assert.ok(kinds.includes(item.kind), `${item.name} has no section`);
+    if (/chicken|egg|omelette/i.test(item.name)) assert.equal(item.veg, false, item.name);
+    if (built.has(item.kind)) continue;
+    built.add(item.kind);
+    const meal = buildMeal(item);
+    const size = new Box3().setFromObject(meal.group).getSize(new Vector3());
+    assert.ok(Math.max(size.x, size.y, size.z) < 0.32, `${item.name} is ${size.toArray().map((n) => n.toFixed(2))} m`);
+    for (const left of [1, 0.5, 0]) meal.show(left);
+    meal.dispose();
+  }
+  assert.deepEqual([...built].sort(), [...kinds].sort());
+});
+
+test('a meal goes down one bite at a time and then ends', () => {
+  const meal = { t: 0, left: 1, bite: 0 };
+  let bites = 0, seconds = 0, done = false, last = 1;
+  while (!done && seconds < 30) {
+    const step = eatStep(meal, 1 / 60);
+    bites += step.swallowed;
+    done = step.done;
+    assert.ok(meal.left <= last && meal.bite >= 0 && meal.bite <= 1);
+    last = meal.left;
+    seconds += 1 / 60;
+  }
+  assert.equal(bites, BITES);
+  assert.equal(meal.left, 0);
+  assert.ok(Math.abs(seconds - BITES * BITE_TIME) < 0.1);
+});
+
+test('food in hand keeps the walker off the bicycle and is set down at a table', () => {
+  const table = { x: 0, z: -1.88, hu: 1.45, hv: 0.38, ux: 1, uz: 0, maxY: 0.84, surface: true };
+  const { w, avatar } = seatedWalker([testBench, table], { x: 0, z: -0.5 }, { thirdPerson: true });
+  let refused = 0;
+  w.bicycle = {};
+  w.onHandsFull = () => { refused++; };
+  w.handsFull = true;
+  assert.ok(!w.startGesture(Object.keys(MOVES)[0]) && !w.roll() && !w.toggleRide());
+  assert.equal(refused, 3);
+
+  assert.equal(tableAhead(w), null);
+  assert.equal(w.sit(), true);
+  if (!w.seated.facingTable) {
+    assert.equal(tableAhead(w), null, 'nothing to set a plate on when facing outward');
+    w.turnSeat();
+  }
+  for (let i = 0; i < 90; i++) w.update(1 / 60);
+  const spot = tableAhead(w);
+  assert.ok(spot && spot.y === 0.84 && Math.abs(spot.z - table.z) < table.hv, JSON.stringify(spot));
+
+  // The right hand reaches the face at the top of a bite.
+  const mouth = new Vector3(), low = new Vector3();
+  w.carry = { side: 'right', hold: 1, reach: 0, bite: 0 };
+  w.update(1 / 60);
+  avatar.hand('right', low);
+  w.carry = { ...w.carry, bite: 1 };
+  w.update(1 / 60);
+  avatar.hand('right', mouth);
+  assert.ok(mouth.y - low.y > 0.3, `hand rises ${(mouth.y - low.y).toFixed(2)} m`);
 });

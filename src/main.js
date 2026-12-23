@@ -25,6 +25,7 @@ import { createBicycle } from './bicycle.js';
 import { buildAnimals } from './animals.js';
 import { createSounds } from './sounds.js';
 import { createCampusMap, nearestStand } from './map.js';
+import { createOrders } from './canteen-orders.js';
 import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
@@ -450,6 +451,10 @@ function boot() {
     },
     onMiss: () => showHint('No open ground near there. Tap a road, path or lawn.', 3500),
   });
+  const orders = createOrders({
+    scene, camera, walk, avatar, dialog: $('menu-dialog'), button: $('order'), hint: showHint,
+  });
+  $('menu-dialog').addEventListener('close', () => canvas.focus({ preventScroll: true }));
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'KeyM' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || mode !== 'walk' || view === 'solai') return;
     if (e.target.closest?.('input,select,textarea,dialog')) return;
@@ -967,6 +972,7 @@ function boot() {
     }
     guide.update(dt);
     walk.update(dt);
+    orders.update(dt, mode === 'walk' && view !== 'solai');
     if (walk.gesture && walk.gesture.kind !== 'dance') animals.greet();
     const visitor = mode === 'walk' ? walk.pos : mode === 'tour' ? camera.position : null;
     if (view !== 'solai' && animals.update(dt, camera, visitor)) sounds.flap();

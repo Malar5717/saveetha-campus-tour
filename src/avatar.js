@@ -58,6 +58,12 @@ const LIFTED_SLOPE = -1.12;
 // Arms resting beside the hips.
 const SEAT_ARM = { shoulder: -0.16, elbow: 0.18, spread: 0.26 };
 
+// Right-arm joints that bring the hand under a plate or glass, down to the food
+// and up to the mouth. The left arm mirrors yaw and roll.
+const HOLD_ARM = { ShPitch: 0.29, ShYaw: 0.89, ShRoll: 0.32, Elbow: 1.43 };
+const DIP_ARM = { ShPitch: 0.71, ShYaw: 1.35, ShRoll: 0.31, Elbow: 1.03 };
+const MOUTH_ARM = { ShPitch: 1.5, ShYaw: 1.47, ShRoll: 0.71, Elbow: 1.56 };
+
 // Builds a lightweight procedural stylized low-poly student avatar (Option 1)
 // using shared Three.js primitives with articulated 2-segment arms and legs,
 // male/female styling, and a 3D halo of spinning dizzy stars on obstacle hits.
@@ -177,7 +183,7 @@ export function createWalkerAvatar(initialGender = 'male') {
 
     shoulder.add(elbow);
     torso.add(shoulder);
-    return { shoulder, elbow, teeSleeve, flareSleeve, upper, forearm };
+    return { shoulder, elbow, hand, teeSleeve, flareSleeve, upper, forearm };
   }
 
   const leftArm = buildArm(-0.26);
@@ -347,6 +353,7 @@ export function createWalkerAvatar(initialGender = 'male') {
       leafHaloDuration = 0.85,
       ride = null,
       gesture = null,
+      carry = null,
     } = state;
 
     group.position.set(x, y + (ride ? bikeBumpLift(ride) : 0), z);
@@ -558,6 +565,21 @@ export function createWalkerAvatar(initialGender = 'male') {
       spin = blend * Math.PI + (target.spin || 0);
     }
 
+    if (carry && !ride) {
+      const arm = (side, joints, weight) => {
+        for (const joint in joints) {
+          const key = side[0] + joint, mirrored = side === 'left' && (joint === 'ShYaw' || joint === 'ShRoll');
+          pose[key] = mix(pose[key], mirrored ? -joints[joint] : joints[joint], weight);
+        }
+      };
+      arm(carry.side, HOLD_ARM, carry.hold);
+      if (carry.side === 'right') arm('right', MOUTH_ARM, carry.bite);
+      else {
+        arm('right', DIP_ARM, carry.reach);
+        arm('right', MOUTH_ARM, carry.reach * carry.bite);
+      }
+    }
+
     pivot.position.set(pose.hipX, pose.hipY, pose.hipZ);
     pivot.rotation.set(bodyRoll, pose.torsoYaw * 0.35 + spin, 0);
     body.position.y = rollShiftY;
@@ -619,5 +641,11 @@ export function createWalkerAvatar(initialGender = 'male') {
     get gender() { return gender; },
     setGender,
     update,
+    // World position of a hand in the pose last drawn.
+    hand(side, target) {
+      const { hand } = side === 'left' ? leftArm : rightArm;
+      hand.updateWorldMatrix(true, false);
+      return target.setFromMatrixPosition(hand.matrixWorld);
+    },
   };
 }

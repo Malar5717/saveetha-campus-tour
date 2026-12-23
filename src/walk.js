@@ -92,6 +92,10 @@ export class WalkControls {
     this.onHorn = onHorn;
     this.ride = null;
     this.gesture = null;
+    // Food in hand: what the avatar's arms do, and whether they are free.
+    this.carry = null;
+    this.handsFull = false;
+    this.onHandsFull = null;
     this.onSeatChange = onSeatChange;
     this.random = random;
     this.enabled = false;
@@ -445,11 +449,17 @@ export class WalkControls {
 
   startGesture(kind) {
     if (!this.enabled || !MOVES[kind] || this.flight || this.rolling || this.ride || this.seated || this.striding) return false;
+    if (this.refuseHandsFull()) return false;
     // Nobody can see their own wave in first person, so step back for it.
     const stepBack = this.gesture ? this.gesture.stepBack : !this.thirdPerson;
     if (!this.thirdPerson) this.setThirdPerson(true);
     this.gesture = { kind, t: 0, stepBack };
     return true;
+  }
+
+  refuseHandsFull() {
+    if (this.handsFull) this.onHandsFull?.();
+    return this.handsFull;
   }
 
   stopGesture() {
@@ -462,6 +472,7 @@ export class WalkControls {
   toggleRide() {
     if (this.ride) return this.getOff();
     if (!this.enabled || !this.bicycle || this.flight || this.rolling || this.seated) return false;
+    if (this.refuseHandsFull()) return false;
     if (this.room || this.upperGallery || this.world.indoors) {
       this.onRide?.(false, true);
       return false;
@@ -508,7 +519,7 @@ export class WalkControls {
   }
 
   roll() {
-    if (!this.enabled || this.ride) return false;
+    if (!this.enabled || this.ride || this.refuseHandsFull()) return false;
     if (this.seated) this.stand();
     this.stopGesture();
     this.striding = null;
@@ -897,6 +908,7 @@ export class WalkControls {
           yaw: this.ride ? this.ride.heading : this.avatarYaw,
           ride: this.ride,
           gesture: this.gesture,
+          carry: this.carry,
           speed: this.lastMoveSpeed,
           runPhase: this.runPhase,
           flight: this.flight,
