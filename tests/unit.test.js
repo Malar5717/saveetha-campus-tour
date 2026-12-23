@@ -2518,10 +2518,11 @@ test('every line of a canteen visit has a real sound clip and time to be heard',
       assert.ok(step.seconds >= lineSeconds(step.line) || step.eating, `${step.id} ends before ${item.name} is said`);
     }
   }
-  const kitchen = ['fry', 'spatula', 'mixer', 'pour', 'packet', 'plate', 'glass', 'crunch', 'soft', 'straw', 'gulp'];
+  const kitchen = ['fry', 'spatula', 'mixer', 'pour', 'packet', 'plate', 'glass', ...['crunch', 'soft', 'straw', 'sip'].flatMap((kind) => [0, 1, 2].map((turn) => `${kind}.${turn}`))];
   assert.deepEqual(Object.keys(CLIPS).filter((name) => !used.has(name)).sort(), kitchen.map((name) => `kitchen.${name}`).sort(), 'no clip is left over');
   for (const [name, [seconds, data]] of Object.entries(CLIPS)) {
     const bytes = Buffer.from(data, 'base64');
     assert.ok(seconds > 0.3 && seconds < 5 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0, `${name} is MP3`);
+    if (/^kitchen\.\w+\.\d$/.test(name)) assert.ok(seconds < BITE_TIME, `${name} ends before the next bite`);
   }
 });

@@ -229,12 +229,10 @@ kitchen = {}
 
 
 # Takes seconds start to end of a recording, at an average (rms) or a peak volume.
-def cut(name, number, start, end, rms=None, peak=.7, low=None, loop=False):
+def cut(name, number, start, end, rms=None, peak=.7, loop=False):
     a = load(f'{KITCHEN}/{number}.ogg')[int(start * SR):int(end * SR)].astype('f8')
     spectrum, hz = np.fft.rfft(a), np.fft.rfftfreq(len(a), 1 / SR)
     spectrum[hz < 60] = 0
-    if low:
-        spectrum *= 1 / np.sqrt(1 + (hz / low) ** 4)
     a = np.fft.irfft(spectrum, len(a))
     seconds = None
     if loop:
@@ -258,10 +256,57 @@ cut('pour', '1155', 1, 3.3, rms=.14)
 cut('packet', '1433', 1.6, 3.15, rms=.13)
 cut('plate', '1190', 12.45, 13.05)
 cut('glass', '1204', 9.05, 9.6)
-cut('crunch', '1430', 2.75, 5.6, rms=.13)
-cut('soft', '0407', 1.6, 4.5, rms=.12, low=2600)
-cut('straw', '1244', .5, 1.3, rms=.13)
-cut('gulp', '3247', 6.33, 6.8, peak=.6)
+
+
+# One whole chew, sip or swallow, without rumble or hiss, that starts and ends in silence.
+def bit(number, start, end, peak, low, high, rise=.012, fall=.08):
+    a = load(f'{KITCHEN}/{number}.ogg')[int(start * SR):int(end * SR)].astype('f8')
+    spectrum, hz = np.fft.rfft(a), np.fft.rfftfreq(len(a), 1 / SR)
+    spectrum *= 1 / np.sqrt(1 + (low / np.maximum(hz, 1)) ** 6) / np.sqrt(1 + (hz / high) ** 4)
+    a = np.fft.irfft(spectrum, len(a))
+    up, down = int(rise * SR), int(fall * SR)
+    a[:up] *= np.sin(np.linspace(0, np.pi / 2, up)) ** 2
+    a[-down:] *= np.cos(np.linspace(0, np.pi / 2, down)) ** 2
+    return a * peak / abs(a).max()
+
+
+# Puts the bits of one mouthful at their times in seconds.
+def mouthful(name, *bits):
+    a = np.zeros(int(max(at + len(b) / SR for at, b in bits) * SR) + 1)
+    for at, b in bits:
+        a[int(at * SR):int(at * SR) + len(b)] += b
+    kitchen['kitchen.' + name] = a, None
+
+
+def chew(start, end, peak):
+    return bit('0407', start, end, peak, 260, 5200, rise=.02, fall=.12)
+
+
+def crunch(start, end, peak):
+    return bit('1430', start, end, peak, 180, 7500, fall=.1)
+
+
+def swallow(start, end, peak):
+    return bit('3247', start, end, peak, 90, 2200, rise=.015, fall=.06)
+
+
+def slurp(start, end, peak):
+    return bit('1244', start, end, peak, 250, 3800, rise=.12, fall=.16)
+
+
+# Three different mouthfuls of each kind, all shorter than the 1.15 s between bites.
+mouthful('soft.0', (0, chew(1.66, 2.0, .35)), (.54, chew(3.78, 4.1, .25)))
+mouthful('soft.1', (0, chew(3.08, 3.42, .33)), (.56, chew(8.38, 8.7, .23)))
+mouthful('soft.2', (0, chew(7.66, 7.98, .33)), (.48, chew(4.5, 4.76, .21)), (.82, swallow(2.92, 3.16, .13)))
+mouthful('crunch.0', (0, crunch(2.87, 3.16, .46)), (.36, crunch(4.08, 4.32, .27)), (.72, crunch(5.22, 5.46, .18)))
+mouthful('crunch.1', (0, crunch(10.8, 11.06, .46)), (.38, crunch(11.88, 12.14, .26)), (.74, crunch(12.94, 13.18, .18)))
+mouthful('crunch.2', (0, crunch(3.5, 3.76, .43)), (.36, crunch(4.66, 4.92, .24)), (.76, swallow(5.52, 5.76, .16)))
+mouthful('straw.0', (0, slurp(.9, 1.45, .17)), (.62, swallow(4.62, 4.8, .24)))
+mouthful('straw.1', (0, slurp(1.7, 2.2, .16)), (.58, swallow(2.92, 3.16, .22)))
+mouthful('straw.2', (0, slurp(2.4, 2.95, .17)), (.62, swallow(5.52, 5.76, .24)))
+mouthful('sip.0', (0, slurp(1.0, 1.32, .1)), (.42, swallow(4.62, 4.8, .24)))
+mouthful('sip.1', (0, slurp(2.0, 2.3, .1)), (.4, swallow(5.52, 5.76, .22)))
+mouthful('sip.2', (0, slurp(2.7, 3.02, .1)), (.42, swallow(2.92, 3.16, .22)))
 
 rows = []
 

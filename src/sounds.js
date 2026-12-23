@@ -114,11 +114,10 @@ export function createSounds(button) {
     return gain;
   }
 
-  function play(buffer, out, { at = ctx.currentTime, volume = 1, rate = 1, from = 0, seconds, loop } = {}) {
+  function play(buffer, out, { at = ctx.currentTime, volume = 1, loop } = {}) {
     if (!buffer) return null;
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     source.buffer = buffer;
-    source.playbackRate.value = rate;
     gain.gain.value = volume;
     source.connect(gain).connect(out);
     if (loop) {
@@ -127,11 +126,7 @@ export function createSounds(button) {
       source.loopStart = 0.1;
       source.loopEnd = 0.1 + loop;
     }
-    if (seconds) {
-      gain.gain.setValueAtTime(volume, at + seconds - 0.06);
-      gain.gain.linearRampToValueAtTime(0, at + seconds);
-      source.start(at, from, seconds * rate);
-    } else source.start(at, from);
+    source.start(at);
     if (loop) source.stop(at + 30);
     return source;
   }
@@ -268,15 +263,9 @@ export function createSounds(button) {
     plate(drink) {
       if (audible()) effect(drink ? 'kitchen.glass' : 'kitchen.plate', { volume: 0.8 });
     },
+    // One mouthful of soft, crunch, straw or sip. Each kind has three that take turns.
     bite(kind, turn) {
-      if (!audible()) return;
-      if (kind === 'straw' || kind === 'sip') {
-        effect('kitchen.straw', kind === 'straw' ? { seconds: 0.6 } : { seconds: 0.3, rate: 1.3, volume: 0.5 });
-        effect('kitchen.gulp', { at: ctx.currentTime + (kind === 'straw' ? 0.62 : 0.34) });
-        return;
-      }
-      // Three different mouthfuls from one recording.
-      effect(`kitchen.${kind}`, { from: 0.05 + turn % 3 * 0.9, seconds: 0.9 });
+      if (audible()) effect(`kitchen.${kind}.${turn % 3}`);
     },
     // Speaks the clips of one line after each other, over a quieter kitchen.
     talk(names) {
