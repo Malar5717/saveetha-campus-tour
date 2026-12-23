@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './textures.js';
+import { finishAfterDay } from './materials.js';
 
 export const windTime = { value: 0 };
 // Shared walker foliage disturbance: (walkerX, intensity 0..1, walkerZ, unused).
@@ -484,6 +485,8 @@ export function buildVegetation(scene, tex, layout, q) {
   for (const mat of [frondMat, leafMat, shrubLeafMat, flowerMat]) {
     mat.envMapIntensity = 0.5;
   }
+  // Low light shows the shimmering fringe of a plain alpha test on leaf edges.
+  if (q.antialias) for (const mat of [frondMat, leafMat, shrubLeafMat, flowerMat, grassMat]) finishAfterDay(mat, { alphaToCoverage: true });
 
   const variants = 4;
   const palmVariants = [];

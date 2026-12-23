@@ -13,6 +13,10 @@ import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, av
 import { VIEWS } from '../src/views.js';
 import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
+import * as THREE from 'three';
+import { LOOKS } from '../src/looks.js';
+import { createLightPool } from '../src/night.js';
+import { glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
 import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
@@ -2336,4 +2340,31 @@ test('a bicycle climbs the raised roadside pavement kerb only with momentum and 
   assert.equal(sawSmoothOffset, true, 'climbing should ease vertically instead of snapping');
   assert.ok(speedDrop > 1.5, `expected heavy slowdown on high kerb, dropped ${speedDrop.toFixed(2)} m/s`);
   assert.ok(Math.abs(fast.ground - WALK_LIFT) < 0.01, `expected bike on pavement (${WALK_LIFT}), got ${fast.ground}`);
+});
+
+test('day changes nothing and golden hour and night fall back to it', () => {
+  assert.deepEqual(LOOKS.day, { label: 'Day', haze: 1, night: 0, lamps: 0, rooms: 0 });
+  const mat = glowAtNight(new THREE.MeshStandardMaterial({ color: '#687e68', emissive: '#fff6dc' }), 9, 1.4);
+  finishAfterDay(mat, { color: '#3f5249', roughness: 0.05 });
+  const { onBeforeCompile } = mat;
+  shadeAfterDay(mat, (m) => { m.onBeforeCompile = () => {}; });
+  const state = () => [mat.color.getHexString(), mat.roughness, mat.emissiveIntensity, mat.onBeforeCompile === onBeforeCompile];
+  const day = state();
+  assert.deepEqual(day, ['687e68', 1, 1.4, true]);
+  setNight(LOOKS.night.night);
+  assert.deepEqual(state(), ['3f5249', 0.05, 9, false]);
+  setNight(LOOKS.day.night);
+  assert.deepEqual(state(), day);
+});
+
+test('night lights only stand at lamps the campus already has', () => {
+  const scene = new THREE.Scene(), pool = createLightPool(scene, 2);
+  const lights = scene.children;
+  assert.ok(lights.every((l) => !l.visible), 'day must not pay for hidden lights');
+  pool.setAnchors([{ x: 5, y: 6, z: 7, kind: 'street' }], { street: 1, room: 1, porch: 1 });
+  pool.update(new THREE.Vector3());
+  assert.deepEqual(lights[0].position.toArray(), [5, 6, 7]);
+  assert.ok(lights[0].intensity > 0 && lights[1].intensity === 0);
+  pool.setAnchors([], { street: 0, room: 0, porch: 0 });
+  assert.ok(lights.every((l) => !l.visible));
 });
