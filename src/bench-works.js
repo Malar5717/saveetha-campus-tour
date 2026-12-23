@@ -7,10 +7,10 @@ import { gritAndLeaves, redClay, ringPaint, stainedWall, GRIT_TILE, CLAY_TILE, W
 // Seat centres as arc length s along the walk (0 is the canteen end). Overhead film
 // (X19zIr9OjwU, 7 to 13 s) shows about eight dark grates alternating with pale bench
 // pads round the garden, and only grates beside the white block and the yard. The
-// right turn stays empty (Rohith, #77). A close row runs from the 44 LPA board to the
-// orange wall (111523, 0 to 5 s). The spacing is estimated.
+// right turn stays empty (Rohith, #77). Four separate seats run from the 44 LPA board to
+// the orange wall (count given by the maintainer, 23 December 2026). The spacing is estimated.
 const GARDEN_SEATS = Array.from({ length: 6 }, (_, i) => 71.5 + 4.2 * i);
-export const BENCH_S = [...GARDEN_SEATS, ...[2, 4.7, 7.4, 10.1, 12.7].map(s => WALK.exit + s)];
+export const BENCH_S = [...GARDEN_SEATS, ...[2, 5.1, 8.2, 11.3].map(s => WALK.exit + s)];
 export const GRATE_S = [22, 25, 28, 31, 50, 53, 56, 59, ...GARDEN_SEATS.map(s => s - 2.1)];
 
 // Concrete rings stand two high on the kerb-side paver strip, not at the seats

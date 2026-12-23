@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { LOOKS } from '../src/looks.js';
 import { createLightPool } from '../src/night.js';
 import { glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
-import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
+import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, WALK_RAMP, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, walkLift, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
@@ -799,6 +799,8 @@ test('the 44 LPA board stands after the right turn, behind seats', () => {
   const b = ENTRANCE_BANNER;
   assert.ok(b.s - b.width / 2 > WALK.exit);
   const after = BENCH_S.filter(s => s > WALK.exit);
+  assert.equal(after.length, 4);
+  for (let i = 1; i < 4; i++) assert.ok(after[i] - after[i - 1] - PORCH_SEAT.length > 1, 'a clear gap between seats');
   assert.ok(after.slice(0, 2).every(s => Math.abs(s - b.s) < BENCH.length / 2 + b.width / 2), 'behind the first two seats');
 });
 

@@ -10,6 +10,9 @@ import {
 export { BENCH_S };
 // Seat top about 0.45 m: a person sits with the thigh level (111523 4.0 s).
 export const BENCH = { length: 2.5, depth: .68, top: .45, slab: .09 };
+// The seats by the porch are shorter, on two round posts, with a clear gap between
+// them (111523 0 and 5 s). Length estimated against the seat height.
+export const PORCH_SEAT = { length: 1.8, posts: [-.55, .55] };
 
 // Arc length where the yard earth stops and the garden soil starts, either side of the cross drive.
 const YARD_END = walkLocal(CROSS_DRIVE.u0, CROSS_DRIVE.v0).s, GARDEN_START = walkLocal(CROSS_DRIVE.u1, CROSS_DRIVE.v0 + 1.3).s;
@@ -506,16 +509,17 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
   }
 
   function seat(s) {
-    const { length, depth, slab } = BENCH, lift = walkLift(s), top = lift + BENCH.top;
+    const { depth, slab } = BENCH, porch = s > WALK.exit;
+    const length = porch ? PORCH_SEAT.length : BENCH.length, lift = walkLift(s), top = lift + BENCH.top;
     add(stone, s, 0, top - slab / 2, length, slab, depth);
     for (const side of [-1, 1]) {
       add(rim, s, side * (depth / 2 - .015), top + .006, length, .012, .03);
       add(rim, s + side * (length / 2 - .015), 0, top + .006, .03, .012, depth - .06);
     }
     obbs.push({ ...walkObb(s, 0, length / 2, depth / 2), maxY: top, surface: true, seat: { canTurn: true } });
-    // Three short posts: square round the garden, round in the row by the porch.
-    for (const offset of [-.9, 0, .9]) {
-      add(s > WALK.exit ? post : concrete, s + offset, 0, lift + (BENCH.top - slab) / 2, .17, BENCH.top - slab, .17);
+    // Three square posts round the garden, two round ones by the porch.
+    for (const offset of porch ? PORCH_SEAT.posts : [-.9, 0, .9]) {
+      add(porch ? post : concrete, s + offset, 0, lift + (BENCH.top - slab) / 2, .17, BENCH.top - slab, .17);
     }
   }
   BENCH_S.forEach(seat);
