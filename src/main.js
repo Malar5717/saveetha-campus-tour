@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { campusRenderer } from './contact-shadows.js';
 import { setupDaylight, capturePorch } from './daylight.js';
-import { settleFinishes } from './materials.js';
+import { LOOKS, LOOK_KEYS, applyLook } from './looks.js';
+import { buildNightSky, interiorBulbs, createLightPool } from './night.js';
+import { settleFinishes, findBounceGlow } from './materials.js';
 import * as T from './textures.js';
 import { buildSolai } from './solai.js';
 import { buildRing } from './ring.js';
@@ -68,7 +70,9 @@ function boot() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 4200);
-  const { sun, sunDir } = setupDaylight(renderer, scene);
+  const { sun, sunDir, sky, fill } = setupDaylight(renderer, scene);
+  const nightSky = buildNightSky();
+  scene.add(nightSky);
   sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
   sun.shadow.radius = 2;
   const sc = sun.shadow.camera;
@@ -91,6 +95,13 @@ function boot() {
     sun.shadow.bias = -0.45 * texel / (sc.far - sc.near);
     sun.shadow.normalBias = texel * 0.75;
     renderer.shadowMap.needsUpdate = true;
+  };
+
+  // Re-run the current fit after the sun or moon moves.
+  const refreshShadow = () => {
+    const { x, z, half } = shadowFit;
+    shadowFit = { x: 1e9, z: 1e9, half: 0 };
+    if (half) fitShadow(x, z, half);
   };
 
   const detail = q.tier === 'high' && !mobile && renderer.extensions.has('EXT_color_buffer_float');
@@ -141,13 +152,16 @@ function boot() {
   layout.trees.push(...food.trees);
   const vegetation = buildVegetation(scene, tex, layout, q);
   settleFinishes(scene);
+  findBounceGlow(scene);
   // The indoor food hall has photo references but no verified map position.
   const campus = new THREE.Group();
   campus.add(...scene.children.slice(campusStart));
   scene.add(campus);
   let indoorHall;
+  let relight = null;
   function selectSpace(key) {
     const inside = key === 'solai';
+    if (look !== 'day' && Boolean(indoorHall?.group.visible) !== inside) relight?.(inside);
     if (inside && !indoorHall) {
       indoorHall = buildSolai();
       scene.add(indoorHall.group);
@@ -167,12 +181,20 @@ function boot() {
     obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
     arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
     polygons: [...(land.colliders.polygons || [])],
+    kerbs: [...(land.colliders.kerbs || [])],
     foliage: vegetation.foliage,
     bound: BOUND,
   };
   const animals = buildAnimals(world, layout.trees, q, vegetation.meshes.filter((m) => m.material.map === tex.treeBark));
   const bicycle = createBicycle();
   campus.add(animals.group, bicycle.group);
+  // Real lights cost every pixel, so phones keep only the glow.
+  const pool = createLightPool(scene, q.tier === 'high' ? 12 : q.tier === 'mid' ? 6 : 0);
+  const lookCtx = { renderer, scene, sun, sunDir, sky, nightSky, fill, photo: renderCampus, pool, anchors: [...land.lamps, ...interiorBulbs()] };
+  let savedLook = null;
+  try { savedLook = localStorage.getItem('campus-look'); } catch { /* storage blocked */ }
+  let look = LOOKS[params.get('look')] ? params.get('look') : LOOKS[savedLook] ? savedLook : 'day';
+  if (look !== 'day' && params.get('focus') !== 'solai') applyLook(look, lookCtx);
   status.colliders = world.circles.length + world.boxes.length + world.obbs.length + world.arcs.length + world.polygons.length;
   status.beams = ring.beams;
 
@@ -218,6 +240,7 @@ function boot() {
   const sitLabel = $('sit-label');
   const turnSeatBtn = $('turn-seat');
   const turnSeatLabel = $('turn-seat-label');
+  const strideBtn = $('stride');
   const rollBtn = $('roll');
   const dizzyEl = $('dizzy-stars');
   const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
@@ -277,7 +300,7 @@ function boot() {
       rideBtn.setAttribute('aria-pressed', String(riding));
       rideBtn.querySelector('span').textContent = riding ? 'Get off' : 'Ride';
       jumpLabel.textContent = riding ? 'Horn' : 'Jump';
-      rollBtn.hidden = movesBtn.hidden = riding || mode !== 'walk';
+      strideBtn.hidden = rollBtn.hidden = movesBtn.hidden = riding || mode !== 'walk';
       closeMoves();
       $('ride-keys').hidden = !riding || mobile;
       if (riding && mobile) showHint('Push up to pedal, sideways to steer, down to brake.', 5000);
@@ -313,6 +336,12 @@ function boot() {
     walk.jump();
   });
   jumpBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.jump(); });
+  strideBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    walk.stride();
+  });
+  strideBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.stride(); });
   rollBtn.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -388,8 +417,8 @@ function boot() {
   const applyFog = () => {
     const onFoot = mode === 'walk' || mode === 'tour';
     const f = onFoot ? VIEWS[view].walkFog || [140, 900] : VIEWS[view].fog;
-    scene.fog.near = f[0];
-    scene.fog.far = f[1];
+    scene.fog.near = f[0] * LOOKS[look].haze;
+    scene.fog.far = f[1] * LOOKS[look].haze;
     camera.near = onFoot ? 0.2 : 1;
     camera.updateProjectionMatrix();
   };
@@ -472,7 +501,7 @@ function boot() {
     perspective.hidden = m !== 'walk';
     walkToggles.hidden = m !== 'walk';
     jumpBtn.hidden = m !== 'walk';
-    rollBtn.hidden = movesBtn.hidden = m !== 'walk';
+    strideBtn.hidden = rollBtn.hidden = movesBtn.hidden = m !== 'walk';
     rideBtn.hidden = m !== 'walk' || view === 'solai';
     $('map-near').hidden = m !== 'walk' || view === 'solai';
     closeMoves();
@@ -772,14 +801,16 @@ function boot() {
   if (mode === 'intro') fitShadow(...VIEWS.both.shadow);
 
   // The captures attach reflection maps, so they run before the warm-up below.
-  if (detail) {
+  const reflect = () => {
+    if (!detail) return;
     const visible = campus.visible;
     campus.visible = true;
     capturePorch(renderer, scene, block.group, blockToWorld(COLLEGE_ENTRY.originU + .65, 0));
     captureParking(renderer, scene, campus);
     campus.visible = visible;
     renderer.shadowMap.needsUpdate = true;
-  }
+  };
+  reflect();
 
   // Queue every shader before the first draw so the browser compiles them
   // together instead of stalling on each program in turn. The detail path
@@ -789,6 +820,43 @@ function boot() {
   renderer.compile(scene, camera);
   renderer.setRenderTarget(null);
   warm?.dispose();
+
+  // Day, golden hour and night. A short fade hides the light rebake.
+  const fade = $('fade');
+  const lookButtons = [...document.querySelectorAll('[data-look]')];
+  const showLook = () => {
+    status.look = look;
+    document.body.dataset.look = look;
+    for (const b of lookButtons) b.setAttribute('aria-pressed', String(b.dataset.look === look));
+  };
+  // Solai Hall has its own indoor light, so it looks the same at any hour.
+  relight = (inside) => {
+    applyLook(inside ? 'day' : look, lookCtx);
+    refreshShadow();
+    if (!inside) reflect();
+  };
+  const switchLook = (key) => {
+    look = key;
+    relight(view === 'solai');
+    applyFog();
+    showLook();
+    try { localStorage.setItem('campus-look', key); } catch { /* storage blocked */ }
+  };
+  const setLook = (key) => {
+    if (!LOOKS[key] || key === look || fade.classList.contains('on')) return;
+    if (reduceMotion) return switchLook(key);
+    fade.classList.add('on');
+    setTimeout(() => {
+      switchLook(key);
+      requestAnimationFrame(() => requestAnimationFrame(() => fade.classList.remove('on')));
+    }, 280);
+  };
+  for (const b of lookButtons) b.addEventListener('click', () => setLook(b.dataset.look));
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyL' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]') || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+    setLook(LOOK_KEYS[(LOOK_KEYS.indexOf(look) + 1) % LOOK_KEYS.length]);
+  });
+  showLook();
   const governor = new FrameGovernor(q);
   const clock = new THREE.Clock();
   const proj = new THREE.Vector3();
@@ -883,6 +951,8 @@ function boot() {
   function frame() {
     const dt = Math.min(clock.getDelta(), 0.1);
     windTime.value += dt;
+    nightSky.material.uniforms.time.value = windTime.value;
+    pool.update(mode === 'aerial' ? orbit.target : camera.position);
     if (flight) flight.step(dt);
     else if (mode === 'aerial') {
       if (orbit.enabled) {

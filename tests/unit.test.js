@@ -4,7 +4,7 @@ import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, seatAt, cameraClearDistance } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
@@ -13,13 +13,17 @@ import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, av
 import { VIEWS } from '../src/views.js';
 import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
+import * as THREE from 'three';
+import { LOOKS } from '../src/looks.js';
+import { createLightPool } from '../src/night.js';
+import { glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
 import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, BENCH_YARD_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
-import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
+import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
 import { canStand } from '../src/stand.js';
@@ -2155,4 +2159,212 @@ test('a walker stepping off the planter never comes to rest in the leg gap', () 
     const onPaving = w.ground === 0 && w.pos.z > SEAT_RING.outer * Math.cos(Math.PI / 8);
     assert.ok(onPlanter || onRing || onPaving, `stopped at ${w.pos.z.toFixed(2)} m, ${w.ground} m up`);
   }
+});
+
+test('crossing road kerbs causes a light/strong micro-stumble, while jumping or Long Stride clears them cleanly', () => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const avatar = createWalkerAvatar('male');
+  const kerb = { x: 0, z: -1.4, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
+  const world = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs: [kerb] };
+
+  // kerbAt detects kerb at foot level and skips it when feet are lifted above maxY.
+  assert.ok(kerbAt({ x: 0, z: -1.4 }, 0.22, world, { minY: 0, maxY: 1.72 }) !== null);
+  assert.equal(kerbAt({ x: 0, z: -1.4 }, 0.22, world, { minY: 0.25, maxY: 1.97 }), null);
+
+  // Walking across a kerb triggers a light stumble (no stars) and continues smoothly past it.
+  const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } }, avatar });
+  camera.position.set(0, 1.65, -0.4);
+  w.enable();
+  w.held.add('f');
+  let walkStrength = 0;
+  for (let i = 0; i < 60; i++) {
+    w.update(1 / 60);
+    if (w.stumbleTimer > 0) walkStrength = Math.max(walkStrength, w.stumbleStrength);
+  }
+  w.held.clear();
+  assert.ok(walkStrength > 0.5 && walkStrength < 0.85, `expected light walk stumble, got ${walkStrength}`);
+  assert.equal(w.starTimer, 0);
+  assert.ok(w.pos.z < -2.2, `walker should continue past kerb, ended at z=${w.pos.z.toFixed(2)}`);
+
+  // Sprinting across a kerb triggers a stronger stumble (strength 1) and keeps going.
+  camera.position.set(0, 1.65, -0.4);
+  w.enable();
+  w.run = true;
+  w.held.add('f');
+  let sprintStrength = 0;
+  for (let i = 0; i < 40; i++) {
+    w.update(1 / 60);
+    if (w.stumbleTimer > 0) sprintStrength = Math.max(sprintStrength, w.stumbleStrength);
+  }
+  w.held.clear();
+  w.run = false;
+  assert.equal(sprintStrength, 1);
+  assert.ok(sprintStrength > walkStrength);
+  assert.equal(w.starTimer, 0);
+  assert.ok(w.pos.z < -2.6);
+
+  // Long Stride (F) clears the kerb cleanly with zero stumble.
+  camera.position.set(0, 1.65, -0.6);
+  w.enable();
+  w.held.add('f');
+  assert.equal(w.stride(), true);
+  let strideStumbled = false;
+  for (let i = 0; i < 35; i++) {
+    w.update(1 / 60);
+    if (w.stumbleTimer > 0) strideStumbled = true;
+  }
+  w.held.clear();
+  assert.equal(strideStumbled, false, 'Long Stride should clear kerb without stumbling');
+  assert.ok(w.pos.z < -2.0);
+
+  // Jumping (Space) also clears the kerb cleanly with zero stumble.
+  camera.position.set(0, 1.65, -0.6);
+  w.enable();
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  let jumpStumbled = false;
+  for (let i = 0; i < 45; i++) {
+    w.update(1 / 60);
+    if (w.stumbleTimer > 0) jumpStumbled = true;
+  }
+  w.held.clear();
+  assert.equal(jumpStumbled, false, 'Jump should clear kerb without stumbling');
+  assert.ok(STUMBLE_DURATION > 0 && STRIDE_DURATION > 0);
+});
+
+const kerbWalker = (kerbs, at, towards, lift = 0) => {
+  class Walker extends WalkControls { bind() {} }
+  const camera = new PerspectiveCamera();
+  const w = new Walker(camera, null, { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs }, { stick: { classList: { remove() {} } } });
+  camera.position.set(at.x, 1.65 + lift, at.z);
+  w.enable();
+  w.yaw = Math.atan2(at.x - towards.x, at.z - towards.z);
+  w.held.add('f');
+  return w;
+};
+const countStumbles = (w, frames) => {
+  let count = 0;
+  for (let i = 0; i < frames; i++) {
+    const before = w.stumbleTimer;
+    w.update(1 / 60);
+    if (w.stumbleTimer > before) count++;
+  }
+  return count;
+};
+
+test('the roadside bench kerb trips a walker once in both directions, on the straight and round the bend', () => {
+  const kerbs = [];
+  buildBenchPath({ add() {}, environment: null }, [], kerbs);
+  const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
+  for (let s = 1.5; s < WALK.end - 1.5; s += s > WALK.run - 1 && s < WALK.exit + 1 ? 0.1 : 0.7) {
+    const road = spot(s, 3.6), path = spot(s, 0.9), where = `at ${s.toFixed(1)} m`;
+    assert.equal(countStumbles(kerbWalker(kerbs, road, path), 90), 1, `stepping up ${where}`);
+    assert.equal(countStumbles(kerbWalker(kerbs, path, road, WALK_LIFT), 90), 1, `stepping down ${where}`);
+    for (const move of ['stride', 'jump']) {
+      for (const [from, to, lift] of [[road, path, 0], [path, road, WALK_LIFT]]) {
+        const w = kerbWalker(kerbs, from, to, lift);
+        assert.equal(countStumbles(w, 14), 0);
+        assert.equal(w[move](), true);
+        assert.equal(countStumbles(w, 76), 0, `${move} should clear the kerb ${where}`);
+      }
+    }
+  }
+  // Strolling along the middle of the path stays clear of its kerb.
+  assert.equal(countStumbles(kerbWalker(kerbs, spot(5, 1.2), spot(12, 1.2), WALK_LIFT), 90), 0);
+});
+
+test('a bicycle rolls over a kerb with a subtle bump and without an on-foot stumble or Stride', () => {
+  const kerb = { x: 0, z: -3, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
+  const w = kerbWalker([kerb], { x: 0, z: 0 }, { x: 0, z: -1 });
+  w.bicycle = fakeBicycle();
+  assert.equal(w.toggleRide(), true);
+  assert.equal(w.stride(), false);
+  let bumps = 0;
+  let maxStrength = 0;
+  let stumbles = 0;
+  for (let i = 0; i < 180; i++) {
+    const prevBump = w.ride.bump;
+    const prevStumble = w.stumbleTimer;
+    w.update(1 / 60);
+    if (w.ride.bump > prevBump) bumps++;
+    if (w.ride.bump > 0) maxStrength = Math.max(maxStrength, w.ride.bumpStrength);
+    if (w.stumbleTimer > prevStumble) stumbles++;
+  }
+  assert.equal(stumbles, 0);
+  assert.equal(bumps, 1, 'bicycle should register one subtle bump crossing the kerb');
+  assert.ok(maxStrength >= 0.4 && maxStrength <= 1.15, `expected bounded bump strength, got ${maxStrength}`);
+  assert.equal(w.starTimer, 0);
+  assert.equal(w.striding, null);
+  assert.ok(w.pos.z < -3.5, 'the ride should cross the kerb');
+});
+
+test('a bicycle climbs the raised roadside pavement kerb only with momentum and slows heavily', () => {
+  const kerbs = [];
+  buildBenchPath({ add() {}, environment: null }, [], kerbs);
+  const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
+  const road = spot(5, 3.6), path = spot(5, 0.9);
+
+  // Slow approach cannot mount the 0.32 m kerb and gets a light reject bump.
+  const slow = kerbWalker(kerbs, spot(5, 2.7), path);
+  slow.bicycle = fakeBicycle();
+  assert.equal(slow.toggleRide(), true);
+  slow.held.clear();
+  let rejected = false;
+  for (let i = 0; i < 90; i++) {
+    if (!rejected) slow.ride.speed = 1.2;
+    slow.update(1 / 60);
+    if (slow.ride.bumpKind === 'reject' && slow.ride.bump > 0) rejected = true;
+  }
+  assert.equal(rejected, true, 'slow bike should get a reject bump at the raised kerb');
+  assert.equal(slow.ground, 0, 'slow bike should stay on the road');
+
+  // Cruising approach climbs onto the raised pavement with a heavy slowdown and smooth climbOffset.
+  const fast = kerbWalker(kerbs, road, path);
+  fast.bicycle = fakeBicycle();
+  assert.equal(fast.toggleRide(), true);
+  fast.ride.speed = 6;
+  let climbed = false;
+  let sawSmoothOffset = false;
+  let speedDrop = 0;
+  for (let i = 0; i < 35; i++) {
+    const beforeSpeed = fast.ride.speed;
+    fast.update(1 / 60);
+    if (fast.ride.bumpKind === 'high' && fast.ride.bump > 0 && !climbed) {
+      climbed = true;
+      speedDrop = beforeSpeed - fast.ride.speed;
+    }
+    if (fast.ride.climbOffset < -0.05) sawSmoothOffset = true;
+  }
+  assert.equal(climbed, true, 'cruising bike should trigger a high kerb climb bump');
+  assert.equal(sawSmoothOffset, true, 'climbing should ease vertically instead of snapping');
+  assert.ok(speedDrop > 1.5, `expected heavy slowdown on high kerb, dropped ${speedDrop.toFixed(2)} m/s`);
+  assert.ok(Math.abs(fast.ground - WALK_LIFT) < 0.01, `expected bike on pavement (${WALK_LIFT}), got ${fast.ground}`);
+});
+
+test('day changes nothing and golden hour and night fall back to it', () => {
+  assert.deepEqual(LOOKS.day, { label: 'Day', haze: 1, night: 0, lamps: 0, rooms: 0 });
+  const mat = glowAtNight(new THREE.MeshStandardMaterial({ color: '#687e68', emissive: '#fff6dc' }), 9, 1.4);
+  finishAfterDay(mat, { color: '#3f5249', roughness: 0.05 });
+  const { onBeforeCompile } = mat;
+  shadeAfterDay(mat, (m) => { m.onBeforeCompile = () => {}; });
+  const state = () => [mat.color.getHexString(), mat.roughness, mat.emissiveIntensity, mat.onBeforeCompile === onBeforeCompile];
+  const day = state();
+  assert.deepEqual(day, ['687e68', 1, 1.4, true]);
+  setNight(LOOKS.night.night);
+  assert.deepEqual(state(), ['3f5249', 0.05, 9, false]);
+  setNight(LOOKS.day.night);
+  assert.deepEqual(state(), day);
+});
+
+test('night lights only stand at lamps the campus already has', () => {
+  const scene = new THREE.Scene(), pool = createLightPool(scene, 2);
+  const lights = scene.children;
+  assert.ok(lights.every((l) => !l.visible), 'day must not pay for hidden lights');
+  pool.setAnchors([{ x: 5, y: 6, z: 7, kind: 'street' }], { street: 1, room: 1, porch: 1 });
+  pool.update(new THREE.Vector3());
+  assert.deepEqual(lights[0].position.toArray(), [5, 6, 7]);
+  assert.ok(lights[0].intensity > 0 && lights[1].intensity === 0);
+  pool.setAnchors([], { street: 0, room: 0, porch: 0 });
+  assert.ok(lights.every((l) => !l.visible));
 });
