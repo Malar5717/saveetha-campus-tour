@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BLOCK, blockObb, blockToWorld, SEC_SIGN, SEC_FOUNTAIN } from './site.js';
-import { windTime } from './vegetation.js';
+import { windTime } from './wind.js';
 import { rng } from './rng.js';
 import { MeshBuilder, ringSolid } from './geometry.js';
 import { concreteMaterial, mesh } from './materials.js';

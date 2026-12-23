@@ -1,4 +1,7 @@
 import { carMeshes } from './cars.js';
+import { windTime } from './wind.js';
+import { NearbyDetail } from './nearby.js';
+import { buildLawn } from './lawn.js';
 import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
 import { buildBenchPath } from './bench-path.js';
@@ -372,57 +375,33 @@ function parking(scene, tex) {
   // The road south from the ring road crosses the lot as a clear aisle.
   const parked = stalls.filter(() => r() < 0.62).filter((s) => !onRoad(s.x, s.z, 1.5));
 
-  const body = new THREE.BoxGeometry(1.78, 0.78, 4.3);
-  body.translate(0, 0.62, 0);
-  const cabin = new THREE.BoxGeometry(1.6, 0.6, 2.3);
-  cabin.translate(0, 1.3, -0.25);
-  const wheels = [];
-  for (const [x, z] of [[-0.8, 1.35], [0.8, 1.35], [-0.8, -1.35], [0.8, -1.35]]) {
-    const wgeo = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 12);
-    wgeo.rotateZ(Math.PI / 2);
-    wgeo.translate(x, 0.33, z);
-    wheels.push(wgeo);
-  }
-  const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.55, envMapIntensity: 1.2 });
-  const cabinMat = new THREE.MeshStandardMaterial({ color: '#1a2026', roughness: 0.08, metalness: 0.9 });
-  const tyreMat = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.9 });
-  const meshes = [
-    new THREE.InstancedMesh(body, bodyMat, parked.length),
-    new THREE.InstancedMesh(cabin, cabinMat, parked.length),
-    new THREE.InstancedMesh(mergeGeometries(wheels), tyreMat, parked.length),
-  ];
-  const boxes = parkCars(scene, parked, r, meshes, { jitter: 0.2 });
+  const boxes = parkCars(scene, parked, r, { jitter: 0.2 });
   const random = rng(253);
-  for (const hatch of [false, true]) {
-    const row = secCars.filter((_, i) => (i % 3 === 1) === hatch);
-    // The court cars stand on the paving, which sits at 0.05 m like every PAVED surface.
-    boxes.push(...parkCars(scene, row, random, carMeshes(row.length, hatch), { y: 0.05 }));
-  }
+  // The court cars stand on the paving, which sits at 0.05 m like every PAVED surface.
+  boxes.push(...parkCars(scene, secCars, random, { y: 0.05 }));
   return boxes;
 }
 
-function parkCars(scene, parked, r, meshes, { y = 0, jitter = 0 }) {
+function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
   const palette = ['#f2f2ef', '#d9dadb', '#a8acb0', '#3a3d42', '#8c1f22', '#1f3a66', '#f2f2ef', '#c7c9cb', '#5c6168', '#efe9dc'];
-  const m4 = new THREE.Matrix4();
   const qq = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   const one = new THREE.Vector3(1, 1, 1);
-  const col = new THREE.Color();
-  const boxes = [];
+  const boxes = [], places = { hatch: [], saloon: [] };
   parked.forEach((s, i) => {
     qq.setFromAxisAngle(up, (s.facing > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.06);
     const x = s.x + (r() - 0.5) * jitter;
-    m4.compose(new THREE.Vector3(x, y, s.z), qq, one);
-    for (const m of meshes) m.setMatrixAt(i, m4);
-    meshes[0].setColorAt(i, col.set(palette[Math.floor(r() * palette.length)]));
+    places[i % 3 === 1 ? 'hatch' : 'saloon'].push({
+      matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y, s.z), qq, one),
+      color: new THREE.Color(palette[Math.floor(r() * palette.length)]),
+    });
     const { hu = 0.95, hv = 2.2 } = s;
     boxes.push({ minX: s.x - hu, maxX: s.x + hu, minZ: s.z - hv, maxZ: s.z + hv, maxY: 1.55, noHeadHit: true });
   });
-  for (const m of meshes) {
-    m.castShadow = !m.material.transparent;
-    m.receiveShadow = true;
-    m.computeBoundingSphere();
-    scene.add(m);
+  for (const kind of ['hatch', 'saloon']) {
+    const list = places[kind], levels = [false, true].map((far) => ({ within: 45, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
+    for (const { meshes } of levels) for (const m of meshes) m.castShadow = m.receiveShadow = true;
+    new NearbyDetail(scene, levels, list);
   }
   return boxes;
 }
@@ -484,11 +463,13 @@ export function buildLandscape(scene, tex, q) {
   const groundGeo = new THREE.PlaneGeometry(9000, 9000);
   groundGeo.rotateX(-Math.PI / 2);
   worldUV(groundGeo, 5);
-  const ground = new THREE.Mesh(groundGeo, macroGround(new THREE.MeshStandardMaterial({ map: grassTex, color: '#c6f7c6', roughness: 0.97 }), T.groundMacro(), 900));
+  const macro = T.groundMacro();
+  const ground = new THREE.Mesh(groundGeo, macroGround(new THREE.MeshStandardMaterial({ map: grassTex, color: '#c6f7c6', roughness: 0.97 }), macro, 900));
   ground.position.set((BOUND.minX + BOUND.maxX) / 2, 0, (BOUND.minZ + BOUND.maxZ) / 2);
   ground.receiveShadow = true;
   ground.name = 'ground';
   scene.add(ground);
+  buildLawn(scene, grassTex, macro, 900, windTime, q);
 
   pavedMeshes(scene, tex);
   const kerbZones = [];

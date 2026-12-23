@@ -1,0 +1,74 @@
+import * as THREE from 'three';
+
+// Draws each copy of an object at the detail its distance needs. Every level
+// holds its own instanced meshes, and copies move between levels as the viewer
+// walks. Distances are metres from the viewer to the copy.
+const STEP = 3;
+const sets = [];
+
+export class NearbyDetail {
+  // `levels` runs from finest to coarsest as { meshes, within }. The last level
+  // takes everything further away. Colours go to the first mesh of each level,
+  // or to all of them when `tintAll` is set.
+  constructor(scene, levels, places, { tintAll = false, name } = {}) {
+    this.levels = levels;
+    this.places = places;
+    this.tintAll = tintAll;
+    this.at = new Uint8Array(places.length);
+    this.bounds = new THREE.Sphere().setFromPoints(places.map((p) => new THREE.Vector3().setFromMatrixPosition(p.matrix)));
+    this.seen = new THREE.Vector3(1e9, 0, 0);
+    for (const { meshes } of levels) for (const m of meshes) {
+      if (name) m.name = name;
+      scene.add(m);
+    }
+    this.fill();
+    sets.push(this);
+  }
+
+  fill() {
+    this.levels.forEach(({ meshes }, level) => {
+      let n = 0;
+      this.places.forEach(({ matrix, color }, i) => {
+        if (this.at[i] !== level) return;
+        meshes.forEach((m, k) => {
+          m.setMatrixAt(n, matrix);
+          if (color && (this.tintAll || k === 0)) m.setColorAt(n, color);
+        });
+        n++;
+      });
+      for (const m of meshes) {
+        m.count = n;
+        m.visible = n > 0;
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        if (n) m.computeBoundingSphere();
+      }
+    });
+  }
+
+  // Returns true when any copy changed level.
+  update(eye) {
+    if (this.seen.distanceToSquared(eye) < STEP * STEP) return false;
+    this.seen.copy(eye);
+    const last = this.levels.length - 1, away = eye.distanceTo(this.bounds.center) - this.bounds.radius;
+    let changed = false;
+    this.places.forEach(({ matrix: { elements: e } }, i) => {
+      let level = last;
+      if (away < this.levels[last - 1]?.within) {
+        const d = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z);
+        level = this.levels.findIndex((l, k) => k === last || d < l.within);
+      }
+      if (this.at[i] === level) return;
+      this.at[i] = level;
+      changed = true;
+    });
+    if (changed) this.fill();
+    return changed;
+  }
+}
+
+export function updateNearby(eye) {
+  let changed = false;
+  for (const set of sets) changed = set.update(eye) || changed;
+  return changed;
+}

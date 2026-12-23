@@ -17,7 +17,10 @@ import { diningPoint } from './food-sites.js';
 import { buildFoodCourts } from './food-courts.js';
 import { buildCampusFeatures } from './campus-features.js';
 import { buildTemple, buildEntranceArch } from './temple.js';
-import { buildVegetation, windTime, foliageDisturb } from './vegetation.js';
+import { buildVegetation, foliageDisturb } from './vegetation.js';
+import { windTime } from './wind.js';
+import { updateLawn } from './lawn.js';
+import { updateNearby } from './nearby.js';
 import { setupReport } from './report.js';
 import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
 import { createWalkerAvatar } from './avatar.js';
@@ -122,7 +125,6 @@ function boot() {
     leaves: T.leafCluster(71, false),
     flowers: T.leafCluster(72, true),
     creeper: T.leafCluster(71, false, true),
-    blades: T.grassBlades(),
     palmBark: T.palmBark(),
     treeBark: T.treeBark(),
     blob: T.blob(),
@@ -996,6 +998,8 @@ function boot() {
       document.body.dataset.currentRoom = walk.room || '';
       status.room = walk.room;
     }
+    updateLawn(camera.position);
+    if (updateNearby(camera.position)) renderer.shadowMap.needsUpdate = true;
     followShadow();
     placeAnchor();
     // Resizing the canvas clears it, so change the resolution before drawing.
