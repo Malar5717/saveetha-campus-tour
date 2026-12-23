@@ -54,8 +54,13 @@ const key = new T.DirectionalLight(0xfff1dc, 2); key.position.set(-3, 6, 8); sce
 const CW = 2.05, CH = 2.62, cards = [];
 const vertexShader = 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const fragmentShader = 'uniform float t,dim;uniform vec3 col;varying vec2 u;void main(){float d=fract(u.x-t);float s=pow(d,7.)+pow(fract(d+.5),7.);gl_FragColor=vec4((col*(1.15+1.6*s)+vec3(.9)*s*s)*dim,1.);}';
-for (const [i, { login, name }] of people.entries()) {
-  const { row, at, inRow } = seats[i], colour = COLOURS[(at + row) % 2], img = login && await load(`avatar-${login}`), css = '#' + new T.Color(colour).getHexString();
+// First and last initial, for everyone who has not opted in to a photo.
+const initials = (name) => {
+  const words = name.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+  return [...new Set([words[0], words.at(-1)])].map((word) => [...new Intl.Segmenter().segment(word || '?')][0].segment.toUpperCase()).join('');
+};
+for (const [i, { login, name, photo }] of people.entries()) {
+  const { row, at, inRow } = seats[i], colour = COLOURS[(at + row) % 2], img = photo && await load(`avatar-${login}`), css = '#' + new T.Color(colour).getHexString();
   const face = tex(820, 1048, (c) => {
     c.fillStyle = '#0e1b20'; c.fillRect(0, 0, 820, 1048);
     const text = (value, y, weight, size, fill) => {
@@ -63,8 +68,15 @@ for (const [i, { login, name }] of people.entries()) {
       for (let px = size; px > 30; px -= 2) { c.font = `${weight} ${px}px "Segoe UI","Noto Sans","Noto Sans Tamil",Arial,sans-serif`; if (c.measureText(value).width <= 740) break; }
       c.fillText(value, 410, y, 740);
     };
-    if (!img) { text(name, 550, 600, 150, '#fff'); return; }
-    c.save(); c.beginPath(); c.roundRect(40, 40, 740, 740, 44); c.clip(); c.drawImage(img, 40, 40, 740, 740); c.restore();
+    if (!login) { text(name, 550, 600, 150, '#fff'); return; }
+    c.save(); c.beginPath(); c.roundRect(40, 40, 740, 740, 44); c.clip();
+    if (img) c.drawImage(img, 40, 40, 740, 740);
+    else {
+      const g = c.createLinearGradient(40, 40, 780, 780); g.addColorStop(0, '#24464c'); g.addColorStop(1, '#13262b');
+      c.fillStyle = g; c.fillRect(40, 40, 740, 740);
+      text(initials(name), 520, 600, 320, css);
+    }
+    c.restore();
     text(name, 886, 600, 80, '#fff');
     text('@' + login, 970, 500, 54, css);
   });

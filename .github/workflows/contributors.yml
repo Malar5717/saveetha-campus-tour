@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Draw the banner when someone joins or changes their profile
+      - name: Draw the banner when a person, a photo choice, the tour or the drawing code changes
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |

@@ -1,5 +1,6 @@
 // Draws an animated banner with a card for every contributor on GitHub.
 // Usage: node tools/contributors/render.mjs <out folder> [folder with the last banner]
+// A profile photo is only fetched for people listed in photo-opt-in.json. Everyone else gets their initials.
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
@@ -16,29 +17,39 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const repo = process.env.GITHUB_REPOSITORY || 'Visalan-H/saveetha-campus-tour';
 const out = resolve(process.argv[2] || 'tests/out/contributors');
 const last = process.argv[3] && join(process.argv[3], 'contributors.json');
+// Everything the picture is made from: the tour behind the cards, the code that draws them and its packages.
+const INPUTS = ['index.html', 'package-lock.json', 'tools/contributors/render.mjs', 'tools/contributors/scene.js'];
 
 const headers = { accept: 'application/vnd.github+json', 'user-agent': 'campus-contributors-banner' };
 if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-async function api(path) {
-  const reply = await fetch(`https://api.github.com/${path}`, { headers });
+async function api(path, request) {
+  const reply = await request(`https://api.github.com/${path}`, { headers });
   if (!reply.ok) throw new Error(`GitHub answered ${reply.status} for ${path}`);
   return reply.json();
 }
 
+export function readOptIns(file = join(here, 'photo-opt-in.json')) {
+  const logins = JSON.parse(readFileSync(file, 'utf8'));
+  if (!Array.isArray(logins) || logins.some((login) => typeof login !== 'string')) throw new Error('photo-opt-in.json must be a list of GitHub usernames');
+  return logins;
+}
+
 // GitHub lists people by number of commits, so the order follows their work.
-export async function readContributors() {
+export async function readContributors({ optIns = readOptIns(), request = fetch } = {}) {
+  const agreed = new Set(optIns.map((login) => login.toLowerCase()));
   const found = [];
   for (let page = 1; ; page++) {
-    const batch = await api(`repos/${repo}/contributors?per_page=100&page=${page}`);
+    const batch = await api(`repos/${repo}/contributors?per_page=100&page=${page}`, request);
     found.push(...batch.filter((c) => c.type === 'User' && !c.login.endsWith('[bot]')));
     if (batch.length < 100) break;
   }
   const shown = found.length > MAX_CARDS ? found.slice(0, MAX_CARDS - 1) : found;
   const people = await Promise.all(shown.map(async ({ login }) => {
-    const user = await api(`users/${login}`);
-    const image = await fetch(`${user.avatar_url}&s=460`);
+    const user = await api(`users/${login}`, request), name = user.name?.trim() || login;
+    if (!agreed.has(login.toLowerCase())) return { login, name, avatar: null };
+    const image = await request(`${user.avatar_url}&s=460`);
     if (!image.ok) throw new Error(`No profile picture for ${login}`);
-    return { login, name: user.name?.trim() || login, avatar: Buffer.from(await image.arrayBuffer()) };
+    return { login, name, avatar: Buffer.from(await image.arrayBuffer()) };
   }));
   return { people, more: found.length - shown.length };
 }
@@ -70,9 +81,9 @@ export async function drawBanner({ people, more }, view = campusView()) {
     '/': ['text/html', '<meta charset="utf-8"><script>onerror=(m)=>fetch("error",{method:"POST",body:String(m)});onunhandledrejection=(e)=>onerror(e.reason?.stack)</script><body><script type="module" src="scene.js"></script>'],
     '/scene.js': ['text/javascript', outputFiles[0].contents],
     '/back.png': ['image/png', view],
-    '/people.json': ['application/json', JSON.stringify({ frames, more, people: people.map(({ login, name }) => ({ login, name })) })],
+    '/people.json': ['application/json', JSON.stringify({ frames, more, people: people.map(({ login, name, avatar }) => ({ login, name, photo: !!avatar })) })],
   };
-  for (const p of people) files[`/avatar-${p.login}`] = ['application/octet-stream', p.avatar];
+  for (const p of people) if (p.avatar) files[`/avatar-${p.login}`] = ['application/octet-stream', p.avatar];
   const drawn = [];
   await new Promise((done, fail) => {
     let chrome;
@@ -106,18 +117,31 @@ export async function drawBanner({ people, more }, view = campusView()) {
     .gif({ colours: 256, dither: 0.6, interFrameMaxError: 6, effort: 4, delay: Array(frames).fill(100), loop: 0 }).toBuffer();
 }
 
+export const readInputs = (root = resolve(here, '../..')) => INPUTS.map((file) => readFileSync(join(root, file)));
+
+export function bannerKey({ people, more }, inputs) {
+  const hash = createHash('sha256');
+  // The length in front keeps one value from running into the next.
+  const add = (value) => { const bytes = Buffer.from(value); hash.update(`${bytes.length}:`).update(bytes); };
+  inputs.forEach(add);
+  add(String(more));
+  for (const { login, name, avatar } of people) { add(login); add(name); add(avatar || ''); }
+  return hash.digest('hex');
+}
+
+// Redraws when a person, a photo choice, the tour or the drawing code changes. Returns false when nothing did.
+export async function updateBanner({ found, inputs, folder, lastFile, draw = drawBanner }) {
+  const key = bannerKey(found, inputs);
+  if (lastFile && existsSync(lastFile) && JSON.parse(readFileSync(lastFile, 'utf8')).key === key) return false;
+  const gif = await draw(found);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'contributors.gif'), gif);
+  writeFileSync(join(folder, 'contributors.json'), JSON.stringify({ key, people: found.people.map((p) => p.login) }, null, 2) + '\n');
+  return true;
+}
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const found = await readContributors();
-  // Redraw only when someone joins or changes their name or picture, or the design changes.
-  const hash = createHash('sha256').update(readFileSync(join(here, 'scene.js'))).update(String(found.more));
-  for (const p of found.people) hash.update(p.login).update(p.name).update(p.avatar);
-  const key = hash.digest('hex');
-  if (last && existsSync(last) && JSON.parse(readFileSync(last, 'utf8')).key === key) {
-    console.log('Nobody new. The banner stays as it is.');
-  } else {
-    mkdirSync(out, { recursive: true });
-    writeFileSync(join(out, 'contributors.gif'), await drawBanner(found));
-    writeFileSync(join(out, 'contributors.json'), JSON.stringify({ key, people: found.people.map((p) => p.login) }, null, 2) + '\n');
-    console.log(`Drew ${found.people.length} contributors.`);
-  }
+  const drew = await updateBanner({ found, inputs: readInputs(), folder: out, lastFile: last });
+  console.log(drew ? `Drew ${found.people.length} contributors.` : 'Nothing changed. The banner stays as it is.');
 }

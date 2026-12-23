@@ -55,9 +55,11 @@ Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim
 
 ## Contributors
 
-<a href="https://github.com/Visalan-H/saveetha-campus-tour/graphs/contributors"><img width="100%" src="https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/contributors-banner/contributors.gif" alt="Glowing 3D cards with the name and profile picture of everyone who has contributed code, in front of the campus model"></a>
+<a href="https://github.com/Visalan-H/saveetha-campus-tour/graphs/contributors"><img width="100%" src="https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/contributors-banner/contributors.gif" alt="Glowing 3D cards with the name of everyone who has contributed code, in front of the campus model"></a>
 
-Your card joins the banner on its own after your first pull request is merged.
+Your card joins the banner on its own after your first pull request is merged. It shows your public GitHub name and your initials.
+
+Want your profile photo on it? Open a pull request from your own account that adds your GitHub username to [photo-opt-in.json](tools/contributors/photo-opt-in.json). Add only yourself. To take the photo off again, remove your username or ask in an issue. The banner redraws within minutes of either change reaching `main`.
 
 ## Controls
 
