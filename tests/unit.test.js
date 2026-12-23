@@ -1410,6 +1410,37 @@ test('the third-person camera probe sees wings, hub, side bars and comb', () => 
   assert.equal(rotorBlocks(rotor, 3, 3, .3), false);
 });
 
+test('off-center turnstile entries funnel smoothly through the open pocket and blend the push pose', () => {
+  for (const dir of [1, -1]) for (const lane of [0, 0.15, 0.42]) {
+    const rotor = createRotor();
+    const p = turnstileWalk(rotor, lane, dir, 220);
+    assert.ok(p.z * dir > 1.2, `lane ${lane} dir ${dir} should clear the cage, ended at z=${p.z.toFixed(2)}`);
+    assert.ok(Math.abs(Math.abs(rotor.theta) - STEP) < 1e-6, `lane ${lane} dir ${dir} should finish a 120° turn`);
+  }
+  class Walker extends WalkControls { bind() {} }
+  const angle = Math.PI / 6;
+  const turn = createTurnstile(diningPoint(TURNSTILES[0], canteenGate.z), angle + Math.PI, { rotation: {} });
+  const world = { boxes: [], circles: [], obbs: [], rotors: [turn] };
+  const camera = new PerspectiveCamera();
+  const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } }, avatar: createWalkerAvatar('male') });
+  const start = diningPoint(TURNSTILES[0] - 0.15, canteenGate.z - 1.5);
+  camera.position.set(start.x, 1.65, start.z);
+  w.enable();
+  w.yaw = Math.PI - angle;
+  w.setThirdPerson(true);
+  w.update(0);
+  w.held.add('f');
+  let peakPush = 0;
+  for (let i = 0; i < 120; i++) {
+    w.update(1 / 60);
+    turn.update(1 / 60, w.pos);
+    peakPush = Math.max(peakPush, w.turnstilePush);
+    assert.equal(turn.blocks(camera.position, 0.02), false, `camera hit bar at frame ${i}`);
+  }
+  assert.ok(peakPush > 0.25, `expected turnstile push pose to engage, peak was ${peakPush.toFixed(2)}`);
+  assert.ok(Math.hypot(w.pos.x - start.x, w.pos.z - start.z) > 3.5);
+});
+
 test('hip-height jump lands on 0.73m drum stools and 0.85m tables, hurdles 0.95m dividers, and bonks ceilings', () => {
   class Walker extends WalkControls { bind() {} }
   const camera = new PerspectiveCamera();
