@@ -36,6 +36,13 @@ import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes
 import { carMeshes } from '../src/cars.js';
 import { BIKE_CLIMB, CRUISE_SPEED, createBicycle, newRide, riderPose, stepRide } from '../src/bicycle.js';
 import { MOVES } from '../src/moves.js';
+import { SHOPS, SECTIONS, shopAt } from '../src/menus.js';
+import { buildMeal } from '../src/meals.js';
+import { BITES, BITE_TIME, eatStep, tableAhead } from '../src/canteen-orders.js';
+import { SHOTS, SEAT_Z, scenePlan, shotAt } from '../src/canteen-scene.js';
+import { GREETINGS, clipsFor, lineSeconds, prepFor } from '../src/canteen-talk.js';
+import { CLIP_SECONDS } from '../src/canteen-clips.js';
+import '../canteen-audio.js';
 import { POSTER, posterPlace, trunkSection } from '../src/tree-posters.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
 import { ambienceAt } from '../src/sounds.js';
@@ -2423,4 +2430,157 @@ test('a poster rests on the bark of a leaning, turned and scaled trunk', () => {
     }
   }
   assert.ok(POSTER.y - POSTER.h / 2 > PLANTER.top + 0.3, 'clear of the planter');
+});
+
+test('each canteen counter opens its own menu and nowhere else does', () => {
+  assert.deepEqual(SHOPS.map((shop) => [shop.id, shop.items.length]), [['cassandra', 23], ['cafe', 151], ['sankar', 23], ['gg', 36]]);
+  for (const shop of SHOPS) {
+    for (const side of [-2, 0, 2]) assert.equal(shopAt(diningPoint(shop.x + side, 6.4)), shop);
+    assert.equal(shopAt(diningPoint(shop.x, 4)), null);
+  }
+  assert.equal(shopAt(diningPoint(12, 6.4)), null, 'the closed bay sells nothing');
+  assert.equal(shopAt(treePoint(0, 0)), null);
+});
+
+test('every dish has a price, a section and food that can be finished', () => {
+  const kinds = SECTIONS.flatMap(([, list]) => list);
+  const built = new Set();
+  for (const shop of SHOPS) for (const item of shop.items) {
+    assert.ok(item.name && Number.isInteger(item.price) && item.price > 0, item.name);
+    assert.ok(kinds.includes(item.kind), `${item.name} has no section`);
+    if (/chicken|egg|omelette/i.test(item.name)) assert.equal(item.veg, false, item.name);
+    if (built.has(item.kind)) continue;
+    built.add(item.kind);
+    const meal = buildMeal(item);
+    const size = new Box3().setFromObject(meal.group).getSize(new Vector3());
+    assert.ok(Math.max(size.x, size.y, size.z) < 0.32, `${item.name} is ${size.toArray().map((n) => n.toFixed(2))} m`);
+    for (const left of [1, 0.5, 0]) meal.show(left);
+    meal.dispose();
+  }
+  assert.deepEqual([...built].sort(), [...kinds].sort());
+});
+
+test('a meal goes down one bite at a time and then ends', () => {
+  const meal = { t: 0, left: 1, bite: 0 };
+  let bites = 0, seconds = 0, done = false, last = 1;
+  while (!done && seconds < 30) {
+    const step = eatStep(meal, 1 / 60);
+    bites += step.swallowed;
+    done = step.done;
+    assert.ok(meal.left <= last && meal.bite >= 0 && meal.bite <= 1);
+    last = meal.left;
+    seconds += 1 / 60;
+  }
+  assert.equal(bites, BITES);
+  assert.equal(meal.left, 0);
+  assert.ok(Math.abs(seconds - BITES * BITE_TIME) < 0.1);
+});
+
+test('food in hand keeps the walker off the bicycle and is set down at a table', () => {
+  const table = { x: 0, z: -1.88, hu: 1.45, hv: 0.38, ux: 1, uz: 0, maxY: 0.84, surface: true };
+  const { w, avatar } = seatedWalker([testBench, table], { x: 0, z: -0.5 }, { thirdPerson: true });
+  let refused = 0;
+  w.bicycle = {};
+  w.onHandsFull = () => { refused++; };
+  w.handsFull = true;
+  assert.ok(!w.startGesture(Object.keys(MOVES)[0]) && !w.roll() && !w.toggleRide());
+  assert.equal(refused, 3);
+
+  assert.equal(tableAhead(w), null);
+  assert.equal(w.sit(), true);
+  if (!w.seated.facingTable) {
+    assert.equal(tableAhead(w), null, 'nothing to set a plate on when facing outward');
+    w.turnSeat();
+  }
+  for (let i = 0; i < 90; i++) w.update(1 / 60);
+  const spot = tableAhead(w);
+  assert.ok(spot && spot.y === 0.84 && Math.abs(spot.z - table.z) < table.hv, JSON.stringify(spot));
+
+  // The right hand reaches the face at the top of a bite.
+  const mouth = new Vector3(), low = new Vector3();
+  w.carry = { side: 'right', hold: 1, reach: 0, bite: 0 };
+  w.update(1 / 60);
+  avatar.hand('right', low);
+  w.carry = { ...w.carry, bite: 1 };
+  w.update(1 / 60);
+  avatar.hand('right', mouth);
+  assert.ok(mouth.y - low.y > 0.3, `hand rises ${(mouth.y - low.y).toFixed(2)} m`);
+});
+
+test('an arm reaches exactly where it is sent, and as far as it can beyond that', () => {
+  const avatar = createWalkerAvatar('male');
+  const stand = { x: 12, y: 0, z: -7, yaw: 0.8, speed: 0, runPhase: 0, flight: null, ground: 0, rolling: null, rollBlend: 0, stunDuration: 1 };
+  const found = new Vector3(), goal = new Vector3();
+  for (const side of ['left', 'right']) for (const [x, y, z, near] of [[0.1, 1.3, -0.4, true], [0.3, 1.5, -0.3, true], [-0.05, 1.45, -0.2, true], [0.2, 1.2, -2, false]]) {
+    avatar.update(stand, 0);
+    goal.set(side === 'left' ? -x : x, y, z).applyAxisAngle(new Vector3(0, 1, 0), stand.yaw).add(new Vector3(stand.x, 0, stand.z));
+    avatar.reach(side, goal);
+    const miss = avatar.hand(side, found).distanceTo(goal);
+    if (near) assert.ok(miss < 0.02, `${side} hand misses by ${miss.toFixed(3)} m`);
+    else assert.ok(miss > 1 && Number.isFinite(miss));
+  }
+});
+
+test('a canteen visit runs from the order to the last bite, with every line in Tamil', () => {
+  const kinds = new Set();
+  for (const shop of SHOPS) {
+    assert.ok(GREETINGS[shop.id]);
+    for (const item of shop.items) {
+      const plan = scenePlan(item, BITES, BITE_TIME), ids = plan.map((step) => step.id);
+      kinds.add(prepFor(item));
+      for (const [first, then] of [['order', 'reply'], ['reply', 'prepare'], ['prepare', 'handover'], ['handover', 'walk'], ['walk', 'sit'], ['sit', 'first'], ['last', 'full']]) {
+        assert.ok(ids.indexOf(first) >= 0 && ids.indexOf(first) < ids.indexOf(then), `${first} before ${then}`);
+      }
+      const eating = plan.filter((step) => step.eating).reduce((sum, step) => sum + step.seconds, 0);
+      assert.ok(Math.abs(eating - BITES * BITE_TIME) < 1e-6);
+      assert.ok(plan.reduce((sum, step) => sum + step.seconds, 0) < 42);
+      for (const { shot, line } of plan) {
+        assert.ok(SHOTS[shot], shot);
+        if (line) assert.ok(/[\u0b80-\u0bff]/.test(line.ta) && line.say && line.en && ['anna', 'you'].includes(line.who), line.say);
+      }
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ['blend', 'cook', 'pick', 'pour']);
+});
+
+test('the film camera stays off the tables and the walk to the seat is short and clear', () => {
+  const tables = [-12.6, -7.4, -2.6, 2.6, 7.4, 12.6].flatMap((x) => [-7.4, -2.4, 1.25, 4.9].map((z) => ({ x, z })));
+  for (const shop of SHOPS) {
+    assert.ok(tables.some((t) => t.x === shop.table && t.z === 4.9) && Math.abs(shop.table - shop.x) < 3);
+    const p = diningPoint(shop.table, SEAT_Z);
+    assert.ok(Math.abs(p.x - diningPoint(shop.x, SEAT_Z).x) < 4);
+    for (const name of Object.keys(SHOTS)) for (const k of [0, 0.5, 1]) {
+      const { eye, look } = shotAt(name, k, shop.x, shop.table, { x: shop.x, z: SEAT_Z });
+      assert.ok(eye[1] > 1 && eye[1] < 2.4 && Math.hypot(eye[0] - look[0], eye[2] - look[2]) > 0.7, name);
+      for (const t of tables) assert.ok(eye[1] > 1.1 || Math.abs(eye[0] - t.x) > 1.5 || Math.abs(eye[2] - t.z) > 1, `${name} sits in a table`);
+    }
+  }
+});
+
+test('every line of a canteen visit has a real sound clip and time to be heard', () => {
+  const used = new Set();
+  const check = (line) => {
+    for (const gender of ['male', 'female']) {
+      const names = clipsFor(line, gender);
+      assert.ok(names.length);
+      for (const name of names) assert.ok(CANTEEN_CLIPS[name], `${name} has no clip`);
+      assert.ok(names.reduce((sum, name) => sum + CLIP_SECONDS[name], 0) < lineSeconds(line), line.say);
+      names.forEach((name) => used.add(name));
+    }
+  };
+  for (const shop of SHOPS) {
+    check(GREETINGS[shop.id]);
+    for (const item of shop.items) for (const step of scenePlan(item, BITES, BITE_TIME)) if (step.line) {
+      check(step.line);
+      assert.ok(step.seconds >= lineSeconds(step.line) || step.eating, `${step.id} ends before ${item.name} is said`);
+    }
+  }
+  const kitchen = ['fry', 'spatula', 'mixer', 'pour', 'packet', 'plate', 'glass', ...['crunch', 'soft', 'straw', 'sip'].flatMap((kind) => [0, 1, 2].map((turn) => `${kind}.${turn}`))];
+  assert.deepEqual(Object.keys(CANTEEN_CLIPS), Object.keys(CLIP_SECONDS));
+  assert.deepEqual(Object.keys(CLIP_SECONDS).filter((name) => !used.has(name)).sort(), kitchen.map((name) => `kitchen.${name}`).sort(), 'no clip is left over');
+  for (const [name, seconds] of Object.entries(CLIP_SECONDS)) {
+    const bytes = Buffer.from(CANTEEN_CLIPS[name], 'base64');
+    assert.ok(seconds > 0.3 && seconds < 5 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0, `${name} is MP3`);
+    if (/^kitchen\.\w+\.\d$/.test(name)) assert.ok(seconds < BITE_TIME, `${name} ends before the next bite`);
+  }
 });
