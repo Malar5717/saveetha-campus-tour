@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { moveAndDetect, resolve, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, kerbAt, seatAt, resolveHit } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 import { MOVES } from './moves.js';
-import { BIKE_CLIMB, BIKE_RADIUS, RIDER_EYE, newRide, stepRide } from './bicycle.js';
+import { BIKE_CLIMB, BIKE_HIGH_KERB_SPEED, BIKE_RADIUS, RIDER_EYE, newRide, stepRide, triggerBikeBump, bikeBumpLift, bikeBumpPitch, bikeBumpRoll } from './bicycle.js';
 
 const KEYS = {
   KeyW: 'f', ArrowUp: 'f',
@@ -712,17 +712,26 @@ export class WalkControls {
       // Crossing a striped road/pavement kerb without jumping or striding triggers a brief micro-stumble.
       // Kerbs passed in the air, mid-stride or on the bicycle still count as touched, so landing on one is not a new trip.
       const onFoot = !this.ride && !this.flight && !this.striding && !this.rolling && !this.seated;
-      const kerbHit = kerbAt(this.pos, 0.22, this.world, onFoot ? span : null);
+      const kerbRadius = this.ride ? 0.45 : 0.22;
+      const kerbHit = kerbAt(this.pos, kerbRadius, this.world, onFoot ? span : null);
       if (onFoot && kerbHit && !this.onKerb && this.stumbleCooldown <= 0) {
         this.stumbleTimer = STUMBLE_DURATION;
         this.stumbleStrength = baseSpeed > 4 ? 1 : 0.72;
         this.stumbleSide = -this.stumbleSide;
         this.stumbleCooldown = STUMBLE_COOLDOWN;
+      } else if (this.ride && kerbHit && !this.onKerb) {
+        // Raised pavement kerbs (maxY > 0.25) are handled in holdBicycle when climbing up;
+        // rolling down off them triggers a light drop-off bump.
+        if (kerbHit.maxY > 0.25) {
+          if (this.ground > 0.1) triggerBikeBump(this.ride, 'drop');
+        } else {
+          triggerBikeBump(this.ride, 'low');
+        }
       }
       this.onKerb = Boolean(kerbHit);
     } else {
       this.lastMoveSpeed = 0;
-      if (!this.flight && !this.striding) this.onKerb = Boolean(kerbAt(this.pos, 0.22, this.world, span));
+      if (!this.flight && !this.striding) this.onKerb = Boolean(kerbAt(this.pos, this.ride ? 0.45 : 0.22, this.world, this.ride ? null : span));
     }
     if (dt > 0) {
       if (this.wobbleTimer > 0) this.wobbleTimer = Math.max(0, this.wobbleTimer - dt);
@@ -842,9 +851,12 @@ export class WalkControls {
     const seenX = this.pos.x + trail.x;
     const seenZ = this.pos.z + trail.z;
     const strideLift = this.striding ? Math.sin(this.striding.progress * Math.PI) * 0.16 : 0;
-    const currentFeet = (this.flight?.height ?? rise) + trail.y + strideLift;
+    const currentFeet = (this.flight?.height ?? rise) + trail.y + strideLift + (this.ride?.climbOffset ?? 0);
     const stumbleFrac = this.stumbleTimer > 0 ? this.stumbleTimer / STUMBLE_DURATION : 0;
     const stumbleDip = stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI) * this.stumbleStrength : 0;
+    const bikeLift = this.ride ? bikeBumpLift(this.ride) : 0;
+    const bikePitch = this.ride ? bikeBumpPitch(this.ride) : 0;
+    const bikeRoll = this.ride ? bikeBumpRoll(this.ride) : 0;
     if (this.thirdPerson) {
       const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + THIRD_PERSON_HEIGHT + 0.3 };
       const targetDist = cameraClearDistance(this.pos, sin, cos, THIRD_PERSON_DIST, 0.3, this.world, camSpan);
@@ -852,7 +864,7 @@ export class WalkControls {
       this.camDist = dt > 0 && targetDist > this.camDist
         ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-8 * dt))
         : targetDist;
-      const targetCamY = Math.max(rise + 0.55, currentFeet + THIRD_PERSON_HEIGHT - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * 0.08 - Math.sin(this.pitch) * this.camDist * 0.45);
+      const targetCamY = Math.max(rise + 0.55, currentFeet + THIRD_PERSON_HEIGHT - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * 0.08 + bikeLift * 0.4 - Math.sin(this.pitch) * this.camDist * 0.45);
       this.camY = this.camY === null || dt <= 0
         ? targetCamY
         : this.camY + (targetCamY - this.camY) * (1 - Math.exp(-12 * dt));
@@ -865,10 +877,10 @@ export class WalkControls {
       const wobbleFrac = this.wobbleTimer / STUN_DURATION;
       const headRoll = (wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 5) * 0.045 * wobbleFrac : 0)
         + (stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI * 2) * 0.032 * this.stumbleStrength * this.stumbleSide : 0)
-        + (this.ride?.lean ?? 0) * 0.35;
+        + (this.ride?.lean ?? 0) * 0.35 + bikeRoll * 0.4;
       const sway = this.flight ? 0 : bobY * (1 - this.rollBlend) * (1 - this.sitBlend);
-      this.camera.position.set(seenX, eyeH + currentFeet + sway - stumbleDip * 0.09, seenZ);
-      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - stumbleDip * 0.065, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
+      this.camera.position.set(seenX, eyeH + currentFeet + sway - stumbleDip * 0.09 + bikeLift * 0.85, seenZ);
+      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - stumbleDip * 0.065 + bikePitch * 0.5, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
     }
 
     if (this.ride) {
@@ -912,10 +924,27 @@ export class WalkControls {
     this.onDizzy?.(this.starTimer, this.thirdPerson);
   }
 
-  // Steps, kerbs and doorways stop the bicycle where it was.
+  // Steps and doorways stop the bicycle where it was; raised roadside pavement kerbs
+  // can be climbed with enough momentum (with heavier effort/slowdown), else they bump back.
   holdBicycle(prevX, prevZ) {
     const { x, z } = this.pos, { u, v } = worldToBlock(x, z);
-    if (!interiorAt(u, v) && floorAt(x, z) - this.ground <= BIKE_CLIMB) return;
+    if (interiorAt(u, v)) {
+      this.pos.x = prevX;
+      this.pos.z = prevZ;
+      this.ride.speed = 0;
+      return;
+    }
+    const step = floorAt(x, z) - this.ground;
+    if (step <= BIKE_CLIMB) return;
+    if (onRoadsideWalk(u, v) && step <= WALK_LIFT + 0.02) {
+      if (Math.abs(this.ride.speed) >= BIKE_HIGH_KERB_SPEED) {
+        this.ride.climbOffset -= step;
+        triggerBikeBump(this.ride, 'high');
+        this.onKerb = true;
+        return;
+      }
+      triggerBikeBump(this.ride, 'reject');
+    }
     this.pos.x = prevX;
     this.pos.z = prevZ;
     this.ride.speed = 0;

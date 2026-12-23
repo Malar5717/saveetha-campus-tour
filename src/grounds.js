@@ -123,6 +123,7 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
     const v=(i-9.5)*.38, color=i%2?'#d5aa36':'#292928';
     gatePart(-10,v,.085,.55,.09,.38,color);
   }
+  kerbs.push({ ...at(-10, 0), hu: 0.275, hv: 3.8, ux: dx, uz: dz, maxY: 0.14 });
   // Glazed guard booth on the right as visitors enter from outside.
   const salmon='#cc6f5b', trim='#a9493b', frame='#d9d8d0', glass='#2f464b';
   gatePart(-2,-7.7,1.3,4.2,2.6,3.6,salmon,true);
