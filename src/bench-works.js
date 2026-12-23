@@ -17,7 +17,8 @@ export const GRATE_S = [22, 25, 28, 31, 50, 53, 56, 59, ...GARDEN_SEATS.map(s =>
 // (December clips 111402 and 111433). About 1.12 m across and 0.94 m for
 // the pair, scaled against a 0.9 by 0.6 m grate. Estimates, not measured.
 export const CONCRETE_RING = { radius: .56, wall: .06, height: .47, w: 1.5 };
-export const RING_STACKS = [{ s: 13.2, paint: 'green' }, { s: 15, paint: 'maroon' }];
+// A second pair stands by the grit, just before the garden seats (111433 4.5 s).
+export const RING_STACKS = [{ s: 13.2, paint: 'green' }, { s: 15, paint: 'maroon' }, { s: 61.4, paint: 'green' }, { s: 62.8, paint: 'maroon' }];
 // Walking line along the pavement, in metres outward. It slips inside the rings.
 export const benchLane = (s) => RING_STACKS.some(r => Math.abs(r.s - s) < 1.4) ? .3 : .82;
 // Square inspection boxes with a stepped lip, about 0.8 m square and 0.6 m
@@ -147,7 +148,7 @@ export function buildBenchWorks(scene, obbs) {
     }
     put('plain', new THREE.RingGeometry(bore, radius, 28).rotateX(-Math.PI / 2), s, w, 2 * height + .003, { color: 0xb9b0a0 });
     // The stack stops at its painted top, so a walker can jump onto it.
-    obbs.push({ ...walkObb(s, w, radius - .02, radius - .02), maxY: WALK_LIFT + 2 * height, surface: true });
+    obbs.push({ ...walkObb(s, w, radius - .02, radius - .02), maxY: walkLift(s) + 2 * height, surface: true });
   }
 
   // Inspection boxes: a tall outer wall and a lower inner step round a dark pit.

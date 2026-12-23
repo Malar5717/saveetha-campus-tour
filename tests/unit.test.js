@@ -1043,7 +1043,7 @@ const PLANT_HASHES = {
     grass: '0b9097c97c6307bb',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '348b3971b9483e5e',
+    trunks: '23b8555e2410cbad',
   },
   mid: {
     palms: 'd452d6c577611938',
@@ -1053,7 +1053,7 @@ const PLANT_HASHES = {
     grass: '3fc1b28e63a918f3',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '226aa9f4df5aeafb',
+    trunks: '4dd05cb3bee707ef',
   },
   high: {
     palms: '4957fb2bc45d884a',
@@ -1063,7 +1063,7 @@ const PLANT_HASHES = {
     grass: 'b13f7418df0fa4b2',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: '4e742ac694a4e418',
+    trunks: '4f07105ae5d97676',
   },
 };
 

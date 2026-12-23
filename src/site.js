@@ -263,10 +263,15 @@ const treesBeside = (list) => list.map(([s, w, scale], i) => {
 // Large spreading trees shade the seats and fill the garden in the 2025 walk and the
 // college's own drone film. One dark tree stands beside the white block. Estimates.
 export const GARDEN_TREES = treesBeside([
-  [73.6, -3.2, 1.5], [79.4, -3.2, 1.6], [85.4, -3.3, 1.45], [91.4, -3.2, 1.6],
+  [73.6, -3.2, 1.5], [82.2, -2.1, 1.6], [86.4, -3.6, 1.45], [91.4, -3.6, 1.6], [WALK.exit + 8.6, -4.6, 1.1],
   [76.5, -10, 1.45], [83.5, -10.5, 1.6], [90, -10, 1.5], [82.5, -17, 1.2], [90, -17, 1.05],
   [33, -4.4, 1.2],
 ]);
+// Two royal palms stand between the boards, right behind the row by the porch (111523, 0 s).
+export const ROW_PALMS = [[WALK.exit + 6.2, -1.5, .95], [WALK.exit + 9.2, -1.6, 1]].map(([s, w, scale], i) => {
+  const p = walkPoint(s, w);
+  return { ...blockToWorld(p.u, p.v), s: scale, r: .27, rot: i * 2.1, royal: true };
+});
 // Trees on the verge between the road and the factory wall. Spacing estimated.
 export const VERGE_TREES = treesBeside([[16, 12.8, 1.2], [23, 13, 1.35], [30, 12.7, 1.2], [37, 13, 1.4], [44, 12.8, 1.25], [51, 13, 1.3]]);
 // Tall stained wall of the factory across the road (YumWrTOYGYM, 16:21 and
@@ -291,6 +296,12 @@ export function walkObb(s, w, hu, hv) {
 export function onRoadsideWalk(u, v, pad = 0) {
   const { s, w } = walkLocal(u, v);
   return s > -pad && s < WALK.end + pad && w > WALK_BANDS.ledge[0] - pad && w < WALK_BANDS.kerb[1] + pad;
+}
+
+// The garden behind the seats is bare soil.
+function inBenchGarden(u, v) {
+  const { s, w } = walkLocal(u, v);
+  return u > CROSS_DRIVE.u1 && v < BLOCK.head.notch[1] * -1 && s < WALK.end && w < 0;
 }
 
 // Seeded trees stay out of the garden, where the trees are placed by hand, and off the wall.
@@ -1016,7 +1027,7 @@ export function planSite(q) {
   // Every court keeps the entries, order and spacing it had before the courts were rebuilt, so
   // plants elsewhere keep their variant, scale and random sequence. Courts that draw their own
   // planting hide these entries. New court plants go in courtPlants, after all random draws.
-  const courtPlants = { trees: [], shrubs: [], trunks: [] };
+  const courtPlants = { trees: [], shrubs: [], trunks: [], palms: ROW_PALMS };
   const orange = BLOCK.courts[4];
   for (const [ci, c] of BLOCK.courts.entries()) {
     const own = ci === REAR_COURT || ci === 1 || ci === 2;
@@ -1192,11 +1203,11 @@ export function planSite(q) {
   // Keep seeded slots so clearing the entrance bend leaves other plants unchanged.
   for (const list of [shrubs, grass, flowers]) for (const p of list) {
     const { u, v } = worldToBlock(p.x, p.z);
-    if (onRoadsideWalk(u, v, .35) || onEntranceFeature(u, v, .75) || onRoad(p.x, p.z)) p.hidden = true;
+    if (onRoadsideWalk(u, v, .35) || onEntranceFeature(u, v, .75) || onRoad(p.x, p.z) || inBenchGarden(u, v)) p.hidden = true;
   }
   // Use explicit rotations so the yard does not shift plants elsewhere.
   courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES);
-  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES);
+  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS);
   for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
     const p = walkPoint(s, w);
     courtPlants.shrubs.push({ ...blockToWorld(p.u, p.v), s: scale, rot: s });

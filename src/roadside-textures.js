@@ -44,6 +44,16 @@ const blot = (c, r, w, h, n, colors, minR, maxR, alpha) => {
   c.globalAlpha = 1;
 };
 
+const dryLeaves = (c, r, w, h, n, size) => {
+  const tones = ['#b7974f', '#9c7638', '#7c5a34', '#c3a964'];
+  for (let i = 0; i < n; i++) {
+    c.fillStyle = tones[i % tones.length];
+    c.beginPath();
+    c.ellipse(r() * w, r() * h, size * (.5 + r() * .5), size * (.25 + r() * .2), r() * Math.PI, 0, Math.PI * 2);
+    c.fill();
+  }
+};
+
 // Dust and compacted clay around the December works. One map covers the
 // straight yard, so the darker soil at each heap follows its footprint.
 export function yardEarth(length, depth, heaps) {
@@ -65,28 +75,63 @@ export function yardEarth(length, depth, heaps) {
   }, 227, { repeat: false });
 }
 
-// Pale buff brick pavers, 0.2 by 0.1 m in running bond, dusty and chipped.
-// One tile spans 1.6 m (111402 2.5 s, 111433 5.0 s).
-export const PAVER_TILE = 1.6;
-export function buffPavers() {
+// Worn grey concrete of the walk with a faint square grid, dust and dry leaves
+// (111433 11.25 and 12 s, 111523 0 s). One tile spans 2.4 m.
+export const CONCRETE_TILE = 2.4;
+export function wornConcrete() {
   return canvasMap(512, 512, (c, r, w, h) => {
-    c.fillStyle = '#9e8d70';
+    speckle('#928977', ['#857c6b', '#9f9684', '#7b7262'], 9000, 1.6)(c, r, w, h);
+    blot(c, r, w, h, 60, ['#7d7464', '#a39a88', '#877760'], 20, 90, .22);
+    c.fillStyle = 'rgba(70,62,52,.13)';
+    for (let i = 0; i < 20; i++) {
+      c.fillRect(i * w / 20, 0, 1.4, h);
+      c.fillRect(0, i * h / 20, w, 1.4);
+    }
+    c.fillStyle = 'rgba(66,58,48,.4)';
+    c.fillRect(0, 0, 3, h);
+    dryLeaves(c, r, w, h, 7, 6);
+  }, 419);
+}
+
+// Small square tiles, brownish pink, along the road side (111402 5 s, 111433 12 s).
+export const STRIP_TILE = 1.2;
+export function stripTiles() {
+  return canvasMap(384, 384, (c, r, w, h) => {
+    const n = 10, p = w / n, tones = ['#96867a', '#9c8c7e', '#8f8074', '#998a7c'];
+    c.fillStyle = '#74695d';
     c.fillRect(0, 0, w, h);
-    const cols = 8, rows = 16, pw = w / cols, ph = h / rows;
-    const tones = ['#d9c39d', '#e0cba6', '#d2ba91', '#dbc7a4', '#cdb48a'];
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col <= cols; col++) {
-        const x = col * pw + (row % 2 ? pw / 2 : 0) - pw / 2;
-        c.fillStyle = tones[Math.floor(r() * tones.length)];
-        c.fillRect(x + 1.2, row * ph + 1.2, pw - 2.4, ph - 2.4);
-      }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      c.fillStyle = tones[Math.floor(r() * tones.length)];
+      c.fillRect(i * p + 1.3, j * p + 1.3, p - 2.6, p - 2.6);
     }
-    blot(c, r, w, h, 26, ['#efe1c4', '#b79f78', '#c7b08a'], 20, 90, .2);
-    for (let i = 0; i < 700; i++) {
-      c.fillStyle = r() < .5 ? 'rgba(120,98,70,.3)' : 'rgba(250,240,220,.25)';
-      c.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
-    }
+    blot(c, r, w, h, 26, ['#8a7a6b', '#b9a894'], 16, 60, .25);
   }, 211);
+}
+
+// Brown garden soil, trodden flat, with dry leaves (111433 7 to 11.25 s). 4 m a tile.
+export const SOIL_TILE = 4;
+export function gardenSoil() {
+  return canvasMap(1024, 1024, (c, r, w, h) => {
+    speckle('#8f6a4c', ['#7d5a40', '#a07a59', '#6d4d37', '#a88663'], 42000, 2)(c, r, w, h);
+    blot(c, r, w, h, 130, ['#74533b', '#a58160', '#80604a'], 20, 120, .2);
+    dryLeaves(c, r, w, h, 130, 7);
+  }, 431);
+}
+
+// Hand-painted yellow road line, broken where the paint has worn off.
+export function wornLine() {
+  return canvasMap(512, 32, (c, r, w, h) => {
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = '#b89d62';
+    c.fillRect(0, 3, w, h - 6);
+    c.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 190; i++) {
+      c.globalAlpha = .4 + r() * .6;
+      c.beginPath();
+      c.ellipse(r() * w, r() < .6 ? (r() < .5 ? 2 : h - 2) : r() * h, 2 + r() * 12, 1 + r() * 4, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+  }, 433);
 }
 
 // Orange-red laterite clay with dry cracks, tyre ruts and rubble. 3 m a tile.
@@ -185,18 +230,18 @@ export function ringPaint(paint, chip = '#a39d90') {
   }, 233);
 }
 
-// Sheer shade-net: mostly open mesh with a yellow edge band along the top.
+// Green shade net, close mesh with a yellow edge band along the top.
 export function sheerNet() {
   return canvasMap(256, 160, (c, r, w, h) => {
     c.clearRect(0, 0, w, h);
-    c.fillStyle = 'rgba(40,150,100,.54)';
+    c.fillStyle = 'rgba(26,132,96,.8)';
     c.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 5) {
-      c.fillStyle = 'rgba(14,92,62,.62)';
+      c.fillStyle = 'rgba(16,104,74,.3)';
       c.fillRect(x, 0, 1.3, h);
     }
     for (let y = 0; y < h; y += 5) {
-      c.fillStyle = 'rgba(30,125,85,.5)';
+      c.fillStyle = 'rgba(16,104,74,.25)';
       c.fillRect(0, y, w, 1.1);
     }
     c.fillStyle = 'rgba(232,200,60,.95)';
@@ -204,17 +249,6 @@ export function sheerNet() {
     c.fillStyle = 'rgba(30,125,85,.85)';
     c.fillRect(0, h - 3, w, 3);
   }, 237);
-}
-
-// Worn grey concrete with one joint across the walk per tile.
-export const SLAB_TILE = 2.8;
-export function walkSlab() {
-  return canvasMap(256, 256, (c, r, w, h) => {
-    speckle('#bdb7ab', ['#b0aa9e', '#c9c4b9', '#a59f94'], 2600, 1.6)(c, r, w, h);
-    blot(c, r, w, h, 26, ['#a8a297', '#cbc6bb'], 14, 60, .2);
-    c.fillStyle = 'rgba(80,74,66,.45)';
-    c.fillRect(0, 0, 2, h);
-  }, 419);
 }
 
 // Weathered white plaster of the factory wall: rust and damp run down from the
