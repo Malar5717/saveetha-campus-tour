@@ -40,7 +40,8 @@ import { SHOPS, SECTIONS, shopAt } from '../src/menus.js';
 import { buildMeal } from '../src/meals.js';
 import { BITES, BITE_TIME, eatStep, tableAhead } from '../src/canteen-orders.js';
 import { SHOTS, SEAT_Z, scenePlan, shotAt } from '../src/canteen-scene.js';
-import { GREETINGS, prepFor } from '../src/canteen-talk.js';
+import { GREETINGS, clipsFor, lineSeconds, prepFor } from '../src/canteen-talk.js';
+import { CLIPS } from '../src/canteen-audio.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
 import { ambienceAt } from '../src/sounds.js';
 import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
@@ -2496,5 +2497,31 @@ test('the film camera stays off the tables and the walk to the seat is short and
       assert.ok(eye[1] > 1 && eye[1] < 2.4 && Math.hypot(eye[0] - look[0], eye[2] - look[2]) > 0.7, name);
       for (const t of tables) assert.ok(eye[1] > 1.1 || Math.abs(eye[0] - t.x) > 1.5 || Math.abs(eye[2] - t.z) > 1, `${name} sits in a table`);
     }
+  }
+});
+
+test('every line of a canteen visit has a real sound clip and time to be heard', () => {
+  const used = new Set();
+  const check = (line) => {
+    for (const gender of ['male', 'female']) {
+      const names = clipsFor(line, gender);
+      assert.ok(names.length);
+      for (const name of names) assert.ok(CLIPS[name], `${name} has no clip`);
+      assert.ok(names.reduce((sum, name) => sum + CLIPS[name][0], 0) < lineSeconds(line), line.say);
+      names.forEach((name) => used.add(name));
+    }
+  };
+  for (const shop of SHOPS) {
+    check(GREETINGS[shop.id]);
+    for (const item of shop.items) for (const step of scenePlan(item, BITES, BITE_TIME)) if (step.line) {
+      check(step.line);
+      assert.ok(step.seconds >= lineSeconds(step.line) || step.eating, `${step.id} ends before ${item.name} is said`);
+    }
+  }
+  const kitchen = ['fry', 'spatula', 'mixer', 'pour', 'packet', 'plate', 'glass', 'crunch', 'soft', 'straw', 'gulp'];
+  assert.deepEqual(Object.keys(CLIPS).filter((name) => !used.has(name)).sort(), kitchen.map((name) => `kitchen.${name}`).sort(), 'no clip is left over');
+  for (const [name, [seconds, data]] of Object.entries(CLIPS)) {
+    const bytes = Buffer.from(data, 'base64');
+    assert.ok(seconds > 0.3 && seconds < 5 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0, `${name} is MP3`);
   }
 });

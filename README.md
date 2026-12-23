@@ -69,6 +69,8 @@ Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim
 
 [Download the standalone tour](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/index.html), save it as `index.html` and open it in a WebGL 2 browser such as Chrome or Edge. The scene and controls work offline. The browser generates the grass and paving textures from code.
 
+The canteen voices were made with the Piper Tamil Rasa [male](https://huggingface.co/tinisoft/piper-ta_IN-rasa_male-medium) and [female](https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium) models by tinisoft, trained on [AI4Bharat Rasa](https://huggingface.co/datasets/ai4bharat/Rasa), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The kitchen sounds are CC0 recordings from [BigSoundBank](https://bigsoundbank.com).
+
 <details>
 <summary><strong>Build and test the project</strong></summary>
 

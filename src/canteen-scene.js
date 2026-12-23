@@ -25,13 +25,12 @@ export function scenePlan(item, bites, biteTime) {
   const talk = banter(item), prep = prepFor(item), quick = prep === 'pick';
   const say = (id, shot, line, more = {}) => ({ id, shot, line, seconds: lineSeconds(line) + 0.25, ...more });
   const eat = (id, shot, share) => ({ id, shot, seconds: bites * biteTime * share, eating: true });
-  const cooking = (quick ? 1.3 : 2.8) + (quick ? 0 : lineSeconds(talk.hurry) + lineSeconds(talk.ready) + 0.5);
   return [
     say('order', 'you', talk.order, { walkTo: 'counter' }),
     say('reply', 'anna', talk.reply),
-    { id: 'prepare', shot: { cook: 'pan', pour: 'brew', blend: 'pan', pick: 'work' }[prep], seconds: quick ? 1.3 : 2.8, prep, cooking },
+    { id: 'prepare', shot: { cook: 'pan', pour: 'brew', blend: 'pan', pick: 'work' }[prep], seconds: quick ? 1.3 : 2.8, prep },
     ...(quick ? [] : [say('hurry', 'you', talk.hurry, { prep }), say('ready', 'work', talk.ready, { prep })]),
-    say('handover', 'hand', talk.handover, { give: true, seconds: 2.4 }),
+    say('handover', 'hand', talk.handover, { give: true, seconds: Math.max(2.4, lineSeconds(talk.handover) + 0.25) }),
     say('thanks', 'hand', talk.thanks),
     { id: 'walk', shot: 'walk', seconds: 4, walkTo: 'table', until: true },
     { id: 'sit', shot: 'front', seconds: 1.9, sit: true },

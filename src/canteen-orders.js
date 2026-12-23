@@ -3,7 +3,7 @@ import { FOOD_FOOTPRINTS, diningPoint } from './food-sites.js';
 import { SECTIONS, MENU_DATE, shopAt } from './menus.js';
 import { buildMeal } from './meals.js';
 import { surfaceHeightAt } from './collision.js';
-import { GREETINGS, lineSeconds } from './canteen-talk.js';
+import { GREETINGS, clipsFor, lineSeconds } from './canteen-talk.js';
 import { CUSTOMER_YAW, addFace, createKeepers } from './canteen-keeper.js';
 import { CUSTOMER_Z, SEAT_Z, scenePlan, shotAt } from './canteen-scene.js';
 
@@ -77,8 +77,8 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
   }
 
   function speak(line) {
-    speaking[line.who] = lineSeconds(line) - .25;
-    sounds.talk(line);
+    speaking[line.who] = lineSeconds(line) - .1;
+    sounds.talk(clipsFor(line, avatar.gender));
   }
 
   function subtitle(line) {
@@ -100,6 +100,7 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
     camera.updateProjectionMatrix();
     stage.hidden = false;
     document.body.classList.add('filming');
+    sounds.load(film.plan.flatMap(({ line }) => line ? clipsFor(line, avatar.gender) : []));
     next();
   }
 
@@ -108,9 +109,9 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
     film.t = 0;
     const step = film.plan[film.i];
     if (!step) return cut(true);
+    if (step.prep !== film.plan[film.i - 1]?.prep) sounds.prepare(step.prep);
     if (step.line) speak(step.line);
     subtitle(step.line);
-    if (step.cooking) sounds.prepare(step.prep, step.cooking);
     if (step.give) {
       serve(film.item);
       meal.given = 0;
@@ -160,7 +161,7 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
     if (step.sit && !walk.seated && film.t > .15) walk.sit();
     if (step.sit && walk.seated && film.t > .55 && !tableAhead(walk) && !walk.swivel && !film.turned) film.turned = walk.turnSeat();
     if (step.give) meal.given = smooth(.75, 1.35, film.t);
-    if (step.give && !film.clinked && film.t > 1.2) { film.clinked = true; sounds.plate(); }
+    if (step.give && !film.clinked && film.t > 1.2) { film.clinked = true; sounds.plate(meal.dish.drink); }
     if (film.t >= step.seconds || (step.until && there)) next();
   }
 
@@ -365,7 +366,7 @@ export function createOrders({ scene, camera, walk, avatar, sounds, dialog, butt
           const { swallowed, done } = eatStep(meal, dt);
           if (swallowed) {
             meal.dish.show(meal.left);
-            sounds.bite(meal.dish.drink ? 'sip' : crisp(meal.item.kind) ? 'crunch' : 'soft');
+            sounds.bite(meal.dish.drink ? (meal.item.kind === 'glass' ? 'straw' : 'sip') : crisp(meal.item.kind) ? 'crunch' : 'soft', Math.round(meal.left * BITES));
             meal.chewing = .8;
           }
           if (done) {
