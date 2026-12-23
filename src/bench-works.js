@@ -7,16 +7,13 @@ import { gritAndLeaves, redClay, ringPaint, GRIT_TILE, CLAY_TILE } from './roads
 // Seat centres as arc length s along the walk (0 is the canteen end, WALK.run
 // is where the bend starts). The straight run keeps the earlier 8.5 m centres.
 const STRAIGHT_S = [2.5, 10, 18.5, 27.5, 36, 44.5, 56, 62];
-// Seats stand close together along the entrance side by the 44 LPA board
-// (15 December 2026, clip 111523 at 0 and 4.7 s).
-const BOARD_S = [WALK.exit + 2, WALK.exit + 5];
-// Two seats share the curve evenly, so their inner corners stay clear. No frame
-// shows the spacing round the bend, so it is estimated.
-const BEND_GAP = (BOARD_S[0] - STRAIGHT_S.at(-1)) / 3;
-const BEND_S = [1, 2].map(i => STRAIGHT_S.at(-1) + i * BEND_GAP);
-export const BENCH_S = [...STRAIGHT_S, ...BEND_S, ...BOARD_S];
+// No seat stands on the curve (contributor, 23 December 2026). After it a close row
+// runs along the entrance side towards the doors (15 December 2026, clip 111523
+// at 0 and 4.7 s). The number of seats and their spacing are estimates.
+const ENTRANCE_S = [0, 1, 2, 3].map(i => WALK.exit + 1.6 + i * 2.9);
+export const BENCH_S = [...STRAIGHT_S, ...ENTRANCE_S];
 // One pair of drain grates in each gap along the straight. A frame shows a grate
-// between two seats (clip 111433 at 11.25 s), but none confirms any on the bend.
+// between two seats (clip 111433 at 11.25 s), but none confirms any after the turn.
 export const GRATE_S = STRAIGHT_S.slice(1).map((s, i) => (s + STRAIGHT_S[i]) / 2);
 
 // Concrete rings stand two high on the kerb-side paver strip, not at the seats

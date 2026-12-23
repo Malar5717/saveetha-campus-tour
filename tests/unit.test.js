@@ -558,7 +558,6 @@ test('benches lie on the walk and face its tangent, with a 0.45 m seat that bloc
     const heading = Math.atan2(o.uz, o.ux) - BLOCK.a;
     assert.ok(Math.abs(heading - walkPoint(BENCH_S[i]).h) < 1e-9);
   });
-  assert.ok(seats.some(o => Math.atan2(o.uz, o.ux) - BLOCK.a > .1), 'some seats stand round the bend');
   const seat = seats[2], p = { x: seat.x - seat.ux * 3, z: seat.z - seat.uz * 3 };
   move(p, seat.ux * 3, seat.uz * 3, .35, { boxes: [], circles: [], obbs });
   assert.ok(Math.hypot(p.x - seat.x, p.z - seat.z) > BENCH.length / 2 + .3);
@@ -728,20 +727,15 @@ test('the 44 LPA board stands after the right turn, behind seats', () => {
   assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < 2).length >= 2);
 });
 
-test('seats round the bend leave a metre between their slab corners', () => {
-  const corners = s => [-1, 1].flatMap(a => [-1, 1].map(b => {
-    const p = walkPoint(s), u = a * BENCH.length / 2, v = b * BENCH.depth / 2;
-    return { u: p.u + u * Math.cos(p.h) - v * Math.sin(p.h), v: p.v + u * Math.sin(p.h) + v * Math.cos(p.h) };
-  }));
-  const clearance = (a, b) => Math.min(...corners(a).flatMap(p => corners(b).map(q => Math.hypot(p.u - q.u, p.v - q.v))));
-  const onBend = s => s > WALK.run && s < WALK.exit;
-  assert.ok(BENCH_S.some(onBend), 'some seats stand round the bend');
-  for (let i = 1; i < BENCH_S.length; i++) {
-    const [a, b] = [BENCH_S[i - 1], BENCH_S[i]];
-    if (onBend(a) || onBend(b)) assert.ok(clearance(a, b) > 1, `${clearance(a, b).toFixed(2)} m between the seats at ${a.toFixed(1)} and ${b.toFixed(1)}`);
+test('the curve holds no seat, and a close row runs from the turn towards the doors', () => {
+  const half = BENCH.length / 2, after = BENCH_S.filter(s => s > WALK.run);
+  assert.ok(BENCH_S.every(s => s + half <= WALK.run || s - half >= WALK.exit), 'a seat stands on the curve');
+  assert.ok(after.length >= 3, 'the row runs along the entrance side');
+  assert.ok(after.at(-1) + half < WALK.end, 'the row stops before the porch');
+  for (let i = 1; i < after.length; i++) {
+    const gap = after[i] - after[i - 1] - BENCH.length;
+    assert.ok(gap > .3 && gap < .6, `${gap.toFixed(2)} m between two seats of the row`);
   }
-  // The layout before this spacing, three metres between centres, must not pass.
-  assert.ok(clearance(WALK.corner - 3, WALK.corner) < 1);
 });
 
 test('drain grates keep to the seven gaps along the straight walk', () => {
@@ -2285,6 +2279,34 @@ const countStumbles = (w, frames) => {
   }
   return count;
 };
+
+test('a walker rounds the bend in both directions and sits on every seat after it', () => {
+  const { obbs } = benchWorld();
+  const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
+  const from = WALK.run - 4, to = WALK.end - 1;
+  for (const [start, end] of [[from, to], [to, from]]) {
+    const way = Math.sign(end - start), w = kerbWalker([], spot(start, 1.3), spot(start + way, 1.3), WALK_LIFT);
+    w.world.obbs = obbs;
+    let s = start;
+    for (let i = 0; i < 1200 && (end - s) * way > .3; i++) {
+      const next = spot(s + way * .8, 1.3);
+      w.yaw = Math.atan2(w.pos.x - next.x, w.pos.z - next.z);
+      w.update(1 / 60);
+      const at = worldToBlock(w.pos.x, w.pos.z);
+      s = walkLocal(at.u, at.v).s;
+    }
+    assert.ok((end - s) * way <= .3, `stopped at ${s.toFixed(1)} m on the way to ${end.toFixed(1)} m`);
+  }
+  for (const s of BENCH_S.filter(s => s > WALK.run)) {
+    const w = kerbWalker([], spot(s, .75), spot(s, 0), WALK_LIFT), seat = spot(s, 0);
+    w.world.obbs = obbs;
+    w.held.clear();
+    w.update(1 / 60);
+    assert.equal(w.sit(), true, `no seat offered at ${s.toFixed(1)} m`);
+    for (let i = 0; i < 40; i++) w.update(1 / 60);
+    assert.ok(Math.hypot(w.pos.x - seat.x, w.pos.z - seat.z) < BENCH.length / 2, `sat on another seat at ${s.toFixed(1)} m`);
+  }
+});
 
 test('the roadside bench kerb trips a walker once in both directions, on the straight and round the bend', () => {
   const kerbs = [];
