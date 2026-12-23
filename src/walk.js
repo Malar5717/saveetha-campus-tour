@@ -92,6 +92,12 @@ export class WalkControls {
     this.onHorn = onHorn;
     this.ride = null;
     this.gesture = null;
+    // Food in hand: what the avatar's arms do, and whether they are free.
+    this.carry = null;
+    this.handsFull = false;
+    // Set while a scene walks the walker: { yaw, move }.
+    this.autopilot = null;
+    this.onHandsFull = null;
     this.onSeatChange = onSeatChange;
     this.random = random;
     this.enabled = false;
@@ -117,6 +123,7 @@ export class WalkControls {
     this.stumbleSide = 1;
     this.stumbleCooldown = 0;
     this.onKerb = false;
+    this.turnstilePush = 0;
     this.thirdPerson = false;
     this.camDist = THIRD_PERSON_DIST;
     this.camY = null;
@@ -313,6 +320,7 @@ export class WalkControls {
     this.stumbleStrength = 0;
     this.stumbleCooldown = 0;
     this.onKerb = false;
+    this.turnstilePush = 0;
     this.camDist = THIRD_PERSON_DIST;
     this.camY = null;
     this.wobbleTimer = 0;
@@ -445,11 +453,17 @@ export class WalkControls {
 
   startGesture(kind) {
     if (!this.enabled || !MOVES[kind] || this.flight || this.rolling || this.ride || this.seated || this.striding) return false;
+    if (this.refuseHandsFull()) return false;
     // Nobody can see their own wave in first person, so step back for it.
     const stepBack = this.gesture ? this.gesture.stepBack : !this.thirdPerson;
     if (!this.thirdPerson) this.setThirdPerson(true);
     this.gesture = { kind, t: 0, stepBack };
     return true;
+  }
+
+  refuseHandsFull() {
+    if (this.handsFull) this.onHandsFull?.();
+    return this.handsFull;
   }
 
   stopGesture() {
@@ -462,6 +476,7 @@ export class WalkControls {
   toggleRide() {
     if (this.ride) return this.getOff();
     if (!this.enabled || !this.bicycle || this.flight || this.rolling || this.seated) return false;
+    if (this.refuseHandsFull()) return false;
     if (this.room || this.upperGallery || this.world.indoors) {
       this.onRide?.(false, true);
       return false;
@@ -508,7 +523,7 @@ export class WalkControls {
   }
 
   roll() {
-    if (!this.enabled || this.ride) return false;
+    if (!this.enabled || this.ride || this.refuseHandsFull()) return false;
     if (this.seated) this.stand();
     this.stopGesture();
     this.striding = null;
@@ -558,6 +573,7 @@ export class WalkControls {
     this.stumbleStrength = 0;
     this.stumbleCooldown = 0;
     this.onKerb = false;
+    this.turnstilePush = 0;
     this.camDist = THIRD_PERSON_DIST;
     this.camY = null;
     this.wobbleTimer = 0;
@@ -590,6 +606,12 @@ export class WalkControls {
     let s = (this.held.has('r') ? 1 : 0) - (this.held.has('l') ? 1 : 0) + this.joy.x;
     // A 360-degree parkour roll or long stride carries forward momentum even from a standstill.
     if ((this.rolling || this.striding) && Math.hypot(f, s) < 0.1) f = 0.85;
+    if (this.autopilot) {
+      f = this.autopilot.move ? 1 : 0;
+      s = 0;
+      this.yaw = this.autopilot.yaw;
+      this.run = false;
+    }
     const mag = Math.hypot(f, s);
     if (mag > 1) {
       f /= mag;
@@ -669,6 +691,7 @@ export class WalkControls {
     const paused = this.hitPauseTimer > 0 || Boolean(this.seated);
     const dx = paused ? 0 : moveDirX * speed * bushDrag * dt;
     const dz = paused ? 0 : moveDirZ * speed * bushDrag * dt;
+    let pushedRotor = false;
     if (this.seated) {
       this.sitTime += dt > 0 ? dt : 0;
       this.lastMoveSpeed = 0;
@@ -693,7 +716,8 @@ export class WalkControls {
       }
       const prevX = this.pos.x;
       const prevZ = this.pos.z;
-      const { hit, headHit } = moveAndDetect(this.pos, dx, dz, this.ride ? BIKE_RADIUS : this.radius, this.world, 0.25, span);
+      const { hit, headHit, rotorTurned } = moveAndDetect(this.pos, dx, dz, this.ride ? BIKE_RADIUS : this.radius, this.world, 0.25, span);
+      pushedRotor = rotorTurned;
       if (this.ride) this.holdBicycle(prevX, prevZ);
       const intended = Math.hypot(dx, dz);
       const actual = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
@@ -857,12 +881,19 @@ export class WalkControls {
     const bikeLift = this.ride ? bikeBumpLift(this.ride) : 0;
     const bikePitch = this.ride ? bikeBumpPitch(this.ride) : 0;
     const bikeRoll = this.ride ? bikeBumpRoll(this.ride) : 0;
+    const targetPush = pushedRotor && !this.ride && !this.flight && !this.rolling ? 1 : 0;
+    this.turnstilePush = dt > 0
+      ? this.turnstilePush + (targetPush - this.turnstilePush) * (1 - Math.exp(-(targetPush ? 14 : 8) * dt))
+      : targetPush;
+    const inTurnstile = Boolean(this.world.rotors?.some((r) => r.near?.(this.pos)));
     if (this.thirdPerson) {
       const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + THIRD_PERSON_HEIGHT + 0.3 };
       const targetDist = cameraClearDistance(this.pos, sin, cos, THIRD_PERSON_DIST, 0.3, this.world, camSpan);
-      // Pull in immediately before walls so the camera never clips, and ease smoothly back out when clear.
+      // Pull in immediately before walls/bars so the camera never clips; inside a turnstile,
+      // ease out very gently so moving wings do not make the camera snap in and out.
+      const outRate = inTurnstile ? 1.5 : 8;
       this.camDist = dt > 0 && targetDist > this.camDist
-        ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-8 * dt))
+        ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-outRate * dt))
         : targetDist;
       const targetCamY = Math.max(rise + 0.55, currentFeet + THIRD_PERSON_HEIGHT - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * 0.08 + bikeLift * 0.4 - Math.sin(this.pitch) * this.camDist * 0.45);
       this.camY = this.camY === null || dt <= 0
@@ -897,6 +928,7 @@ export class WalkControls {
           yaw: this.ride ? this.ride.heading : this.avatarYaw,
           ride: this.ride,
           gesture: this.gesture,
+          carry: this.carry,
           speed: this.lastMoveSpeed,
           runPhase: this.runPhase,
           flight: this.flight,
@@ -908,6 +940,7 @@ export class WalkControls {
           stumbleFrac,
           stumbleStrength: this.stumbleStrength,
           stumbleSide: this.stumbleSide,
+          turnstilePush: this.turnstilePush,
           sitBlend: this.sitBlend,
           sitPose: this.sitPose,
           sitDrop: this.sitDrop,

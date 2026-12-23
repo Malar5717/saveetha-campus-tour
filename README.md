@@ -75,7 +75,9 @@ Want your profile photo on it? Open a pull request from your own account that ad
 
 ## Run it offline
 
-[Download the standalone tour](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/index.html), save it as `index.html` and open it in a WebGL 2 browser such as Chrome or Edge. The scene and controls work offline. The browser generates the grass and paving textures from code.
+[Download the standalone tour](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/index.html), save it as `index.html` and open it in a WebGL 2 browser such as Chrome or Edge. The scene and controls work offline. The browser generates the grass and paving textures from code. For the canteen voices and kitchen sounds, save [canteen-audio.js](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/canteen-audio.js) in the same folder.
+
+The canteen voices were made with the Piper Tamil Rasa [male](https://huggingface.co/tinisoft/piper-ta_IN-rasa_male-medium) and [female](https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium) models by tinisoft, trained on [AI4Bharat Rasa](https://huggingface.co/datasets/ai4bharat/Rasa), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The kitchen sounds are CC0 recordings from [BigSoundBank](https://bigsoundbank.com).
 
 <details>
 <summary><strong>Build and test the project</strong></summary>
@@ -105,3 +107,7 @@ Open the repository's `index.html` from disk and press **R**. Select **Pick a sp
 The photo guide accepts an optional local pack. Notes and imported pictures stay in that browser. Export your notes and remove pictures after using a shared device.
 
 </details>
+
+## License
+
+The code is under the [MIT License](LICENSE). Photos and other media in issues stay with the people who shared them. Three.js ships under its own MIT notice inside the built page.

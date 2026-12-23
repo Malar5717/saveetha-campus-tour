@@ -58,10 +58,16 @@ const LIFTED_SLOPE = -1.12;
 // Arms resting beside the hips.
 const SEAT_ARM = { shoulder: -0.16, elbow: 0.18, spread: 0.26 };
 
+// Right-arm joints that bring the hand under a plate or glass, down to the food
+// and up to the mouth. The left arm mirrors yaw and roll.
+const HOLD_ARM = { ShPitch: 0.29, ShYaw: 0.89, ShRoll: 0.32, Elbow: 1.43 };
+const DIP_ARM = { ShPitch: 0.71, ShYaw: 1.35, ShRoll: 0.31, Elbow: 1.03 };
+const MOUTH_ARM = { ShPitch: 1.5, ShYaw: 1.47, ShRoll: 0.71, Elbow: 1.56 };
+
 // Builds a lightweight procedural stylized low-poly student avatar (Option 1)
 // using shared Three.js primitives with articulated 2-segment arms and legs,
 // male/female styling, and a 3D halo of spinning dizzy stars on obstacle hits.
-export function createWalkerAvatar(initialGender = 'male') {
+export function createWalkerAvatar(initialGender = 'male', palette = null) {
   const group = new THREE.Group();
   group.name = 'walker-avatar';
   group.visible = false;
@@ -177,7 +183,7 @@ export function createWalkerAvatar(initialGender = 'male') {
 
     shoulder.add(elbow);
     torso.add(shoulder);
-    return { shoulder, elbow, teeSleeve, flareSleeve, upper, forearm };
+    return { shoulder, elbow, hand, teeSleeve, flareSleeve, upper, forearm };
   }
 
   const leftArm = buildArm(-0.26);
@@ -262,7 +268,7 @@ export function createWalkerAvatar(initialGender = 'male') {
   let gender = 'male';
   function setGender(next) {
     gender = next === 'female' ? 'female' : 'male';
-    const pal = PALETTES[gender];
+    const pal = palette || PALETTES[gender];
     mats.skin.color.setHex(pal.skin);
     mats.hair.color.setHex(pal.hair);
     mats.top.color.setHex(pal.top);
@@ -293,6 +299,8 @@ export function createWalkerAvatar(initialGender = 'male') {
   setGender(initialGender);
 
   const mix = (a, b, t) => a + (b - a) * t;
+  const reachTo = new THREE.Vector3(), reachArm = new THREE.Vector3(), reachPole = new THREE.Vector3(), reachCross = new THREE.Vector3();
+  const reachTurn = new THREE.Quaternion(), reachSwing = new THREE.Quaternion();
   const pose = {
     speed: 0,
     hipX: 0,
@@ -335,6 +343,7 @@ export function createWalkerAvatar(initialGender = 'male') {
       stumbleFrac = 0,
       stumbleStrength = 0,
       stumbleSide = 1,
+      turnstilePush = 0,
       sitBlend = 0,
       sitPose = 'lap',
       sitDrop = 0.5,
@@ -347,6 +356,7 @@ export function createWalkerAvatar(initialGender = 'male') {
       leafHaloDuration = 0.85,
       ride = null,
       gesture = null,
+      carry = null,
     } = state;
 
     group.position.set(x, y + (ride ? bikeBumpLift(ride) : 0), z);
@@ -530,6 +540,15 @@ export function createWalkerAvatar(initialGender = 'male') {
       rElbow = mix(rElbow, elbow, sitBlend);
     }
 
+    if (turnstilePush > 0.01 && !flight && !rolling && !ride && sitBlend < 0.05) {
+      torsoTilt -= 0.08 * turnstilePush;
+      rShPitch = mix(rShPitch, 1.15, turnstilePush);
+      rShRoll = mix(rShRoll, -0.08, turnstilePush);
+      rElbow = mix(rElbow, 0.55, turnstilePush);
+      lShPitch = mix(lShPitch, 0.45, turnstilePush);
+      lElbow = mix(lElbow, 0.75, turnstilePush);
+    }
+
     // Smoothly damp every joint toward its target pose so run, jump, landing, and roll blend like Subway Surfers.
     pose.hipX = mix(pose.hipX, hipX, kLimb);
     pose.hipY = mix(pose.hipY, hipY, kLimb);
@@ -556,6 +575,21 @@ export function createWalkerAvatar(initialGender = 'male') {
       for (const joint in target) if (joint in pose) pose[joint] = mix(pose[joint], target[joint], blend);
       // Turn round to face the camera behind the walker.
       spin = blend * Math.PI + (target.spin || 0);
+    }
+
+    if (carry && !ride) {
+      const arm = (side, joints, weight) => {
+        for (const joint in joints) {
+          const key = side[0] + joint, mirrored = side === 'left' && (joint === 'ShYaw' || joint === 'ShRoll');
+          pose[key] = mix(pose[key], mirrored ? -joints[joint] : joints[joint], weight);
+        }
+      };
+      arm(carry.side, HOLD_ARM, carry.hold);
+      if (carry.side === 'right') arm('right', MOUTH_ARM, carry.bite);
+      else {
+        arm('right', DIP_ARM, carry.reach);
+        arm('right', MOUTH_ARM, carry.reach * carry.bite);
+      }
     }
 
     pivot.position.set(pose.hipX, pose.hipY, pose.hipZ);
@@ -619,5 +653,33 @@ export function createWalkerAvatar(initialGender = 'male') {
     get gender() { return gender; },
     setGender,
     update,
+    head: headGroup,
+    torso,
+    materials: mats,
+    // Bends one arm so its hand meets a world position, as far as the arm is long.
+    // Call it after update, which puts the arm back into the ordinary pose.
+    reach(side, target, weight = 1) {
+      const { shoulder, elbow } = side === 'left' ? leftArm : rightArm;
+      torso.updateWorldMatrix(true, false);
+      torso.worldToLocal(reachTo.copy(target)).sub(shoulder.position);
+      const far = THREE.MathUtils.clamp(reachTo.length(), 0.1, UPPER_ARM + FOREARM - 0.005);
+      reachTo.normalize();
+      const bend = Math.acos(THREE.MathUtils.clamp((far * far - UPPER_ARM ** 2 - FOREARM ** 2) / (2 * UPPER_ARM * FOREARM), -1, 1));
+      const straight = reachArm.set(0, -UPPER_ARM - FOREARM * Math.cos(bend), -FOREARM * Math.sin(bend)).normalize();
+      reachTurn.setFromUnitVectors(straight, reachTo);
+      // Swing the elbow round to hang down and slightly outward.
+      const joint = reachArm.set(0, -1, 0).applyQuaternion(reachTurn).projectOnPlane(reachTo);
+      const hang = reachPole.set(side === 'left' ? -0.6 : 0.6, -1, 0.25).projectOnPlane(reachTo);
+      const swing = Math.atan2(reachCross.crossVectors(joint, hang).dot(reachTo), joint.dot(hang));
+      reachTurn.premultiply(reachSwing.setFromAxisAngle(reachTo, swing));
+      shoulder.quaternion.slerp(reachTurn, weight);
+      elbow.rotation.x = mix(elbow.rotation.x, bend, weight);
+    },
+    // World position of a hand in the pose last drawn.
+    hand(side, target) {
+      const { hand } = side === 'left' ? leftArm : rightArm;
+      hand.updateWorldMatrix(true, false);
+      return target.setFromMatrixPosition(hand.matrixWorld);
+    },
   };
 }

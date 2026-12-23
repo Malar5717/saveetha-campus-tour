@@ -223,6 +223,12 @@
     .action.keyboard { margin-right: 0; }
     .tour .action { padding: 0 2px; gap: 3px; }
   }
+  /* Eight walking buttons can show at once, so they share a phone's width. */
+  @media (pointer: coarse) and (max-width: 640px) {
+    #walk-actions { gap: 0; }
+    #walk-actions .action { flex: 0 1 64px; min-width: 0; }
+    #walk-actions:has(:is(#order, #turn-seat):not([hidden])) .touch-help { display: none; }
+  }
   @media (max-width: 380px) {
     .tour { --edge: 8px; }
     #aerial, #explore { font-size: 12px; padding: 0 4px; }
@@ -233,6 +239,7 @@
   @media (prefers-reduced-motion: reduce) {
     #loader, #hint, #stick { transition: none; }
     #tour { transition-duration: 0s; }
+    #canteen-scene::before, #canteen-scene::after { animation: none; }
   }
   #sound { width: 40px; padding: 0; }
   #sound .sound-off, #sound[aria-pressed="false"] .sound-on { display: none; }
@@ -258,6 +265,43 @@
   #map-dialog p { margin: 6px 0 14px; color: #516660; }
   #map-dialog .report-close { font-size: 22px; cursor: pointer; }
   #map-dialog canvas { display: block; width: 100%; aspect-ratio: 885/669; border-radius: 10px; cursor: pointer; }
+  #menu-dialog { width: min(720px, 100% - 28px); max-width: none; max-height: calc(100% - 28px); padding: 20px 22px 22px; border: 0; border-radius: 16px; color: var(--ink); background: var(--paper); box-shadow: 0 22px 85px #04171255; font: 14px/1.45 var(--font); }
+  #menu-dialog[open] { display: flex; flex-direction: column; }
+  #menu-dialog::backdrop { background: #071e1b80; }
+  #menu-dialog h2 { margin: 0; font: 400 28px/1.1 Georgia, serif; letter-spacing: -.03em; }
+  #menu-dialog h3 { margin: 16px 0 6px; font: 600 14px/1.3 var(--font); }
+  #menu-dialog p { margin: 6px 0 14px; color: #516660; }
+  #menu-dialog .report-close { font-size: 22px; cursor: pointer; }
+  #menu-dialog [hidden] { display: none; }
+  /* A short film with bars above and below, and what is being said in the lower one. */
+  #canteen-scene { position: fixed; inset: 0; z-index: 5; color: white; touch-action: none; }
+  #canteen-scene[hidden] { display: none; }
+  #canteen-scene::before, #canteen-scene::after { content: ''; position: absolute; left: 0; right: 0; height: 11%; background: #050807; animation: bar .5s ease-out; }
+  #canteen-scene::before { top: 0; transform-origin: top; }
+  #canteen-scene::after { bottom: 0; transform-origin: bottom; }
+  @keyframes bar { from { transform: scaleY(0); } }
+  #canteen-scene > div { position: absolute; z-index: 1; left: 50%; bottom: calc(11% + 14px); transform: translateX(-50%); width: max-content; max-width: min(680px, 100% - 28px); padding: 10px 18px 12px; border-radius: 12px; background: #07100ed0; text-align: center; text-wrap: balance; visibility: hidden; }
+  #canteen-scene.talking > div { visibility: visible; }
+  #canteen-scene b { font: 600 13px/1.3 var(--font); color: #f3c969; }
+  #canteen-scene p { margin: 2px 0 0; font: 14px/1.4 var(--font); }
+  #canteen-scene p[lang="ta"] { font: 600 20px/1.45 'Nirmala UI', 'Noto Sans Tamil', 'Tamil Sangam MN', var(--font); }
+  #canteen-scene button { position: absolute; z-index: 1; top: calc(11% + 12px); right: 14px; min-width: 64px; min-height: 44px; padding: 0 16px; border: 1px solid #ffffff4d; border-radius: 10px; background: #07100eb3; color: white; font: 600 14px var(--font); cursor: pointer; }
+  #canteen-scene button + button { right: auto; left: 14px; }
+  #canteen-scene button:focus-visible { outline: 2px solid #f3c969; outline-offset: 2px; }
+  body.filming :is(.tour, #map-near, #hint, #ride-keys, #stick) { visibility: hidden; }
+  .menu-find { display: flex; gap: 8px; }
+  .menu-find input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #b9c6bf; border-radius: 8px; background: white; color: inherit; font: 16px var(--font); }
+  .menu-find button { padding: 0 14px; border: 1px solid #b9c6bf; border-radius: 8px; background: transparent; color: inherit; font: 500 14px var(--font); cursor: pointer; }
+  [data-menu="list"] { flex: 1; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; }
+  [data-menu="list"] section > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+  [data-menu="list"] button { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 6px 12px; border: 1px solid #d5ddd6; border-radius: 8px; background: white; color: inherit; font: 14px/1.25 var(--font); text-align: left; cursor: pointer; }
+  [data-menu="list"] button:hover { border-color: #165444; }
+  #menu-dialog :is(button, input):focus-visible { outline: 2px solid #ce8c25; outline-offset: 1px; }
+  [data-menu="list"] button span { flex: 1; }
+  [data-menu="list"] i { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border: 1.5px solid #2c8a3c; }
+  [data-menu="list"] i::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #2c8a3c; }
+  [data-menu="list"] i.nonveg { border-color: #b3261e; }
+  [data-menu="list"] i.nonveg::after { background: #b3261e; }
   #ride-keys {
     position: fixed; z-index: 2; left: max(18px, 2.2vw); top: calc(max(16px, env(safe-area-inset-top)) + 58px);
     padding: 12px 14px; border: 1px solid #ffffff36; border-radius: 12px; background: #102022e0;
@@ -459,6 +503,10 @@
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v10h10v6"/><path d="M6 14v6"/><path d="M16 14h2"/></svg>
         <kbd>E</kbd><span id="sit-label">Sit</span>
       </button>
+      <button id="order" class="action" aria-keyshortcuts="KeyO" title="Menu (O)" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a2.5 2.5 0 0 0 5 0V3M8.5 3v18M17 21V3c-2.5 1.5-3.5 4-3.5 7.5 0 1.5 1 2.5 3.5 2.5"/></svg>
+        <kbd>O</kbd><span>Menu</span>
+      </button>
       <button id="jump" class="action" aria-keyshortcuts="Space" hidden>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-6 6 6-6 6 6M5 21h14"/></svg>
         <kbd>Space</kbd><span>Jump</span>
@@ -501,6 +549,21 @@
     </div>
     <p>Tap a spot to go there. Building positions are approximate.</p>
     <canvas aria-label="Map of the campus with your position"></canvas>
+  </dialog>
+  <section id="canteen-scene" aria-label="Canteen visit" hidden>
+    <button type="button">Skip</button>
+    <button type="button">Mute</button>
+    <div aria-live="polite"><b data-line="who"></b><p data-line="ta" lang="ta"></p><p data-line="say"></p></div>
+  </section>
+  <dialog id="menu-dialog" aria-labelledby="menu-heading">
+    <div class="report-heading">
+      <h2 id="menu-heading">Menu</h2>
+      <form method="dialog"><button class="report-close" aria-label="Close menu">&times;</button></form>
+    </div>
+    <p>Pretend order for the tour. Nothing is paid or sent. Prices as listed on <span data-menu="date"></span>. Voices: Tamil Rasa by tinisoft and AI4Bharat, edited, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Kitchen sounds: BigSoundBank.com.</p>
+    <div class="menu-find"><input type="search" aria-label="Search the menu" placeholder="Search the menu" autocomplete="off"><button type="button" data-menu="back" hidden>Hand back the food</button></div>
+    <div data-menu="list"></div>
+    <p data-menu="none" role="status" hidden>Nothing on this menu matches.</p>
   </dialog>
   <div id="tour-fade" aria-hidden="true"></div>
   <section id="tour-panel" aria-label="Guided tour" hidden>
