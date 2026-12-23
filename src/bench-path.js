@@ -14,7 +14,7 @@ export const BENCH = { length: 2.5, depth: .68, top: .45, slab: .09 };
 // ties, w metres outward. The 111433 clip shows partial, bowed net 1.5 to 2 m
 // high with gaps between runs. Positions and heights are estimates.
 export const NET_RUNS = [
-  { w: -3.2, ties: [[3, 1.5], [7.5, 1.85], [12, 1.7], [15.5, 1.9]] },
+  { w: -1.5, ties: [[3, 1.5], [7.5, 1.85], [12, 1.7], [15.5, 1.9]] },
   { w: -1.5, ties: [[18, 1.7], [22.5, 1.9], [27, 1.6], [32, 1.85]] },
   { w: -1.5, ties: [[44, 1.8], [49, 1.55], [54, 1.9], [59, 1.7]] },
   { w: -2.2, ties: [[WALK.corner - 3, 1.75], [WALK.corner, 1.6], [WALK.corner + 3, 1.85]] },
@@ -430,10 +430,10 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
   verge.receiveShadow = true;
   scene.add(verge);
   // Open earth behind the walk, stopping short of the estimated block faces.
-  const depth = WALK.r - 24;
+  const depth = WALK.r - 27.7;
   const ground = mergeGeometries([
-    ribbon(0, 50, -depth, bands.soil[0], .055, WALK.run),
-    ribbon(50, WALK.run, 28 - WALK.r, bands.soil[0], .055, WALK.run),
+    ribbon(0, WALK.yard, 46.3 - WALK.r, bands.soil[0], .055, WALK.run),
+    ribbon(WALK.yard, WALK.run, -depth, bands.soil[0], .055, WALK.run),
   ]);
   const uv = ground.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 + uv.getY(i) * WALK.run / depth);

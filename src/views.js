@@ -7,14 +7,14 @@ function collegeStop(title,sub,u,v) {
 import { FOOD_VIEWS } from './food-sites.js';
 
 export const VIEWS = {
-  canteenPath: collegeStop('Canteen walk','Benches along the engineering wing · Estimated layout',1,-43),
+  canteenPath: collegeStop('Canteen walk','Benches along the engineering wing · Estimated layout',9,-51),
   lobby: collegeStop('College lobby','Reception and trophy displays / Estimated layout',55,0),
-  classroom: collegeStop('Classroom','Engineering College · Estimated layout',28,5),
-  lab: collegeStop('Computer lab','Engineering College · Estimated layout',37,-5),
-  upperGallery: collegeStop('First-floor gallery','Overlooks the rear plaza · Access route unverified',-60,-6),
-  greyCourt: collegeStop('Grey garden courtyard','Engineering College · Court 2',-15,20),
-  rearCourt: collegeStop('Rear plaza','Engineering College · Court 5',-50.5,0),
-  orangeCourt: collegeStop('Orange courtyard','Engineering College · Orange wing',17.5,0),
+  classroom: collegeStop('Classroom','Engineering College · Estimated layout',38,5),
+  lab: collegeStop('Computer lab','Engineering College · Estimated layout',39,-5),
+  upperGallery: collegeStop('First-floor gallery','Overlooks the rear plaza · Access route unverified',-43,-6),
+  greyCourt: collegeStop('Grey garden courtyard','Engineering College · Court 2',-3,25),
+  rearCourt: collegeStop('Rear plaza','Engineering College · Court 5',-34,0),
+  orangeCourt: collegeStop('Orange courtyard','Engineering College · Orange wing',26,0),
   ...FOOD_VIEWS,
   solai: {title:'Solai Hall',sub:'Interior study  /  Location unverified',target:[0,0,0],pos:[14,29,32],min:12,max:80,fog:[80,200],shadow:[0,0,33]},
   theatre: {title:'Inner amphitheatre',sub:'University courtyard',target:[0,1,-8],pos:[-7,16,16],min:12,max:100,fog:[110,430],shadow:[0,-7,50]},

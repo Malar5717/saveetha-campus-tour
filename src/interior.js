@@ -487,7 +487,7 @@ export function buildInterior(tex) {
     box(walls, room.door0, room.door1, Y0 + 2.35, C.ceiling, s > 0 ? C.half : -C.half - 0.2, s > 0 ? C.half + 0.2 : -C.half);
     for (const u of [room.door0, room.door1]) box(wood, u - 0.06, u + 0.06, Y0, Y0 + 2.35, s*C.half - 0.12, s*C.half + 0.12);
     box(wood, room.door0, room.door1, Y0 + 2.3, Y0 + 2.4, s*C.half - 0.12, s*C.half + 0.12);
-    for (const u of [26.4, 31.6, 36.8]) {
+    for (const u of [36.4, 41.2]) {
       if (u + 0.62 > room.door0 && u - 0.62 < room.door1) continue;
       const face = s * C.half;
       const n = s > 0 ? 'n' : 's';
@@ -527,10 +527,10 @@ export function buildInterior(tex) {
   // Smart classroom with whiteboard and dark bench desks.
   box(dark, classroom.u0 + 0.11, classroom.u0 + 0.16, Y0 + 1.25, Y0 + 2.75, 4, 8.2);
   box(porcelain, classroom.u0 + 0.16, classroom.u0 + 0.18, Y0 + 1.32, Y0 + 2.68, 4.08, 8.12);
-  box(steel,25.67,25.82,Y0+1.26,Y0+1.3,4,8.2);
-  box(dark,25.73,25.78,Y0+1.3,Y0+1.325,5.1,5.3);
-  box(steel, 25.8, 26.2, C.ceiling - 0.35, C.ceiling - 0.25, 5.8, 6.2);
-  for (const u of [27.0, 28.7, 30.4]) for (const v of [4.0, 6.7]) {
+  box(steel,35.67,35.82,Y0+1.26,Y0+1.3,4,8.2);
+  box(dark,35.73,35.78,Y0+1.3,Y0+1.325,5.1,5.3);
+  box(steel, 35.8, 36.2, C.ceiling - 0.35, C.ceiling - 0.25, 5.8, 6.2);
+  for (const u of [37.0, 38.7, 40.4]) for (const v of [4.0, 6.7]) {
     box(dark, u, u + 0.62, Y0 + 0.72, Y0 + 0.78, v, v + 1.95);
     box(dark, u + 0.75, u + 1.12, Y0 + 0.44, Y0 + 0.49, v, v + 1.95);
     box(dark, u + 1.07, u + 1.12, Y0 + 0.49, Y0 + 0.93, v, v + 1.95);
@@ -556,18 +556,18 @@ export function buildInterior(tex) {
   const teacherTop = new THREE.Mesh(new THREE.ExtrudeGeometry(topShape, { depth: 0.045, bevelEnabled: false, curveSegments: 6 }),
     new THREE.MeshStandardMaterial({ color: '#d3a97a', roughness: 0.48, emissive: '#392919' }));
   teacherTop.rotation.x = -Math.PI / 2;
-  teacherTop.position.set(26.25, Y0 + 0.73, 8.9);
+  teacherTop.position.set(36.25, Y0 + 0.73, 8.9);
   teacherTop.scale.set(0.55, 0.8, 1);
   teacherTop.name = 'teacher-table-top';
   teacherTop.receiveShadow = true;
   group.add(teacherTop);
-  furnitureObbs.push({ ...blockObb(25.82,26.68,8.37,9.43), maxY: Y0 + 0.78 });
-  box(laminate, 26.05, 26.45, Y0, Y0 + 0.73, 8.70, 9.10);
-  box(laminate, 25.91, 26.59, Y0 + 0.04, Y0 + 0.10, 8.72, 9.08);
-  box(porcelain, 30.8, 32.25, Y0 + 2.66, Y0 + 2.96, 9.65, 9.88);
-  box(dark, 30.92, 32.12, Y0 + 2.68, Y0 + 2.72, 9.62, 9.65);
+  furnitureObbs.push({ ...blockObb(35.82,36.68,8.37,9.43), maxY: Y0 + 0.78 });
+  box(laminate, 36.05, 36.45, Y0, Y0 + 0.73, 8.70, 9.10);
+  box(laminate, 35.91, 36.59, Y0 + 0.04, Y0 + 0.10, 8.72, 9.08);
+  box(porcelain, 40.8, 42.25, Y0 + 2.66, Y0 + 2.96, 9.65, 9.88);
+  box(dark, 40.92, 42.12, Y0 + 2.68, Y0 + 2.72, 9.62, 9.65);
   // Pale partitions and upholstered chairs in the computer lab footage.
-  for (const u of [34.5, 37.5]) for (const v of [-8.1, -5.4]) {
+  for (const u of [37, 40]) for (const v of [-8.1, -5.4]) {
     box(laminate, u, u + 1.8, Y0 + 0.73, Y0 + 0.79, v, v + 0.85);
     box(laminate,u,u+1.8,Y0+.15,Y0+1.19,v,v+.045);
     box(laminate,u+.89,u+.925,Y0+.79,Y0+1.13,v+.045,v+.75);
@@ -609,9 +609,9 @@ export function buildInterior(tex) {
   box(mullions, end - 0.12, end + 0.04, win.y1, win.y1 + 0.06, -win.v, win.v);
   for (const v of [-win.v, 0, win.v]) box(mullions, end - 0.12, end + 0.04, win.y0, win.y1, v - 0.03, v + 0.03);
   box(glass, end - 0.08, end - 0.06, win.y0, win.y1, -win.v, win.v, { faces: 'e' });
-  box(steel, 25.0, 25.55, Y0, Y0 + 1.35, C.half - 0.48, C.half - 0.02);
-  box(dark, 25.1, 25.45, Y0 + 1.0, Y0 + 1.12, C.half - 0.5, C.half - 0.47, { faces: 's' });
-  box(dark, 34.1, 34.22, Y0 + 0.95, Y0 + 1.45, -C.half + 0.02, -C.half + 0.14);
+  box(steel, 34.4, 34.95, Y0, Y0 + 1.35, C.half - 0.48, C.half - 0.02);
+  box(dark, 34.5, 34.85, Y0 + 1.0, Y0 + 1.12, C.half - 0.5, C.half - 0.47, { faces: 's' });
+  box(dark, 37.6, 37.72, Y0 + 0.95, Y0 + 1.45, -C.half + 0.02, -C.half + 0.14);
 
   // Recessed 600 mm LED panels in the grid ceilings.
   for (let u = D.u - 15; u <= D.u + 15; u += 3.6) {
@@ -664,8 +664,8 @@ export function buildInterior(tex) {
   group.add(pane);
 
   // Wayfinding inside: exit signs over the doors and at the corridor mouth.
-  plate(group, labelTexture('CLASSROOM', '#364e61', '#ffffff'), 1.05, 0.19, 28.1, Y0 + 2.53, C.half - 0.015, Math.PI);
-  plate(group, labelTexture('COMPUTER LAB', '#364e61', '#ffffff'), 1.2, 0.19, 36.8, Y0 + 2.53, -C.half + 0.015, 0);
+  plate(group, labelTexture('CLASSROOM', '#364e61', '#ffffff'), 1.05, 0.19, 38.1, Y0 + 2.53, C.half - 0.015, Math.PI);
+  plate(group, labelTexture('COMPUTER LAB', '#364e61', '#ffffff'), 1.2, 0.19, 39.3, Y0 + 2.53, -C.half + 0.015, 0);
   const exit = labelTexture('EXIT', '#1f7a3f', '#ffffff');
   plate(group, exit, 0.62, 0.2, D.u + L.glassR - 0.25, 3.3, 0, -Math.PI / 2, 0.9);
   plate(group, exit, 0.62, 0.2, wb - 0.6, C.ceiling - 0.2, 0, -Math.PI / 2, 0.9);
@@ -680,7 +680,7 @@ export function buildInterior(tex) {
     blockObb(C.u0 - 0.6, wb, 23.6, 24),
     blockObb(C.u0 - 0.6, wb, -24, -23.6),
     blockObb(back-.18, desk.u1+.07, -desk.half-.05, desk.half+.05),
-    blockObb(25.0, 25.55, C.half - 0.5, C.half),
+    blockObb(34.4, 34.95, C.half - 0.5, C.half),
     blockObb(61.35, 61.85, -3.4, -1.68),
     blockObb(61.35, 61.85, 1.68, 3.4),
     ...fixtures,

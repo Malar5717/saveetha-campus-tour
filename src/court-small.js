@@ -10,8 +10,8 @@ import { LeafBuilder, poinsettia } from './court-plants.js';
 // #7 right, entrance at the bottom of the R04 roof view). Size, position and
 // window spacing are estimates from that view and the issue #46 photo.
 export const SMALL_COURTS = [
-  { id: 6, u0: 3, u1: 9, v0: 14, v1: 20, pots: false },
-  { id: 7, u0: 3, u1: 9, v0: -20, v1: -14, pots: true },
+  { id: 6, u0: 12.4, u1: 18.4, v0: 17.9, v1: 24.3, pots: false },
+  { id: 7, u0: 12.4, u1: 18.4, v0: -24.3, v1: -17.9, pots: true },
 ];
 
 const UVQ = [[0, 0], [1, 0], [1, 1], [0, 1]];

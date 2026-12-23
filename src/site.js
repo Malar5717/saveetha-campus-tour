@@ -47,28 +47,34 @@ export const BLOCK = {
   floors: 7,
   floorH: 3.6,
   height: 25.2,
-  // R04 drone reference: a narrower rear section and three light wells
-  // between the two longer openings. Coordinates are approximate.
+  // Outline traced from satellite captures of July and December 2024 at about
+  // 0.29 m per pixel, then checked against two drone photos and issue #13.
+  // Allow about 1 m. The front keeps its earlier position on the campus.
   wings: [
-    [-70,-59,-26,26], [-59,-42,-26,-14], [-59,-42,14,26],
-    // December 2026 bench-yard frames: the near face is estimated at v=-24.
-    [-42,-30,-40,40], [-30,0,-24,-21.5], [-30,0,-13,-6],
-    [-30,0,6,13], [-30,0,27,40],
-    // Light wells #7 and #6 cut the wing at u 3..9, v -20..-14 and 14..20 (estimates).
-    [0,12,-24,-20], [0,3,-20,-14], [9,12,-20,-14], [0,12,-14,14], [0,3,14,20], [9,12,14,20], [0,12,20,40],
-    [12,24,24,40],
-    [23,41,-24,24,'orange'], [24,39,-28,-24,'orange'], [24,39,24,28,'orange'], [12,23,-24,-15,'orange'], [12,23,15,24,'orange'],
-  ].map(([u0,u1,v0,v1,kind='white'])=>({u0,u1,v0,v1,kind,solar:true})),
+    // Two rear corner towers with a gap between them.
+    [-65.2,-55.3,-34.8,-14.6], [-65.2,-55.3,14.6,34.8],
+    [-55.3,-42.3,-27.6,27.6], [-42.3,-31.2,-27.6,-14.6], [-42.3,-31.2,14.6,27.6],
+    [-31.2,-25.6,-24,-14.6], [-31.2,-25.6,14.6,24],
+    // The wide middle block holds three courts in a row and two light wells.
+    [-25.6,-11.8,-46.2,46.2],
+    [-11.8,6,-46.2,-33], [-11.8,6,-17.4,-7.3], [-11.8,6,7.3,17.4], [-11.8,6,33,46.2],
+    [6,12.4,-46.2,46.2],
+    [12.4,18.4,-46.2,-24.3], [12.4,18.4,-17.9,17.9], [12.4,18.4,24.3,46.2],
+    [18.4,19.4,-46.2,46.2],
+    [19.4,33,-27.6,-14.6], [19.4,33,14.6,27.6],
+    [33,36.5,-27.6,27.6,true], [36.5,47.2,-24,24,true],
+  ].map(([u0,u1,v0,v1,lobby=false])=>({u0,u1,v0,v1,kind:'white',solar:true,lobby})),
   courts: [
-    [-59,-42,-14,14], [-30,0,-21.5,-13], [-30,0,-6,6],
-    [-30,0,13,27], [12,23,-15,15],
+    [-42.3,-25.6,-14.6,14.6], [-11.8,6,-33,-17.4], [-11.8,6,-7.3,7.3],
+    [-11.8,6,17.4,33], [19.4,33,-14.6,14.6],
   ].map(([u0,u1,v0,v1])=>({u0,u1,v0,v1,u:(u0+u1)/2,v:(v0+v1)/2})),
-  flanks: [
-    { u0: 39, u1: 41, v0: -28, v1: -22.4, kind: 'orange' },
-    { u0: 39, u1: 41, v0: 22.4, v1: 28, kind: 'orange' },
-    { u0: 40, u1: 41, v0: -22.4, v1: 22.4, kind: 'join' },
-  ],
-  drum: { u: 44, v: 0, r: 22.8, half: 100 * DEG, ground: 4.2, storey: 3.5, levels: 6, columns: 8, colR: 24, ledge: 7.7, crown: 23.6, entryR: 17.5, backU: 41 },
+  // Half of the head in front of the last wing, mirrored about v = 0. The orange
+  // wall runs from the outer tip in to the notch, and the glass starts at the end.
+  head: { root: [47.2, 24], tip: [49.6, 26], notch: [56.4, 18.7], end: [61.7, 22.3] },
+  // Shallow arc of the glass front. r is the glass and colR the column centres.
+  face: { u: 31.9, v: 0, r: 34.9, colR: 36.1, half: Math.asin(22.3 / 37.3), columns: 7 },
+  // The recessed ground-floor glass keeps its own curve behind the columns.
+  drum: { u: 44, v: 0, half: 100 * DEG, ground: 4.2, ledge: 7.7, crown: 23.6, entryR: 17.5 },
 };
 
 // Walkable ground floor behind the drum's doors, block coordinates. The floor
@@ -80,10 +86,10 @@ export const LOBBY = {
   displayV: 10.2,
   potRow: [52.96, 53.88, 54.8, 55.72, 56.64],
   potV: 9.32,
-  back: 41.2,
+  back: 43.5,
   r: 17.3,
   glassR: BLOCK.drum.entryR - 0.08,
-  corridor: { u0: 23.6, half: 1.4, ceiling: 3.4 },
+  corridor: { u0: 33.6, half: 1.4, ceiling: 3.4 },
 };
 
 // Entrance-local +z points out to the drive and +x points towards -v.
@@ -118,9 +124,9 @@ export function collegeEntryHeight(u, v) {
 }
 
 export const INTERIOR_ROOMS = {
-  // The courtyard gallery backing extends to u=25.36.
-  classroom: { u0: 25.52, u1: 32.8, v0: 1.4, v1: 10, door0: 27.4, door1: 28.8 },
-  lab: { u0: 33.2, u1: 40.3, v0: -10, v1: -1.4, door0: 36.1, door1: 37.5 },
+  // The courtyard gallery backing extends to u=35.36.
+  classroom: { u0: 35.52, u1: 42.8, v0: 1.4, v1: 10, door0: 37.4, door1: 38.8 },
+  lab: { u0: 35.7, u1: 42.8, v0: -10, v1: -1.4, door0: 38.6, door1: 40 },
 };
 export function interiorAt(u, v) {
   for(const key in INTERIOR_ROOMS) {
@@ -136,16 +142,29 @@ export function interiorAt(u, v) {
 // access route and full circuit are not established by the available footage.
 export const GALLERY_FLOOR = BLOCK.floorH + .23;
 export function inUpperGallery(u,v) {
-  return u >= -61.35 && u <= -59 && Math.abs(v) <= 13.7;
+  return u >= -44.65 && u <= -42.3 && Math.abs(v) <= 14.3;
 }
 export function galleryObbs() {
   return [
-    blockObb(-70,-61.35,-26,26),
-    blockObb(-61.35,-59,-26,-13.7),
-    blockObb(-61.35,-59,13.7,26),
-    blockObb(-59.12,-58.95,-13.7,13.7),
+    blockObb(-55.3,-44.65,-27.6,27.6),
+    blockObb(-44.65,-42.3,-27.6,-14.3),
+    blockObb(-44.65,-42.3,14.3,27.6),
+    blockObb(-42.42,-42.25,-14.3,14.3),
   ];
 }
+
+// Head outline from the last wing round the notch to the glass, on one side.
+export const headSide = (side) => ['root', 'tip', 'notch', 'end'].map((k) => [BLOCK.head[k][0], side * BLOCK.head[k][1]]);
+// Points along the glass front at radius r, from -v to +v.
+function facePoints(r = BLOCK.face.colR + 1.2, n = 24) {
+  const f = BLOCK.face;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const phi = f.half * (2 * i / n - 1);
+    return [f.u + r * Math.cos(phi), f.v + r * Math.sin(phi)];
+  });
+}
+// Whole head outline, wound from the -v root round the glass to the +v root.
+export const headOutline = (r) => [...headSide(-1).slice(0, 3), ...facePoints(r), ...headSide(1).slice(0, 3).reverse()];
 
 const cosB = Math.cos(BLOCK.a);
 const sinB = Math.sin(BLOCK.a);
@@ -166,16 +185,23 @@ export function blockObb(u0, u1, v0, v1) {
 }
 
 // The vehicle drive continues around the glass front.
-export const DRIVE = { u: 37, v: 0, R: 48 };
+// The canteen side swings wider to clear the middle block, as the R04 drone photo shows.
+export const DRIVE = { u: 37, v: 0, R: 48, east: 9 };
+
+// Point beside the drive at radius r, measured from its front towards +v.
+export const drivePoint = (a, r) => blockToWorld(DRIVE.u + r * Math.cos(a), r * Math.sin(a) - (a < 0 ? DRIVE.east : 0));
 
 // The right turn lies between the 36 LPA and 44 LPA boards (contributor, 20 December 2026).
-// Radius and distances are estimates. The last straight approaches the orange wing.
-export const WALK = { r: 41.72, u0: -26, turnR: 5.5, turnU: 39 };
+// Radius and distances are estimates. The straight passes the middle block, then an
+// open yard, and the last straight approaches the orange wall.
+export const WALK = { r: 49.6, u0: -19.5, turnR: 5.5, turnU: 45.5, endV: -25.8 };
 WALK.run = WALK.turnU - WALK.u0;
 WALK.turnV = WALK.turnR - WALK.r;
 WALK.corner = WALK.run + WALK.turnR * Math.PI / 4;
 WALK.exit = WALK.run + WALK.turnR * Math.PI / 2;
-WALK.end = WALK.exit - WALK.turnV - BLOCK.drum.colR - .4;
+WALK.end = WALK.exit + WALK.endV - WALK.turnV;
+// Arc length where the middle block ends and the open yard behind the seats begins.
+WALK.yard = 19.4 - WALK.u0;
 // Raised kerb beside the rings in 111433. Height above the ground is estimated.
 export const WALK_LIFT = .32;
 
@@ -195,7 +221,7 @@ export function walkPoint(s, w = 0) {
 }
 
 // December bench-yard views show scattered trees behind the net. Positions are estimates.
-export const BENCH_YARD_TREES = [[6, -7], [15, -5.7], [18, -12], [31, -11], [42, -8.8], [50, -10]].map(([s, w], i) => {
+export const BENCH_YARD_TREES = [[40.6, -8], [50, -8.8], [41.5, -14], [55, -10.4], [51, -17.6], [61, -12.6]].map(([s, w], i) => {
   const p = walkPoint(s, w);
   return { ...blockToWorld(p.u, p.v), s: 1.05 + (i % 3) * .12, r: .45, rot: i * 2.4 };
 });
@@ -282,10 +308,10 @@ export const ROADS = [
   { kind: 'line', a: { x: -235, z: 102 }, b: { x: -21, z: 102 } },
   { kind: 'line', a: R5A, b: R5B },
   { kind: 'line', a: R6A, b: R6B },
-  { kind: 'arc', ...drive, R: DRIVE.R, mid: Math.PI/2-BLOCK.a, half: Math.PI/2, campus: true },
+  { kind: 'arc', ...drive, R: DRIVE.R, mid: Math.PI/4-BLOCK.a, half: Math.PI/4, campus: true },
   { kind: 'line', a: blockToWorld(37,48), b: blockToWorld(37,62), campus: true },
   // Keep the back lane north of the tensile roof and its service apron.
-  ...[[37,-48,5,-48],[5,-48,-16,-70],[-16,-70,-87,-70],[-87,-70,-87,-54]].reverse()
+  ...[[37,-57,6,-57],[6,-57,-16,-70],[-16,-70,-87,-70],[-87,-70,-87,-54]].reverse()
     .map(([u,v,x,z])=>({kind:'line',a:blockToWorld(u,v),b:blockToWorld(x,z),campus:true})),
   { kind: 'line', a: R5A, b: S0 },
   { kind: 'line', a: {x:-102,z:102}, b:{x:-102,z:265} },
@@ -305,6 +331,9 @@ export const ROADS = [
   ...[-1,1].flatMap((s)=>[[44,275,44+6.8*s,284],[44+6.8*s,284,44+6.8*s,304],[44+6.8*s,304,44,313]])
     .map(([ax,az,bx,bz])=>({kind:'line',a:{x:ax,z:az},b:{x:bx,z:bz},gate:true})),
   { kind:'line',a:{x:44,z:313},b:{x:44,z:330},gate:true },
+  // The canteen side of the drive comes last, because planting picks roads by index.
+  { kind: 'line', a: blockToWorld(DRIVE.u+DRIVE.R,0), b: blockToWorld(DRIVE.u+DRIVE.R,-DRIVE.east), campus: true },
+  { kind: 'arc', ...blockToWorld(DRIVE.u,-DRIVE.east), R: DRIVE.R, mid: 3*Math.PI/4-BLOCK.a, half: Math.PI/4, campus: true },
 ];
 
 export const JUNCTIONS = [
@@ -412,8 +441,8 @@ export const PAVED = [
   SEC_COURT,
   {kind:'strip',a:AVENUE_START,b:avenuePoint(AVENUE_LENGTH+25),w:8,surface:'avenue'},
   {kind:'strip',a:avenuePoint(AVENUE_LENGTH+16,-68),b:avenuePoint(AVENUE_LENGTH+16,88),w:9},
-  {kind:'block',u0:-27,u1:38,v0:-44.25,v1:-40.1},
-  {kind:'block',u0:-27,u1:-23,v0:-46,v1:-44.25},
+  {kind:'block',u0:-20,u1:44,v0:-52.1,v1:-47.9},
+  {kind:'block',u0:-26,u1:-19.5,v0:-54,v1:-47.9},
   { kind: 'rect', x0: 126, x1: 161.5, z0: -94, z1: -74 },
   { kind: 'rect', x0: 137, x1: 141, z0: -74, z1: 98.5 },
   // Paved apron where the college road meets the west end of the bus lot.
@@ -432,7 +461,7 @@ export const PAVED = [
   { kind: 'rect', x0: -3, x1: 3, z0: -98.5, z1: -14 },
   { kind: 'rect', x0:-16,x1:16,z0:-2.4,z1:2.4 },
   { kind: 'rect', x0:-2.5,x1:2.5,z0:-15,z1:15 },
-  { kind: 'block', u0: -74, u1: 45, v0: -44, v1: 44 },
+  { kind: 'block', u0: -74, u1: 45, v0: -48.2, v1: 48.2 },
   { kind: 'block', u0: 64, u1: 82, v0: -3, v1: 3 },
   { kind: 'block', u0: BIKES.u0 - 1, u1: BIKES.u1 + 1, v0: 67, v1: 72.4 },
   { kind: 'strip', ...COURT_PATH },
@@ -590,13 +619,13 @@ export function contextObb(b) {
 export const BOUND = { minX: -240, maxX: 645, minZ: -405, maxZ: 264 };
 
 export const SPAWN = {
-  classroom:{...blockToWorld(31.85,2.63),eye:1.65+LOBBY.floor,look:{...blockToWorld(26,6.8),y:1.73}},
-  lab:{...blockToWorld(36.8,-2.5),eye:1.65+LOBBY.floor,look:{...blockToWorld(36,-6),y:1.68}},
-  upperGallery:{...blockToWorld(-60,-11.95),eye:1.65+GALLERY_FLOOR,look:{...blockToWorld(-57,-4),y:5.15}},
+  classroom:{...blockToWorld(41.85,2.63),eye:1.65+LOBBY.floor,look:{...blockToWorld(36,6.8),y:1.73}},
+  lab:{...blockToWorld(39.3,-2.5),eye:1.65+LOBBY.floor,look:{...blockToWorld(38.5,-6),y:1.68}},
+  upperGallery:{...blockToWorld(-43.3,-11.95),eye:1.65+GALLERY_FLOOR,look:{...blockToWorld(-40.3,-4),y:5.15}},
   lobby: { ...blockToWorld(59.35,.15), eye:1.65+LOBBY.floor, look:{...blockToWorld(52.55,0),y:2.75} },
-  greyCourt: { ...blockToWorld(-4,22), look:{...blockToWorld(-24,18),y:7} },
-  rearCourt: { ...blockToWorld(-47,-10), look:{...blockToWorld(-58,9),y:6} },
-  orangeCourt: { ...blockToWorld(14,9), look:{...blockToWorld(21,-9),y:7} },
+  greyCourt: { ...blockToWorld(4.2,27.6), look:{...blockToWorld(-11,20),y:7} },
+  rearCourt: { ...blockToWorld(-30.5,-10), look:{...blockToWorld(-41.3,9),y:6} },
+  orangeCourt: { ...blockToWorld(21.6,10), look:{...blockToWorld(31,-9),y:7} },
   ...FOOD_SPAWNS,
   clock: {x:44,z:256,look:{x:44,y:1,z:239}},
   theatre: {x:0,z:4,look:{x:0,y:1.5,z:-15}},
@@ -606,14 +635,15 @@ export const SPAWN = {
   grounds: { x: 156, z: -84, look: { x: 129, y: 2.7, z: -84 } },
   court: { x: 0, z: -21, look: { x: 0, y: 7, z: 36 } },
   secGate: { ...avenuePoint(AVENUE_LENGTH+11,.8), look: { ...avenuePoint(AVENUE_LENGTH,-1.7), y:1.8 } },
-  canteenPath: { ...blockToWorld(22,-43), look:{...blockToWorld(-13,-40.7),y:1.9} },
+  canteenPath: { ...blockToWorld(28.5,-50.9), look:{...blockToWorld(-6.5,-48.6),y:1.9} },
   drive: { ...avenuePoint(65), look: { ...blockToWorld(44,0), y: 8 } },
-  wing: { ...blockToWorld(16, 62), look: { ...blockToWorld(-5, 40), y: 11 } },
+  wing: { ...blockToWorld(26, 62), look: { ...blockToWorld(0, 46), y: 11 } },
   ring: { x: 0, z: 100, look: { x: 0, y: 19, z: 0 } },
-  entrance: { ...blockToWorld(72, 0), look: { ...blockToWorld(40, 0), y: 1.9 } },
+  // Start beside the centre column, with a clear line to reception.
+  entrance: { ...blockToWorld(72, 1.3), look: { ...blockToWorld(40, 1.3), y: 1.9 } },
   block: (() => {
-    const p = blockToWorld(80, 0);
-    const c = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
+    const p = blockToWorld(80, 1.3);
+    const c = blockToWorld(BLOCK.drum.u, 1.3);
     return { x: p.x, z: p.z, look: { x: c.x, y: 7, z: c.z } };
   })(),
 };
@@ -687,6 +717,13 @@ function inSector(x, z, s, pad) {
   return rel <= s.half + pad / Math.max(d, 1);
 }
 
+// The head in front of the last wing: inside the tips and behind the glass arc.
+export function inHead(x, z, pad = 0) {
+  const { u, v } = worldToBlock(x, z), f = BLOCK.face;
+  return u > BLOCK.head.root[0] - pad && Math.abs(v) < BLOCK.head.tip[1] + pad &&
+    Math.hypot(u - f.u, v - f.v) < f.colR + 1.2 + pad;
+}
+
 export function onBuilding(x, z, pad = 0) {
   if (inSector(x, z, { x: 0, z: 0, r0: RING.rIn, r1: RING.roofOut, mid: 0, half: RING.half }, pad)) return true;
   for (const th of RING.wings) {
@@ -695,8 +732,7 @@ export function onBuilding(x, z, pad = 0) {
   const p = RING.porch;
   if (x > p.x0 - pad && x < p.x1 + pad && z > p.z0 - pad && z < p.z1 + pad) return true;
   for (const w of BLOCK.wings) if (inObb(x, z, blockObb(w.u0, w.u1, w.v0, w.v1), pad)) return true;
-  const dc = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
-  if (Math.hypot(x - dc.x, z - dc.z) < BLOCK.drum.colR + 1.2 + pad) return true;
+  if (inHead(x, z, pad)) return true;
   for (const b of CONTEXT) if (inObb(x, z, contextObb(b), pad)) return true;
   if (Math.hypot(x - AHS.x, z - AHS.z) < AHS.r + 4.5 + pad) return true;
   return false;
@@ -881,7 +917,7 @@ export function planSite(q) {
   for(const side of [-1,1]) {
     for(let j=0;j<50;j++) {
       const a=side*(.108+j*.023);
-      const p=blockToWorld(37+42.9*Math.cos(a),42.9*Math.sin(a));
+      const p=drivePoint(a,42.9);
       shrubs.push({...p,s:.68+r()*.08});
     }
     // Flower rows on both verges of the avenue, just past the crossing. Leave
@@ -906,7 +942,8 @@ export function planSite(q) {
     const p = blockToWorld(d.u + Math.cos(phi) * rad, d.v + Math.sin(phi) * rad);
     const l = worldToBlock(p.x, p.z);
     if (Math.abs(l.v) < 3.5 && l.u > 60) continue;
-    (r() < 0.4 ? flowers : shrubs).push({ x: p.x, z: p.z, s: 0.7 + r() * 0.3 });
+    const list = r() < 0.4 ? flowers : shrubs, s = 0.7 + r() * 0.3;
+    if (!inHead(p.x, p.z, .8)) list.push({ x: p.x, z: p.z, s });
   }
   // Every court keeps the entries, order and spacing it had before the courts were rebuilt, so
   // plants elsewhere keep their variant, scale and random sequence. Courts that draw their own
@@ -957,8 +994,8 @@ export function planSite(q) {
   }
 
   for (const { x, z } of treeBeds) plant(trees, x, z, 0.4, { s: 1.15 }, { force: true });
-  for(const u of [23,14,6,-3,-12,-20]) {
-    const p=blockToWorld(u,-41.05);
+  for(const u of [29.5,20.5,12.5,3.5,-5.5,-13.5]) {
+    const p=blockToWorld(u,-48.93);
     plant(trees,p.x,p.z,.32,{s:.85},{force:true});
   }
   for(const [s,v] of [[-9,-8],[-9,8],[-4,10],[3,11],[0,-18],[-4,-15],[-12,17],[8,17]]) {
@@ -1014,7 +1051,7 @@ export function planSite(q) {
     }
     for(let i=0;i<16;i++) {
       const a=side*(0.36+i*0.072);
-      const p=blockToWorld(37+Math.cos(a)*55,Math.sin(a)*55);
+      const p=drivePoint(a,55);
       plant(i%3?palms:trees,p.x,p.z,0.38,{s:0.95+r()*0.3},{pad:1,gap:2});
     }
   }

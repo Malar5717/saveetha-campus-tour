@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
-import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
+import { frontColumns } from '../src/drum.js';
+import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
@@ -336,11 +337,27 @@ test('college coordinates round trip including walk spawn', () => {
   const {u,v}=worldToBlock(SPAWN.block.x,SPAWN.block.z);
   const p=blockToWorld(u,v);
   assert.ok(Math.hypot(p.x-SPAWN.block.x,p.z-SPAWN.block.z)<1e-6);
-  assert.ok(u>BLOCK.drum.u+BLOCK.drum.r);
+  assert.ok(u>BLOCK.face.u+BLOCK.face.colR);
+});
+
+test('the college has two rear towers, a broad middle wing and a shallow curved front', () => {
+  const covered = (u, v) => BLOCK.wings.some((w) => u > w.u0 && u < w.u1 && v > w.v0 && v < w.v1);
+  assert.ok(!covered(-60, 0), 'gap between rear towers');
+  for (const side of [-1, 1]) {
+    assert.ok(covered(-60, side * 22), 'rear tower');
+    assert.ok(covered(0, side * 45), 'middle wing');
+    assert.ok(!covered(0, side * 47), 'outside the wing');
+  }
+  const front = headOutline();
+  const depth = Math.max(...front.map(([u]) => u)) - BLOCK.head.end[0];
+  assert.ok(Math.abs(depth - 7.4) < .3, 'depth from the outer ends of the curve');
+  for (const well of SMALL_COURTS) {
+    assert.ok(!covered((well.u0 + well.u1) / 2, (well.v0 + well.v1) / 2));
+  }
 });
 
 test('the roof encloses five courtyards and two small light wells without filling their centres', () => {
-  const {cells, loops} = footprint([...BLOCK.flanks,...BLOCK.wings]);
+  const {cells, loops} = footprint(BLOCK.wings);
   assert.equal(BLOCK.courts.length,5);
   assert.equal(loops.length,6+SMALL_COURTS.length);
   for (const c of BLOCK.courts) {
@@ -373,12 +390,11 @@ const footprintPoints = (b) => {
 };
 
 test('surrounding blocks stay off roads, water, paving, the yard and the main buildings', () => {
-  const drum = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
   const clash = (x, z) => {
     const r = Math.hypot(x, z);
     if (r > RING.rIn - 2 && r < RING.roofOut + 2 && Math.abs(Math.atan2(x, z)) < RING.half + 0.05) return 'lattice';
     if (BLOCK.wings.some((w) => inBox(x, z, blockObb(w.u0, w.u1, w.v0, w.v1), 2))) return 'college';
-    if (Math.hypot(x - drum.x, z - drum.z) < BLOCK.drum.colR + 3) return 'college drum';
+    if (inHead(x, z, 2)) return 'college head';
     if (Math.hypot(x - AHS.x, z - AHS.z) < AHS.r + 6) return 'AHS';
     if (Math.hypot(x - GALLERY.x, z - GALLERY.z) < GALLERY.r + 2) return 'gallery';
     if (onRoad(x, z, 0.5)) return 'road';
@@ -442,8 +458,8 @@ const walkPlan = tier => planSite(pickQuality({ override: tier })).trunks.map(t 
 test('bench yard is open to the new wall and the court huts fit inside the roofed block', async () => {
   const { blockColliders } = await import('../src/block.js');
   const world = { ...blockColliders(), boxes: [], arcs: [] };
-  for (const u of [-20, 5, 20]) {
-    const yard = blockToWorld(u, -30), wall = blockToWorld(u, -23.5);
+  for (const [u, face] of [[0, -46.2], [25, -27.6], [35, -27.6], [42, -24]]) {
+    const yard = blockToWorld(u, face - .7), wall = blockToWorld(u, face + .2);
     assert.equal(onBuilding(yard.x, yard.z), false, `yard at ${u}`);
     assert.equal(canStand(yard.x, yard.z, 0, world), true, `yard collider at ${u}`);
     assert.equal(onBuilding(wall.x, wall.z), true, `wall at ${u}`);
@@ -543,7 +559,8 @@ test('the walk centre line runs straight, then turns right towards the entrance 
   const exit = walkPoint(WALK.exit), porch = walkPoint(WALK.end);
   assert.equal(porch.h, Math.PI / 2);
   assert.equal(exit.u, porch.u);
-  assert.ok(porch.u > 41 && porch.u < 47 && Math.abs(porch.v + BLOCK.drum.colR) < 1);
+  // The walk stops beside the outer tip of the orange wall.
+  assert.ok(porch.u > BLOCK.head.tip[0] && porch.u < BLOCK.head.notch[0] && Math.abs(porch.v + BLOCK.head.tip[1]) < 1);
 });
 
 test('benches lie on the walk and face its tangent, with a 0.45 m seat that blocks', () => {
@@ -828,23 +845,25 @@ test('no shrubs or flowers stand on the palm avenue road', () => {
   }
 });
 
-test('both orange flanks beside the drum are solid and the lobby corridor stays open', async () => {
-  // The same colliders buildBlock registers, so dropping a flank there fails here.
+test('both orange walls beside the glass front are solid and the lobby corridor stays open', async () => {
+  // The same colliders buildBlock registers, so dropping a wall there fails here.
   const { blockColliders } = await import('../src/block.js');
   const { obbs, circles } = blockColliders();
   const world = { circles, boxes: [], obbs, arcs: [] };
-  const flanks = BLOCK.flanks.filter((f) => f.kind === 'orange');
-  assert.equal(flanks.length, 2, 'two orange flanks');
-  for (const f of flanks) {
-    const side = f.v0 < 0 ? 'north' : 'south';
-    for (const [u, v] of [[(f.u0 + f.u1) / 2, (f.v0 + f.v1) / 2], [f.u0 + 0.2, f.v0 + 0.2], [f.u1 - 0.2, f.v1 - 0.2]]) {
-      const start = blockToWorld(u, v), p = { ...start };
-      resolve(p, 0.3, world);
-      assert.ok(Math.hypot(p.x - start.x, p.z - start.z) > 0.2, side + ' flank lets a walker stand inside at ' + u + ',' + v);
+  const { root, tip, notch } = BLOCK.head;
+  for (const side of [-1, 1]) {
+    for (const [a, b] of [[root, tip], [tip, notch]]) {
+      const du = b[0] - a[0], dv = b[1] - a[1], len = Math.hypot(du, dv);
+      for (const t of [.1, .5, .9]) {
+        const at = (out) => blockToWorld(a[0] + du * t - dv / len * out, side * (a[1] + dv * t + du / len * out));
+        const p = at(1), q = at(-1);
+        move(p, q.x - p.x, q.z - p.z, 0.3, world);
+        assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 1, `walked through the orange wall at ${t} on side ${side}`);
+      }
     }
   }
-  // Walk from the lobby, through the join between the flanks, down the corridor.
-  const from = blockToWorld(50, 0), to = blockToWorld(26, 0), p = { ...from };
+  // Walk from the lobby, through the join behind the head, down the corridor.
+  const from = blockToWorld(50, 0), to = blockToWorld(36, 0), p = { ...from };
   for (let i = 0; i < 48; i++) {
     move(p, (to.x - from.x) / 48, (to.z - from.z) / 48, 0.3, world);
     const { u, v } = worldToBlock(p.x, p.z);
@@ -956,62 +975,49 @@ test('court 3 steps rise to the platform on both sides', async () => {
   assert.equal(middleCourtHeight(c.u0 - 1, c.v), 0);
 });
 
-// Fingerprints of the campus planting on main, outside the five courts. Courts may change
-// their own plants, but every other plant must keep its position, scale and list index,
-// because variants and random draws follow list order.
-const MAIN_PLANTS = {
+// Keep placement, scale and list order stable. Plant variants and the grass
+// around trunk bases depend on the order as well as the coordinates.
+const PLANT_HASHES = {
   low: {
-    palms: { len: 373, hash: '17ab6a4fd1e1ca52', inside: [[154,168]] },
-    trees: { len: 568, hash: 'a2f346171c75297c', inside: [[162,166]] },
-    shrubs: { len: 803, hash: 'c456b4b9ee9dec7d', inside: [[189,340]] },
-    flowers: { len: 41, hash: '22c1e07c6b47ba91', inside: [] },
-    grass: { len: 905, hash: 'd76bed1bfff33497', inside: [] },
-    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
-    far: { len: 357, hash: '9a4584970b7ef16a', inside: [] },
-    trunks: { len: 1126, hash: 'ad1c5d59d1ee35af', inside: [[501,520]] },
+    palms: '64614a2d3080c706',
+    trees: 'a3b75154b6dd58a0',
+    shrubs: '004df37aa1c9ffaf',
+    flowers: '6a11f36aeb6f95cc',
+    grass: 'df786cf0f2acd0c4',
+    columns: '089cb16748b3138d',
+    far: '9a4584970b7ef16a',
+    trunks: '0f2cd565003a99dc',
   },
   mid: {
-    palms: { len: 392, hash: '1a17703d8ce33d12', inside: [[159,173]] },
-    trees: { len: 613, hash: '8933db082c4b1fcc', inside: [[162,166]] },
-    shrubs: { len: 804, hash: '21486dd0b57bf0b7', inside: [[189,340]] },
-    flowers: { len: 40, hash: 'bb6e229b6b264554', inside: [] },
-    grass: { len: 2203, hash: '41f5a4a6c1c9f08b', inside: [] },
-    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
-    far: { len: 512, hash: '9614bde730c82719', inside: [] },
-    trunks: { len: 1190, hash: '7ecb828ec8e0fe65', inside: [[506,525]] },
+    palms: 'bf26cd108d73429b',
+    trees: 'b2288cdc297f36c7',
+    shrubs: '3f65b3fea372c1b3',
+    flowers: '2745cb095d4f7623',
+    grass: '41e98e30dc17afde',
+    columns: '089cb16748b3138d',
+    far: '9614bde730c82719',
+    trunks: '7e0936c2b7d80614',
   },
   high: {
-    palms: { len: 421, hash: 'ff9bcbbf7521e318', inside: [[166,180]] },
-    trees: { len: 665, hash: '5c82a7a9db7cde17', inside: [[162,166]] },
-    shrubs: { len: 804, hash: 'e7c02669b52c47c6', inside: [[189,340]] },
-    flowers: { len: 40, hash: 'bb6e229b6b264554', inside: [] },
-    grass: { len: 4005, hash: '7b87108f36d4dff2', inside: [] },
-    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
-    far: { len: 630, hash: '2b0294b76b898550', inside: [] },
-    trunks: { len: 1271, hash: '7dcee582355c22f8', inside: [[513,532]] },
+    palms: 'b4e7e7d717b25dbc',
+    trees: 'bac5f5417eb0f98b',
+    shrubs: '3845fa0d5c089848',
+    flowers: '2745cb095d4f7623',
+    grass: '26d04599df192d2b',
+    columns: '089cb16748b3138d',
+    far: '2b0294b76b898550',
+    trunks: '3d6ccecf71623f71',
   },
 };
 
 const plantKey = (p) => [p.x, p.z, p.s, p.y, p.royal, p.r].map((n) => n === undefined ? '' : typeof n === 'number' ? n.toFixed(3) : n).join(',');
 const plantHash = (list) => createHash('sha1').update(list.map(plantKey).join('|')).digest('hex').slice(0, 16);
-const nearCourt = (p) => {
-  const l = worldToBlock(p.x, p.z);
-  return BLOCK.courts.some((c) => l.u > c.u0 - 3 && l.u < c.u1 + 3 && l.v > c.v0 - 3 && l.v < c.v1 + 3);
-};
 
 for (const tier of ['low', 'mid', 'high']) {
-  test(`planting outside the courts and new yard trees matches main at ${tier} quality`, () => {
+  test(`campus planting stays stable at ${tier} quality`, () => {
     const site = planSite(pickQuality({ override: tier }));
-    for (const [name, want] of Object.entries(MAIN_PLANTS[tier])) {
-      const list = site[name];
-      assert.ok(list.length >= (name === 'trunks' ? 0 : want.len), `${name} list shrank`);
-      if (name === 'trunks') {
-        assert.equal(plantHash(list.filter((p) => !nearCourt(p) && !BENCH_YARD_TREES.includes(p))), want.hash, name);
-        continue;
-      }
-      const inside = new Set(want.inside.flatMap(([a, b = a]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)));
-      assert.equal(plantHash(list.slice(0, want.len).filter((_, i) => !inside.has(i))), want.hash, name);
-      assert.ok(list.slice(want.len).every(nearCourt), `${name} gained plants outside the courts`);
+    for (const [name, expected] of Object.entries(PLANT_HASHES[tier])) {
+      assert.equal(plantHash(site[name]), expected, name);
     }
   });
 }
@@ -1307,9 +1313,9 @@ test('the scaffold stops walkers but leaves the Tree Canteen path open both ways
       world.obbs.push({ x, z, hu: w / 2, hv: d / 2, ux: 1, uz: 0 });
     },
   });
-  const p = { x: -18, z: 25 };
+  const p = { x: -13, z: 16 };
   move(p, 0, 5, .35, world);
-  assert.ok(p.z < 27.2, 'stopped before the first rail');
+  assert.ok(p.z < 18.2, 'stopped before the first rail');
   const path = { x: -21, z: 25 };
   move(path, 0, 5, .35, world);
   assert.equal(path.z, 30);
@@ -2367,4 +2373,15 @@ test('night lights only stand at lamps the campus already has', () => {
   assert.ok(lights[0].intensity > 0 && lights[1].intensity === 0);
   pool.setAnchors([], { street: 0, room: 0, porch: 0 });
   assert.ok(lights.every((l) => !l.visible));
+});
+
+test('seven front columns stand on the shallow arc and no planting grows inside the head', () => {
+  const columns = frontColumns();
+  assert.equal(columns.length, 7);
+  for (const [u, v] of columns) assert.ok(Math.abs(Math.hypot(u - BLOCK.face.u, v) - BLOCK.face.colR) < 1e-6);
+  const site = planSite(pickQuality({ override: 'high' }));
+  for (const name of ['palms', 'trees', 'shrubs', 'flowers', 'grass']) {
+    const inside = site[name].filter((p) => !p.hidden && !p.y && inHead(p.x, p.z));
+    assert.equal(inside.length, 0, name);
+  }
 });

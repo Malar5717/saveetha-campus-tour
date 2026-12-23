@@ -1,4 +1,4 @@
-import { AHS, BANK, BLOCK, BOUND, CONTEXT, PARKING, PAVED, RING, ROADS, ROAD_W, SPAWN, blockObb, blockToWorld, contextObb, ringWingObb } from './site.js';
+import { AHS, BANK, BLOCK, BOUND, CONTEXT, PARKING, PAVED, RING, ROADS, ROAD_W, SPAWN, headOutline, blockObb, blockToWorld, contextObb, ringWingObb } from './site.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
 
 export const MAP_WIDTH = BOUND.maxX - BOUND.minX;
@@ -124,8 +124,9 @@ function drawCampus() {
   disc(AHS.x, AHS.z, AHS.r);
   g.fillStyle = '#d9702c';
   for (const w of BLOCK.wings) obb(blockObb(w.u0, w.u1, w.v0, w.v1));
-  const drum = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
-  disc(drum.x, drum.z, BLOCK.drum.colR);
+  g.beginPath();
+  for (const [u, v] of headOutline()) { const p = blockToWorld(u, v); g.lineTo(p.x, p.z); }
+  g.fill();
   return canvas;
 }
 

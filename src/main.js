@@ -28,7 +28,7 @@ import { createCampusMap, nearestStand } from './map.js';
 import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
-import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint } from './site.js';
+import { YARD_LINK, BOUND, SPAWN, BLOCK, DRIVE, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint } from './site.js';
 import { move, resolve } from './collision.js';
 import { VIEWS, OBSTACLES, clampCamera, keepTargetInside } from './views.js';
 
@@ -1101,15 +1101,15 @@ function boot() {
         document.body.dataset.routeError=error.toFixed(3);
         const visitor={...SPAWN.secGate};
         const route=[blockToWorld(85,0),SPAWN.entrance,blockToWorld(85,0)];
-        for(let i=1;i<=30;i++) {
+        for(let i=0;i<=30;i++) {
           const a=i*Math.PI/60;
-          route.push(blockToWorld(37+48*Math.cos(a),-48*Math.sin(a)));
+          route.push(blockToWorld(DRIVE.u+DRIVE.R*Math.cos(a),-DRIVE.east-DRIVE.R*Math.sin(a)));
         }
         // Step up onto the bench walk, follow it round the turn towards the doors,
         // then walk its full length back to the canteen end. The lane keeps clear of
         // the seats and slips inside the concrete rings.
         const lane=s=>s>12&&s<16.2?.3:.82, onWalk=(s,w)=>{ const p=walkPoint(s,w); return blockToWorld(p.u,p.v); };
-        route.push(blockToWorld(37,-45),onWalk(63.6,lane(63.6)));
+        route.push(blockToWorld(43,-53.5),onWalk(63.6,lane(63.6)));
         for(let s=63.6;s<WALK.end-.5;s+=.5) route.push(onWalk(s,lane(s)));
         for(let s=WALK.end-.5;s>0;s-=.5) route.push(onWalk(s,lane(s)));
         route.push(onWalk(0,lane(0)),onWalk(-.6,3.3));
@@ -1144,8 +1144,8 @@ function boot() {
         const landingU = COLLEGE_ENTRY.originU + COLLEGE_ENTRY.landingEnd - .43;
         for(const route of [
           [[67,rampV],[landingU,rampV],[landingU,0],[59,0],[landingU,0],[landingU,rampV],[67,rampV]],
-          [[36.8,0],[36.8,-2.5],[36.8,0],[28.1,0],[28.1,2.6],[28.1,0]],
-          [[-60,-11.95],[-60,11],[-60,-11.95]]
+          [[39.3,0],[39.3,-2.5],[39.3,0],[38.1,0],[38.1,2.6],[38.1,0]],
+          [[-43.3,-11.95],[-43.3,11],[-43.3,-11.95]]
         ]) {
           const visitor=blockToWorld(...route[0]);
           for(const point of route.slice(1)) {
@@ -1157,9 +1157,9 @@ function boot() {
         document.body.dataset.accessError=accessError.toFixed(3);
         // In through the doors, round the lobby, down the corridor and back out.
         const indoor = [
-          [63,0], [55,0], [55,-5.9], [50.7,-5.9], [50.7,-5], [48,-5], [44,0],
-          [38,0], [30,0], [24.3,0], [36,0], [44,0],
-          [48,5], [50.7,5], [50.7,5.9], [55,5.9], [55,0], [60,0], [66,0], [80,0],
+          [70,1.8], [66,1.8], [63,0], [55,0], [55,-5.9], [50.7,-5.9], [50.7,-5], [48,-5], [45,0],
+          [39,0], [37,0], [34.3,0], [38,0], [45,0],
+          [48,5], [50.7,5], [50.7,5.9], [55,5.9], [55,0], [60,0], [66,1.8], [70,1.8], [80,0],
         ].map(([u,v]) => blockToWorld(u,v));
         let lobbyError=0;
         const visited=new Set();

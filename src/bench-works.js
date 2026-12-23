@@ -18,25 +18,26 @@ export const RING_STACKS = [{ s: 13.2, paint: 'green' }, { s: 15, paint: 'maroon
 // tall, at the canteen end of the paver strip (111402 13.0 to 15.9 s).
 // They sit against the kerb so a walker still passes the first seat.
 export const INSPECTION_BOXES = { s: [1, 2.15], w: 1.62, side: .8, height: .6 };
-// Trunks of the earlier row stand at the soil edge every 8 to 9 m, so heaps
+// The works sit in the open yard between the middle block and the orange wall. The
+// clips do not show where the yard ends. Trunks of the earlier row stand at the soil edge every 8 to 9 m, so heaps
 // sit between them. Grit and soil heaps stand 1.5 to 2 m tall (111433 0 to 5 s, 8.25 to 9.75 s).
 export const HEAPS = [
-  { s: 18.6, w: -3.4, rx: 2.2, rz: 1.5, height: 1.7, kind: 'grit' },
-  { s: 38, w: -4.1, rx: 2.6, rz: 2.2, height: 1.9, kind: 'soil' },
-  { s: 27.5, w: -3.5, rx: 1.9, rz: 1.6, height: 1.5, kind: 'soil' },
+  { s: 43.2, w: -4.2, rx: 2.2, rz: 1.5, height: 1.7, kind: 'grit' },
+  { s: 60.6, w: -4.6, rx: 2.2, rz: 2.2, height: 1.9, kind: 'soil' },
+  { s: 45, w: -10, rx: 1.9, rz: 1.6, height: 1.5, kind: 'soil' },
   // Low spoil banks farther into the yard. Their footprints are estimates.
-  { s: 13, w: -10, rx: 3.1, rz: 1.8, height: 1.05, kind: 'soil' },
-  { s: 24, w: -12.2, rx: 3.6, rz: 2.1, height: 1.45, kind: 'soil' },
-  { s: 35, w: -9, rx: 2.8, rz: 1.6, height: .85, kind: 'grit' },
+  { s: 50, w: -13, rx: 3.1, rz: 1.8, height: 1.05, kind: 'soil' },
+  { s: 57, w: -17.5, rx: 3.6, rz: 2.1, height: 1.45, kind: 'soil' },
+  { s: 45, w: -18.5, rx: 2.8, rz: 1.6, height: .85, kind: 'grit' },
 ];
 // Rebar cage columns about 3 m tall stand on the yard side (111402 9.0 s).
-export const REBAR_COLUMNS = [{ s: 23.5, w: -3.6 }, { s: 57, w: -4.4 }];
+export const REBAR_COLUMNS = [{ s: 46.6, w: -7.2 }, { s: 58, w: -7.4 }];
 // Shallow excavation behind the seats. Its depth is not measured, so only the
 // dark floor and the soil bund round it are modelled.
-export const EXCAVATION = { s0: 42, s1: 52, w0: -6.2, w1: -3 };
+export const EXCAVATION = { s0: 47, s1: 57, w0: -6.2, w1: -3 };
 
 // Tape follows the soil behind the seats, only beside the active works.
-export const WORKS_TAPE = { start: 16, end: 54, w: -1.1 };
+export const WORKS_TAPE = { start: 40, end: 62, w: -1.1 };
 
 // 15 Dec 2026, roadside clips 111402, 111433 and 111523. Sizes and locations
 // are estimates, positioned from the shared walk centre line.
