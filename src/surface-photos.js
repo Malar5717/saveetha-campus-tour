@@ -41,7 +41,7 @@ function paint(image, w = image.width, h = image.height) {
 // old size, and the driver rejects a larger image there.
 export function swap(texture, image, mipmaps = []) {
   texture.dispose();
-  texture.source = new THREE.Source(image);
+  texture.source = new THREE.TextureSource(image);
   texture.mipmaps = mipmaps;
   texture.needsUpdate = true;
 }
