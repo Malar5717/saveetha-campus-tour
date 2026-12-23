@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { LOOKS } from '../src/looks.js';
 import { createLightPool } from '../src/night.js';
 import { glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
-import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
+import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER, WORKSHOP_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, BENCH_YARD_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
@@ -668,15 +668,15 @@ test('works and net stay clear of trunks and inside their bands', () => {
   geometry.dispose();
 });
 
-test('the entrance board stands behind the last seats, separate from the ring board', () => {
+test('three boards stand behind the seats beside the porch', () => {
   const { obbs, meshes } = benchWorld();
   const boards = meshes.filter(m => m.name === 'placement-banner');
-  assert.equal(boards.length, 2);
+  assert.equal(boards.length, 3);
   // In the December view the board and last seats sit to the right of the porch.
   const edge = ENTRANCE_BANNER.s + ENTRANCE_BANNER.width / 2;
   assert.ok(walkPoint(edge, ENTRANCE_BANNER.w).v < -10);
   assert.ok(walkPoint(BENCH_S.at(-1) + BENCH.length / 2).v < -10);
-  for (const b of [ENTRANCE_BANNER, PLACEMENT_BANNER]) {
+  for (const b of [ENTRANCE_BANNER, WORKSHOP_BANNER, PLACEMENT_BANNER]) {
     const p = walkPoint(b.s, b.w), c = blockToWorld(p.u, p.v);
     assert.ok(boards.some(m => Math.hypot(m.position.x - c.x, m.position.z - c.z) < .001));
     assert.ok(obbs.some(o => Math.hypot(o.x - c.x, o.z - c.z) < .001));
@@ -684,9 +684,9 @@ test('the entrance board stands behind the last seats, separate from the ring bo
   }
 });
 
-test('both boards stand behind the seats, parallel to the walk, print towards the path', () => {
+test('all boards stand behind the seats, parallel to the walk, print towards the path', () => {
   const { meshes } = benchWorld();
-  for (const b of [PLACEMENT_BANNER, ENTRANCE_BANNER]) {
+  for (const b of [PLACEMENT_BANNER, WORKSHOP_BANNER, ENTRANCE_BANNER]) {
     const p = walkPoint(b.s, b.w), c = blockToWorld(p.u, p.v);
     const board = meshes.find(m => m.name === 'placement-banner' && Math.hypot(m.position.x - c.x, m.position.z - c.z) < .001);
     const normal = { x: Math.sin(board.rotation.y), z: Math.cos(board.rotation.y) };
@@ -698,14 +698,16 @@ test('both boards stand behind the seats, parallel to the walk, print towards th
   }
 });
 
-test('the red 36 LPA board stands two seats before the turn, both boards clear of road and building', () => {
-  const b = PLACEMENT_BANNER, { obbs } = benchWorld();
-  const before = BENCH_S.filter(s => s + BENCH.length / 2 < WALK.run);
-  assert.equal(b.s, before.at(-2));
-  assert.ok(b.s + b.width / 2 < WALK.run);
-  assert.ok(b.width >= 2.5 && b.width <= 3);
-  assert.equal(b.bottom, 1);
-  for (const board of [PLACEMENT_BANNER, ENTRANCE_BANNER]) {
+test('the boards run 44 LPA, workshop, 36 LPA from the turn to the doors, clear of each other, road and building', () => {
+  const { obbs } = benchWorld(), row = [ENTRANCE_BANNER, WORKSHOP_BANNER, PLACEMENT_BANNER];
+  let last = WALK.exit;
+  for (const b of row) {
+    assert.ok(b.s - b.width / 2 > last, 'boards overlap or reach into the turn');
+    last = b.s + b.width / 2 + .3;
+    assert.equal(b.bottom, 1);
+  }
+  assert.ok(last < WALK.end);
+  for (const board of row) {
     const p = walkPoint(board.s, board.w), c = blockToWorld(p.u, p.v);
     const banner = obbs.find(o => Math.hypot(o.x - c.x, o.z - c.z) < .001);
     const sides = [-1, 1].map(k => ({ x: banner.x + k * banner.ux * board.width / 2, z: banner.z + k * banner.uz * board.width / 2 }));
@@ -724,7 +726,7 @@ test('the red 36 LPA board stands two seats before the turn, both boards clear o
 test('the 44 LPA board stands after the right turn, behind seats', () => {
   const b = ENTRANCE_BANNER;
   assert.ok(b.s - b.width / 2 > WALK.exit);
-  assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < 2).length >= 2);
+  assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < b.width / 2 + BENCH.length / 2).length >= 2);
 });
 
 test('the curve holds no seat, and a close row runs from the turn towards the doors', () => {

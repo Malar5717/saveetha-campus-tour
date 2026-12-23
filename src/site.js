@@ -168,7 +168,7 @@ export function blockObb(u0, u1, v0, v1) {
 // The vehicle drive continues around the glass front.
 export const DRIVE = { u: 37, v: 0, R: 48 };
 
-// The right turn lies between the 36 LPA and 44 LPA boards (contributor, 20 December 2026).
+// The 44 LPA board stands just after the right turn (15 December 2026, clip 111523).
 // Radius and distances are estimates. The last straight approaches the orange wing.
 export const WALK = { r: 41.72, u0: -26, turnR: 5.5, turnU: 39 };
 WALK.run = WALK.turnU - WALK.u0;
