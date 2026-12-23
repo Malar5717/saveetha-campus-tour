@@ -44,6 +44,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/banner" 2>/dev/null || exit 0
           git init -q -b contributors-banner
-          git add contributors.gif contributors.json
+          # Vercel reads this branch's own settings, so tell it not to deploy the banner.
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json
+          git add contributors.gif contributors.json vercel.json
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m 'Redraw the contributors banner'
           git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" contributors-banner
