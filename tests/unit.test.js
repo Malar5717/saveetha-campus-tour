@@ -36,6 +36,7 @@ import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes
 import { carMeshes } from '../src/cars.js';
 import { BIKE_CLIMB, CRUISE_SPEED, createBicycle, newRide, riderPose, stepRide } from '../src/bicycle.js';
 import { MOVES } from '../src/moves.js';
+import { POSTER, posterPlace, trunkSection } from '../src/tree-posters.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
 import { ambienceAt } from '../src/sounds.js';
 import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
@@ -2398,4 +2399,28 @@ test('night lights only stand at lamps the campus already has', () => {
   assert.ok(lights[0].intensity > 0 && lights[1].intensity === 0);
   pool.setAnchors([], { street: 0, room: 0, porch: 0 });
   assert.ok(lights.every((l) => !l.visible));
+});
+
+test('a poster rests on the bark of a leaning, turned and scaled trunk', () => {
+  const trunk = new THREE.CylinderGeometry(0.2, 0.25, 4, 7, 1, true).translate(0, 2, 0);
+  trunk.applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0.1, 0.06, 0, 0));
+  for (const s of [0.73, 0.97]) for (const rot of [0, 1.3, 4]) {
+    const tree = { x: 40, z: -25, s, rot };
+    for (const face of [{ x: 0, z: 1 }, { x: 0, z: -1 }, { x: 0.6, z: 0.8 }]) {
+      const place = posterPlace(trunk, tree, face);
+      let nearest = Infinity, left = Infinity, right = -Infinity;
+      for (let y = POSTER.y - POSTER.h / 2; y <= POSTER.y + POSTER.h / 2 + 1e-9; y += POSTER.h / 8) {
+        for (const p of trunkSection(trunk, tree, y)) {
+          const dx = place.x - tree.x - p.x, dz = place.z - tree.z - p.z;
+          nearest = Math.min(nearest, dx * face.x + dz * face.z - POSTER.thick / 2);
+          left = Math.min(left, dx * face.z - dz * face.x);
+          right = Math.max(right, dx * face.z - dz * face.x);
+        }
+      }
+      assert.ok(Math.abs(nearest) < 0.01, `gap ${nearest.toFixed(3)} m`);
+      assert.ok(Math.abs(left + right) < 0.02 && right < POSTER.w / 2, 'the trunk is centred behind the board');
+      assert.ok(Math.abs(Math.sin(place.turn) - face.x) < 1e-9 && Math.abs(Math.cos(place.turn) - face.z) < 1e-9);
+    }
+  }
+  assert.ok(POSTER.y - POSTER.h / 2 > PLANTER.top + 0.3, 'clear of the planter');
 });
