@@ -95,6 +95,8 @@ export class WalkControls {
     // Food in hand: what the avatar's arms do, and whether they are free.
     this.carry = null;
     this.handsFull = false;
+    // Set while a scene walks the walker: { yaw, move }.
+    this.autopilot = null;
     this.onHandsFull = null;
     this.onSeatChange = onSeatChange;
     this.random = random;
@@ -601,6 +603,12 @@ export class WalkControls {
     let s = (this.held.has('r') ? 1 : 0) - (this.held.has('l') ? 1 : 0) + this.joy.x;
     // A 360-degree parkour roll or long stride carries forward momentum even from a standstill.
     if ((this.rolling || this.striding) && Math.hypot(f, s) < 0.1) f = 0.85;
+    if (this.autopilot) {
+      f = this.autopilot.move ? 1 : 0;
+      s = 0;
+      this.yaw = this.autopilot.yaw;
+      this.run = false;
+    }
     const mag = Math.hypot(f, s);
     if (mag > 1) {
       f /= mag;

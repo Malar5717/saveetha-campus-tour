@@ -60,7 +60,7 @@ export function createSounds(button) {
     return gain;
   }
 
-  function burst({ frequency, q = 1, type = 'bandpass', volume, seconds, delay = 0 }) {
+  function burst({ frequency, q = 1, type = 'bandpass', volume, seconds, delay = 0, out = master }) {
     const at = ctx.currentTime + delay;
     const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
     source.buffer = noise;
@@ -69,7 +69,7 @@ export function createSounds(button) {
     filter.Q.value = q;
     gain.gain.setValueAtTime(volume, at);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
-    source.connect(filter).connect(gain).connect(master);
+    source.connect(filter).connect(gain).connect(out);
     source.start(at, Math.random() * 2, seconds + 0.05);
   }
 
@@ -89,6 +89,121 @@ export function createSounds(button) {
     } else gain.connect(master);
     osc.start(at);
     osc.stop(at + seconds + 0.05);
+  }
+
+  // Everything in a canteen scene goes through one tap, so skipping it cuts the lot.
+  let kitchen = null;
+  const tap = () => {
+    if (!kitchen) {
+      kitchen = ctx.createGain();
+      kitchen.connect(master);
+    }
+    return kitchen;
+  };
+
+  // A steady noise that fades in and out, for frying, mixing and pouring.
+  function hiss({ frequency, to = frequency, q = 0.7, type = 'bandpass', volume, seconds }) {
+    const at = ctx.currentTime, source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+    source.buffer = noise;
+    source.loop = true;
+    filter.type = type;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(frequency, at);
+    filter.frequency.linearRampToValueAtTime(to, at + seconds);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.linearRampToValueAtTime(volume, at + Math.min(0.25, seconds / 3));
+    gain.gain.setValueAtTime(volume, at + seconds * 0.8);
+    gain.gain.linearRampToValueAtTime(0.0001, at + seconds);
+    source.connect(filter).connect(gain).connect(tap());
+    source.start(at, Math.random() * 2);
+    source.stop(at + seconds + 0.05);
+  }
+
+  // Metal rings at several clashing pitches at once.
+  function clank(base, volume, seconds, delay = 0) {
+    const at = ctx.currentTime + delay;
+    for (const [ratio, share] of [[1, 1], [1.51, 0.6], [2.37, 0.4], [3.83, 0.2]]) {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.value = base * ratio;
+      gain.gain.setValueAtTime(volume * share, at);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds / Math.sqrt(ratio));
+      osc.connect(gain).connect(tap());
+      osc.start(at);
+      osc.stop(at + seconds + 0.02);
+    }
+  }
+
+  const PREP = {
+    cook(seconds) {
+      hiss({ frequency: 5200, q: 0.4, volume: 0.16, seconds });
+      hiss({ frequency: 1900, q: 0.8, volume: 0.07, seconds });
+      for (let t = 0.05; t < seconds; t += 0.03 + Math.random() * 0.11) burst({ frequency: 2500 + Math.random() * 4500, q: 4, volume: 0.1 + Math.random() * 0.22, seconds: 0.012 + Math.random() * 0.02, delay: t, out: tap() });
+      // The spatula scrapes the pan and knocks its rim.
+      for (let t = 0.35; t < seconds - 0.2; t += 0.6) {
+        burst({ frequency: 3300, q: 2, volume: 0.13, seconds: 0.13, delay: t, out: tap() });
+        clank(1150 + Math.random() * 250, 0.07, 0.16, t + 0.16);
+      }
+    },
+    blend(seconds) {
+      const at = ctx.currentTime, motor = ctx.createOscillator(), soft = ctx.createBiquadFilter(), gain = ctx.createGain();
+      motor.type = 'sawtooth';
+      motor.frequency.setValueAtTime(70, at);
+      motor.frequency.linearRampToValueAtTime(205, at + 0.35);
+      motor.frequency.setValueAtTime(205, at + seconds - 0.4);
+      motor.frequency.linearRampToValueAtTime(60, at + seconds);
+      soft.type = 'lowpass';
+      soft.frequency.value = 1300;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.linearRampToValueAtTime(0.11, at + 0.2);
+      gain.gain.setValueAtTime(0.11, at + seconds - 0.3);
+      gain.gain.linearRampToValueAtTime(0.0001, at + seconds);
+      motor.connect(soft).connect(gain).connect(tap());
+      motor.start(at);
+      motor.stop(at + seconds + 0.05);
+      hiss({ frequency: 2300, q: 0.8, volume: 0.12, seconds });
+    },
+    pour(seconds) {
+      // Each long pull of the coffee rises in pitch as the tumbler fills.
+      for (let t = 0; t < seconds - 0.6; t += 2.4) {
+        for (let k = 0; k < 26; k++) burst({ frequency: 700 + k * 45 + Math.random() * 300, q: 5, volume: 0.24, seconds: 0.07, delay: t + 0.3 + k * 0.06, out: tap() });
+      }
+      hiss({ frequency: 1100, to: 1900, q: 1.2, volume: 0.05, seconds });
+      clank(1900, 0.05, 0.3, seconds - 0.25);
+    },
+    pick(seconds) {
+      for (let t = 0; t < seconds * 0.8; t += 0.05 + Math.random() * 0.09) burst({ frequency: 3800 + Math.random() * 3000, q: 1.5, volume: 0.14, seconds: 0.04, delay: t, out: tap() });
+    },
+  };
+
+  // A voice that hums the vowels of a line. No recording and no network needed.
+  const VOWELS = { a: [760, 1250], e: [480, 1950], i: [310, 2300], o: [480, 880], u: [340, 780] };
+  function babble(text, pitch) {
+    const syllables = text.toLowerCase().match(/[aeiou]+|[,.!?]/g) || [];
+    let at = ctx.currentTime + 0.05;
+    syllables.forEach((syllable, i) => {
+      if (/[,.!?]/.test(syllable)) { at += 0.12; return; }
+      const [f1, f2] = VOWELS[syllable[0]], long = syllable.length > 1 ? 0.17 : 0.105;
+      const osc = ctx.createOscillator(), out = ctx.createGain();
+      const note = pitch * (1 + 0.16 * Math.sin(i * 1.9) - 0.1 * i / syllables.length);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(note * 1.05, at);
+      osc.frequency.linearRampToValueAtTime(note * 0.95, at + long);
+      out.gain.setValueAtTime(0.0001, at);
+      out.gain.linearRampToValueAtTime(0.95, at + 0.02);
+      out.gain.linearRampToValueAtTime(0.0001, at + long);
+      for (const [frequency, share] of [[f1, 1], [f2, 0.45]]) {
+        const formant = ctx.createBiquadFilter(), gain = ctx.createGain();
+        formant.type = 'bandpass';
+        formant.frequency.value = frequency;
+        formant.Q.value = 7;
+        gain.gain.value = share;
+        osc.connect(formant).connect(gain).connect(out);
+      }
+      out.connect(tap());
+      osc.start(at);
+      osc.stop(at + long + 0.02);
+      at += long + 0.012;
+    });
   }
 
   function birdCall(volume) {
@@ -177,6 +292,51 @@ export function createSounds(button) {
           note.stop(at + seconds + 0.02);
         }
       }
+    },
+    // A canteen scene: getting food ready, handing it over, eating and talking.
+    prepare(kind, seconds) {
+      if (audible()) PREP[kind](seconds);
+    },
+    plate() {
+      if (!audible()) return;
+      clank(2300, 0.09, 0.35);
+      burst({ frequency: 260, type: 'lowpass', volume: 0.3, seconds: 0.06, out: tap() });
+    },
+    bite(kind) {
+      if (!audible()) return;
+      if (kind === 'sip') {
+        for (let i = 0; i < 9; i++) burst({ frequency: 1300 + i * 130, q: 3, volume: 0.16 + i * 0.03, seconds: 0.05, delay: i * 0.035, out: tap() });
+        tone(260, 120, 0.3, 0.12, 0.42);
+        return;
+      }
+      const crisp = kind === 'crunch';
+      for (let i = 0; i < 4; i++) {
+        const delay = i * 0.19;
+        burst({ frequency: crisp ? 2600 : 850, q: 0.8, volume: (crisp ? 0.65 : 0.7) * (1 - i * 0.15), seconds: crisp ? 0.06 : 0.09, delay, out: tap() });
+        if (crisp) burst({ frequency: 4800, q: 2, volume: 0.35, seconds: 0.025, delay: delay + 0.025, out: tap() });
+      }
+    },
+    // Uses a Tamil voice installed on the device if there is one, and never a network voice.
+    talk({ ta, say, who }) {
+      if (!audible()) return;
+      const speech = window.speechSynthesis;
+      const voice = speech?.getVoices().find((v) => v.localService && /^ta\b/i.test(v.lang));
+      if (!voice) return babble(say, who === 'anna' ? 118 : 172);
+      speech.cancel();
+      const words = new SpeechSynthesisUtterance(ta);
+      words.voice = voice;
+      words.lang = voice.lang;
+      words.pitch = who === 'anna' ? 0.8 : 1.25;
+      words.rate = 1.1;
+      speech.speak(words);
+    },
+    hush() {
+      window.speechSynthesis?.cancel();
+      if (!kitchen) return;
+      const old = kitchen;
+      kitchen = null;
+      old.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      setTimeout(() => old.disconnect(), 400);
     },
     freewheel() {
       if (audible()) burst({ frequency: 3400, q: 3, volume: 0.05, seconds: 0.02 });

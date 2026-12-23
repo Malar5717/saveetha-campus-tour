@@ -50,14 +50,15 @@ export const SECTIONS = [
   ['Hot drinks', ['cup']], ['Juices, shakes and cold drinks', ['glass', 'bottle']], ['Sweets and packets', ['cone', 'cake', 'packet', 'biscuit']],
 ];
 
-// Local x of each bay in the canteen row; buildFoodCourts draws the signs there.
+// Local x of each bay in the canteen row, and of the nearest table in the front
+// row. buildFoodCourts draws the signs and tables there.
 export const SHOPS = [
-  { id: 'cassandra', name: 'Cassandra', x: -12, items: readMenu(`
+  { id: 'cassandra', name: 'Cassandra', x: -12, table: -12.6, items: readMenu(`
     Filter Coffee 18 | Milk 15 | Hot Chocolate 25 | Tea Parcel 250 ml 50 | Filter Coffee Parcel 250 ml 55
     Cold Coffee 50 | Cold Boost 50 | Rose Milk Shake 40 | Chocolate Milk Shake 60
     Lemon Juice 25 | Lemon Soda 30 | Watermelon Juice 35 | Pineapple Juice 35 | Mosambi Juice 40 | Water Bottle 1 L 20
     Mini Samosa 15 | Samosa Onion 15 | Samosa Chat 25 | Pani Poori 25 | Bhel Poori 30 | Masala Poori 30 | Thai Poori 30 | Popcorn Cheese 40`) },
-  { id: 'cafe', name: 'Engineer\u2019s Cafe\u2019s Corner', x: -6, items: readMenu(`
+  { id: 'cafe', name: 'Engineer\u2019s Cafe\u2019s Corner', x: -6, table: -7.4, items: readMenu(`
     Dosa 2 pcs 40 | Poori 4 pcs 50 | Chapathi 3 pcs 50 | Egg Omelette Single 25 | Egg Omelette Double 50 | Bread Omelette 50
     Plain Maggi 50 | Egg Maggi 60 | Cheese Maggi 70 | Chicken Maggi 90
     Cheese Macaroni Pasta 80 | Mushroom Penne Pasta 80 | Indian Masala Penne Pasta 80 | Cheese Tomato Pasta 80
@@ -83,12 +84,12 @@ export const SHOPS = [
     Bounce Juice 12 | Coke, Fanta, Sprite or Thums Up 20 | Water Bottle 500 ml 10 | Water Bottle 1 L 20 | Water Bottle 2 L 35 | Water Bottle 5 L 70
     Ice Cream 20 | Ice Cream 25 | Ice Cream 30 | Ice Cream 35 | Ice Cream 40 | Ice Cream 45 | Ice Cream 50
     Brownie 50 | Brownie with Ice Cream 100 | Cake 15 | Biscuit 7 | Chocolate 2 | Chocolate 5`) },
-  { id: 'sankar', name: 'Sankar Catering', x: 0, items: readMenu(`
+  { id: 'sankar', name: 'Sankar Catering', x: 0, table: 2.6, items: readMenu(`
     Pongal 50 | Poori 50 | Medhu Vadai 12 | Egg Dosa 60 | Karam Dosa 60 | Podi Dosa 60 | Ghee Roast 65 | Double Egg Dosa 70 | Ghee Podi Dosa 75
     Parotta 2 pcs 50 | Variety Rice 50 | Veg Pulao 100 | Chicken Biryani 120 | Chilli Chicken 120
     Gobi Fried Rice 90 | Egg Fried Rice 90 | Chicken Fried Rice 105
     Veg Noodles 80 | Gobi Noodles 90 | Egg Noodles 90 | Mushroom Noodles 100 | Chicken Noodles 105 | Water Bottle 20`) },
-  { id: 'gg', name: 'GG Restaurant', x: 6, items: readMenu(`
+  { id: 'gg', name: 'GG Restaurant', x: 6, table: 7.4, items: readMenu(`
     Curd Rice 50 | Sambar Rice 50 | Variety Rice 50 | Plain Biriyani 90 | Veg Biriyani 90 | Egg Biriyani 110 | Chicken Biriyani 120 | Chicken 65 Biriyani 130 | Kadai Biriyani 140
     Veg Fried Rice 90 | Gobi Fried Rice 100 | Egg Fried Rice 100 | Mushroom Rice 120 | Paneer Fried Rice 120 | Chicken Fried Rice 120
     Veg Noodles 90 | Gobi Noodles 100 | Egg Noodles 100 | Mushroom Noodles 120 | Paneer Noodles 120 | Chicken Noodles 120

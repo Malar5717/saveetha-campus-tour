@@ -39,6 +39,8 @@ import { MOVES } from '../src/moves.js';
 import { SHOPS, SECTIONS, shopAt } from '../src/menus.js';
 import { buildMeal } from '../src/meals.js';
 import { BITES, BITE_TIME, eatStep, tableAhead } from '../src/canteen-orders.js';
+import { SHOTS, SEAT_Z, scenePlan, shotAt } from '../src/canteen-scene.js';
+import { GREETINGS, prepFor } from '../src/canteen-talk.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
 import { ambienceAt } from '../src/sounds.js';
 import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
@@ -2445,4 +2447,54 @@ test('food in hand keeps the walker off the bicycle and is set down at a table',
   w.update(1 / 60);
   avatar.hand('right', mouth);
   assert.ok(mouth.y - low.y > 0.3, `hand rises ${(mouth.y - low.y).toFixed(2)} m`);
+});
+
+test('an arm reaches exactly where it is sent, and as far as it can beyond that', () => {
+  const avatar = createWalkerAvatar('male');
+  const stand = { x: 12, y: 0, z: -7, yaw: 0.8, speed: 0, runPhase: 0, flight: null, ground: 0, rolling: null, rollBlend: 0, stunDuration: 1 };
+  const found = new Vector3(), goal = new Vector3();
+  for (const side of ['left', 'right']) for (const [x, y, z, near] of [[0.1, 1.3, -0.4, true], [0.3, 1.5, -0.3, true], [-0.05, 1.45, -0.2, true], [0.2, 1.2, -2, false]]) {
+    avatar.update(stand, 0);
+    goal.set(side === 'left' ? -x : x, y, z).applyAxisAngle(new Vector3(0, 1, 0), stand.yaw).add(new Vector3(stand.x, 0, stand.z));
+    avatar.reach(side, goal);
+    const miss = avatar.hand(side, found).distanceTo(goal);
+    if (near) assert.ok(miss < 0.02, `${side} hand misses by ${miss.toFixed(3)} m`);
+    else assert.ok(miss > 1 && Number.isFinite(miss));
+  }
+});
+
+test('a canteen visit runs from the order to the last bite, with every line in Tamil', () => {
+  const kinds = new Set();
+  for (const shop of SHOPS) {
+    assert.ok(GREETINGS[shop.id]);
+    for (const item of shop.items) {
+      const plan = scenePlan(item, BITES, BITE_TIME), ids = plan.map((step) => step.id);
+      kinds.add(prepFor(item));
+      for (const [first, then] of [['order', 'reply'], ['reply', 'prepare'], ['prepare', 'handover'], ['handover', 'walk'], ['walk', 'sit'], ['sit', 'first'], ['last', 'full']]) {
+        assert.ok(ids.indexOf(first) >= 0 && ids.indexOf(first) < ids.indexOf(then), `${first} before ${then}`);
+      }
+      const eating = plan.filter((step) => step.eating).reduce((sum, step) => sum + step.seconds, 0);
+      assert.ok(Math.abs(eating - BITES * BITE_TIME) < 1e-6);
+      assert.ok(plan.reduce((sum, step) => sum + step.seconds, 0) < 42);
+      for (const { shot, line } of plan) {
+        assert.ok(SHOTS[shot], shot);
+        if (line) assert.ok(/[\u0b80-\u0bff]/.test(line.ta) && line.say && line.en && ['anna', 'you'].includes(line.who), line.say);
+      }
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ['blend', 'cook', 'pick', 'pour']);
+});
+
+test('the film camera stays off the tables and the walk to the seat is short and clear', () => {
+  const tables = [-12.6, -7.4, -2.6, 2.6, 7.4, 12.6].flatMap((x) => [-7.4, -2.4, 1.25, 4.9].map((z) => ({ x, z })));
+  for (const shop of SHOPS) {
+    assert.ok(tables.some((t) => t.x === shop.table && t.z === 4.9) && Math.abs(shop.table - shop.x) < 3);
+    const p = diningPoint(shop.table, SEAT_Z);
+    assert.ok(Math.abs(p.x - diningPoint(shop.x, SEAT_Z).x) < 4);
+    for (const name of Object.keys(SHOTS)) for (const k of [0, 0.5, 1]) {
+      const { eye, look } = shotAt(name, k, shop.x, shop.table, { x: shop.x, z: SEAT_Z });
+      assert.ok(eye[1] > 1 && eye[1] < 2.4 && Math.hypot(eye[0] - look[0], eye[2] - look[2]) > 0.7, name);
+      for (const t of tables) assert.ok(eye[1] > 1.1 || Math.abs(eye[0] - t.x) > 1.5 || Math.abs(eye[2] - t.z) > 1, `${name} sits in a table`);
+    }
+  }
 });

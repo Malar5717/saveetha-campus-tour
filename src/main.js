@@ -452,7 +452,7 @@ function boot() {
     onMiss: () => showHint('No open ground near there. Tap a road, path or lawn.', 3500),
   });
   const orders = createOrders({
-    scene, camera, walk, avatar, dialog: $('menu-dialog'), button: $('order'), hint: showHint,
+    scene, camera, walk, avatar, sounds, dialog: $('menu-dialog'), button: $('order'), stage: $('canteen-scene'), hint: showHint, reduceMotion,
   });
   $('menu-dialog').addEventListener('close', () => canvas.focus({ preventScroll: true }));
   window.addEventListener('keydown', (e) => {
