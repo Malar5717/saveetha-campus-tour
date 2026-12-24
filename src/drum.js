@@ -3,7 +3,24 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MeshBuilder, ringSolid, cap, box } from './geometry.js';
 import { BLOCK, headOutline } from './site.js';
 import * as T from './textures.js';
+import { clearGlass } from './loft.js';
 import { concreteMaterial, groundShade, mesh, glowAtNight, finishAfterDay } from './materials.js';
+
+// Sunlit paving throws light up on the outer porch ceiling. It fades towards the
+// glass, and every surface that faces down shows the change.
+function porchLight(mat, D, F = BLOCK.face) {
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, renderer) => {
+    before(sh, renderer);
+    sh.vertexShader = 'varying vec2 vPorch;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vPorch = vec2(length(position.xz - vec2(${D.u.toFixed(2)}, ${D.v.toFixed(2)})), position.y < ${(D.ledge + .4).toFixed(2)} ? max(0., -normal.y) : 0.);`);
+    sh.fragmentShader = 'varying vec2 vPorch;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float bounce = smoothstep(${D.entryR.toFixed(2)}, ${(F.u + F.colR - D.u + 1).toFixed(2)}, vPorch.x);
+      outgoingLight *= mix(vec3(1.), mix(vec3(.4, .4, .42), vec3(1.2, 1.13, 1.), bounce), vPorch.y);
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => key + 'porch';
+}
 
 // Column centres along the glass front. The photos show seven.
 export function frontColumns() {
@@ -106,12 +123,22 @@ export function buildDrum(D, H, tex, roof) {
     ringSolid({ cx:D.u, cz:D.v, rIn: r - 0.4, rOut: r + 0.4, y0: 0.45, y1: slab, th0: th - w, th1: th + w, faces: 'ose', segments: 1, su: 1, sv: 1 }, white);
   }
 
+  // Slim aluminium posts and one rail divide both rows of porch glazing.
+  const frame = new MeshBuilder(), post = 0.025 / D.entryR, span = 1.5 / D.entryR;
+  for (let th = arc.th0 + span / 2; th < arc.th1; th += span) {
+    const door = Math.abs(th - Math.PI / 2) < doorway + post;
+    ringSolid({ ...arc, rIn: D.entryR - .05, rOut: D.entryR + .045, y0: door ? transom : 0.45, y1: slab, th0: th - post, th1: th + post, faces: 'ose', segments: 1 }, frame);
+  }
+  for (const [th0, th1] of [[arc.th0, Math.PI / 2 - doorway], [Math.PI / 2 + doorway, arc.th1]]) {
+    for (const y of [0.45, 2.55]) ringSolid({ ...arc, rIn: D.entryR - .04, rOut: D.entryR + .035, y0: y, y1: y + .05, th0, th1, faces: 'tbo' }, frame);
+  }
+
   frontSlab(roof, F.r - 0.4, H);
 
   const grey = [];
   const maroon = [];
   const cylinder = (h, y0, [u, v], list) => {
-    const g = new THREE.CylinderGeometry(0.5, 0.5, h, 20, 1, true);
+    const g = new THREE.CylinderGeometry(0.5, 0.5, h, 40, 1, true);
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * h) / 4.8);
     g.translate(u, y0 + h / 2, v);
@@ -125,27 +152,30 @@ export function buildDrum(D, H, tex, roof) {
   const paint = (c, o = {}) => concreteMaterial(tex, c, { paint: true, roughness: 0.78, ...o });
   const cg = T.curtainGlass();
   // Lit from inside after dark: the curtains glow warm through the glass.
-  const curtainMat = glowAtNight(groundShade(new THREE.MeshStandardMaterial({ map: cg.map, roughnessMap: cg.rm, roughness: .92, envMapIntensity: .36 })), 1.6);
+  const curtainMat = glowAtNight(groundShade(new THREE.MeshPhysicalMaterial({
+    map: cg.map, normalMap: cg.relief, roughness: .95, clearcoat: 1, clearcoatRoughness: .02,
+    clearcoatNormalMap: cg.tilt, envMapIntensity: .8,
+  })), 1.6);
   finishAfterDay(curtainMat, { emissiveMap: cg.map, emissive: '#ffc58a' });
   const glazing = T.porchGlass();
-  const shopMat = new THREE.MeshStandardMaterial({
-    map: glazing, roughness: .38, envMapIntensity: .23,
-    transparent: true, opacity: .53, depthWrite: false,
-  });
-  const upperGlass = glowAtNight(new THREE.MeshStandardMaterial({ map: glazing, roughness: .48, envMapIntensity: .19 }), 1.4);
+  const shopMat = clearGlass({ color: '#25312e', opacity: .4 });
+  const upperGlass = glowAtNight(new THREE.MeshPhysicalMaterial({ map: glazing, roughness: .6, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: .8 }), 1.4);
   finishAfterDay(upperGlass, { emissiveMap: glazing, emissive: '#ffd6a8' });
   const porcelain = paint('#f6f4ee', { bumpScale: .07 });
   porcelain.emissive.set('#635f58');
-  const greyMat = new THREE.MeshStandardMaterial({ map: T.cladding(161), roughness: 1, metalness: 0 });
-  const maroonMat = groundShade(new THREE.MeshStandardMaterial({ map: T.cladding(163, { base: [73, 51, 47], joint: 0.2, polish: true }), roughness: .72, metalness: 0 }));
+  const beams = paint('#e2ddd2');
+  for (const mat of [porcelain, beams]) porchLight(mat, D);
+  const greyMat = new THREE.MeshPhysicalMaterial({ map: T.cladding(161), roughness: .55, clearcoat: .35, clearcoatRoughness: .3 });
+  const maroonMat = groundShade(new THREE.MeshPhysicalMaterial({ map: T.cladding(163, { base: [84, 50, 45], joint: 0.2, polish: true }), roughness: .5, clearcoat: 1, clearcoatRoughness: .09 }));
 
   const meshes = [
     mesh(white.build(), porcelain, { name: 'drum-ledges' }),
-    mesh(soffit.build(), paint('#e2ddd2'), { name: 'porch-soffit-beams' }),
+    mesh(soffit.build(), beams, { name: 'porch-soffit-beams' }),
     mesh(spandrel.build(), paint('#ddd0ca'), { name: 'drum-spandrels' }),
     mesh(curtain.build(), curtainMat, { name: 'drum-glass', cast: false }),
     mesh(clerestory.build(), upperGlass, { name: 'porch-upper-glass', cast: false }),
     mesh(shop.build(), shopMat, { name: 'drum-entrance', cast: false }),
+    mesh(frame.build(), new THREE.MeshStandardMaterial({ color: '#a4a9aa', roughness: .42, metalness: .5 }), { name: 'porch-frames', cast: false }),
     mesh(stone.build(), concreteMaterial(tex, '#b3a296', { roughness: 1 }), { name: 'drum-steps', cast: false }),
     mesh(mergeGeometries(grey), greyMat, { name: 'drum-columns' }),
     mesh(mergeGeometries(maroon), maroonMat, { name: 'drum-columns-base' }),

@@ -33,7 +33,7 @@ export function valueNoise(seed, size = 256) {
   };
 }
 
-function fbm(n, u, v, fx, fy, oct) {
+export function fbm(n, u, v, fx, fy, oct) {
   let s = 0;
   let amp = 0.5;
   let norm = 0;
@@ -218,6 +218,23 @@ export function grass(S, aniso, seed = 31) {
   return tex(map, { aniso });
 }
 
+// Mottled paving without rain streaks. The first colour fills the ground.
+export function driveGrain(seed = 29, [ground, ...stones] = ['#a3967f', '#aca089', '#988b75', '#8f836e', '#a89c86']) {
+  const c = canvas(256, 256), ctx = c.getContext('2d'), random = rng(seed);
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5000; i++) {
+    ctx.fillStyle = stones[i % stones.length];
+    ctx.fillRect(random() * 256, random() * 256, 1 + random() * 3, 1 + random() * 3);
+  }
+  return c;
+}
+
+// Lane paint as [colour, x, y, width, height] in shares of one road tile.
+export const ROAD_PAINT = [
+  ['rgba(232,230,222,0.9)', 0.04, 0, 0.018, 1], ['rgba(232,230,222,0.9)', 0.942, 0, 0.018, 1],
+  ['rgba(226,178,40,0.92)', 0.49, 0.05, 0.02, 0.22], ['rgba(226,178,40,0.92)', 0.49, 0.55, 0.02, 0.22],
+];
 export function road(aniso, seed = 41) {
   const W = 256;
   const H = 1024;
@@ -233,12 +250,10 @@ export function road(aniso, seed = 41) {
   const ctx = c.getContext('2d');
   const r = rng(seed);
   speckle(ctx, W, H, 9000, r, (t) => `rgba(${t > 0.5 ? '170,168,160' : '25,25,28'},0.5)`, 0.3, 1.1);
-  ctx.fillStyle = 'rgba(232,230,222,0.9)';
-  ctx.fillRect(W * 0.04, 0, W * 0.018, H);
-  ctx.fillRect(W * 0.942, 0, W * 0.018, H);
-  ctx.fillStyle = 'rgba(226,178,40,0.92)';
-  ctx.fillRect(W * 0.49, H * 0.05, W * 0.02, H * 0.22);
-  ctx.fillRect(W * 0.49, H * 0.55, W * 0.02, H * 0.22);
+  for (const [colour, x, y, w, h] of ROAD_PAINT) {
+    ctx.fillStyle = colour;
+    ctx.fillRect(W * x, H * y, W * w, H * h);
+  }
   return tex(c, { aniso });
 }
 
@@ -767,7 +782,7 @@ export function facade({
       }
     }
   }
-  return { map: tex(c), rm: tex(rm, { srgb: false }), em: tex(em), layout: { cols, rows } };
+  return { map: tex(c), rm: tex(rm, { srgb: false }), em: tex(em), layout: { cols, rows, win } };
 }
 
 export function solarPanel() {
@@ -846,68 +861,51 @@ export function blob() {
   return t;
 }
 
-export function curtainGlass(seed = 151, { bays = 8, open = 0.22, tint = [176, 190, 188] } = {}) {
-  const W = 1024;
-  const H = 256;
-  const c = canvas(W, H);
-  const ctx = c.getContext('2d');
-  const rm = canvas(W, H);
-  const rctx = rm.getContext('2d');
-  const r = rng(seed);
-  const bw = W / bays;
-  const head = H * 0.14;
-  rctx.fillStyle = 'rgb(0,150,40)';
-  rctx.fillRect(0, 0, W, H);
+// Pleated ivory curtains behind plain glass, eight panes to a 12 m repeat. The
+// photographs show gathered cloth with uneven hems and a few open panes. The
+// relief bends light on the cloth only. The tilt turns each pane a little, so
+// reflections break at every frame.
+export function curtainGlass(seed = 151, { bays = 8, open = 0.14, tint = [246, 238, 212] } = {}) {
+  const W = 2048, H = 512, c = canvas(W, H), relief = canvas(W, H), tilt = canvas(512, 128);
+  const ctx = c.getContext('2d'), out = ctx.createImageData(W, H), bend = ctx.createImageData(W, H), r = rng(seed), n = valueNoise(seed), bw = W / bays;
+  const panes = Array.from({ length: bays }, () => {
+    const shut = r() > open, width = shut ? 1 : 0.25 + r() * 0.4;
+    return { from: r() < 0.5 ? 0 : 1 - width, width, tone: 0.93 + r() * 0.1, pleats: 6 + r() * 3, phase: r() * 6.28, hem: 0.012 + r() * 0.03 };
+  });
+  for (let x = 0; x < W; x++) {
+    const p = panes[Math.floor(x / bw)], u = (x % bw) / bw, inside = u >= p.from && u <= p.from + p.width;
+    for (let y = 0; y < H; y++) {
+      const v = y / H, i = (y * W + x) * 4;
+      // Pleats start tight at the rail and wander on the way down.
+      const wander = (n(x / 60, v * 3, 64, 64) - 0.5) * 2.2 * v, a = u * p.pleats * 6.2832 + p.phase + wander, amp = 0.55 + 0.45 * n(x / 37 + 9, v * 2, 64, 64);
+      const fold = Math.sin(a) * 0.75 + Math.sin(a * 2.13 + p.phase) * 0.25, slope = Math.cos(a) * amp;
+      const hem = v > 0.985 - p.hem * (0.6 + 0.4 * Math.sin(a * 0.5));
+      if (inside && !hem) {
+        // Valleys sit in shade. Daylight falls off below the projecting band.
+        const L = p.tone * (0.77 + 0.23 * fold * amp) * (0.62 + 0.38 * Math.min(1, v / 0.2)) * (0.97 + 0.06 * n(x / 5, y / 5, 512, 128));
+        out.data[i] = tint[0] * L; out.data[i + 1] = tint[1] * L; out.data[i + 2] = tint[2] * (L * 0.96 + 0.03);
+        bend.data[i] = 128 - slope * 78; bend.data[i + 1] = 128 + (n(x / 24, y / 24, 128, 32) - 0.5) * 16;
+      } else {
+        // A dim room, with a strip of ceiling light and a desk line.
+        const L = 1 + 0.6 * (1 - v) + (n(x / 90, y / 40, 32, 16) - 0.5) * 0.3 + (v > 0.16 && v < 0.19 && u > 0.2 && u < 0.7 ? 1.3 : 0);
+        out.data[i] = 38 * L; out.data[i + 1] = 44 * L; out.data[i + 2] = 44 * L;
+        bend.data[i] = bend.data[i + 1] = 128;
+      }
+      bend.data[i + 2] = 230; out.data[i + 3] = bend.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+  relief.getContext('2d').putImageData(bend, 0, 0);
+  // Aluminium frame with a bright edge and a dark gasket.
+  for (let i = 0; i <= bays; i++) for (const [dx, w, colour] of [[-6, 12, '#23282a'], [-4, 8, '#8d9496'], [-4, 2, '#c5cacb']]) { ctx.fillStyle = colour; ctx.fillRect(i * bw + dx, 0, w, H); }
+  for (const y of [0, H - 9]) { ctx.fillStyle = '#23282a'; ctx.fillRect(0, y, W, 9); ctx.fillStyle = '#979d9f'; ctx.fillRect(0, y + 2, W, 5); }
+  const lean = tilt.getContext('2d');
   for (let i = 0; i < bays; i++) {
-    const x = i * bw;
-    const shut = r() > open;
-    const fold = shut ? 1 : 0.15 + r() * 0.5;
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#647578');
-    g.addColorStop(1, '#394a4e');
-    ctx.fillStyle = g;
-    ctx.fillRect(x, 0, bw, H);
-    const cw = bw * fold;
-    const cx = r() < 0.5 ? x : x + bw - cw;
-    const k = 0.94 + r() * 0.08;
-    for (let px = 0; px < cw; px++) {
-      // Curtains read as soft, wide folds through the glazing, not narrow blinds.
-      const ph = Math.sin((px / 25) * Math.PI * 2 + i * 1.7);
-      const L = (0.94 + ph * 0.025) * k;
-      ctx.fillStyle = `rgb(${Math.round(tint[0] * L)},${Math.round(tint[1] * L)},${Math.round(tint[2] * L)})`;
-      ctx.fillRect(cx + px, head * 0.4, 1, H - head * 0.4);
-    }
-    rctx.fillStyle = 'rgb(0,175,20)';
-    rctx.fillRect(cx, 0, cw, H);
-    if (!shut) {
-      rctx.fillStyle = 'rgb(0,86,215)';
-      rctx.fillRect(x, 0, bw, H);
-      rctx.fillStyle = 'rgb(0,175,20)';
-      rctx.fillRect(cx, 0, cw, H);
-    }
-    const sheen = ctx.createLinearGradient(x, 0, x + bw, H);
-    sheen.addColorStop(0, 'rgba(255,255,255,0.10)');
-    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
-    sheen.addColorStop(1, 'rgba(255,255,255,0.06)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(x, 0, bw, H);
+    const x = i * 512 / bays, a = 128 + (r() - 0.5) * 6, b = 128 + (r() - 0.5) * 6, g = lean.createLinearGradient(x, 0, x + 512 / bays, 0);
+    g.addColorStop(0, `rgb(${a - 3},${b},255)`); g.addColorStop(1, `rgb(${a + 3},${b},255)`);
+    lean.fillStyle = g; lean.fillRect(x, 0, 512 / bays, 128);
   }
-  // The projecting bands shade the top of each curtain wall bay.
-  const shade = ctx.createLinearGradient(0, 0, 0, H);
-  shade.addColorStop(0, 'rgba(15,29,31,.55)');
-  shade.addColorStop(.22, 'rgba(21,39,42,.12)');
-  shade.addColorStop(1, 'rgba(28,53,55,.02)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#657171';
-  rctx.fillStyle = 'rgb(0,90,220)';
-  const bars = [[0, 0, W, 3], [0, H - 3, W, 3]];
-  for (let i = 0; i <= bays; i++) bars.push([i * bw - 1, 0, 2, H]);
-  for (const [x, y, w, h] of bars) {
-    ctx.fillRect(x, y, w, h);
-    rctx.fillRect(x, y, w, h);
-  }
-  return { map: tex(c), rm: tex(rm, { srgb: false }) };
+  return { map: tex(c), relief: tex(relief, { srgb: false }), tilt: tex(tilt, { srgb: false }) };
 }
 
 // Broad, lightly reflective panes at the recessed entrance. The substantial
@@ -937,24 +935,27 @@ export function porchGlass() {
   return tex(c);
 }
 
-export function cladding(seed = 161, { base = [168, 166, 178], joint = 0.25, polish = false } = {}) {
-  const W = 128;
-  const H = 256;
-  const n = valueNoise(seed);
-  const r = rng(seed);
+// Stone rings around the columns: crystals of three sizes, a slightly different
+// tone for each slab, and thin sealed joints.
+export function cladding(seed = 161, { base = [164, 161, 162], joint = 0.25, polish = false } = {}) {
+  const W = 512, H = 1024, n = valueNoise(seed), r = rng(seed), rows = Math.round(1 / joint);
+  const tones = Array.from({ length: rows * 2 }, () => 0.93 + r() * 0.13);
   const c = pixels(W, H, (u, v, o) => {
-    const m = fbm(n, u, v, 4, 8, 3);
-    const L = 0.9 + (m - 0.5) * 0.18;
-    o[0] = base[0] * L;
-    o[1] = base[1] * L;
-    o[2] = base[2] * L;
+    const L = tones[Math.floor(v * rows) * 2 + (u < 0.5 ? 0 : 1)] * (0.92 + (fbm(n, u, v, 4, 8, 4) - 0.5) * 0.3);
+    o[0] = base[0] * L; o[1] = base[1] * L; o[2] = base[2] * L;
   });
   const ctx = c.getContext('2d');
-  if (polish) speckle(ctx, W, H, 2600, r, (t) => (t > 0.5 ? 'rgba(146,116,105,0.16)' : 'rgba(20,8,10,0.26)'), 0.3, 0.85);
-  ctx.fillStyle = polish ? 'rgba(10,4,6,0.6)' : 'rgba(70,70,80,0.55)';
-  const rows = Math.round(1 / joint);
-  for (let k = 0; k < rows; k++) ctx.fillRect(0, (k * H) / rows, W, 2);
-  ctx.fillRect(0, 0, 2, H);
-  ctx.fillRect(W / 2, 0, 2, H);
+  const crystals = polish ? [[9000, 'rgba(12,6,8,.5)', 1.6], [5200, 'rgba(150,98,84,.34)', 1.9], [1100, 'rgba(206,176,164,.4)', 1.3]] : [[9000, 'rgba(70,66,78,.42)', 1.5], [6000, 'rgba(226,222,228,.4)', 1.8], [900, 'rgba(30,28,36,.55)', 1.4]];
+  for (const [count, colour, size] of crystals) {
+    ctx.fillStyle = colour;
+    for (let i = 0; i < count; i++) { ctx.beginPath(); ctx.ellipse(r() * W, r() * H, size * (0.4 + r()), size * (0.3 + r() * 0.7), r() * 3, 0, 7); ctx.fill(); }
+  }
+  for (let k = 0; k < rows; k++) {
+    const y = (k * H) / rows;
+    ctx.fillStyle = 'rgba(18,14,16,.75)'; ctx.fillRect(0, y, W, 3);
+    ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(0, y + 3, W, 1.5);
+  }
+  ctx.fillStyle = 'rgba(18,14,16,.6)';
+  for (const x of [0, W / 2]) ctx.fillRect(x, 0, 2.5, H);
   return tex(c);
 }

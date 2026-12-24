@@ -575,17 +575,17 @@
       <button type="button" data-tour="end">Walk from here</button>
     </div>
   </section>
-  <section id="ride-keys" aria-label="Bicycle keys" hidden>
-    <h2>Bicycle keys</h2>
+  <section id="ride-keys" aria-labelledby="ride-title" hidden>
+    <h2 id="ride-title">Bicycle keys</h2>
     <dl>
-      <div><dt><kbd>W</kbd></dt><dd>Pedal</dd></div>
+      <div><dt><kbd>W</kbd></dt><dd id="ride-go">Pedal</dd></div>
       <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Steer</dd></div>
-      <div><dt><kbd>S</kbd></dt><dd>Brake</dd></div>
+      <div><dt><kbd>S</kbd></dt><dd id="ride-stop">Brake</dd></div>
       <div><dt><kbd>Shift</kbd></dt><dd>Go faster</dd></div>
       <div><dt><kbd>H</kbd><kbd>Space</kbd></dt><dd>Horn</dd></div>
       <div><dt><kbd>V</kbd></dt><dd>Change view</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>Map</dd></div>
-      <div><dt><kbd>B</kbd></dt><dd>Get off</dd></div>
+      <div><dt><kbd>B</kbd></dt><dd id="ride-off">Get off</dd></div>
     </dl>
   </section>
   <div id="explorer" popover aria-label="Explore grounds">

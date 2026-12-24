@@ -4,6 +4,7 @@ import { MeshBuilder } from './geometry.js';
 import * as T from './textures.js';
 import { facadeMaterial, concreteMaterial, mesh } from './materials.js';
 import { AHS, GALLERY } from './site.js';
+import { weather } from './weather.js';
 
 const DEG = Math.PI / 180;
 const SIDES = 16;
@@ -13,6 +14,20 @@ const APOTHEM = AHS.r;
 const NOTCHES = [{ a: -176 * DEG, w: 24 * DEG, depth: 5 }, { a: -23 * DEG, w: 18 * DEG, depth: 5 }];
 const WELL = 13.6;
 const DOME = 15.6;
+
+// Keeps the ribs between the sides of a lathe sharp and its profile smooth.
+function ribbed(lathe, sides, turn) {
+  const g = lathe.toNonIndexed(), { position: p, normal: n } = g.attributes, step = Math.PI * 2 / sides;
+  for (let i = 0; i < p.count; i += 3) {
+    const x = p.getX(i) + p.getX(i + 1) + p.getX(i + 2), z = p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2);
+    const a = turn + (Math.floor((Math.atan2(x, z) - turn) / step) + 0.5) * step;
+    for (let k = i; k < i + 3; k++) {
+      const out = Math.hypot(n.getX(k), n.getZ(k)) * Math.sign(n.getX(k) * p.getX(k) + n.getZ(k) * p.getZ(k) || 1);
+      n.setXYZ(k, Math.sin(a) * out, n.getY(k), Math.cos(a) * out);
+    }
+  }
+  return g;
+}
 const SEAT_GAP = 0.32;
 
 // AHS tower, Saveetha College of Allied Health Sciences. The college photo
@@ -154,7 +169,7 @@ export function buildAhs(scene, tex) {
   }
   profile.push([2.2, 12.2], [2.6, 12.2], [2.6, 12.5], [0.01, 14.4]);
   const dome = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 8, Math.PI / 8).translate(0, H + 0.8, 0);
-  group.add(mesh(dome, new THREE.MeshStandardMaterial({ color: '#c4623d', roughness: 0.78, flatShading: true, side: THREE.DoubleSide }), { name: 'ahs-dome' }));
+  group.add(mesh(ribbed(dome, 8, Math.PI / 8), weather(new THREE.MeshStandardMaterial({ color: '#c4623d', roughness: 0.78, side: THREE.DoubleSide })), { name: 'ahs-dome' }));
   const gold = new THREE.MeshStandardMaterial({ color: '#c9a03c', metalness: 0.7, roughness: 0.35 });
   const kalasam = [
     new THREE.SphereGeometry(0.75, 16, 10).translate(0, H + 15.6, 0),

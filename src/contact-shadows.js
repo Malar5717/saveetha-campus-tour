@@ -2,6 +2,96 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
+// Contact shading at half size. Each pixel looks in its own direction, so the
+// result is grainy until SOFT_CONTACT averages a 4 by 4 tile of the same surface.
+function contactPass(depth, projection, resolution) {
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  const quad = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: { depth, projection, resolution },
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 coord;
+      void main() {
+        coord = uv;
+        gl_Position = vec4(position.xy, 0., 1.);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 coord;
+      uniform sampler2D depth;
+      uniform mat4 projection;
+      uniform vec2 resolution;
+
+      vec3 viewPosition(vec2 uv) {
+        float z = texture2D(depth, uv).r * 2. - 1.;
+        float d = projection[3][2] / (z + projection[2][2]);
+        return vec3((uv * 2. - 1.) * d / vec2(projection[0][0], projection[1][1]), -d);
+      }
+
+      float contact(vec3 p, vec3 normal) {
+        // A short spiral in screen space covers chair legs at eye level and
+        // roof edges from above. Reject distant surfaces across silhouettes.
+        float radius = clamp(-p.z * .075, .38, 2.5);
+        float pixels = min(48., radius * resolution.y * projection[1][1] / (-2. * p.z));
+        // Sixteen turns in a 4 by 4 tile, so the blur averages one full set.
+        ivec2 cell = ivec2(gl_FragCoord.xy) & 3;
+        int order = ((cell.x ^ cell.y) & 1) * 8 + (cell.y & 1) * 4 + (((cell.x ^ cell.y) >> 1) & 1) * 2 + ((cell.y >> 1) & 1);
+        float angle = 6.283185 * float(order) / 16.;
+        vec2 direction = vec2(cos(angle), sin(angle));
+        float occlusion = 0.;
+        for (int i = 0; i < 12; i++) {
+          float t = (float(i) + .5) / 12.;
+          vec2 uv = coord + direction * (1. + t*t*pixels) / resolution;
+          vec3 delta = viewPosition(uv) - p;
+          float dist = max(length(delta), .0001);
+          float facing = max(0., dot(normal, delta) / dist - .075);
+          occlusion += facing * (1. - smoothstep(radius*.25, radius, dist));
+          direction = mat2(-.73737, .67549, -.67549, -.73737) * direction;
+        }
+        return min(.56, occlusion * .17) * (1. - smoothstep(45., 125., -p.z));
+      }
+
+      void main() {
+        vec3 p = viewPosition(coord);
+        if (-p.z >= 125.) {
+          gl_FragColor = vec4(0., min(-p.z, 60000.), 0., 1.);
+          return;
+        }
+        // The nearer neighbour on each side gives a clean slope at silhouettes.
+        vec2 px = 1. / resolution;
+        vec3 l = viewPosition(coord - vec2(px.x, 0.)), r = viewPosition(coord + vec2(px.x, 0.));
+        vec3 d = viewPosition(coord - vec2(0., px.y)), u = viewPosition(coord + vec2(0., px.y));
+        vec3 dx = abs(l.z - p.z) < abs(r.z - p.z) ? p - l : r - p, dy = abs(d.z - p.z) < abs(u.z - p.z) ? p - d : u - p;
+        gl_FragColor = vec4(contact(p, normalize(cross(dx, dy))), -p.z, 0., 1.);
+      }
+    `,
+  }));
+  return {
+    target,
+    render(renderer, size) {
+      target.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
+      renderer.setRenderTarget(target);
+      quad.render(renderer);
+    },
+  };
+}
+
+const SOFT_CONTACT = `
+      uniform sampler2D shade;
+      float softContact(float z) {
+        vec2 texel = 1. / vec2(textureSize(shade, 0)), corner = floor(coord / texel - .5) - 1.;
+        float sum = 0., total = 0.;
+        for (int i = 0; i < 16; i++) {
+          vec2 s = texture2D(shade, (corner + vec2(i & 3, i >> 2) + .5) * texel).rg;
+          float w = max(0., 1. - abs(s.g - z) / (.02 * z + .02)) + .0001;
+          sum += s.r * w;
+          total += w;
+        }
+        return sum / total;
+      }
+`;
+
 // Reuse the colour pass depth. A second campus render is too costly for a
 // laptop, and the low and mobile presets keep the direct rendering path.
 export function campusRenderer(renderer, scene, camera, enabled) {
@@ -22,7 +112,12 @@ export function campusRenderer(renderer, scene, camera, enabled) {
     depth: { value: target.depthTexture },
     projection: { value: camera.projectionMatrix },
     resolution: { value: size },
+    shade: { value: null },
+    saturation: { value: 1 },
+    contrast: { value: 1 },
   };
+  const contact = contactPass(uniforms.depth, uniforms.projection, uniforms.resolution);
+  uniforms.shade.value = contact.target.texture;
   const composite = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms,
     depthTest: false,
@@ -39,6 +134,7 @@ export function campusRenderer(renderer, scene, camera, enabled) {
       uniform sampler2D image, depth;
       uniform mat4 projection;
       uniform vec2 resolution;
+      uniform float saturation, contrast;
 
       vec3 viewPosition(vec2 uv) {
         float z = texture2D(depth, uv).r * 2. - 1.;
@@ -46,34 +142,22 @@ export function campusRenderer(renderer, scene, camera, enabled) {
         return vec3((uv * 2. - 1.) * d / vec2(projection[0][0], projection[1][1]), -d);
       }
 
-      float contact(vec3 p, vec3 normal) {
-        // A short spiral in screen space covers chair legs at eye level and
-        // roof edges from above. Reject distant surfaces across silhouettes.
-        float radius = clamp(-p.z * .075, .38, 2.5);
-        float pixels = min(48., radius * resolution.y * projection[1][1] / (-2. * p.z));
-        float angle = 6.283185 * fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))));
-        vec2 direction = vec2(cos(angle), sin(angle));
-        float occlusion = 0.;
-        for (int i = 0; i < 12; i++) {
-          float t = (float(i) + .5) / 12.;
-          vec2 uv = coord + direction * (1. + t*t*pixels) / resolution;
-          vec3 delta = viewPosition(uv) - p;
-          float dist = max(length(delta), .0001);
-          float facing = max(0., dot(normal, delta) / dist - .075);
-          occlusion += facing * (1. - smoothstep(radius*.25, radius, dist));
-          direction = mat2(-.73737, .67549, -.67549, -.73737) * direction;
-        }
-        return min(.56, occlusion * .17) * (1. - smoothstep(45., 125., -p.z));
-      }
-
+      ${SOFT_CONTACT}
       void main() {
         vec3 p = viewPosition(coord);
-        vec3 n = normalize(cross(dFdx(p), dFdy(p)));
         vec3 light = texture2D(image, coord).rgb;
-        if (-p.z < 125.) light *= 1. - contact(p, n);
+        if (-p.z < 125.) light *= 1. - softContact(-p.z);
         gl_FragColor = vec4(light, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        vec3 c = gl_FragColor.rgb;
+        c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, saturation);
+        c = (c - .5) * contrast + .5;
+        // A lens darkens the corners a little, and a sensor adds fine grain.
+        vec2 q = coord - .5;
+        c *= 1. - .16 * dot(q, q) * 1.6;
+        c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
+        gl_FragColor.rgb = clamp(c, 0., 1.);
       }
     `,
   }));
@@ -86,12 +170,15 @@ export function campusRenderer(renderer, scene, camera, enabled) {
     target.setSize(size.x, size.y);
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
+    contact.render(renderer, size);
     renderer.setRenderTarget(null);
     composite.render(renderer);
   };
-  // Day has no post settings and keeps the plain path above.
-  render.setLook = (post) => {
+  // Day has no post settings and keeps the plain path above, with a light grade.
+  render.setLook = (post, { saturation = 1, contrast = 1 } = {}) => {
     graded = Boolean(post);
+    uniforms.saturation.value = saturation;
+    uniforms.contrast.value = contrast;
     if (!post) return;
     photo ??= photographic(renderer, scene, camera);
     photo.setLook(post);
@@ -115,9 +202,12 @@ function photographic(renderer, scene, camera) {
     depth: { value: target.depthTexture },
     projection: { value: camera.projectionMatrix },
     resolution: { value: size },
+    shade: { value: null },
     strength: { value: 1 },
     cap: { value: 32 },
   };
+  const contact = contactPass(uniforms.depth, uniforms.projection, uniforms.resolution);
+  uniforms.shade.value = contact.target.texture;
   const composite = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms,
     depthTest: false,
@@ -142,26 +232,6 @@ function photographic(renderer, scene, camera) {
         return vec3((uv * 2. - 1.) * d / vec2(projection[0][0], projection[1][1]), -d);
       }
 
-      float contact(vec3 p, vec3 normal) {
-        // A short spiral in screen space covers chair legs at eye level and
-        // roof edges from above. Reject distant surfaces across silhouettes.
-        float radius = clamp(-p.z * .075, .38, 2.5);
-        float pixels = min(48., radius * resolution.y * projection[1][1] / (-2. * p.z));
-        float angle = 6.283185 * fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))));
-        vec2 direction = vec2(cos(angle), sin(angle));
-        float occlusion = 0.;
-        for (int i = 0; i < 12; i++) {
-          float t = (float(i) + .5) / 12.;
-          vec2 uv = coord + direction * (1. + t*t*pixels) / resolution;
-          vec3 delta = viewPosition(uv) - p;
-          float dist = max(length(delta), .0001);
-          float facing = max(0., dot(normal, delta) / dist - .075);
-          occlusion += facing * (1. - smoothstep(radius*.25, radius, dist));
-          direction = mat2(-.73737, .67549, -.67549, -.73737) * direction;
-        }
-        return min(.56, occlusion * .17) * (1. - smoothstep(45., 125., -p.z));
-      }
-
       // Cavity: neighbours that fall away behind the surface mark a convex
       // edge, neighbours in front mark a crease. Lifting the first and
       // darkening the second makes hard box edges read as slightly rounded.
@@ -180,13 +250,14 @@ function photographic(renderer, scene, camera) {
         return sign(c) * smoothstep(.35, .9, abs(c));
       }
 
+      ${SOFT_CONTACT}
       void main() {
         vec3 p = viewPosition(coord);
         vec3 n = normalize(cross(dFdx(p), dFdy(p)));
         vec3 light = texture2D(image, coord).rgb;
         if (-p.z < 125.) {
-          light *= 1. - contact(p, n) * strength;
-          float c = cavity(p, n) * (1. - smoothstep(30., 90., -p.z));
+          light *= 1. - softContact(-p.z) * strength;
+          float c = -p.z >= 90. ? 0. : cavity(p, n) * (1. - smoothstep(30., 90., -p.z));
           light *= 1. + .22 * max(-c, 0.) - .18 * max(c, 0.);
         }
         // Cap the sun disc so its bloom stays a glow instead of a white-out.
@@ -245,6 +316,7 @@ function photographic(renderer, scene, camera) {
     }
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
+    contact.render(renderer, size);
     renderer.setRenderTarget(hdr);
     composite.render(renderer);
     if (bloom.strength > 0) bloom.render(renderer, null, hdr, 0, false);

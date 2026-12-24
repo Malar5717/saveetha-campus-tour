@@ -4,7 +4,8 @@ import {buildForecourt} from './route-landmarks.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { concreteMaterial, mesh, glowAtNight } from './materials.js';
-import { rng } from './rng.js';
+import { weather } from './weather.js';
+import { driveGrain } from './textures.js';
 
 // One continuous plastered wall with a rounded worn coping, grey plaster stained
 // by rain and a band of splashed sand at the foot. The sand band height is an estimate.
@@ -194,23 +195,15 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   const span=roadLength+25;
   const apron=new THREE.PlaneGeometry(span,8).rotateX(-Math.PI/2);
   // Mottled grey, without the rain streaks of the wall concrete texture.
-  const grain=document.createElement('canvas');
-  grain.width=grain.height=256;
-  const gc=grain.getContext('2d'), random=rng(27);
-  gc.fillStyle='#74726e'; gc.fillRect(0,0,256,256);
-  for(let i=0;i<5000;i++) {
-    gc.fillStyle=['#7e7c77','#6a6864','#605e5a','#797670'][i%4];
-    gc.fillRect(random()*256,random()*256,1+random()*3,1+random()*3);
-  }
-  const grainMap=new THREE.CanvasTexture(grain);
+  const grainMap=tex.avenue=new THREE.CanvasTexture(driveGrain(27,['#74726e','#7e7c77','#6a6864','#605e5a','#797670']));
   grainMap.colorSpace=THREE.SRGBColorSpace; grainMap.anisotropy=8;
   grainMap.wrapS=grainMap.wrapT=THREE.RepeatWrapping;
   const uv=apron.attributes.uv;
   for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*span/4,uv.getY(i)*2);
   const apronAt=at(25-span/2,0);
   apron.rotateY(angle).translate(apronAt.x,.058,apronAt.z);
-  scene.add(mesh(apron,new THREE.MeshStandardMaterial({map:grainMap,color:'#ffefda',roughness:.96,
-    polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-12}),{name:'gate-apron',cast:false}));
+  scene.add(mesh(apron,weather(new THREE.MeshStandardMaterial({map:grainMap,color:'#ffefda',roughness:.96,
+    polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-12})),{name:'gate-apron',cast:false}));
   function bench(x,z,facing) {
     for(let j=-2;j<=2;j++) piece(x,.5,z+j*.107,2.1,.07,.097,wood);
     for(const sign of [-1,1]) {
@@ -285,7 +278,7 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   piece(85.58,1.02,-95.95,.08,1.35,.08,'#242c2b');
   piece(85.6,.48,-95.95,.08,.08,.5,'#242c2b');
   collision(85,-96,2.2,3.8);
-  addBusParking(scene, obbs, piece);
+  addBusParking(scene, obbs);
   // Low bus-stand divider (0.95 m) is jump-overable and sittable on top (both sides).
   obbs.push({ ...divider, maxY: divider.height, seat: { canTurn: true } });
   scene.add(dividerWall(tex));

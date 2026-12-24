@@ -11,9 +11,27 @@ export function sunDirection({ azimuth, elevation } = SUN) {
   return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
 }
 
+// Light scattered into a long view at the horizon of the sky photograph.
+export const HAZE = [0.86, 0.97, 1.04];
+
+// Fog goes through the camera curve like everything else, so it meets the sky
+// at the same colour on every quality tier.
+function exposeFog() {
+  THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `
+    vec3 air = fogColor;
+    #ifdef TONE_MAPPING
+      air = linearToOutputTexel( vec4( toneMapping( sRGBTransferEOTF( vec4( air, 1. ) ).rgb ), 1. ) ).rgb;
+    #endif
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, air, fogFactor );
+    // Edge smoothing reads surfaces just past their rim, where a steep one can give
+    // any number. One bad sample would otherwise turn its whole pixel black.
+    gl_FragColor.rgb = min( max( gl_FragColor.rgb, 0. ), 60. );`);
+}
+
 // Coastal humidity whitens the horizon and greys distant trees fast, so the
 // sky is hazier than a temperate clear day and the fog takes its horizon tone.
 export function setupDaylight(renderer, scene) {
+  exposeFog();
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.55;
 
@@ -83,7 +101,7 @@ export function bakeEnvironment(renderer, source, groundColor) {
 // environment cannot reflect nearby objects in the entrance windows. Runs again
 // after the light changes.
 let porch = null;
-export function capturePorch(renderer, scene, group, point) {
+export function capturePorch(renderer, scene, group, point, strength = 1) {
   const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
   const camera = new THREE.CubeCamera(.3, 4200, target);
   camera.position.set(point.x, 3.2, point.z);
@@ -91,7 +109,7 @@ export function capturePorch(renderer, scene, group, point) {
   for (const name of ['porch-upper-glass', 'drum-entrance']) {
     const glass = group.getObjectByName(name).material;
     glass.envMap = target.texture;
-    glass.envMapIntensity = name === 'porch-upper-glass' ? .38 : .6;
+    glass.envMapIntensity = (name === 'porch-upper-glass' ? .38 : .6) * strength;
     glass.roughness = .09;
     glass.needsUpdate = true;
   }

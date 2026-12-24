@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BLOCK, blockObb, blockToWorld, SEC_SIGN, SEC_FOUNTAIN } from './site.js';
-import { windTime } from './vegetation.js';
+import { windTime } from './wind.js';
 import { rng } from './rng.js';
 import { MeshBuilder, ringSolid } from './geometry.js';
 import { concreteMaterial, mesh } from './materials.js';
@@ -149,8 +149,14 @@ function buildSecSign(colliders) {
     c.bezierCurveTo(312, -2, 444, 127, 216, 233);
     c.stroke();
   });
-  const letters = new THREE.Mesh(new THREE.PlaneGeometry(width, 1.6),
-    new THREE.MeshStandardMaterial({ map, alphaTest: .45, side: THREE.DoubleSide, roughness: .5 }));
+  // Cut-out layers stack up to solid letters. The thickness is an estimate.
+  const layers = 9, letters = new THREE.InstancedMesh(new THREE.PlaneGeometry(width, 1.6),
+    new THREE.MeshStandardMaterial({ map, alphaTest: .45, side: THREE.DoubleSide, roughness: .5 }), layers);
+  for (let i = 0; i < layers; i++) {
+    letters.setMatrixAt(i, new THREE.Matrix4().setPosition(0, 0, -i * .011));
+    letters.setColorAt(i, new THREE.Color().setScalar(i ? .5 : 1));
+  }
+  letters.castShadow = letters.receiveShadow = true;
   letters.position.set(0, height - .8, depth / 2 + .012);
   sign.add(letters);
   const box = blockObb(u - depth / 2, u + depth / 2, v - width / 2, v + width / 2);

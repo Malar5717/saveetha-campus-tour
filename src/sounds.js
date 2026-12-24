@@ -22,6 +22,13 @@ export function ambienceAt(x, z, indoors = false) {
   return { birds, water: water * muffle };
 }
 
+// How hard an engine turns at a speed, from 0 to 1. It drops at each gear change.
+export function revsAt(speed, gears) {
+  const v = Math.abs(speed), i = Math.max(0, gears.findIndex((top, k) => v < top || k === gears.length - 1));
+  const low = i ? gears[i - 1] * 0.55 : 0;
+  return Math.min(1, (v - low) / (gears[i] - low));
+}
+
 function readMuted() {
   try { return localStorage.getItem(STORE_KEY) === 'off'; } catch { return false; }
 }
@@ -179,6 +186,57 @@ export function createSounds(button) {
     for (let i = 0; i < notes; i++) tone(base, base * rise, volume * (0.5 + Math.random() * 0.5), 0.09 + Math.random() * 0.06, i * 0.14, pan);
   }
 
+  // Two rough tones and some hiss through one filter, which opens with the throttle.
+  let engine = null;
+  function startEngine(motor) {
+    const out = ctx.createGain(), tone = ctx.createBiquadFilter(), hiss = ctx.createBufferSource(), breath = ctx.createGain();
+    out.gain.value = 0;
+    tone.type = 'lowpass';
+    tone.Q.value = 1.4;
+    tone.connect(out).connect(master);
+    const pistons = ['sawtooth', 'square'].map((type) => {
+      const note = ctx.createOscillator();
+      note.type = type;
+      note.connect(tone);
+      note.start();
+      return note;
+    });
+    hiss.buffer = noise;
+    hiss.loop = true;
+    breath.gain.value = 0.25;
+    hiss.connect(breath).connect(tone);
+    hiss.start();
+    engine = { motor, out, tone, pistons, hiss };
+  }
+  function stopEngine() {
+    if (!engine) return;
+    const { out, pistons, hiss } = engine;
+    release(out, 0.12);
+    for (const source of [...pistons, hiss]) source.stop(ctx.currentTime + 0.9);
+    engine = null;
+  }
+
+  // Electric horns hold two close notes.
+  const HORNS = { car: [415, 523, 0.42, 0.13], motorcycle: [430, 452, 0.3, 0.1], scooter: [520, 548, 0.24, 0.09] };
+  function electricHorn([low, high, seconds, volume]) {
+    const at = ctx.currentTime, reed = ctx.createBiquadFilter(), out = ctx.createGain();
+    reed.type = 'lowpass';
+    reed.frequency.value = 2600;
+    out.gain.setValueAtTime(0.0001, at);
+    out.gain.exponentialRampToValueAtTime(volume, at + 0.015);
+    out.gain.setValueAtTime(volume, at + seconds - 0.05);
+    out.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
+    reed.connect(out).connect(master);
+    for (const frequency of [low, high]) {
+      const note = ctx.createOscillator();
+      note.type = 'square';
+      note.frequency.value = frequency;
+      note.connect(reed);
+      note.start(at);
+      note.stop(at + seconds + 0.02);
+    }
+  }
+
   const audible = () => ctx && ctx.state === 'running' && active && !muted;
   const settle = () => master?.gain.setTargetAtTime(active && !muted ? 0.55 : 0, ctx.currentTime, 0.25);
 
@@ -235,9 +293,23 @@ export function createSounds(button) {
       burst({ frequency: indoors ? 1500 : 620, q: 0.8, volume, seconds: indoors ? 0.05 : 0.09 });
       burst({ frequency: 140, type: 'lowpass', volume: volume * 1.5, seconds: 0.07 });
     },
-    // Two toots of a rubber-bulb horn.
-    horn() {
+    // Follows the engine of the vehicle in use, and falls silent without one.
+    engine(ride) {
+      const motor = ride?.spec.motor;
+      if (engine && (!motor || motor !== engine.motor || !audible())) stopEngine();
+      if (!motor || !audible()) return;
+      if (!engine) startEngine(motor);
+      const at = ctx.currentTime, revs = revsAt(ride.speed, motor.gears), load = ride.pedalling ? 1 : 0.4;
+      const note = motor.idle + (motor.top - motor.idle) * revs;
+      engine.pistons[0].frequency.setTargetAtTime(note, at, 0.05);
+      engine.pistons[1].frequency.setTargetAtTime(note / 2, at, 0.05);
+      engine.tone.frequency.setTargetAtTime(170 + 900 * revs * (0.4 + 0.6 * load), at, 0.07);
+      engine.out.gain.setTargetAtTime(motor.volume * (0.55 + 0.45 * load) * (0.6 + 0.4 * revs), at, 0.08);
+    },
+    // Two toots of a rubber-bulb horn, or the electric horn of a vehicle.
+    horn(kind) {
       if (!audible()) return;
+      if (HORNS[kind]) { electricHorn(HORNS[kind]); return; }
       for (const [delay, seconds] of [[0, 0.16], [0.21, 0.34]]) {
         const at = ctx.currentTime + delay, reed = ctx.createBiquadFilter(), out = ctx.createGain();
         reed.type = 'lowpass';

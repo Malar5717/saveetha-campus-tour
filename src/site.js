@@ -252,10 +252,11 @@ export function walkLocal(u, v) {
 
 const treesBeside = (list) => list.map(([s, w, scale], i) => {
   const p = walkPoint(s, w);
-  return { ...blockToWorld(p.u, p.v), s: scale, r: .45, rot: i * 2.4 };
+  return { ...blockToWorld(p.u, p.v), s: scale, r: .45, rot: i * 2.4, open: true };
 });
-// Large spreading trees shade the seats and fill the garden in the 2025 walk and the
-// college's own drone film. One dark tree stands beside the white block. Estimates.
+// Large spreading trees with an `open` crown shade the seats and fill the garden in the
+// 2025 walk and the college's own drone film. One dark tree stands beside the white
+// block. Estimates.
 export const GARDEN_TREES = treesBeside([
   [73.6, -3.2, 1.5], [82.2, -2.1, 1.6], [86.4, -3.6, 1.45], [91.4, -3.6, 1.6], [WALK.exit + 8.6, -4.6, 1.1],
   [76.5, -10, 1.45], [83.5, -10.5, 1.6], [90, -10, 1.5], [82.5, -17, 1.2], [90, -17, 1.05],
