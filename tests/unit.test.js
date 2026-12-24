@@ -1925,13 +1925,13 @@ test('riding stops at walls, steps and doors, and the bicycle stays outdoors', (
 });
 
 // One parked vehicle at a place on the open drive, with its obstacle.
-function parkedVehicle(kind, { x = 440, z = -222, heading = 0 } = {}) {
+function parkedVehicle(kind, { x = 440, z = -222, heading = 0, ...options } = {}) {
   const world = openWorld(), box = vehicleBox(kind, { x, z, heading });
   const mesh = () => new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
   const set = new NearbyDetail(new THREE.Scene(), [{ within: 10, meshes: [mesh()] }, { within: 10, meshes: [mesh()] }], [{ matrix: new THREE.Matrix4().setPosition(x, 0, z), color: new THREE.Color('#aa2222') }]);
   world.obbs.push(box);
   parkVehicle(kind, set, 0, { x, z, heading, box });
-  const garage = createGarage(new THREE.Scene()), walker = testWalker(world, { bicycle: fakeBicycle(), garage });
+  const garage = createGarage(new THREE.Scene()), walker = testWalker(world, { bicycle: fakeBicycle(), garage, ...options });
   walker.camera.position.set(x + box.hu + 0.5, 1.65, z);
   walker.enable();
   steps(walker, 0.1);
@@ -2011,8 +2011,7 @@ test('two motorcycles never park through each other', () => {
 test('getting off finds open ground or waits', () => {
   for (const kind of ['scooter', 'saloon']) {
     let refused = 0;
-    const { world, walker, box, vehicle } = parkedVehicle(kind);
-    walker.onNoExit = () => refused++;
+    const { world, walker, box, vehicle } = parkedVehicle(kind, { onNoExit: () => refused++ });
     const wall = (x, z, hx, hz) => ({ minX: 440 + x - hx, maxX: 440 + x + hx, minZ: -222 + z - hz, maxZ: -222 + z + hz });
     const side = box.hu + 0.3, end = box.hv + 0.3;
     walker.toggleRide();

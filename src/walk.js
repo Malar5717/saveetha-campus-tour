@@ -72,6 +72,7 @@ export class WalkControls {
     bicycle = null,
     garage = null,
     onRide = null,
+    onNoExit = null,
     onNearVehicle = null,
     onStep = null,
     onHorn = null,
@@ -96,6 +97,7 @@ export class WalkControls {
     this.nearVehicle = null;
     this.mount = null;
     this.onRide = onRide;
+    this.onNoExit = onNoExit;
     this.onNearVehicle = onNearVehicle;
     this.onStep = onStep;
     this.onHorn = onHorn;
