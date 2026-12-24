@@ -12,7 +12,7 @@ vec3 turfTone(vec3 turf, vec2 xz, float thirst, float watered) {
   float straw = clamp(smoothstep(.4, .54, a * .6 + b * .4) * .5 + smoothstep(-.3, .04, thirst) * 1.3, 0., 1.6), light = dot(turf, vec3(.3, .6, .1));
   vec3 dry = mix(turf, light * vec3(1.12, 1.1, .42), .36);
   dry = mix(dry, light * vec3(1.62, 1.34, .66), straw * .42);
-  vec3 fresh = mix(turf, light * mix(vec3(.92, 1.38, .2), vec3(1.2, 1.42, .28), a), .75);
+  vec3 fresh = mix(turf, light * mix(vec3(1.1, 2.1, .16), vec3(1.4, 2.15, .22), a), .85);
   return mix(dry, fresh, watered * .92) * (.86 + b * .3);
 }
 `;

@@ -1248,12 +1248,13 @@ export function planSite(q) {
       }
     }
   }
-  // R10 and R11 show rows of palms in lawn strips outside the college.
-  for (const sign of [-1,1]) {
-    for(let distance=10;distance<78;distance+=7) for(const offset of [12,18,24]){
-      const p=avenuePoint(distance,offset*sign);
-      plant(palms,p.x,p.z,.31,{royal:true,s:1.02+.09*Math.cos(distance+offset)},{pad:1,gap:2});
-    }
+  // R21 and VOb93X4tP20 at 4:14 show leafy trees and a few loose palms on the lawns outside the
+  // college. The spots are estimates. The straight palm rows of R10 and R11 stand at the university.
+  const loose = rng(79);
+  for (const sign of [-1, 1]) for (let i = 0; i < 11; i++) {
+    const p = avenuePoint(12 + i * 6 + loose() * 4, sign * (13.5 + loose() * 13)), size = loose();
+    if (i % 3 === 1) plant(palms, p.x, p.z, .31, { royal: true, s: .95 + size * .18 }, { pad: 1, gap: 2 });
+    else plant(trees, p.x, p.z, .42, { s: .95 + size * .4 }, { pad: 1, gap: 3 });
   }
   for(const x of [130,139,148,156]) for(const z of [-96,-72]){
     plant(trees,x,z,.45,{s:1.65},{pad:.65,gap:3});
