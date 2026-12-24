@@ -143,9 +143,9 @@ export function createHeadlight(parent) {
   };
   return {
     beam,
-    update(night, ride, vehicle) {
-      const lamps = night && ride ? ride.spec.lamps : null;
-      beam.visible = group.visible = night;
+    setNight(night) { beam.visible = group.visible = night; },
+    update(ride, vehicle) {
+      const lamps = (group.visible && ride?.spec.lamps) || null;
       front.visible = rear.visible = Boolean(lamps);
       beam.intensity = lamps ? 90 : 0;
       if (!lamps) return;

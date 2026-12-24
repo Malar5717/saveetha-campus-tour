@@ -211,7 +211,7 @@ function boot() {
   // Real lights cost every pixel, so phones keep only the glow.
   const pool = createLightPool(scene, q.tier === 'high' ? 12 : q.tier === 'mid' ? 6 : 0);
   const headlight = createHeadlight(campus);
-  const lookCtx = { renderer, scene, sun, sunDir, sky, nightSky, fill, photo: renderCampus, pool, anchors: [...land.lamps, ...interiorBulbs()] };
+  const lookCtx = { headlight, renderer, scene, sun, sunDir, sky, nightSky, fill, photo: renderCampus, pool, anchors: [...land.lamps, ...interiorBulbs()] };
   let savedLook = null;
   try { savedLook = localStorage.getItem('campus-look'); } catch { /* storage blocked */ }
   let look = LOOKS[params.get('look')] ? params.get('look') : LOOKS[savedLook] ? savedLook : 'day';
@@ -1049,7 +1049,7 @@ function boot() {
       }
     }
     sounds.engine(mode === 'walk' ? walk.ride : null);
-    headlight.update(look === 'night', mode === 'walk' ? walk.ride : null, walk.mount?.group);
+    headlight.update(mode === 'walk' ? walk.ride : null, walk.mount?.group);
     castMovingShadow();
     if (mode === 'walk') for (const turn of food.turnstiles) turn.update(dt, walk.pos);
     updateTourControls();

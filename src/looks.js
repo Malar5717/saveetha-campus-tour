@@ -79,7 +79,7 @@ export function photographDay(key, ctx) {
 }
 
 export function applyLook(key, ctx) {
-  const { renderer, scene, sun, sunDir, sky, dome, nightSky, fill, photo, pool, anchors } = ctx;
+  const { renderer, scene, sun, sunDir, sky, dome, nightSky, fill, photo, pool, headlight, anchors } = ctx;
   const look = LOOKS[key], isDay = key === 'day', night = key === 'night';
   const u = sky.material.uniforms;
   dayLight(ctx);
@@ -108,5 +108,6 @@ export function applyLook(key, ctx) {
   setNight(look.night);
   leafGlow.value.fromArray(night ? [.05, .06, .035] : isDay && dome ? [.6, .66, .2] : [.2, .22, .1]);
   pool.setAnchors(anchors, { street: look.lamps, room: look.rooms, porch: look.lamps });
+  headlight.setNight(night);
   photo.setLook(look.post, isDay ? day.grade : undefined);
 }

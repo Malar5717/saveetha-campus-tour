@@ -2680,13 +2680,14 @@ test('night lights only stand at lamps the campus already has', () => {
 
 test('vehicles light the road at night and leave day alone', () => {
   const headlight = createHeadlight(new THREE.Group()), ride = newRide(0, VEHICLES.saloon), group = new THREE.Group();
-  headlight.update(false, ride, group);
+  headlight.update(ride, group);
   assert.equal(headlight.beam.visible, false);
-  headlight.update(true, null, undefined);
+  headlight.setNight(true);
+  headlight.update(null, undefined);
   assert.ok(headlight.beam.visible && headlight.beam.intensity === 0, 'ready before anyone rides');
-  headlight.update(true, ride, group);
+  headlight.update(ride, group);
   assert.ok(headlight.beam.intensity > 0 && headlight.beam.target.position.z < headlight.beam.position.z);
-  headlight.update(true, newRide(0), group);
+  headlight.update(newRide(0), group);
   assert.equal(headlight.beam.intensity, 0, 'the bicycle has no lamp');
 });
 
