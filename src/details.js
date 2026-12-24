@@ -87,7 +87,7 @@ function wayfinding(scene, piece, obbs) {
   const college = blockToWorld(85, 0);
   const signs = [
     { ...along(link, 0.08, 6.6), yaw: dirYaw + Math.PI, lines: [['Saveetha Engineering College', link.b], ['Bus parking', link.b]] },
-    { ...along(link, 0.85, -6.6), yaw: dirYaw, lines: [['SIMATS Engineering', link.a], ['Seating court', link.a]] },
+    { ...along(link, 0.85, -5), yaw: dirYaw, lines: [['SIMATS Engineering', link.a], ['Seating court', link.a]] },
     { x: COURT_PATH.a.x, z: COURT_PATH.a.z + 3, yaw: Math.atan2(COURT_PATH.b.x - COURT_PATH.a.x, COURT_PATH.b.z - COURT_PATH.a.z) + Math.PI, lines: [['Seating court', COURT_PATH.b]], offset: 2.6 },
     { ...blockToWorld(127, -6.5), yaw: Math.PI / 2 - BLOCK.a, lines: [['Main entrance', college], ['Two-wheeler parking', blockToWorld(120, 70)]] },
     { ...blockToWorld(112, 6.5), yaw: -Math.PI / 2 - BLOCK.a, lines: [['Bus parking', blockToWorld(150, 0)], ['Two-wheeler parking', blockToWorld(120, 70)]] },

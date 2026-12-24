@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundRise } from './terrain.js';
 import { LOBBY, COLLEGE_ENTRY, blockToWorld } from './site.js';
 
 // Clear tropical night: deep blue zenith, a warm sodium glow from the city on
@@ -109,7 +110,7 @@ export function createLightPool(scene, count) {
           light.intensity = 0;
           return;
         }
-        light.position.set(pick.x, pick.y, pick.z);
+        light.position.set(pick.x, pick.y + groundRise(pick.x, pick.z), pick.z);
         light.color.set(k.color);
         light.distance = k.distance;
         light.intensity = k.intensity * level[pick.kind];
@@ -126,7 +127,7 @@ export function createHeadlight(parent) {
   const lens = (colour, glow) => new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(glow) }), 2);
   const front = lens('#fff1dc', 9), rear = lens('#ff0a04', 0.8);
   const at = new THREE.Matrix4(), turn = new THREE.Matrix4().makeRotationY(Math.PI);
-  let lit = null;
+  let lit = null, aim = null;
   group.name = 'headlight';
   beam.visible = group.visible = false;
   group.add(beam, beam.target, front, rear);
@@ -138,8 +139,8 @@ export function createHeadlight(parent) {
       rear.setMatrixAt(i, at.makeScale(r, r * 0.6, 1).setPosition(side, ry, rz));
     });
     front.instanceMatrix.needsUpdate = rear.instanceMatrix.needsUpdate = true;
-    beam.position.set(0, fy + 0.1, -fz);
-    beam.target.position.set(0, -0.4, -fz - 13);
+    aim = [fy + 0.1, -fz];
+    beam.target.position.z = -fz - 13;
   };
   return {
     beam,
@@ -150,6 +151,10 @@ export function createHeadlight(parent) {
       beam.intensity = lamps ? 90 : 0;
       if (!lamps) return;
       if (lit !== lamps) place(lit = lamps);
+      // Shaders bend the lenses to the slope, but not a light.
+      const rise = groundRise(vehicle.position.x, vehicle.position.z);
+      beam.position.set(0, aim[0] + rise, aim[1]);
+      beam.target.position.y = rise - 0.4;
       group.position.copy(vehicle.position);
       group.quaternion.copy(vehicle.quaternion);
     },

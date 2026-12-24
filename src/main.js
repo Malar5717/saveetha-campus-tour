@@ -41,6 +41,7 @@ import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint, pavingRise } from './site.js';
 import { move, resolve } from './collision.js';
+import { bendGround, drapeScene, hitOnGround, projectOnGround } from './terrain.js';
 import { VIEWS, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
 
 const $ = (id) => document.getElementById(id);
@@ -77,6 +78,7 @@ function boot() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   smoothShadows();
+  bendGround();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = params.get('live') === '1';
@@ -165,6 +167,7 @@ function boot() {
   layout.trunks = layout.trunks.filter(p => !onRoadsideApproach(p.x, p.z));
   layout.trees.push(...food.trees);
   const vegetation = buildVegetation(scene, tex, layout, q);
+  drapeScene(scene);
   settleFinishes(scene);
   findBounceGlow(scene);
   if (q.tier !== 'low') {
@@ -769,8 +772,9 @@ function boot() {
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
     const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-    const solid = ray.intersectObjects(scene.children, true).find((h) => !h.object.isSky && shown(h.object));
-    const hit = solid ? solid.point : ray.ray.intersectPlane(ground, new THREE.Vector3());
+    const seen = hitOnGround(ray, camera, () => ray.intersectObjects(scene.children, true).find((h) => !h.object.isSky && shown(h.object))
+      ?? ray.ray.intersectPlane(ground, new THREE.Vector3()));
+    const hit = seen?.point ?? seen;
     if (!hit) return;
     hit.y = Math.max(0, hit.y);
     hit.x = Math.min(BOUND.maxX, Math.max(BOUND.minX, hit.x));
@@ -923,7 +927,7 @@ function boot() {
     for (const {el,point} of pins) {
       el.hidden = mode !== 'aerial' || view !== 'both';
       if(el.hidden) continue;
-      proj.copy(point).project(camera);
+      projectOnGround(proj.copy(point), camera);
       const x=(proj.x+1)*innerWidth/2, y=(1-proj.y)*innerHeight/2;
       el.hidden=proj.z>1 || y<110 || y>innerHeight-90 || x<15 || x>innerWidth-15;
       if(el.hidden) continue;
@@ -938,7 +942,7 @@ function boot() {
       el.style.transform='translate('+left+'px,'+y+'px) translate(-50%,-100%)';
     }
     if (mode !== 'aerial' || walkBtn.hidden) return;
-    proj.copy(anchor).project(camera);
+    projectOnGround(proj.copy(anchor), camera);
     const w = window.innerWidth;
     const h = window.innerHeight;
     let x = (proj.x * 0.5 + 0.5) * w;
@@ -1354,7 +1358,7 @@ function boot() {
       scene.traverseVisible(o=>{
         if(o.isMesh && !o.isSky && o.material?.visible!==false) targets.push(o);
       });
-      const hit=ray.intersectObjects(targets,false)[0];
+      const hit=hitOnGround(ray,camera,()=>ray.intersectObjects(targets,false)[0]);
       if(!hit) return null;
       const p=hit.point;
       const names=[];

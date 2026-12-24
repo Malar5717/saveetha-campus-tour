@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { renderOnGround } from './terrain.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
@@ -96,7 +97,7 @@ const SOFT_CONTACT = `
 // laptop, and the low and mobile presets keep the direct rendering path.
 export function campusRenderer(renderer, scene, camera, enabled) {
   if (!enabled) {
-    const direct = () => renderer.render(scene, camera);
+    const direct = () => renderOnGround(renderer, scene, camera);
     direct.setLook = () => {};
     return direct;
   }
@@ -169,7 +170,7 @@ export function campusRenderer(renderer, scene, camera, enabled) {
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x, size.y);
     renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
+    renderOnGround(renderer, scene, camera);
     contact.render(renderer, size);
     renderer.setRenderTarget(null);
     composite.render(renderer);
@@ -315,7 +316,7 @@ function photographic(renderer, scene, camera) {
       bloom.setSize(size.x, size.y);
     }
     renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
+    renderOnGround(renderer, scene, camera);
     contact.render(renderer, size);
     renderer.setRenderTarget(hdr);
     composite.render(renderer);

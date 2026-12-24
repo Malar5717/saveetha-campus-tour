@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { renderOnGround } from './terrain.js';
 
 // Sun shadows of the walker and the vehicle in use. The campus shadow map only
 // redraws now and then, so anything that moves gets a small map of its own: its
@@ -41,7 +42,7 @@ export function createMovingShadow(scene, sun, sunDir) {
       float beneath = size.x > 0. ? .62 * (1. - smoothstep(-.3, .22, gap)) : 0.;
       gl_FragColor = vec4(color, max(sunned, beneath));`);
   };
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material);
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 8, 8).rotateX(-Math.PI / 2), material);
   sheet.name = 'moving-shadow';
   sheet.receiveShadow = true;
   sheet.visible = false;
@@ -102,7 +103,7 @@ export function createMovingShadow(scene, sun, sunDir) {
       renderer.setRenderTarget(target);
       renderer.setClearColor(0x000000, 0);
       renderer.clear();
-      renderer.render(stage, eye);
+      renderOnGround(renderer, stage, eye, { x, z });
       renderer.setRenderTarget(before);
       renderer.setClearColor(clear, alpha);
       renderer.shadowMap.needsUpdate = map;

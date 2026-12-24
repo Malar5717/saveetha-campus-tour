@@ -481,6 +481,42 @@ export const ROADS = [
   { kind: 'arc', ...blockToWorld(DRIVE.side.u,DRIVE.side.v), R: DRIVE.side.R, mid: 3*Math.PI/4-BLOCK.a, half: Math.PI/4, campus: true },
 ];
 
+// The road that climbs beside the pink hostel, from a February 2023 campus video.
+// Lengths run north from its foot and sides run east from its centre line, in
+// metres. Positions are read off the video and the March 2026 satellite photo.
+// Allow 2 m. The south end of both sides is out of view, so where they start is a guess.
+export const HOSTEL_ROAD = {
+  a: R5A, b: R5B, from: 26, to: 81,
+  edge: { west: -4, east: 3.3 },
+  parapet: [33, 44], box: 45, screen: [49.2, 78], end: 81.5,
+  bed: [3.55, 6.35], wall: { side: 6.4, from: 28, to: 77, height: 3.2 },
+  pylon: { x: 257.2, z: -180.5, half: 1.9, height: 20 },
+};
+const climb = Math.hypot(R5B.x - R5A.x, R5B.z - R5A.z), climbX = (R5B.x - R5A.x) / climb, climbZ = (R5B.z - R5A.z) / climb;
+export const hostelRoadPoint = (s, w = 0) => ({ x: R5A.x + climbX * s - climbZ * w, z: R5A.z + climbZ * s + climbX * w });
+export function hostelRoadLocal(x, z) {
+  const dx = x - R5A.x, dz = z - R5A.z;
+  return { s: dx * climbX + dz * climbZ, w: dz * climbX - dx * climbZ };
+}
+// Tall bushes behind the wall, up to the pylon. The video shows only their tops. They
+// grow from the ground, because the college side is open.
+const WALL_BUSHES = Array.from({ length: 4 }, (_, i) =>
+  ({ ...hostelRoadPoint(60.2 + i * 2.6, 10.4 + .4 * Math.sin(i * 3)), s: 3.6 + .4 * Math.sin(i * 4), rot: i * 2 }));
+// True on the road, its walls and its planted bed, and under the pylon.
+export function besideHostelRoad(x, z, pad = 0) {
+  const { s, w } = hostelRoadLocal(x, z), h = HOSTEL_ROAD, t = h.pylon;
+  return (s > h.from - pad && s < h.end + pad && w > -5.6 - pad && w < h.wall.side + .4 + pad) ||
+    CONTEXT.some((b) => b.late && inObb(x, z, contextObb(b), pad)) || (Math.abs(x - t.x) < t.half + .5 + pad && Math.abs(z - t.z) < t.half + .5 + pad);
+}
+// Two small feathery trees stand in the bed near the top.
+const BED_TREES = [[65.5, 5.2, .4], [70.4, 5.3, .46]].map(([s, w, scale]) =>
+  ({ ...hostelRoadPoint(s, w), s: scale, r: .2, rot: s }));
+
+// In the video the shade of large trees falls over the lower road from the east. The
+// trees themselves are out of view, so their places are a guess.
+const SHADE_TREES = [[31, 9.6, 1.25], [40.5, 9.9, 1.35], [50, 10.2, 1.2]].map(([s, w, scale], i) =>
+  ({ ...hostelRoadPoint(s, w), s: scale, r: .45, rot: i * 2.1, open: true }));
+
 export const JUNCTIONS = [
   {x:44,z:227,dir:0}, {x:44,z:251,dir:0},
   { ...turn, dir:0 }, { ...corner, dir:0 },
@@ -763,6 +799,10 @@ export const CONTEXT = [
   rect('13h', -260, -222, 78, 95, 12, 'white'),
   rect('13f', 72, 135, 160, 176, 16, 'cream', { solar: true }),
   rect('13g', 108, 135, 176, 200, 16, 'cream', { solar: true }),
+  // Grey plastered block against the south end of the pink hostel, in the February
+  // 2023 video. It comes out to the hostel road. Its height is a guess. Seeded
+  // planting ignores a `late` block and hides what overlaps it, so nothing else moves.
+  rect('5l', 221, 237.6, -165.4, -147, 24, 'concrete', { late: true }),
 ];
 
 export function contextObb(b) {
@@ -889,7 +929,7 @@ export function inHead(x, z, pad = 0) {
     Math.hypot(u - f.u, v - f.v) < f.colR + 1.2 + pad;
 }
 
-export function onBuilding(x, z, pad = 0) {
+export function onBuilding(x, z, pad = 0, seeding = false) {
   if (inSector(x, z, { x: 0, z: 0, r0: RING.rIn, r1: RING.roofOut, mid: 0, half: RING.half }, pad)) return true;
   for (const th of RING.wings) {
     if (inObb(x, z, ringWingObb(th, RING.wingSteps[0][0], RING.wingSteps[2][1]), pad)) return true;
@@ -898,7 +938,7 @@ export function onBuilding(x, z, pad = 0) {
   if (x > p.x0 - pad && x < p.x1 + pad && z > p.z0 - pad && z < p.z1 + pad) return true;
   for (const w of BLOCK.wings) if (inObb(x, z, blockObb(w.u0, w.u1, w.v0, w.v1), pad)) return true;
   if (inHead(x, z, pad)) return true;
-  for (const b of CONTEXT) if (inObb(x, z, contextObb(b), pad)) return true;
+  for (const b of CONTEXT) if (!(seeding && b.late) && inObb(x, z, contextObb(b), pad)) return true;
   if (Math.hypot(x - AHS.x, z - AHS.z) < AHS.r + 4.5 + pad) return true;
   return false;
 }
@@ -1016,10 +1056,10 @@ export function blocked(x, z, pad = 0) {
   return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || unavailable(x, z, pad);
 }
 
-function unavailable(x, z, pad) {
+function unavailable(x, z, pad, seeding = false) {
   if (reservedForLandmark(x,z,pad) || inBusLot(x, z, pad)) return true;
   if (x > 258-pad && x < 302+pad && z > -154-pad && z < -126+pad) return true;
-  return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad) || onRoad(x, z, pad) || onParking(x, z, pad) || onLaidPaving(x, z, pad);
+  return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad, seeding) || onRoad(x, z, pad) || onParking(x, z, pad) || onLaidPaving(x, z, pad);
 }
 
 // The watered lawn along the avenue, in metres from its centre line. It fades between the two.
@@ -1067,7 +1107,7 @@ export function planSite(q) {
     if(local.u>-28 && local.u<29 && local.v>40 && local.v<61) return false;
     if (onRoadsideWalk(local.u, local.v, .2)) return false;
     if (!extra.royal && besideBenchWalk(local.u, local.v)) extra = { ...extra, hidden: true };
-    if (!force && unavailable(x, z, pad)) return false;
+    if (!force && unavailable(x, z, pad, true)) return false;
     if (!spaced(x, z, trunkR + gap)) return false;
     list.push({ x, z, ...extra });
     trunks.push({ x, z, r: trunkR, hidden: extra.hidden });
@@ -1253,7 +1293,7 @@ export function planSite(q) {
       if(i>76 || i%3===0) plant(trees,q.x,q.z,.42,{s:i>76?1.24:.82},{gap:2});
       for(let j=0;j<5;j++){
         const edge=avenuePoint(i+j*.78,side*4.66);
-        if(!unavailable(edge.x,edge.z,.32)) shrubs.push({...edge,s:.48+.07*Math.sin(i+j)});
+        if(!unavailable(edge.x,edge.z,.32, true)) shrubs.push({...edge,s:.48+.07*Math.sin(i+j)});
       }
     }
   }
@@ -1338,7 +1378,7 @@ export function planSite(q) {
   for (let i = 0; i < 1400; i++) {
     const x = -130 + r() * 480;
     const z = -360 + r() * 500;
-    if (!nearLandmark(x, z) || unavailable(x, z, 1.5) || !spaced(x, z, 1.2)) continue;
+    if (!nearLandmark(x, z) || unavailable(x, z, 1.5, true) || !spaced(x, z, 1.2)) continue;
     (r() < 0.3 ? flowers : shrubs).push({ x, z });
     if (shrubs.length + flowers.length > 260 * scale + 120) break;
   }
@@ -1349,11 +1389,11 @@ export function planSite(q) {
     const a = j() * Math.PI * 2;
     const cx = base ? base.x + Math.sin(a) * (0.9 + j() * 1.6) : -130 + j() * 480;
     const cz = base ? base.z + Math.cos(a) * (0.9 + j() * 1.6) : -360 + j() * 500;
-    if (!nearLandmark(cx, cz) || plantingGap(cx, cz, .4) || unavailable(cx, cz, 0.4)) continue;
+    if (!nearLandmark(cx, cz) || plantingGap(cx, cz, .4) || unavailable(cx, cz, 0.4, true)) continue;
     const n = 4 + Math.floor(j() * 8);
     for (let k = 0; k < n; k++) {
       const x = cx + wobble(2.2), z = cz + wobble(2.2);
-      if (plantingGap(x, z, .3) || unavailable(x, z, 0.3)) continue;
+      if (plantingGap(x, z, .3) || unavailable(x, z, 0.3, true)) continue;
       grass.push({ x, z, s: 0.55 + j() * 0.6 });
     }
   }
@@ -1367,11 +1407,16 @@ export function planSite(q) {
   // Keep seeded slots so clearing the entrance bend leaves other plants unchanged.
   for (const list of [shrubs, grass, flowers]) for (const p of list) {
     const { u, v } = worldToBlock(p.x, p.z);
-    if (onRoadsideWalk(u, v, .35) || onEntranceFeature(u, v, .75) || onRoad(p.x, p.z) || inBenchGarden(u, v)) p.hidden = true;
+    if (onRoadsideWalk(u, v, .35) || onEntranceFeature(u, v, .75) || onRoad(p.x, p.z) || inBenchGarden(u, v) || besideHostelRoad(p.x, p.z)) p.hidden = true;
+  }
+  for (const list of [palms, trees, trunks]) for (const p of list) {
+    const { s, w } = hostelRoadLocal(p.x, p.z);
+    // The video shows open sky behind the wall, so no tall tree stands there.
+    if (besideHostelRoad(p.x, p.z, .8) || (s > 40 && s < 82 && w > 0 && w < 20)) p.hidden = true;
   }
   // Use explicit rotations so the yard does not shift plants elsewhere.
-  courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES);
-  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS, ...BED_PALMS);
+  courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES, ...BED_TREES, ...SHADE_TREES);
+  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS, ...BED_PALMS, ...BED_TREES, ...SHADE_TREES);
   // The entrance island is planted by hand. The pots on the steps stay.
   const byDoors = (p) => {
     const { u, v } = worldToBlock(p.x, p.z);
@@ -1380,6 +1425,7 @@ export function planSite(q) {
   for (const list of [palms, shrubs, grass, flowers]) for (const p of list) if (byDoors(p)) p.hidden = true;
   for (const t of trunks) if (byDoors(t)) t.hidden = true;
   Object.assign(courtPlants, { ...BED_SHRUBS, border: BED_BORDER });
+  courtPlants.shrubs.push(...WALL_BUSHES);
   for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
     const p = walkPoint(s, w);
     courtPlants.shrubs.push({ ...blockToWorld(p.u, p.v), s: scale, rot: s });
