@@ -415,13 +415,10 @@ export function hostelRoadLocal(x, z) {
   const dx = x - R5A.x, dz = z - R5A.z;
   return { s: dx * climbX + dz * climbZ, w: dz * climbX - dx * climbZ };
 }
-// Creepers and low bushes show above the wall, up to the pylon. A second row below
-// stands clear of the wall and reaches the ground, because the college side is open.
-const WALL_BUSHES = Array.from({ length: 6 }, (_, i) => {
-  const s = 55 + i * 2.6, w = 8.6 + .4 * Math.sin(i * 3), size = 2 + .5 * Math.sin(i * 4);
-  return [{ ...hostelRoadPoint(s, w), y: 1.9 + .4 * Math.sin(i * 7), s: size, rot: i * 2 },
-    { ...hostelRoadPoint(s, w + 1.2), s: size, rot: i * 2 + 1 }];
-}).flat();
+// Tall bushes behind the wall, up to the pylon. The video shows only their tops. They
+// grow from the ground, because the college side is open.
+const WALL_BUSHES = Array.from({ length: 4 }, (_, i) =>
+  ({ ...hostelRoadPoint(60.2 + i * 2.6, 9.5 + .4 * Math.sin(i * 3)), s: 3.6 + .4 * Math.sin(i * 4), rot: i * 2 }));
 // True on the road, its walls and its planted bed, and under the pylon.
 export function besideHostelRoad(x, z, pad = 0) {
   const { s, w } = hostelRoadLocal(x, z), h = HOSTEL_ROAD, t = h.pylon;
@@ -431,6 +428,11 @@ export function besideHostelRoad(x, z, pad = 0) {
 // Two small feathery trees stand in the bed near the top.
 const BED_TREES = [[65.5, 5.2, .4], [70.4, 5.3, .46]].map(([s, w, scale]) =>
   ({ ...hostelRoadPoint(s, w), s: scale, r: .2, rot: s }));
+
+// In the video the shade of large trees falls over the lower road from the east. The
+// trees themselves are out of view, so their places are a guess.
+const SHADE_TREES = [[31, 9.6, 1.25], [40.5, 9.9, 1.35], [50, 10.2, 1.2]].map(([s, w, scale], i) =>
+  ({ ...hostelRoadPoint(s, w), s: scale, r: .45, rot: i * 2.1, open: true }));
 
 export const JUNCTIONS = [
   {x:44,z:227,dir:0}, {x:44,z:251,dir:0},
@@ -1244,8 +1246,8 @@ export function planSite(q) {
     // The video shows open sky behind the wall, so no tall tree stands there.
     if (besideHostelRoad(p.x, p.z, .8) || (s > 40 && s < 82 && w > 0 && w < 20)) p.hidden = true;
   }
-  courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES, ...BED_TREES);
-  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS, ...BED_TREES);
+  courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES, ...BED_TREES, ...SHADE_TREES);
+  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS, ...BED_TREES, ...SHADE_TREES);
   courtPlants.shrubs.push(...WALL_BUSHES);
   for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
     const p = walkPoint(s, w);

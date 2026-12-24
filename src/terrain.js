@@ -1,20 +1,24 @@
 import * as THREE from 'three';
-import { BANK, BLOCK } from './site.js';
+import { BANK, BLOCK, hostelRoadLocal } from './site.js';
 
 // The college stands higher than the SIMATS side. The road beside the pink hostel
-// climbs about 3.2 m, and about 1 in 9 at its steepest. The vanishing lines of a
-// February 2023 video give 1.6 to 3.2 m. A maintainer who walks it calls it steep, so
-// this takes the top of that range. The rest of the step follows a coarse elevation
-// map and is a guess.
+// starts gently, then climbs about 1 in 7 to a clear edge at the college junction. The
+// vanishing lines of a February 2023 video give 0.6 m in the first 20 m and 1.6 to
+// 3.2 m in all. A maintainer who walks it calls it steep, so this takes the top of that
+// range. The rest of the step follows a coarse elevation map and is a guess.
 //
 // Walking, collisions, vehicles and saved places all work on level ground, where
 // height counts from the local ground. Only the drawing bends: the shaders below
 // lower each vertex by groundRise() at its own x and z. So nothing here needs to
 // know about the slope, and new objects follow it without extra code.
 export const DROP = 3.2;
-// The south edge of the high ground runs along the college, and its foot lies this
-// far out. The west edge runs north past the back towers, above the pond.
-const SOUTH = { from: 48, width: 50 }, WEST = { from: 184, width: 14 }, SHORE = { from: 1, width: 10 };
+// Metres down from the top edge: a steep part, then a gentle part, joined by short bends.
+const STEEP = 19, GENTLE = 20, LENGTH = STEEP + GENTLE, BEND = 1.5;
+const G2 = .6 / GENTLE, G1 = (DROP - .6) / STEEP;
+// The top edge crosses the hostel road squarely, `top` metres along it. East of the road
+// wall it turns to run along the college, `out` metres from the centre of the block.
+// The west edge runs north past the back towers, above the pond.
+const EDGE = { top: 86, out: 66.5, turn: [6.5, 24] }, WEST = { from: 184, width: 14 }, SHORE = { from: 1, width: 10 };
 const SIN = Math.sin(BLOCK.a), COS = Math.cos(BLOCK.a);
 
 // Only the three banks nearest the college matter. West of them all is low.
@@ -24,32 +28,53 @@ const banks = [7, 6, 5].map((i) => {
   return [nx, nz, -(nx * ax + nz * az)];
 });
 
+// Metres south of the top edge.
+function below(x, z) {
+  const { s, w } = hostelRoadLocal(x, z), road = EDGE.top - s;
+  const lawn = ((z - BLOCK.z) * COS - (x - BLOCK.x) * SIN - EDGE.out) / COS;
+  const t = Math.min(1, Math.max(0, (w - EDGE.turn[0]) / (EDGE.turn[1] - EDGE.turn[0])));
+  return road + (lawn - road) * t * t * (3 - 2 * t);
+}
+
 // Below 0 on the high ground, above 1 on the low ground. With a `reach` in metres,
 // the most that the step could be anywhere that near.
 function step(x, z, reach = 0) {
-  const south = ((z - BLOCK.z) * COS - (x - BLOCK.x) * SIN - SOUTH.from + reach) / SOUTH.width, west = (WEST.from - x + reach) / WEST.width;
+  // The turn of the edge makes the ground change up to 2.4 times as fast.
+  const south = (below(x, z) + reach * 2.4) / LENGTH, west = (WEST.from - x + reach) / WEST.width;
   const corner = south > 0 && west > 0 ? Math.hypot(south, west) : Math.max(south, west);
   const shore = Math.max(...banks.map(([nx, nz, d]) => nx * x + nz * z + d));
   return Math.max(corner, 1 - (shore - SHORE.from - reach) / SHORE.width);
 }
 
-const touchesSlope = (x, z, reach) => step(x, z, -reach) < 1 && step(x, z, reach) > 0;
+const SOFT = BEND / LENGTH;
+const touchesSlope = (x, z, reach) => step(x, z, -reach) < 1 + SOFT && step(x, z, reach) > -SOFT;
+
+// 0 before a bend and a straight line after it.
+const bendAt = (d) => (Math.min(BEND, Math.max(-BEND, d)) + BEND) ** 2 / (4 * BEND) + Math.max(d - BEND, 0);
 
 // Height of the ground, 0 at the college and -DROP on the SIMATS side.
 export function groundRise(x, z) {
-  const t = Math.min(1, Math.max(0, step(x, z)));
-  return DROP * ((1 - t) ** 3 * (1 + 3 * t) - 1);
+  const d = step(x, z) * LENGTH;
+  if (d <= -BEND) return 0;
+  if (d >= LENGTH + BEND) return -DROP;
+  return (G1 - G2) * bendAt(d - STEEP) + G2 * bendAt(d - LENGTH) - G1 * bendAt(d);
 }
 
 const f = (n) => n.toFixed(6);
+const ORIGIN = hostelRoadLocal(0, 0), EAST = hostelRoadLocal(1, 0), NORTH = hostelRoadLocal(0, 1);
+const plane = (k) => `p.x * ${f(EAST[k] - ORIGIN[k])} + p.y * ${f(NORTH[k] - ORIGIN[k])} + ${f(ORIGIN[k])}`;
+const bendGlsl = (d) => `(clamp(${d}, -${f(BEND)}, ${f(BEND)}) + ${f(BEND)}) * (clamp(${d}, -${f(BEND)}, ${f(BEND)}) + ${f(BEND)}) / ${f(4 * BEND)} + max(${d} - ${f(BEND)}, 0.)`;
 export const RISE_GLSL = `
 float groundRise(vec2 p) {
-  float south = max(((p.y - ${f(BLOCK.z)}) * ${f(COS)} - (p.x - ${f(BLOCK.x)}) * ${f(SIN)} - ${f(SOUTH.from)}) / ${f(SOUTH.width)}, 0.);
-  float west = max((${f(WEST.from)} - p.x) / ${f(WEST.width)}, 0.);
+  float road = ${f(EDGE.top)} - (${plane('s')});
+  float lawn = ((p.y - ${f(BLOCK.z)}) * ${f(COS)} - (p.x - ${f(BLOCK.x)}) * ${f(SIN)} - ${f(EDGE.out)}) / ${f(COS)};
+  float turn = clamp((${plane('w')} - ${f(EDGE.turn[0])}) / ${f(EDGE.turn[1] - EDGE.turn[0])}, 0., 1.);
+  float south = (road + (lawn - road) * turn * turn * (3. - 2. * turn)) / ${f(LENGTH)};
+  float west = (${f(WEST.from)} - p.x) / ${f(WEST.width)};
+  float corner = min(south, west) > 0. ? sqrt(south * south + west * west) : max(south, west);
   float shore = ${banks.map(([nx, nz, d]) => `p.x * ${f(nx)} + p.y * ${f(nz)} + ${f(d)}`).reduce((a, b) => `max(${a}, ${b})`)};
-  float t = clamp(max(sqrt(south * south + west * west), 1. - (shore - ${f(SHORE.from)}) / ${f(SHORE.width)}), 0., 1.);
-  float u = 1. - t;
-  return ${f(DROP)} * (u * u * u * (1. + 3. * t) - 1.);
+  float d = clamp(max(corner, 1. - (shore - ${f(SHORE.from)}) / ${f(SHORE.width)}) * ${f(LENGTH)}, -${f(BEND)}, ${f(LENGTH + BEND)});
+  return ${f(G1 - G2)} * (${bendGlsl(`(d - ${f(STEEP)})`)}) + ${f(G2)} * (${bendGlsl(`(d - ${f(LENGTH)})`)}) - ${f(G1)} * (${bendGlsl('d')});
 }
 `;
 
@@ -83,7 +108,7 @@ export function bendGround() {
   THREE.Frustum.prototype.intersectsSphere = function intersectsSphere({ center, radius }) {
     sphere.center.copy(center);
     sphere.center.y += groundRise(center.x, center.z);
-    sphere.radius = radius + Math.min(DROP, radius * .5);
+    sphere.radius = radius + Math.min(DROP, radius * .6);
     return inside.call(this, sphere);
   };
 }
@@ -130,12 +155,17 @@ export function standLevel(positions, corners, from = 0) {
 
 // Long triangles are cut along these lines, given as x and z factors and an offset.
 // Every surface uses the same lines, so a road and the ground below it bend together.
-// The steep bank above the pond needs them closer together.
-const alongSouth = (out) => [-SIN, COS, BLOCK.x * SIN - BLOCK.z * COS - SOUTH.from - out];
+// Straight parts of the climb need few lines, its bends need them close together.
+const downs = [...[0, STEEP, LENGTH].flatMap((at) => [-1.5, -.75, 0, .75, 1.5].map((k) => at + k)), 4, 7, 10, 13, 16, 24, 29, 34];
+const alongRoad = (k, value) => [EAST[k] - ORIGIN[k], NORTH[k] - ORIGIN[k], ORIGIN[k] - value];
+const alongCollege = (out) => [-SIN, COS, BLOCK.x * SIN - BLOCK.z * COS - out];
 const LINES = [
-  ...Array.from({ length: 15 }, (_, i) => alongSouth(22 + i * 2)),
-  ...Array.from({ length: 39 }, (_, i) => alongSouth(i - 18)),
-  ...Array.from({ length: 31 }, (_, i) => [1, 0, -(WEST.from - WEST.width + i)]),
+  ...downs.map((d) => alongRoad('s', EDGE.top - d)),
+  ...downs.map((d) => alongCollege(EDGE.out + d * COS)),
+  ...[6.5, 9, 11.5, 14, 16.5, 19, 21.5, 24].map((w) => alongRoad('w', w)),
+  // The steep bank above the pond.
+  ...Array.from({ length: 39 }, (_, i) => alongCollege(30 + i)),
+  ...Array.from({ length: 33 }, (_, i) => [1, 0, -(WEST.from - WEST.width - 1 + i)]),
 ];
 
 // Cuts long triangles so that they can follow the bend. Returns the same geometry

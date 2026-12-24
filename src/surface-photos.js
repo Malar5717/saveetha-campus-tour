@@ -112,6 +112,16 @@ export function applySurfacePhotos(photos, tex, scene) {
   swap(tex.junction, paint(photos.asphalt));
   tex.junction.repeat.set(2.5, 2.5);
 
+  // Cast concrete and cement take their fine grain from the plaster photograph.
+  scene.traverse(({ material }) => {
+    if (!material?.userData?.plasterGrain || material.defines?.PHOTO_GRAIN) return;
+    const { repeat } = material.bumpMap;
+    material.bumpMap = tile(photos.plaster);
+    material.bumpMap.repeat.copy(repeat);
+    material.defines = { ...material.defines, PHOTO_GRAIN: 1 };
+    material.needsUpdate = true;
+  });
+
   // Bush cores and the entrance glass take detail only when photographs exist.
   const cores = new Set();
   scene.traverse((o) => { if (o.material?.name === 'bush-core') cores.add(o.material); });

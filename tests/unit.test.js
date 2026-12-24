@@ -1100,7 +1100,7 @@ const PLANT_HASHES = {
     grass: '0b9097c97c6307bb',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '42c06ac546d7963c',
+    trunks: 'dd0271e5961bf7ad',
   },
   mid: {
     palms: 'd452d6c577611938',
@@ -1110,7 +1110,7 @@ const PLANT_HASHES = {
     grass: '3fc1b28e63a918f3',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '164d8cb73a44b6db',
+    trunks: '4bfe94ad9bfde886',
   },
   high: {
     palms: '4957fb2bc45d884a',
@@ -1120,7 +1120,7 @@ const PLANT_HASHES = {
     grass: 'b13f7418df0fa4b2',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: 'e5b68cd8199b188b',
+    trunks: 'b373e759bc7ebfaf',
   },
 };
 
@@ -2903,17 +2903,22 @@ test('the ground steps down from the college to the SIMATS side', () => {
   }
   for (const [x, z] of [[0, 0], [238, -114], [SPAWN.ahs.x, SPAWN.ahs.z], ...BANK]) assert.equal(groundRise(x, z), -DROP);
   // The February 2023 video shows about 0.6 m in the first 20 m, then a steeper climb.
-  assert.ok(Math.abs(groundRise(246, -182) - groundRise(246, -162) - .55) < .1);
+  assert.ok(Math.abs(groundRise(246, -182) - groundRise(246, -162) - .65) < .12);
   assert.ok(Math.abs(groundRise(250, -219) - groundRise(246, -162) - 3.2) < .1);
+  // The climb is one straight ramp that ends at the junction, and the road does not tilt sideways.
+  const along = (s, w = 0) => { const p = hostelRoadPoint(s, w); return groundRise(p.x, p.z); };
+  for (const s of [70, 74, 78, 82]) assert.ok(Math.abs(along(s + 2) - along(s) - .274) < .01, `grade at ${s}`);
+  assert.ok(Math.abs(along(87.6)) < 1e-9);
+  for (const s of [50, 60, 70, 80]) assert.ok(Math.abs(along(s, 3.3) - along(s, -4)) < 1e-6, `tilt at ${s}`);
 });
 
 test('shaders and scripts share one ground height', () => {
   const body = RISE_GLSL.replace('float groundRise(vec2 p) {', '').replace(/}\s*$/, '')
     .replace(/float (\w+) =/g, 'const $1 =').replace(/\bp\.y/g, 'z').replace(/\bp\.x/g, 'x');
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
-  const shader = new Function('x', 'z', 'max', 'sqrt', 'clamp', body);
+  const shader = new Function('x', 'z', 'max', 'sqrt', 'clamp', 'min', body);
   for (let x = -240; x <= 640; x += 7) for (let z = -400; z <= 260; z += 7) {
-    assert.ok(Math.abs(shader(x, z, Math.max, Math.sqrt, clamp) - groundRise(x, z)) < 1e-4, `${x}, ${z}`);
+    assert.ok(Math.abs(shader(x, z, Math.max, Math.sqrt, clamp, Math.min) - groundRise(x, z)) < 1e-4, `${x}, ${z}`);
   }
 });
 
@@ -2937,7 +2942,8 @@ test('a building stands level on the slope', () => {
   assert.deepEqual([hostel.x, hostel.z], [230, -179]);
   const walls = corners.flatMap(([x, z]) => [x, 0, z]);
   standLevel(walls, corners);
-  for (let i = 0; i < walls.length; i += 3) assert.ok(Math.abs(walls[i + 1] + groundRise(walls[i], walls[i + 2]) + DROP) < .02);
+  const lowest = Math.min(...corners.map(([x, z]) => groundRise(x, z)));
+  for (let i = 0; i < walls.length; i += 3) assert.ok(Math.abs(walls[i + 1] + groundRise(walls[i], walls[i + 2]) - lowest) < 1e-6);
 });
 
 test('picking and labels follow the bent ground', () => {
@@ -2978,7 +2984,7 @@ test('no seeded plant grows on the hostel road or inside its walls', () => {
   }
 });
 
-test('the pylon stands on the grass and wall bushes reach the ground', () => {
+test('the pylon stands on the grass and tall bushes grow from the ground behind the wall', () => {
   const { x, z, half } = HOSTEL_ROAD.pylon;
   for (let turn = 0; turn < 4; turn++) {
     const a = Math.PI / 4 + turn * Math.PI / 2 - .5, r = half * Math.SQRT2;
@@ -2990,9 +2996,11 @@ test('the pylon stands on the grass and wall bushes reach the ground', () => {
     const { s, w } = hostelRoadLocal(p.x, p.z);
     return s > 50 && s < 72 && w > 7 && w < 11;
   });
-  const high = bushes.filter((p) => p.y > 1);
-  assert.ok(high.length >= 6);
-  for (const p of high) assert.ok(bushes.some((q) => !q.y && Math.hypot(q.x - p.x, q.z - p.z) < 1.5), 'a bush hangs in the air');
+  assert.ok(bushes.length >= 4);
+  for (const p of bushes) {
+    assert.ok(!p.y, 'a bush hangs in the air');
+    assert.ok(1.05 * p.s > HOSTEL_ROAD.wall.height, 'a bush is hidden by the wall');
+  }
 });
 
 test('the shadow of a walker on the slope starts at the feet', () => {
