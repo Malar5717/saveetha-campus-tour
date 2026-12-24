@@ -10,7 +10,7 @@ import { curve, spread, skin, smoothSeams, loft, pipe, turned, Parts, lacquer, f
 const HALF = BUS.length / 2, FRONT = 5.22, REAR = -5.35, AXLE = BUS.halfWheelbase, HUB = BUS_LOT.y + 0.5, ARCH = 0.575;
 const SECTION = [[1.2, 0.4], [1.255, 0.58], [1.26, 1], [1.26, 1.62], [1.222, 2.72], [1.15, 2.93], [0.95, 3.07], [0.5, 3.135], [0, 3.16]];
 const SIDE = 5;
-const YELLOW = '#f0c414', BLACK = '#0d1012';
+const YELLOW = '#f2c60e', BLACK = '#0d1012';
 const DENSITY = {
   near: { side: [1, 1, 2, 3, 3], roof: [2, 3, 3], along: 26, rings: 10, tyre: 32 },
   far: { side: [1, 1, 1, 1, 1], roof: [1, 1, 1], along: 5, rings: 5, tyre: 14 },

@@ -285,7 +285,7 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   piece(85.58,1.02,-95.95,.08,1.35,.08,'#242c2b');
   piece(85.6,.48,-95.95,.08,.08,.5,'#242c2b');
   collision(85,-96,2.2,3.8);
-  addBusParking(scene, obbs, piece);
+  addBusParking(scene, obbs);
   // Low bus-stand divider (0.95 m) is jump-overable and sittable on top (both sides).
   obbs.push({ ...divider, maxY: divider.height, seat: { canTurn: true } });
   scene.add(dividerWall(tex));
