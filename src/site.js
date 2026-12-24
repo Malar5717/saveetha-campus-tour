@@ -923,17 +923,22 @@ export const SEC_SIGN = { u: 79, v: 6.8, width: 6.4, depth: .74, base: .7, heigh
 export const SEC_FOUNTAIN = { u: 75.65, v: 9.8, r: 2.5 };
 
 // Planting on the entrance island, block coordinates: a row of royal palms along the road
-// kerb, loose shrubs with bare stems behind the columns, bright green ones by the doors and
-// spider lilies on the lawn (104606, 104623 and the front drive photo). Counts and gaps are
-// estimates. The palms leave room for the SEC letters and the fountain.
+// kerb and spider lilies on the lawn. Behind the columns, facing the doors, stand dark
+// loose shrubs on the left, bright green ones by the centre column, then a clipped hedge
+// (104606, 104623 at 0 to 12 s and 33 to 37 s, and the front drive photo). Counts and gaps
+// are estimates. The palms leave room for the SEC letters and the fountain.
 const bedSpots = (list) => list.map(([u, v, s], i) => ({ ...blockToWorld(u, v), s, rot: i * 2.4 }));
 export const BED_PALMS = bedSpots([
   [78.3, -11.2, .72], [79.6, -7.9, .8], [79.8, -4.8, .74], [79.7, -1.9, .82], [79.7, 1.5, .76],
-  [70.6, -11.4, .7], [70.4, -4.3, .5], [70.7, 4.5, .74],
+  [70.9, -11.4, .7], [71.2, -5.4, .74], [70.6, 2, .5],
 ]).map((p) => ({ ...p, r: .26, royal: true }));
 export const BED_SHRUBS = {
-  loose: bedSpots([[68.9, -10.6, 1.05], [69.3, -8.6, 1.2], [69.6, -6.6, 1.1], [69.8, -2.8, 1.15], [69.2, 7.2, 1.1], [69, 9.3, 1], [69.5, 11.4, .9]]),
-  bright: bedSpots([[69.7, -1.2, .8], [70, .3, .9], [69.8, 1.8, .85], [69.9, 3, .75]]),
+  loose: bedSpots([[69.8, 3.2, 1.1], [69.7, 5, 1.2], [69.4, 6.7, 1.05], [69.1, 8.4, 1.15], [69, 10.1, 1], [69.6, 11.6, .9]]),
+  bright: bedSpots([[70, .7, .8], [69.7, -.7, .9], [69.9, -2, .85], [69.7, -3.3, .9], [69.8, -4.6, .75]]),
+  hedge: [-6, -7.1, -8.2, -9.3, -10.4].map((v) => {
+    const f = BLOCK.face, u = f.u + Math.sqrt((ENTRANCE_BED.inner + 1.3) ** 2 - v * v);
+    return { ...blockToWorld(u, v), s: 1, rot: -BLOCK.a - Math.atan2(v, u - f.u) - Math.PI / 2 };
+  }),
   lilies: bedSpots([[75, -4.4, 1], [75.6, -3.5, 1.15], [75.1, -2.7, 1.05], [76, -2.3, .95], [76.2, -4.7, .9]]),
 };
 // Low purple hedge just inside the kerb, one clump for each metre.

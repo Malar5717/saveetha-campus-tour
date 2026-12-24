@@ -425,10 +425,13 @@ export function buildVegetation(scene, tex, layout, q) {
     forest.add(core(new THREE.Vector3(...centre), new THREE.Vector3(...radii)), coreMat, balls);
   }
   [SPRAY.ixora, SPRAY.bougainvillea, SPRAY.allamanda].forEach((kind, v) => plantBushes({ radii: 0.8, height: 1.05, kind }, flowerList.filter((_, i) => i % 3 === v)));
-  // The entrance island: dark shrubs, bright green ones, a purple border and spider lilies.
-  const { loose: bedShrubs = [], bright = [], border = [], lilies = [] } = layout.courtPlants ?? {};
+  // The entrance island: dark shrubs, bright green ones, a clipped hedge, a purple border
+  // and spider lilies.
+  const { loose: bedShrubs = [], bright = [], hedge = [], border = [], lilies = [] } = layout.courtPlants ?? {};
   plantBushes({ radii: 0.9, height: 1.35, kind: SPRAY.pongam, warm: 1.02 }, bedShrubs);
   plantBushes({ radii: 0.8, height: 1.3, kind: SPRAY.pongam, warm: 1.1, tint: [1.9, 1.75, 0.9] }, bright);
+  plantBushes({ radii: 0.78, height: 0.95, kind: SPRAY.shrub, clipped: true, thin: 0.62 }, hedge);
+  forest.add(core(new THREE.Vector3(0, 0.44, 0), new THREE.Vector3(0.64, 0.42, 0.38)), coreMat, hedge);
   plantBushes({ radii: 0.66, height: 0.36, kind: SPRAY.shrub, clipped: true, tint: [0.95, 0.2, 2.6], thin: 0.42 }, border);
   forest.add(lilyGeometry(rng(97)), addSway(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.6 }), 0.0008), lilies);
 
@@ -436,6 +439,7 @@ export function buildVegetation(scene, tex, layout, q) {
   forest.foliage = [
     ...lowShrubs.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.75 * p.s, maxY: (p.y || 0) + 1.05 * p.s, kind: 'leaf', tall: false })),
     ...[...bedShrubs, ...bright].map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.8 * p.s, maxY: 1.35 * p.s, kind: 'leaf', tall: true })),
+    ...hedge.map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.55, maxY: 0.95, kind: 'leaf', tall: false })),
     ...lilies.map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.6 * p.s, maxY: 0.6 * p.s, kind: 'leaf', tall: false })),
     ...tallShrubs.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.6 * p.s, maxY: (p.y || 0) + 1.63 * p.s, kind: 'leaf', tall: true })),
     ...flowerList.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.72 * p.s, maxY: (p.y || 0) + 1.05 * p.s, kind: 'flower', tall: false })),
@@ -450,7 +454,7 @@ export function buildVegetation(scene, tex, layout, q) {
     ...layout.flowers.map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * (p.s || 1), sy: 1 })),
     ...layout.palms.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 1.5 * (p.s || 1), sy: 1 })),
     ...layout.trees.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * (p.s || 1), sy: 1 })),
-    ...[...bedShrubs, ...bright, ...lilies].map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * p.s, sy: 1 })),
+    ...[...bedShrubs, ...bright, ...hedge, ...lilies].map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * p.s, sy: 1 })),
     ...layout.columns.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.4 * (p.s || 1), sy: 1 })),
     ...(layout.courtPlants?.trees ?? []).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * p.s, sy: 1 })),
   ];
