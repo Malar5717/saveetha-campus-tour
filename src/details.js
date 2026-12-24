@@ -4,7 +4,7 @@ import { BLOCK, ROADS, BIKES, COURT_PATH, blockToWorld, blockObb, avenuePoint, s
 import { rng } from './rng.js';
 import { mesh } from './materials.js';
 import { bikeMeshes } from './bikes.js';
-import { NearbyDetail } from './nearby.js';
+import { NearbyDetail, vehicleReach } from './nearby.js';
 
 // R09 and R10 show two-wheelers parked in the shade beside the bus rows.
 // One row sits under the tree belt off the college road. The rest park in the SEC court.
@@ -33,7 +33,7 @@ function twoWheelers(scene, obbs) {
       matrix: new THREE.Matrix4().compose(new THREE.Vector3(b.x, 0.05, b.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, b.yaw, 0.095 + 0.038 * Math.sin(i * 3.7), 'YXZ')), new THREE.Vector3(1, 1, 1)),
       color: new THREE.Color(b.colour),
     }));
-    const levels = [false, true].map((far) => ({ within: 22, meshes: bikeMeshes(kind, list.length, { far }) }));
+    const levels = [false, true].map((far) => ({ within: 22 * vehicleReach.value, meshes: bikeMeshes(kind, list.length, { far }) }));
     for (const { meshes } of levels) for (const m of meshes) m.castShadow = m.receiveShadow = true;
     new NearbyDetail(scene, levels, places, { name: 'two-wheelers' });
   }

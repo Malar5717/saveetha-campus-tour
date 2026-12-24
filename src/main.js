@@ -21,7 +21,7 @@ import { buildVegetation, foliageDisturb } from './vegetation.js';
 import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
 import { smoothShadows } from './soft-shadow.js';
-import { updateNearby } from './nearby.js';
+import { updateNearby, vehicleReach } from './nearby.js';
 import { setupReport } from './report.js';
 import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
 import { createWalkerAvatar } from './avatar.js';
@@ -64,6 +64,7 @@ status.quality = q.tier;
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 function boot() {
+  vehicleReach.value = q.vehicles;
   const canvas = $('scene');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
   renderer.setPixelRatio(q.pixelRatio);

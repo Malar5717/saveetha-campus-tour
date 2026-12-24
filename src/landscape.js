@@ -1,6 +1,6 @@
 import { carMeshes } from './cars.js';
 import { windTime } from './wind.js';
-import { NearbyDetail } from './nearby.js';
+import { NearbyDetail, vehicleReach } from './nearby.js';
 import { buildLawn, TURF_TONE } from './lawn.js';
 import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
@@ -399,7 +399,7 @@ function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
     boxes.push({ minX: s.x - hu, maxX: s.x + hu, minZ: s.z - hv, maxZ: s.z + hv, maxY: 1.55, noHeadHit: true });
   });
   for (const kind of ['hatch', 'saloon']) {
-    const list = places[kind], levels = [false, true].map((far) => ({ within: 45, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
+    const list = places[kind], levels = [false, true].map((far) => ({ within: 32 * vehicleReach.value, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
     for (const { meshes } of levels) for (const m of meshes) m.castShadow = m.receiveShadow = true;
     new NearbyDetail(scene, levels, list);
   }

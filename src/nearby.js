@@ -4,6 +4,8 @@ import * as THREE from 'three';
 // holds its own instanced meshes, and copies move between levels as the viewer
 // walks. Distances are metres from the viewer to the copy.
 const STEP = 3;
+// Weaker devices swap vehicles to their simple shape sooner. Set before building.
+export const vehicleReach = { value: 1 };
 const sets = [];
 
 export class NearbyDetail {
