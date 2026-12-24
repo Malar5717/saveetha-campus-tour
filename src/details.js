@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, ROADS, BIKES, COURT_PATH, blockToWorld, blockObb, avenuePoint, secBikes } from './site.js';
+import { BLOCK, ROADS, BIKES, COURT_PATH, blockToWorld, avenuePoint, secBikes } from './site.js';
 import { rng } from './rng.js';
 import { mesh } from './materials.js';
 import { bikeMeshes } from './bikes.js';
 import { NearbyDetail, vehicleReach } from './nearby.js';
+import { parkVehicle, standMatrix, vehicleBox } from './vehicles.js';
 
 // R09 and R10 show two-wheelers parked in the shade beside the bus rows.
 // One row sits under the tree belt off the college road. The rest park in the SEC court.
@@ -22,22 +23,26 @@ function twoWheelers(scene, obbs) {
   for (const bay of secBikes) {
     const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
     court[kind].push({ ...bay, yaw: Math.PI + (r() - 0.5) * 0.26, colour: colours[Math.floor(r() * colours.length)] });
-    obbs.push({ ...bay, maxY: 1.1 });
   }
   // Separate batches keep each site's bounding sphere small enough to cull.
   for (const bays of [row, court]) for (const kind of ['motorcycle', 'scooter']) {
     const list = bays[kind];
     if (!list.length) continue;
+    const spots = list.map(({ x, z, yaw }) => ({ x, y: 0.05, z, heading: yaw - Math.PI }));
     const places = list.map((b, i) => ({
       // Parked on the side stand, each bike leans a little to its left.
-      matrix: new THREE.Matrix4().compose(new THREE.Vector3(b.x, 0.05, b.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, b.yaw, 0.095 + 0.038 * Math.sin(i * 3.7), 'YXZ')), new THREE.Vector3(1, 1, 1)),
+      matrix: standMatrix(kind, spots[i], -0.095 - 0.038 * Math.sin(i * 3.7)).clone(),
       color: new THREE.Color(b.colour),
     }));
     const levels = [false, true].map((far) => ({ within: 22 * vehicleReach.value, meshes: bikeMeshes(kind, list.length, { far }) }));
     for (const { meshes } of levels) for (const m of meshes) m.castShadow = m.receiveShadow = true;
-    new NearbyDetail(scene, levels, places, { name: 'two-wheelers' });
+    const set = new NearbyDetail(scene, levels, places, { name: 'two-wheelers' });
+    spots.forEach((spot, i) => {
+      const box = vehicleBox(kind, spot);
+      obbs.push(box);
+      parkVehicle(kind, set, i, { ...spot, box });
+    });
   }
-  obbs.push({ ...blockObb(BIKES.u0, BIKES.u1, BIKES.v - 1.1, BIKES.v + 1.1), maxY: 1.1 });
   return row.motorcycle.length + row.scooter.length + court.motorcycle.length + court.scooter.length;
 }
 

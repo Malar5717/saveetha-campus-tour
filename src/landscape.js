@@ -1,6 +1,7 @@
 import { carMeshes } from './cars.js';
 import { windTime } from './wind.js';
 import { NearbyDetail, vehicleReach } from './nearby.js';
+import { parkVehicle, standMatrix, vehicleBox } from './vehicles.js';
 import { buildLawn, TURF_TONE } from './lawn.js';
 import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
@@ -375,33 +376,31 @@ function parking(scene, tex) {
   // The road south from the ring road crosses the lot as a clear aisle.
   const parked = stalls.filter(() => r() < 0.62).filter((s) => !onRoad(s.x, s.z, 1.5));
 
-  const boxes = parkCars(scene, parked, r, { jitter: 0.2 });
   const random = rng(253);
-  // The court cars stand on the paving, which sits at 0.05 m like every PAVED surface.
-  boxes.push(...parkCars(scene, secCars, random, { y: 0.05 }));
-  return boxes;
+  return [
+    ...parkCars(scene, parked, r, { jitter: 0.2 }),
+    // The court cars stand on the paving, which sits at 0.05 m like every PAVED surface.
+    ...parkCars(scene, secCars, random, { y: 0.05 }),
+  ];
 }
 
 function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
   const palette = ['#f2f2ef', '#d9dadb', '#a8acb0', '#3a3d42', '#8c1f22', '#1f3a66', '#f2f2ef', '#c7c9cb', '#5c6168', '#efe9dc'];
-  const qq = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const one = new THREE.Vector3(1, 1, 1);
   const boxes = [], places = { hatch: [], saloon: [] };
   parked.forEach((s, i) => {
-    qq.setFromAxisAngle(up, (s.facing > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.06);
-    const x = s.x + (r() - 0.5) * jitter;
-    places[i % 3 === 1 ? 'hatch' : 'saloon'].push({
-      matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y, s.z), qq, one),
-      color: new THREE.Color(palette[Math.floor(r() * palette.length)]),
-    });
-    const { hu = 0.95, hv = 2.2 } = s;
-    boxes.push({ minX: s.x - hu, maxX: s.x + hu, minZ: s.z - hv, maxZ: s.z + hv, maxY: 1.55, noHeadHit: true });
+    const kind = i % 3 === 1 ? 'hatch' : 'saloon', heading = (s.facing > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06;
+    const spot = { x: s.x + (r() - 0.5) * jitter, y, z: s.z, heading };
+    places[kind].push({ ...spot, matrix: standMatrix(kind, spot).clone(), color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
   });
   for (const kind of ['hatch', 'saloon']) {
     const list = places[kind], levels = [false, true].map((far) => ({ within: 32 * vehicleReach.value, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
     for (const { meshes } of levels) for (const m of meshes) m.castShadow = m.receiveShadow = true;
-    new NearbyDetail(scene, levels, list);
+    const set = new NearbyDetail(scene, levels, list);
+    list.forEach((spot, i) => {
+      const box = vehicleBox(kind, spot);
+      boxes.push(box);
+      parkVehicle(kind, set, i, { ...spot, box });
+    });
   }
   return boxes;
 }
@@ -483,5 +482,5 @@ export function buildLandscape(scene, tex, q) {
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 
-  return { colliders: { boxes: carBoxes, obbs, polygons, kerbs: kerbZones }, kerbCount, furniture, lamps };
+  return { colliders: { boxes: [], obbs: [...carBoxes, ...obbs], polygons, kerbs: kerbZones }, kerbCount, furniture, lamps };
 }

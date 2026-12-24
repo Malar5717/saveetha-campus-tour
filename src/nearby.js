@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Draws each copy of an object at the detail its distance needs. Every level
 // holds its own instanced meshes, and copies move between levels as the viewer
 // walks. Distances are metres from the viewer to the copy.
-const STEP = 3;
+const STEP = 3, GONE = 255;
 // Weaker devices swap vehicles to their simple shape sooner. Set before building.
 export const vehicleReach = { value: 1 };
 const sets = [];
@@ -48,6 +48,19 @@ export class NearbyDetail {
     });
   }
 
+  // Takes one copy away while something else draws it, then puts it down again.
+  take(i) {
+    this.at[i] = GONE;
+    this.fill();
+  }
+
+  put(i, matrix) {
+    this.places[i].matrix.copy(matrix);
+    this.bounds.expandByPoint(new THREE.Vector3().setFromMatrixPosition(matrix));
+    this.at[i] = 0;
+    this.fill();
+  }
+
   // Returns true when any copy changed level.
   update(eye) {
     if (this.seen.distanceToSquared(eye) < STEP * STEP) return false;
@@ -55,6 +68,7 @@ export class NearbyDetail {
     const last = this.levels.length - 1, away = eye.distanceTo(this.bounds.center) - this.bounds.radius;
     let changed = false;
     this.places.forEach(({ matrix: { elements: e } }, i) => {
+      if (this.at[i] === GONE) return;
       let level = last;
       if (away < this.levels[last - 1]?.within) {
         const d = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z);

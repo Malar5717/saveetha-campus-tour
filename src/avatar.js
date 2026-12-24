@@ -320,6 +320,7 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     rShYaw: 0,
     lElbow: 0.12,
     rElbow: 0.12,
+    knees: 0,
     headNod: 0,
     headTilt: 0,
     landSquash: 0,
@@ -566,7 +567,7 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     pose.rElbow = mix(pose.rElbow, rElbow, kLimb);
 
     // Joints the walk cycle leaves alone ease back to rest by themselves.
-    for (const joint of ['hipZ', 'lShYaw', 'rShYaw', 'headNod', 'headTilt']) pose[joint] = mix(pose[joint], 0, kLimb);
+    for (const joint of ['hipZ', 'knees', 'lShYaw', 'rShYaw', 'headNod', 'headTilt']) pose[joint] = mix(pose[joint], 0, kLimb);
     // Damping would drag the shoes off the pedals, so a rider is posed directly.
     if (ride) Object.assign(pose, riderPose(ride));
     let spin = 0;
@@ -597,9 +598,9 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     body.position.y = rollShiftY;
 
     torso.rotation.set(pose.torsoTilt, pose.torsoYaw * 0.65, stunWobble * 0.45 + stumbleRoll);
-    leftLeg.hip.rotation.x = pose.lThigh;
+    leftLeg.hip.rotation.set(pose.lThigh, 0, -pose.knees);
     leftLeg.knee.rotation.x = pose.lShin;
-    rightLeg.hip.rotation.x = pose.rThigh;
+    rightLeg.hip.rotation.set(pose.rThigh, 0, pose.knees);
     rightLeg.knee.rotation.x = pose.rShin;
 
     headGroup.rotation.set(pose.headNod, 0, pose.headTilt);

@@ -8,9 +8,6 @@ export const BIKE_RADIUS = 0.55;
 // A kerb or step higher than this stops the bicycle, in metres.
 export const BIKE_CLIMB = 0.12;
 
-const PEDALLING = 3.6, BRAKING = 9, COASTING = 0.9, BACKING = 1.3;
-// Sideways grip in m/s2. It widens the turn as the bicycle speeds up.
-const GRIP = 7;
 const WHEELBASE = 1.04, WHEEL = 0.33;
 const GEAR = 4.2; // Metres travelled for one turn of the pedals.
 const CRANK = { y: 0.3, z: 0.05, arm: 0.165 };
@@ -21,8 +18,19 @@ export const BIKE_BUMP_DURATION = 0.46;
 export const BIKE_BUMP_COOLDOWN = 0.65;
 export const BIKE_HIGH_KERB_SPEED = 2.2;
 
-export const newRide = (heading) => ({
-  heading, speed: 0, steer: 0, lean: 0, crank: 0, roll: 0, rise: 0, pedalling: false,
+// How the bicycle rides. Every other vehicle fills in the same fields. Speeds
+// are m/s, pushes m/s2 and lengths metres. Rider positions have -Z in front.
+export const BICYCLE = {
+  name: 'bicycle', cruise: CRUISE_SPEED, sprint: SPRINT_SPEED, push: 3.6, fade: 0, brake: 9, coast: 0.9, back: 1.3,
+  // Sideways grip in m/s2. It widens the turn as the bicycle speeds up.
+  grip: 7, wheelbase: WHEELBASE, lock: 0.7, turn: 9, lean: 0.85, wheel: WHEEL,
+  radius: BIKE_RADIUS, kerb: 0.45, bounce: 1, side: -0.6,
+  eye: { x: 0, y: RIDER_EYE, z: 0 },
+  seat: { hip: HIP, grip: GRIP_AT, tilt: -0.36, nod: 0.26 },
+};
+
+export const newRide = (heading, spec = BICYCLE) => ({
+  spec, heading, speed: 0, surge: 0, stopping: false, tilt: 0, steer: 0, lean: 0, crank: 0, roll: 0, rise: 0, pedalling: false,
   bump: 0, bumpDuration: BIKE_BUMP_DURATION, bumpStrength: 0, bumpDir: 1, bumpSide: 1,
   bumpKind: 'low', bumpCooldown: 0, climbOffset: 0,
 });
@@ -35,7 +43,7 @@ export function triggerBikeBump(ride, kind = 'low') {
   if (kind !== 'reject' && speed < 0.35) return false;
   const strength = kind === 'reject'
     ? 0.6
-    : Math.min(1.15, Math.max(0.4, speed / CRUISE_SPEED));
+    : Math.min(1.15, Math.max(0.4, speed / CRUISE_SPEED)) * ride.spec.bounce;
   const duration = kind === 'high' ? 0.56 : kind === 'reject' ? 0.28 : kind === 'drop' ? 0.38 : BIKE_BUMP_DURATION;
   ride.bump = duration;
   ride.bumpDuration = duration;
@@ -90,8 +98,9 @@ export function bikeBumpRoll(ride) {
   return Math.sin(u * Math.PI * 2.5) * (1 - u) * amp * ride.bumpStrength * ride.bumpSide;
 }
 
-// Advances the bicycle by one frame. Turning left is a negative steer input.
+// Advances the ride by one frame. Turning left is a negative steer input.
 export function stepRide(ride, { throttle, steer, sprint }, dt) {
+  const { spec, speed: before } = ride;
   if (ride.bump > 0) ride.bump = Math.max(0, ride.bump - dt);
   if (ride.bumpCooldown > 0) ride.bumpCooldown = Math.max(0, ride.bumpCooldown - dt);
   if (ride.climbOffset) {
@@ -102,20 +111,25 @@ export function stepRide(ride, { throttle, steer, sprint }, dt) {
   const bumpClimb = ride.bumpKind === 'high' && ride.bump > dur * 0.45
     ? 0.2
     : ride.bump > dur * 0.65 ? 0.35 : 1;
-  const top = sprint ? SPRINT_SPEED : CRUISE_SPEED;
-  ride.pedalling = throttle > 0.1 && ride.speed < top + 0.2;
-  if (throttle > 0.1) {
+  const top = sprint ? spec.sprint : spec.cruise;
+  const slow = (rate) => Math.sign(ride.speed) * Math.max(0, Math.abs(ride.speed) - rate * dt);
+  ride.pedalling = !ride.stopping && throttle > 0.1 && ride.speed < top + 0.2;
+  if (ride.stopping) ride.speed = slow(spec.brake);
+  else if (throttle > 0.1) {
     const goal = top * throttle;
-    ride.speed = ride.speed < goal ? Math.min(goal, ride.speed + PEDALLING * bumpClimb * dt) : Math.max(goal, ride.speed - COASTING * 2 * dt);
+    // An engine pulls less as it nears its top speed.
+    const push = spec.push * (1 - spec.fade * Math.max(0, ride.speed) / top);
+    ride.speed = ride.speed < goal ? Math.min(goal, ride.speed + push * bumpClimb * dt) : Math.max(goal, ride.speed - spec.coast * 2 * dt);
   } else if (throttle < -0.1) {
-    ride.speed = ride.speed > 0 ? Math.max(0, ride.speed - BRAKING * dt) : Math.max(-BACKING, ride.speed - PEDALLING * dt);
-  } else ride.speed = Math.sign(ride.speed) * Math.max(0, Math.abs(ride.speed) - COASTING * dt);
-  const limit = Math.min(0.7, Math.atan((GRIP * WHEELBASE) / Math.max(1, ride.speed ** 2)));
-  ride.steer += (-steer * limit - ride.steer) * (1 - Math.exp(-9 * dt));
-  const rate = (ride.speed * Math.tan(ride.steer)) / WHEELBASE;
+    ride.speed = ride.speed > 0 ? Math.max(0, ride.speed - spec.brake * dt) : Math.max(-spec.back, ride.speed - spec.push * dt);
+  } else ride.speed = slow(spec.coast);
+  if (dt > 0) ride.surge += ((ride.speed - before) / dt - ride.surge) * (1 - Math.exp(-7 * dt));
+  const limit = Math.min(spec.lock, Math.atan((spec.grip * spec.wheelbase) / Math.max(1, ride.speed ** 2)));
+  ride.steer += (-steer * limit - ride.steer) * (1 - Math.exp(-spec.turn * dt));
+  const rate = (ride.speed * Math.tan(ride.steer)) / spec.wheelbase;
   ride.heading += rate * dt;
-  ride.lean += (Math.atan((ride.speed * rate) / 9.8) * 0.85 - ride.lean) * (1 - Math.exp(-8 * dt));
-  ride.roll += (ride.speed * dt) / WHEEL;
+  ride.lean += (Math.atan((ride.speed * rate) / 9.8) * spec.lean - ride.lean) * (1 - Math.exp(-8 * dt));
+  ride.roll += (ride.speed * dt) / spec.wheel;
   if (ride.pedalling) ride.crank += (Math.max(1.6, ride.speed) * dt * Math.PI * 2) / GEAR;
   return rate * dt;
 }
@@ -128,16 +142,18 @@ function reach(dy, dz, upper, lower, bend) {
   return [aim + a * bend, -b * bend];
 }
 
-// Keeps the shoes on the pedals and the hands on the grips.
-export function riderPose(ride) {
-  const tilt = -0.36;
-  const foot = (phase) => reach(CRANK.y + Math.cos(phase) * CRANK.arm + 0.02 - HIP.y, CRANK.z + 0.045 - Math.sin(phase) * CRANK.arm - HIP.z, 0.4, 0.43, 1);
-  const [lThigh, lShin] = foot(ride.crank), [rThigh, rShin] = foot(ride.crank + Math.PI);
-  const shoulder = { y: HIP.y + 0.48 * Math.cos(tilt), z: HIP.z + 0.48 * Math.sin(tilt) };
-  const [arm, elbow] = reach(GRIP_AT.y - shoulder.y, GRIP_AT.z - shoulder.z, 0.27, 0.27, -1);
+// Keeps the shoes on the pedals or footrests and the hands on the grips.
+export function riderPose({ crank, spec = BICYCLE }) {
+  const { hip, grip, foot, tilt, nod, knees = 0, elbows = 0 } = spec.seat;
+  const leg = (phase) => (foot
+    ? reach(foot.y - hip.y, foot.z - hip.z, 0.4, 0.43, 1)
+    : reach(CRANK.y + Math.cos(phase) * CRANK.arm + 0.02 - hip.y, CRANK.z + 0.045 - Math.sin(phase) * CRANK.arm - hip.z, 0.4, 0.43, 1));
+  const [lThigh, lShin] = leg(crank), [rThigh, rShin] = leg(crank + Math.PI);
+  const shoulder = { y: hip.y + 0.48 * Math.cos(tilt), z: hip.z + 0.48 * Math.sin(tilt) };
+  const [arm, elbow] = reach(grip.y - shoulder.y, grip.z - shoulder.z, 0.27, 0.27, -1);
   return {
-    hipX: 0, hipY: HIP.y, hipZ: HIP.z, torsoTilt: tilt, torsoYaw: 0, lThigh, rThigh, lShin, rShin,
-    lShPitch: arm - tilt, rShPitch: arm - tilt, lShRoll: 0, rShRoll: 0, lElbow: elbow, rElbow: elbow, headNod: 0.26,
+    hipX: 0, hipY: hip.y, hipZ: hip.z, torsoTilt: tilt, torsoYaw: 0, lThigh, rThigh, lShin, rShin, knees,
+    lShPitch: arm - tilt, rShPitch: arm - tilt, lShRoll: -elbows, rShRoll: elbows, lElbow: elbow, rElbow: elbow, headNod: nod,
   };
 }
 

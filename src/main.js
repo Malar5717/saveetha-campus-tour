@@ -27,6 +27,8 @@ import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
 import { createWalkerAvatar } from './avatar.js';
 import { createDropWalker } from './drop.js';
 import { createBicycle } from './bicycle.js';
+import { createGarage } from './vehicles.js';
+import { createMovingShadow } from './moving-shadow.js';
 import { buildAnimals } from './animals.js';
 import { createSounds } from './sounds.js';
 import { createCampusMap, nearestStand } from './map.js';
@@ -34,7 +36,7 @@ import { createOrders } from './canteen-orders.js';
 import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
-import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint } from './site.js';
+import { YARD_LINK, BOUND, SPAWN, BLOCK, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint, pavingRise } from './site.js';
 import { move, resolve } from './collision.js';
 import { VIEWS, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
 
@@ -195,6 +197,8 @@ function boot() {
   const animals = buildAnimals(world, layout.trees, q, vegetation.meshes.filter((m) => m.material.map === tex.treeBark));
   const bicycle = createBicycle();
   campus.add(animals.group, bicycle.group);
+  const garage = createGarage(campus, { onChange: () => { renderer.shadowMap.needsUpdate = true; } });
+  const movingShadow = createMovingShadow(campus, sun, sunDir);
   // Real lights cost every pixel, so phones keep only the glow.
   const pool = createLightPool(scene, q.tier === 'high' ? 12 : q.tier === 'mid' ? 6 : 0);
   const lookCtx = { renderer, scene, sun, sunDir, sky, nightSky, fill, photo: renderCampus, pool, anchors: [...land.lamps, ...interiorBulbs()] };
@@ -234,6 +238,8 @@ function boot() {
   orbit.addEventListener('end', () => { orbiting = false; });
 
   const avatar = createWalkerAvatar('male');
+  // The moving shadow covers the walker. The campus map would leave a stale one.
+  avatar.group.traverse((o) => { o.castShadow = false; });
   scene.add(avatar.group);
 
   const walkActions = $('walk-actions');
@@ -295,22 +301,43 @@ function boot() {
     turnSeatBtn.title = facingTable ? 'Face outward (T)' : 'Turn around (T)';
   };
 
+  const rideLabel = rideBtn.querySelector('span');
+  const verb = (vehicle) => (vehicle?.spec.cabin ? 'Drive' : 'Ride');
+  // Naming the first few is enough. After that the button alone says it.
+  let introduced = 0;
   const walk = new WalkControls(camera, canvas, world, {
     bicycle,
+    garage,
+    onNearVehicle: (vehicle) => {
+      if (walk.ride) return;
+      rideLabel.textContent = verb(vehicle);
+      rideBtn.title = `${vehicle ? `${verb(vehicle)} this ${vehicle.spec.name}` : 'Bicycle'} (B)`;
+      if (!vehicle || introduced >= 3) return;
+      introduced++;
+      showHint(`${mobile ? `Tap ${verb(vehicle)}` : 'Press B'} to ${verb(vehicle).toLowerCase()} this ${vehicle.spec.name}.`, 3500);
+    },
     onStep: (running) => sounds.step(running, Boolean(walk.room) || view === 'solai'),
     onHorn: () => {
-      sounds.horn();
+      sounds.horn(walk.ride?.spec.name);
       animals.honk();
     },
     onRide: (riding, refused) => {
       if (refused) { showHint('The bicycle stays outdoors. Step outside to ride.', 3500); return; }
       rideBtn.setAttribute('aria-pressed', String(riding));
-      rideBtn.querySelector('span').textContent = riding ? 'Get off' : 'Ride';
+      const spec = riding ? walk.ride.spec : null, engine = Boolean(spec?.motor);
+      rideLabel.textContent = !riding ? 'Ride' : spec.cabin ? 'Get out' : 'Get off';
+      if (riding) {
+        rideBtn.title = `${rideLabel.textContent} (B)`;
+        $('ride-title').textContent = `${spec.name[0].toUpperCase()}${spec.name.slice(1)} keys`;
+        $('ride-go').textContent = engine ? 'Accelerate' : 'Pedal';
+        $('ride-stop').textContent = engine ? 'Brake, then reverse' : 'Brake';
+        $('ride-off').textContent = rideLabel.textContent;
+      }
       jumpLabel.textContent = riding ? 'Horn' : 'Jump';
       strideBtn.hidden = rollBtn.hidden = movesBtn.hidden = riding || mode !== 'walk';
       closeMoves();
       $('ride-keys').hidden = !riding || mobile;
-      if (riding && mobile) showHint('Push up to pedal, sideways to steer, down to brake.', 5000);
+      if (riding && mobile) showHint(`Push up to ${engine ? 'go' : 'pedal'}, sideways to steer, down to brake.`, 5000);
       else hint.classList.remove('show');
     },
     stick: $('stick'),
@@ -927,6 +954,16 @@ function boot() {
     if (Math.hypot(fx - shadowFit.x, fz - shadowFit.z) > 35) fitShadow(Math.round(fx), Math.round(fz), 95);
   }
 
+  function castMovingShadow() {
+    const outdoors = mode === 'walk' && view !== 'solai' && !walk.room && !walk.upperGallery && (walk.ride || walk.thirdPerson);
+    if (!outdoors) return movingShadow.update(renderer, null, walk.pos);
+    const casters = [], { ride, mount } = walk;
+    if (ride) casters.push(mount.group);
+    if (!ride?.spec.cabin) casters.push(avatar.group);
+    const paving = pavingRise(walk.pos.x, walk.pos.z);
+    movingShadow.update(renderer, casters, walk.pos, walk.ground + paving, ride?.spec.box && { heading: ride.heading, hu: ride.spec.box.hu * (ride.spec.cabin ? 0.86 : 0.3), hv: ride.spec.box.hv * 0.9 });
+  }
+
   let coasted = 0;
   const interiorAtWorld = ({ x, z }) => {
     const { u, v } = worldToBlock(x, z);
@@ -986,11 +1023,13 @@ function boot() {
       const indoors = view === 'solai' || Boolean(interiorAtWorld(visitor));
       sounds.update(visitor.x, visitor.z, indoors, windTime.value);
       if (mode === 'walk' && view !== 'solai') campusMap.update(walk.pos.x, walk.pos.z, walk.ride ? walk.ride.heading : walk.yaw);
-      if (walk.ride && !walk.ride.pedalling && Math.abs(walk.ride.speed) > 1.5) {
+      if (walk.ride && !walk.vehicle && !walk.ride.pedalling && Math.abs(walk.ride.speed) > 1.5) {
         coasted += Math.abs(walk.ride.speed) * dt;
         if (coasted > 0.45) { coasted = 0; sounds.freewheel(); }
       }
     }
+    sounds.engine(mode === 'walk' ? walk.ride : null);
+    castMovingShadow();
     if (mode === 'walk') for (const turn of food.turnstiles) turn.update(dt, walk.pos);
     updateTourControls();
     vegetation.leafBurst.update(dt);

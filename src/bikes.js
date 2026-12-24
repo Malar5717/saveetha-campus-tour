@@ -6,13 +6,27 @@ import { skin, loft, pipe, turned, curve, Parts, lacquer, fittingsMaterial, RUBB
 const LENS = { rough: [0.07, 0] }, VINYL = { rough: [0.58, 0] }, CASTING = { rough: [0.48, 0.55] };
 const BLACK = '#141517', DARK = '#26282b', SILVER = '#c3c7ca';
 
-// Each builder fills two part lists: `paint` takes the colour of the bike and
-// `trim` holds the rest. `fine` is 1 up close and 0 far away.
-class Bike {
-  paint = new Parts();
-  trim = new Parts();
+// The shapes below put the silencer on +X. A bike carries it on its right, which
+// is -X when the front is +Z, so every finished part is mirrored.
+function mirrored(g) {
+  for (const { array } of [g.attributes.position, g.attributes.normal]) for (let i = 0; i < array.length; i += 3) array[i] = -array[i];
+  // Swap two corners of each triangle, so the outside stays outside.
+  for (const { array, itemSize } of Object.values(g.attributes)) for (let i = 0; i < array.length; i += itemSize * 3) {
+    for (let k = i + itemSize; k < i + itemSize * 2; k++) [array[k], array[k + itemSize]] = [array[k + itemSize], array[k]];
+  }
+  return g;
+}
 
-  constructor(fine) { this.fine = fine; }
+// Each builder fills two part lists: `paint` takes the colour of the bike and
+// `trim` holds the rest. `fine` is 1 up close and 0 far away. Wheels, steering
+// and stand keep lists of their own, because they move on a bike in use.
+class Bike {
+  groups = {};
+
+  constructor(fine) { this.fine = fine; this.to('frame'); }
+  to(name) { this.group = this.groups[name] ??= { paint: new Parts(), trim: new Parts() }; return this; }
+  get paint() { return this.group.paint; }
+  get trim() { return this.group.trim; }
   sides(n) { return this.fine ? n : Math.max(5, Math.round(n * 0.5)); }
   shell(stations, options = {}) { this.paint.add(loft(stations, { sides: this.sides(20), steps: this.fine ? 5 : 2, ...options }), '#ffffff', { rough: [0.3, 0] }); }
   body(stations, colour, finish, options = {}) { this.trim.add(loft(stations, { sides: this.sides(16), steps: this.fine ? 4 : 1, ...options }), colour, finish); }
@@ -95,13 +109,20 @@ class Bike {
     this.tube([[x, a[0] + (b[0] - a[0]) * 0.84, a[1] + (b[1] - a[1]) * 0.84], [x, ...b]], 0.024, DARK, STEEL, 8);
   }
 
-  build() { return [this.paint.build(), this.trim.build()]; }
+  build(names = Object.keys(this.groups)) {
+    return ['paint', 'trim'].map((kind) => {
+      const parts = new Parts();
+      for (const name of names) parts.list.push(...this.groups[name][kind].list);
+      return mirrored(parts.build());
+    });
+  }
 }
 
 function motorcycle(fine) {
   const b = new Bike(fine), axle = 0.66, r = 0.3;
-  b.wheel(axle, r, 0.082, 0.222, { disc: true });
-  b.wheel(-axle, r, 0.1, 0.215);
+  b.to('front').wheel(axle, r, 0.082, 0.222, { disc: true });
+  b.to('rear').wheel(-axle, r, 0.1, 0.215);
+  b.to('steer');
   // Forks, clamps and front guard.
   for (const s of [-1, 1]) {
     b.tube([[s * 0.078, r, axle + 0.01], [s * 0.078, 0.6, axle - 0.095]], 0.024, '#7d8184', CASTING, 12);
@@ -124,6 +145,9 @@ function motorcycle(fine) {
   for (const s of [-1, 1]) {
     b.tube([[s * 0.09, 0.83, axle - 0.05], [s * 0.18, 0.83, axle - 0.05]], 0.007, BLACK, PLASTIC, 6);
     b.body([[0.83, axle - 0.005, 0.026, 0.017], [0.83, axle - 0.03, 0.034, 0.022], [0.83, axle - 0.08, 0.012, 0.01]], '#d9801f', LENS, { x: s * 0.2 });
+  }
+  b.to('frame');
+  for (const s of [-1, 1]) {
     b.tube([[s * 0.06, 0.73, -0.82], [s * 0.16, 0.73, -0.82]], 0.007, BLACK, PLASTIC, 6);
     b.body([[0.73, -0.78, 0.012, 0.01], [0.73, -0.82, 0.034, 0.022], [0.73, -0.85, 0.026, 0.017]], '#d9801f', LENS, { x: s * 0.18 });
   }
@@ -169,16 +193,18 @@ function motorcycle(fine) {
   b.body([[0.3, -0.3, 0.006, 0.02, 3], [0.315, -0.4, 0.01, 0.036, 3], [0.335, -0.6, 0.01, 0.036, 3], [0.345, -0.68, 0.005, 0.02, 3]], BLACK, PLASTIC, { x: 0.207 });
   b.body([[0.33, -0.1, 0.012, 0.03, 3], [0.33, -0.2, 0.014, 0.05, 3], [0.32, -0.62, 0.014, 0.05, 3], [0.31, -0.72, 0.012, 0.03, 3]], BLACK, PLASTIC, { x: -0.115 });
   // Side stand on the left, so the parked bike leans on it.
-  b.tube([[-0.1, 0.26, -0.02], [-0.2, 0.08, 0.05], [-0.235, 0.012, 0.075]], 0.011, BLACK, STEEL);
-  return b.build();
+  b.to('stand').tube([[-0.1, 0.26, -0.02], [-0.2, 0.08, 0.05], [-0.235, 0.012, 0.075]], 0.011, BLACK, STEEL);
+  return b;
 }
 
 function scooter(fine) {
   const b = new Bike(fine), front = 0.61, rear = -0.58, r = 0.225;
-  b.wheel(front, r, 0.09, 0.142, { spokes: 5 });
-  b.wheel(rear, r, 0.09, 0.142, { spokes: 5 });
+  b.to('front').wheel(front, r, 0.09, 0.142, { spokes: 5 });
+  b.to('rear').wheel(rear, r, 0.09, 0.142, { spokes: 5 });
+  b.to('steer');
   b.guard(b.paint, front, r + 0.05, r + 0.01, 0.075, 0.1, 2.6, '#ffffff', { rough: [0.3, 0] });
   for (const s of [-1, 1]) b.tube([[s * 0.065, r, front], [s * 0.066, 0.42, front - 0.04]], 0.018, DARK, STEEL, 8);
+  b.to('frame');
   // Leg shield: painted outside, dark plastic inside.
   const width = curve([[0.3, 0.13], [0.42, 0.185], [0.6, 0.215], [0.76, 0.2], [0.88, 0.115], [0.96, 0.07]]);
   const lean = curve([[0.3, 0.46], [0.42, 0.485], [0.6, 0.49], [0.76, 0.475], [0.88, 0.445], [0.96, 0.42]]);
@@ -199,6 +225,7 @@ function scooter(fine) {
     b.trim.add(lamp, '#e0903a', LENS);
   }
   // Handlebar cowl with the headlamp, then the bar itself.
+  b.to('steer');
   b.shell([[0.985, 0.545, 0.07, 0.045, 2.4], [0.985, 0.525, 0.12, 0.068, 2.6], [0.99, 0.46, 0.155, 0.078, 2.6], [1.0, 0.39, 0.125, 0.06, 2.5], [1.0, 0.355, 0.04, 0.02]]);
   b.lamp(0, 0.98, 0.543, 0.09, 0.05, '#dfe6e9', 1, 0.12);
   b.body([[1.055, 0.45, 0.05, 0.008], [1.06, 0.42, 0.085, 0.018, 3], [1.045, 0.37, 0.075, 0.015, 3], [1.04, 0.36, 0.01, 0.005]], BLACK, GLOSS);
@@ -206,6 +233,7 @@ function scooter(fine) {
   b.grips(0.345, 1.0, 0.41, 0.03);
   b.mirrors(0.32, 1.2, 0.42, 0.2);
   b.tube([[0, 0.42, 0.55], [0, 0.95, 0.42]], 0.03, DARK, STEEL);
+  b.to('frame');
   // Floorboard with rubber strips.
   b.body([[0.33, 0.45, 0.13, 0.02, 4], [0.3, 0.36, 0.165, 0.035, 4], [0.285, 0.1, 0.165, 0.035, 4], [0.32, -0.06, 0.15, 0.03, 4]], '#2b2e30', PLASTIC);
   if (fine) for (let k = -2; k <= 2; k++) b.box(0.03, 0.006, 0.36, k * 0.055, 0.327, 0.2, BLACK, RUBBER, -0.04);
@@ -228,18 +256,38 @@ function scooter(fine) {
   b.body([[0.215, -0.36, 0.02, 0.02], [0.22, -0.41, 0.05, 0.058], [0.265, -0.7, 0.05, 0.058], [0.29, -0.84, 0.042, 0.05], [0.292, -0.86, 0.015, 0.015]], '#2b2d2f', STEEL, { x: 0.13 });
   b.body([[0.255, -0.44, 0.006, 0.03, 3], [0.265, -0.5, 0.01, 0.042, 3], [0.29, -0.68, 0.01, 0.04, 3], [0.3, -0.74, 0.005, 0.025, 3]], '#9da1a4', CHROME, { x: 0.178 });
   b.shock(-0.1, [r + 0.02, rear + 0.02], [0.5, -0.46]);
-  b.tube([[-0.08, 0.24, -0.1], [-0.19, 0.07, -0.03], [-0.225, 0.012, 0]], 0.01, BLACK, STEEL);
-  return b.build();
+  b.to('stand').tube([[-0.08, 0.24, -0.1], [-0.19, 0.07, -0.03], [-0.225, 0.012, 0]], 0.01, BLACK, STEEL);
+  return b;
 }
 
 const built = {};
 let finishes;
+const materials = () => finishes ??= {
+  paint: lacquer(null, null, { roughness: 0.35, side: THREE.DoubleSide, clearcoatRoughness: 0.05, userData: { parkingReflection: 1 } }),
+  trim: fittingsMaterial({ side: THREE.DoubleSide }),
+};
+
 // Returns the painted panels first, because they take the colour of each bike.
 export function bikeMeshes(kind, count, { far = false } = {}) {
-  const shape = built[kind + far] ??= (kind === 'scooter' ? scooter : motorcycle)(far ? 0 : 1);
-  finishes ??= {
-    paint: lacquer(null, null, { roughness: 0.35, side: THREE.DoubleSide, clearcoatRoughness: 0.05, userData: { parkingReflection: 1 } }),
-    trim: fittingsMaterial({ side: THREE.DoubleSide }),
-  };
-  return [new THREE.InstancedMesh(shape[0], finishes.paint, count), new THREE.InstancedMesh(shape[1], finishes.trim, count)];
+  const shape = built[kind + far] ??= (kind === 'scooter' ? scooter : motorcycle)(far ? 0 : 1).build(), { paint, trim } = materials();
+  return [new THREE.InstancedMesh(shape[0], paint, count), new THREE.InstancedMesh(shape[1], trim, count)];
+}
+
+// Where the wheels, the steering head and the side stand turn. `rake` is how
+// far the steering axis leans back.
+const PIVOTS = {
+  motorcycle: { front: [0, 0.3, 0.66], rear: [0, 0.3, -0.66], steer: [0, 0.95, 0.44], stand: [0.1, 0.26, -0.02], rake: 0.34 },
+  scooter: { front: [0, 0.225, 0.61], rear: [0, 0.225, -0.58], steer: [0, 0.95, 0.42], stand: [0.08, 0.24, -0.1], rake: 0.24 },
+};
+
+// The same bike in separate pieces, for riding. Each moving piece is centred
+// on its own pivot, and only the first mesh of the frame and steering is painted.
+export function bikePieces(kind) {
+  const bike = (kind === 'scooter' ? scooter : motorcycle)(1), { paint, trim } = materials(), pivots = PIVOTS[kind], pieces = {};
+  for (const name of Object.keys(bike.groups)) {
+    const at = pivots[name] ?? [0, 0, 0];
+    pieces[name] = bike.build([name]).map((g, i) => [g, i ? trim : paint]).filter(([g]) => g.attributes.position.count)
+      .map(([g, material]) => new THREE.InstancedMesh(g.translate(-at[0], -at[1], -at[2]), material, 1));
+  }
+  return { pieces, pivots };
 }

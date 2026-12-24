@@ -1,9 +1,9 @@
 import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight, onRoadsideWalk, WALK_LIFT, pavingRise } from './site.js';
 import * as THREE from 'three';
-import { moveAndDetect, resolve, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, kerbAt, seatAt, resolveHit } from './collision.js';
+import { moveAndDetect, moveLongAndDetect, resolve, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, kerbAt, seatAt, resolveHit } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 import { MOVES } from './moves.js';
-import { BIKE_CLIMB, BIKE_HIGH_KERB_SPEED, BIKE_RADIUS, RIDER_EYE, newRide, stepRide, triggerBikeBump, bikeBumpLift, bikeBumpPitch, bikeBumpRoll } from './bicycle.js';
+import { BIKE_CLIMB, BIKE_HIGH_KERB_SPEED, newRide, stepRide, triggerBikeBump, bikeBumpLift, bikeBumpPitch, bikeBumpRoll } from './bicycle.js';
 
 const KEYS = {
   KeyW: 'f', ArrowUp: 'f',
@@ -42,6 +42,9 @@ export const JUMP_TUCK_CLEARANCE = 0.35;
 const JUMP_LAND_REACH = JUMP_TUCK_CLEARANCE;
 export const THIRD_PERSON_DIST = 3.4;
 export const THIRD_PERSON_HEIGHT = 2.15;
+const ON_FOOT = { distance: THIRD_PERSON_DIST, height: THIRD_PERSON_HEIGHT };
+// Hands and mirrors sit closer to the eye than anything a walker meets.
+const NEAR_ON_FOOT = 0.5, NEAR_ON_RIDE = 0.2;
 
 export function floorAt(x, z, upper = false) {
   const {u,v} = worldToBlock(x,z);
@@ -69,7 +72,9 @@ export class WalkControls {
     onDizzy = null,
     onFoliage = null,
     bicycle = null,
+    garage = null,
     onRide = null,
+    onNearVehicle = null,
     onStep = null,
     onHorn = null,
     onSeatChange = null,
@@ -87,7 +92,13 @@ export class WalkControls {
     this.onDizzy = onDizzy;
     this.onFoliage = onFoliage;
     this.bicycle = bicycle;
+    // Parked vehicles to take, and the one in use. The bicycle needs neither.
+    this.garage = garage;
+    this.vehicle = null;
+    this.nearVehicle = null;
+    this.mount = null;
     this.onRide = onRide;
+    this.onNearVehicle = onNearVehicle;
     this.onStep = onStep;
     this.onHorn = onHorn;
     this.ride = null;
@@ -473,8 +484,14 @@ export class WalkControls {
     if (stepBack && this.thirdPerson) this.setThirdPerson(false);
   }
 
+  // Takes the parked vehicle beside the walker, or the bicycle when there is none.
   toggleRide() {
-    if (this.ride) return this.getOff();
+    if (this.ride) {
+      // Nobody steps out of a moving car. It brakes first.
+      if (!this.vehicle || Math.abs(this.ride.speed) < 1) return this.getOff();
+      this.ride.stopping = true;
+      return true;
+    }
     if (!this.enabled || !this.bicycle || this.flight || this.rolling || this.seated) return false;
     if (this.refuseHandsFull()) return false;
     if (this.room || this.upperGallery || this.world.indoors) {
@@ -484,21 +501,61 @@ export class WalkControls {
     this.stopGesture();
     this.striding = null;
     this.stumbleTimer = 0;
-    this.ride = newRide(this.yaw);
-    resolve(this.pos, BIKE_RADIUS, this.world, { minY: this.ground, maxY: this.ground + STANDING_HEIGHT });
+    this.vehicle = this.garage?.near(this.pos) ?? null;
+    if (this.vehicle) {
+      const { x, z, heading, spec } = this.vehicle;
+      this.mount = this.garage.take(this.vehicle);
+      this.ride = newRide(heading, spec);
+      this.ride.rise = pavingRise(x, z);
+      this.glideTo(x, floorAt(x, z), z);
+      this.yawGoal = heading;
+    } else {
+      this.mount = this.bicycle;
+      this.ride = newRide(this.yaw);
+      resolve(this.pos, this.ride.spec.radius, this.world, { minY: this.ground, maxY: this.ground + STANDING_HEIGHT });
+    }
+    this.seeVehicle(null);
     this.onRide?.(true, false);
     return true;
   }
 
+  seeVehicle(vehicle) {
+    if (vehicle === this.nearVehicle) return;
+    this.nearVehicle = vehicle;
+    this.onNearVehicle?.(vehicle);
+  }
+
   getOff() {
     if (!this.ride) return false;
-    const { heading } = this.ride;
+    const { heading, spec, rise } = this.ride, { x, z } = this.pos;
     this.ride = null;
-    this.bicycle.park();
-    // Step off to the left, clear of the bicycle.
-    if (this.enabled) moveAndDetect(this.pos, -Math.cos(heading) * 0.6, Math.sin(heading) * 0.6, this.radius, this.world, 0.25, { minY: this.ground, maxY: this.ground + STANDING_HEIGHT });
+    this.yawGoal = null;
+    this.mount.park();
+    this.mount = null;
+    if (this.enabled) this.stepOff(heading, spec);
+    if (this.vehicle) {
+      this.garage.leave(this.vehicle, { x, y: floorAt(x, z) + rise, z, heading });
+      this.vehicle = null;
+    }
     this.onRide?.(false, false);
     return true;
+  }
+
+  // Steps clear on the usual side, or the other side or behind when that is blocked.
+  stepOff(heading, { side, reach = 0, radius }) {
+    const cos = Math.cos(heading), sin = Math.sin(heading), from = { ...this.pos };
+    const span = { minY: this.ground, maxY: this.ground + STANDING_HEIGHT };
+    let first = null;
+    for (const [across, back] of [[side, 0], [-side, 0], [0, reach + radius + 0.45]]) {
+      const spot = { ...from }, dx = cos * across + sin * back, dz = -sin * across + cos * back;
+      moveAndDetect(spot, dx, dz, this.radius, this.world, 0.25, span);
+      first ??= spot;
+      if (Math.hypot(spot.x - from.x - dx, spot.z - from.z - dz) > 0.15) continue;
+      first = spot;
+      break;
+    }
+    if (this.vehicle) this.glideTo(first.x, this.ground, first.z);
+    else Object.assign(this.pos, first);
   }
 
   jump() {
@@ -562,6 +619,7 @@ export class WalkControls {
   disable() {
     this.enabled = false;
     this.getOff();
+    this.seeVehicle(null);
     this.stopGesture();
     this.flight = null;
     this.rolling = null;
@@ -622,6 +680,7 @@ export class WalkControls {
       this.gesture.t += dt;
       if (Math.hypot(f, s) > 0.1 || this.gesture.t >= MOVES[this.gesture.kind].duration) this.stopGesture();
     }
+    if (this.ride?.stopping && this.ride.speed === 0) this.getOff();
     if (this.ride) {
       // Looking around stays free, and the view turns along with the bicycle.
       this.yaw += stepRide(this.ride, { throttle: f, steer: s, sprint }, dt);
@@ -652,8 +711,10 @@ export class WalkControls {
     const bushHit = foliageAt(this.pos, this.radius, this.world, span);
     let bushDrag = 1;
     const along = this.ride ? Math.sign(this.ride.speed) : 0;
-    const moveDirX = this.ride ? -Math.sin(this.ride.heading) * along : -sin * f + cos * s;
-    const moveDirZ = this.ride ? -Math.cos(this.ride.heading) * along : -cos * f - sin * s;
+    // The middle of a car swings wide of its rear wheels in a turn.
+    const course = this.ride ? this.ride.heading + (this.ride.spec.reach ? Math.atan(Math.tan(this.ride.steer) / 2) : 0) : 0;
+    const moveDirX = this.ride ? -Math.sin(course) * along : -sin * f + cos * s;
+    const moveDirZ = this.ride ? -Math.cos(course) * along : -cos * f - sin * s;
     if (bushHit) {
       const bush = bushHit.bush;
       const isTallBush = Boolean(bush.tall) || (bush.maxY - (bush.y || 0)) >= 1.15;
@@ -716,12 +777,15 @@ export class WalkControls {
       }
       const prevX = this.pos.x;
       const prevZ = this.pos.z;
-      const { hit, headHit, rotorTurned } = moveAndDetect(this.pos, dx, dz, this.ride ? BIKE_RADIUS : this.radius, this.world, 0.25, span);
+      const { reach, radius } = this.ride?.spec ?? this;
+      const { hit, headHit, rotorTurned } = reach
+        ? moveLongAndDetect(this.pos, dx, dz, { ux: -Math.sin(this.ride.heading), uz: -Math.cos(this.ride.heading), reach, radius }, this.world, 0.25, span)
+        : moveAndDetect(this.pos, dx, dz, radius, this.world, 0.25, span);
       pushedRotor = rotorTurned;
       if (this.ride) this.holdBicycle(prevX, prevZ);
       const intended = Math.hypot(dx, dz);
       const actual = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
-      if (hit && intended > 1e-4 && actual < intended * 0.75 && this.stunCooldown <= 0) {
+      if (hit && intended > 1e-4 && actual < intended * 0.75 && this.stunCooldown <= 0 && !this.ride?.spec.cabin) {
         this.wobbleTimer = STUN_DURATION;
         if (headHit) this.starTimer = STUN_DURATION;
         this.hitPauseTimer = HIT_PAUSE_DURATION;
@@ -736,7 +800,7 @@ export class WalkControls {
       // Crossing a striped road/pavement kerb without jumping or striding triggers a brief micro-stumble.
       // Kerbs passed in the air, mid-stride or on the bicycle still count as touched, so landing on one is not a new trip.
       const onFoot = !this.ride && !this.flight && !this.striding && !this.rolling && !this.seated;
-      const kerbRadius = this.ride ? 0.45 : 0.22;
+      const kerbRadius = this.ride?.spec.kerb ?? 0.22;
       const kerbHit = kerbAt(this.pos, kerbRadius, this.world, onFoot ? span : null);
       if (onFoot && kerbHit && !this.onKerb && this.stumbleCooldown <= 0) {
         this.stumbleTimer = STUMBLE_DURATION;
@@ -755,7 +819,7 @@ export class WalkControls {
       this.onKerb = Boolean(kerbHit);
     } else {
       this.lastMoveSpeed = 0;
-      if (!this.flight && !this.striding) this.onKerb = Boolean(kerbAt(this.pos, this.ride ? 0.45 : 0.22, this.world, this.ride ? null : span));
+      if (!this.flight && !this.striding) this.onKerb = Boolean(kerbAt(this.pos, this.ride?.spec.kerb ?? 0.22, this.world, this.ride ? null : span));
     }
     if (dt > 0) {
       if (this.wobbleTimer > 0) this.wobbleTimer = Math.max(0, this.wobbleTimer - dt);
@@ -848,7 +912,8 @@ export class WalkControls {
     }
     for (const axis of ['x', 'y', 'z']) this.trail[axis] = this.swivel ? this.swivel.trail[axis] * (1 - swung) : this.trail[axis] * (1 - sitStep);
     // Smoothly ease 1st-person view toward seat facing without snapping (cancelled on manual look).
-    if (this.yawGoal !== null && !this.thirdPerson) {
+    if (this.ride && this.yawGoal !== null) this.yawGoal = this.ride.heading;
+    if (this.yawGoal !== null && (this.ride || !this.thirdPerson)) {
       const diff = Math.atan2(Math.sin(this.yawGoal - this.yaw), Math.cos(this.yawGoal - this.yaw));
       if (Math.abs(diff) < 0.005 || dt <= 0) {
         this.yaw = this.yawGoal;
@@ -870,6 +935,7 @@ export class WalkControls {
       ? seatAt(this.pos, SEAT_REACH, this.world, rise)
       : null;
     this._emitSeatState();
+    this.seeVehicle(this.garage && !this.ride && !this.seated && !this.room && !this.world.indoors ? this.garage.near(this.pos) : null);
 
     const { trail } = this;
     const seenX = this.pos.x + trail.x;
@@ -886,16 +952,23 @@ export class WalkControls {
       ? this.turnstilePush + (targetPush - this.turnstilePush) * (1 - Math.exp(-(targetPush ? 14 : 8) * dt))
       : targetPush;
     const inTurnstile = Boolean(this.world.rotors?.some((r) => r.near?.(this.pos)));
+    const near = this.ride && !this.thirdPerson ? NEAR_ON_RIDE : NEAR_ON_FOOT;
+    if (this.camera.near !== near) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
+    const spec = this.ride?.spec;
     if (this.thirdPerson) {
-      const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + THIRD_PERSON_HEIGHT + 0.3 };
-      const targetDist = cameraClearDistance(this.pos, sin, cos, THIRD_PERSON_DIST, 0.3, this.world, camSpan);
+      const { distance, height } = spec?.follow ?? ON_FOOT;
+      const camSpan = { minY: currentFeet + 0.5, maxY: currentFeet + height + 0.3 };
+      const targetDist = cameraClearDistance(this.pos, sin, cos, distance, 0.3, this.world, camSpan);
       // Pull in immediately before walls/bars so the camera never clips; inside a turnstile,
       // ease out very gently so moving wings do not make the camera snap in and out.
       const outRate = inTurnstile ? 1.5 : 8;
       this.camDist = dt > 0 && targetDist > this.camDist
         ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-outRate * dt))
         : targetDist;
-      const targetCamY = Math.max(rise + 0.55, currentFeet + THIRD_PERSON_HEIGHT - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * 0.08 + bikeLift * 0.4 - Math.sin(this.pitch) * this.camDist * 0.45);
+      const targetCamY = Math.max(rise + 0.55, currentFeet + height - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * 0.08 + bikeLift * 0.4 - Math.sin(this.pitch) * this.camDist * 0.45);
       this.camY = this.camY === null || dt <= 0
         ? targetCamY
         : this.camY + (targetCamY - this.camY) * (1 - Math.exp(-12 * dt));
@@ -903,24 +976,36 @@ export class WalkControls {
       this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - 0.14 + this.rollBlend * 0.04, -1.2, 1.15), this.yaw, 0, 'YXZ');
     } else {
       this.camY = null;
-      const baseEye = this.ride ? RIDER_EYE : this.eye + (SEATED_EYE - this.eye) * this.sitBlend;
+      const baseEye = spec ? spec.eye.y : this.eye + (SEATED_EYE - this.eye) * this.sitBlend;
       const eyeH = baseEye + (ROLL_EYE - baseEye) * this.rollBlend;
       const wobbleFrac = this.wobbleTimer / STUN_DURATION;
       const headRoll = (wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 5) * 0.045 * wobbleFrac : 0)
         + (stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI * 2) * 0.032 * this.stumbleStrength * this.stumbleSide : 0)
         + (this.ride?.lean ?? 0) * 0.35 + bikeRoll * 0.4;
+      // The seat is off the centre of a car and behind the bars of a bike.
+      const { x: right, z: back } = spec?.eye ?? { x: 0, z: 0 }, turned = this.ride?.heading ?? 0;
+      const eyeX = Math.cos(turned) * right + Math.sin(turned) * back, eyeZ = Math.cos(turned) * back - Math.sin(turned) * right;
+      const nod = spec ? (spec.look ?? 0) + this.ride.tilt * Math.cos(this.yaw - turned) : 0;
       const sway = this.flight ? 0 : bobY * (1 - this.rollBlend) * (1 - this.sitBlend);
-      this.camera.position.set(seenX, eyeH + currentFeet + sway - stumbleDip * 0.09 + bikeLift * 0.85, seenZ);
-      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - stumbleDip * 0.065 + bikePitch * 0.5, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
+      this.camera.position.set(seenX + eyeX, eyeH + currentFeet + sway - stumbleDip * 0.09 + bikeLift * 0.85, seenZ + eyeZ);
+      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod - stumbleDip * 0.065 + bikePitch * 0.5, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
     }
 
     if (this.ride) {
       this.ride.rise += (pavingRise(x, z) - this.ride.rise) * (1 - Math.exp(-14 * dt));
-      this.bicycle.update(x, currentFeet + this.ride.rise, z, this.ride);
+      if (spec.reach) {
+        // A long body follows the slope between its axles.
+        const half = spec.wheelbase / 2, dx = -Math.sin(this.ride.heading) * half, dz = -Math.cos(this.ride.heading) * half;
+        const slope = Math.atan((floorAt(x + dx, z + dz) - floorAt(x - dx, z - dz)) / spec.wheelbase);
+        this.ride.tilt += (THREE.MathUtils.clamp(slope, -0.16, 0.16) - this.ride.tilt) * (1 - Math.exp(-9 * dt));
+      }
+      this.mount.inside?.(!this.thirdPerson);
+      this.mount.update(x, currentFeet - trail.y + this.ride.rise, z, this.ride);
     }
     if (this.avatar) {
-      this.avatar.group.visible = this.thirdPerson;
-      if (this.thirdPerson) {
+      this.avatar.group.visible = this.thirdPerson && !spec?.cabin;
+      // A hidden rider still casts a shadow.
+      if (!spec?.cabin) {
         this.avatar.update({
           x: seenX,
           y: currentFeet + (this.ride?.rise ?? 0),
@@ -967,9 +1052,21 @@ export class WalkControls {
       this.ride.speed = 0;
       return;
     }
+    const { reach, cabin } = this.ride.spec;
+    if (reach) {
+      // A car stops with its bumper at a step or a doorway, not halfway through it.
+      const nose = (reach + 0.75) * Math.sign(this.ride.speed), nx = x - Math.sin(this.ride.heading) * nose, nz = z - Math.cos(this.ride.heading) * nose;
+      const ahead = worldToBlock(nx, nz);
+      if (interiorAt(ahead.u, ahead.v) || floorAt(nx, nz) - this.ground > WALK_LIFT - 0.05) {
+        this.pos.x = prevX;
+        this.pos.z = prevZ;
+        this.ride.speed = 0;
+        return;
+      }
+    }
     const step = floorAt(x, z) - this.ground;
     if (step <= BIKE_CLIMB) return;
-    if (onRoadsideWalk(u, v) && step <= WALK_LIFT + 0.02) {
+    if (!cabin && onRoadsideWalk(u, v) && step <= WALK_LIFT + 0.02) {
       if (Math.abs(this.ride.speed) >= BIKE_HIGH_KERB_SPEED) {
         this.ride.climbOffset -= step;
         triggerBikeBump(this.ride, 'high');

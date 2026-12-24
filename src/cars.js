@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SEC_CAR_WHEELS } from './site.js';
+import { cockpit } from './cockpit.js';
 import { makeCanvas, canvasTexture } from './textures.js';
 import { curve, spread, skin, smoothSeams, loft, pipe, turned, Parts, lacquer, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, ALLOY } from './loft.js';
 
 // Two generic shapes of the kind parked on campus: a hatchback and a small
 // saloon. Local +Z is the front and all sizes are metres.
-const WHEEL = 0.312, ARCH = 0.352, AXLE = SEC_CAR_WHEELS.halfWheelbase;
+const WHEEL = 0.312, ARCH = 0.352, AXLE = SEC_CAR_WHEELS.halfWheelbase, TRACK = SEC_CAR_WHEELS.halfTrack - 0.075;
 const SHAPES = {
   hatch: {
     half: 1.96,
@@ -204,12 +205,12 @@ function carWheel(parts, x, z, density) {
   put(flip(turned([[0.052, 0.05], [0.05, 0.078], [0.028, 0.086], [0, 0.087]], 16)), '#aeb2b5', ALLOY);
 }
 
-function carFittings(shape, density) {
+function carFittings(shape, density, wheels = true) {
   const parts = new Parts(), H = shape.half, near = density === DENSITY.near;
   const box = (w, h, d, x, y, z, colour, o = PLASTIC) => parts.add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), colour, o);
   box(1.36, 0.1, 2 * H - 0.3, 0, 0.27, 0, '#0c0d0e', RUBBER);
   for (const s of [-1, 1]) for (const z of [-AXLE, AXLE]) {
-    carWheel(parts, s * (SEC_CAR_WHEELS.halfTrack - 0.075), z, density);
+    if (wheels) carWheel(parts, s * TRACK, z, density);
     // Closed liner, so no daylight shows through the wheel opening.
     const liner = new THREE.CylinderGeometry(ARCH + 0.02, ARCH + 0.02, 0.3, near ? 18 : 10, 1, true, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2);
     const back = liner.clone(); back.index.array.reverse();
@@ -233,15 +234,39 @@ function carFittings(shape, density) {
 }
 
 const paints = {};
+let trim;
+const fittings = () => trim ??= fittingsMaterial({ side: THREE.DoubleSide });
+
+function paintOf(kind) {
+  // Unit tests build the shapes without a page to paint on.
+  if (typeof document !== 'undefined') paints[kind] ??= carPaint(SHAPES[kind], kind === 'hatch');
+  const paint = paints[kind] ?? new THREE.MeshStandardMaterial();
+  paint.userData.parkingReflection = 1;
+  return paint;
+}
+
 // Returns the painted body first, because it takes the colour of each car.
 export function carMeshes(count, hatch, { far = false } = {}) {
   const kind = hatch ? 'hatch' : 'saloon', shape = SHAPES[kind], density = far ? DENSITY.far : DENSITY.near;
-  // Unit tests build the shapes without a page to paint on.
-  if (typeof document !== 'undefined') paints[kind] ??= carPaint(shape, hatch);
-  const paint = paints[kind] ?? new THREE.MeshStandardMaterial();
-  paint.userData.parkingReflection = 1;
   return [
-    new THREE.InstancedMesh(bodyShell(shape, density), paint, count),
-    new THREE.InstancedMesh(carFittings(shape, density), fittingsMaterial({ side: THREE.DoubleSide }), count),
+    new THREE.InstancedMesh(bodyShell(shape, density), paintOf(kind), count),
+    new THREE.InstancedMesh(carFittings(shape, density), fittings(), count),
   ];
+}
+
+// The same car in separate pieces, for driving. The wheels turn on their own
+// axles and the cabin fills the shell for a driver looking out.
+export function carPieces(kind) {
+  const shape = SHAPES[kind], one = (g, material = fittings()) => new THREE.InstancedMesh(g, material, 1);
+  const wheels = [-1, 1].flatMap((side) => {
+    const parts = new Parts();
+    carWheel(parts, side * TRACK, 0, DENSITY.near);
+    const g = parts.build().translate(-side * TRACK, -WHEEL, 0);
+    return [AXLE, -AXLE].map((z) => ({ mesh: one(g), at: [side * TRACK, WHEEL, z], steers: z > 0 }));
+  });
+  return {
+    wheels,
+    hull: [one(bodyShell(shape, DENSITY.near), paintOf(kind)), one(carFittings(shape, DENSITY.near, false))],
+    ...cockpit(shape, sections(shape), one),
+  };
 }

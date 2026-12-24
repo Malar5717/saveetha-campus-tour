@@ -244,6 +244,25 @@ export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
   return { hit, headHit, rotorTurned };
 }
 
+// Moves something long, such as a car, whose nose points along (ux, uz). Circles
+// at both ends and the middle stay clear, so neither bumper enters a wall.
+export function moveLongAndDetect(p, dx, dz, { ux, uz, reach, radius }, world, maxStep = 0.25, span) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / maxStep)), probe = { x: 0, z: 0 };
+  let hit = false;
+  for (let i = 0; i < steps; i++) {
+    p.x += dx / steps;
+    p.z += dz / steps;
+    for (const end of [reach, -reach, 0]) {
+      const x = probe.x = p.x + ux * end, z = probe.z = p.z + uz * end;
+      if (!resolveHit(probe, radius, world, span)) continue;
+      p.x += probe.x - x;
+      p.z += probe.z - z;
+      hit = true;
+    }
+  }
+  return { hit, headHit: false, rotorTurned: false };
+}
+
 export function move(p, dx, dz, radius, world, maxStep = 0.25, span) {
   moveAndDetect(p, dx, dz, radius, world, maxStep, span);
   return p;
