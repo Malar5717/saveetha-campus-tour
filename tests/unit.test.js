@@ -57,6 +57,9 @@ import { ambienceAt, revsAt } from '../src/sounds.js';
 import { VEHICLES, createGarage, parkVehicle, vehicleBox, vehicleNear } from '../src/vehicles.js';
 import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
 import { TOUR_STOPS, createTourRun } from '../src/guided-tour.js';
+import { DROP, RISE_GLSL, drape, groundRise, hitOnGround, projectOnGround, standLevel } from '../src/terrain.js';
+import { buildHostelRoad } from '../src/hostel-road.js';
+import { HOSTEL_ROAD, hostelRoadLocal, hostelRoadPoint, besideHostelRoad } from '../src/site.js';
 
 test('SEC car mirrors and bumpers fit their collision boxes at both parking angles', () => {
   for (const hatch of [false, true]) {
@@ -1096,7 +1099,7 @@ const PLANT_HASHES = {
     grass: '0b9097c97c6307bb',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: 'd36284994c4ec004',
+    trunks: '42c06ac546d7963c',
   },
   mid: {
     palms: 'd452d6c577611938',
@@ -1106,7 +1109,7 @@ const PLANT_HASHES = {
     grass: '3fc1b28e63a918f3',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: 'b05c42b9a1efb1d7',
+    trunks: '164d8cb73a44b6db',
   },
   high: {
     palms: '4957fb2bc45d884a',
@@ -1116,7 +1119,7 @@ const PLANT_HASHES = {
     grass: 'b13f7418df0fa4b2',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: 'abcd5d280e81c2cb',
+    trunks: 'e5b68cd8199b188b',
   },
 };
 
@@ -2671,7 +2674,7 @@ test('night lights only stand at lamps the campus already has', () => {
   assert.ok(lights.every((l) => !l.visible), 'day must not pay for hidden lights');
   pool.setAnchors([{ x: 5, y: 6, z: 7, kind: 'street' }], { street: 1, room: 1, porch: 1 });
   pool.update(new THREE.Vector3());
-  assert.deepEqual(lights[0].position.toArray(), [5, 6, 7]);
+  assert.deepEqual(lights[0].position.toArray(), [5, 6 - DROP, 7], 'lights follow the lower ground');
   assert.ok(lights[0].intensity > 0 && lights[1].intensity === 0);
   pool.setAnchors([], { street: 0, room: 0, porch: 0 });
   assert.ok(lights.every((l) => !l.visible));
@@ -2887,4 +2890,89 @@ test('a surface photograph never lands in the storage of a cloned texture', () =
   assert.equal(road.image.width, 16);
   assert.equal(junction.image.width, 8);
   assert.ok(road.version > version, 'the new image uploads');
+});
+
+test('the ground steps down from the college to the SIMATS side', () => {
+  for (const [name, { x, z }] of Object.entries({ entrance: SPAWN.entrance, drive: SPAWN.drive, canteen: SPAWN.canteenPath, gate: SPAWN.secGate })) {
+    assert.equal(groundRise(x, z) || 0, 0, name);
+  }
+  for (const w of BLOCK.wings) for (const u of [w.u0, w.u1]) for (const v of [w.v0, w.v1]) {
+    const p = blockToWorld(u, v);
+    assert.ok(Math.abs(groundRise(p.x, p.z)) < 1e-9, `college wall at ${u}, ${v}`);
+  }
+  for (const [x, z] of [[0, 0], [238, -114], [SPAWN.ahs.x, SPAWN.ahs.z], ...BANK]) assert.equal(groundRise(x, z), -DROP);
+  // Measured from the February 2023 video: about 0.6 m in the first 20 m, 2.4 m in all.
+  assert.ok(Math.abs(groundRise(246, -182) - groundRise(246, -162) - .6) < .1);
+  assert.ok(Math.abs(groundRise(250, -219) - groundRise(246, -162) - 2.4) < .1);
+});
+
+test('shaders and scripts share one ground height', () => {
+  const body = RISE_GLSL.replace('float groundRise(vec2 p) {', '').replace(/}\s*$/, '')
+    .replace(/float (\w+) =/g, 'const $1 =').replace(/\bp\.y/g, 'z').replace(/\bp\.x/g, 'x');
+  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const shader = new Function('x', 'z', 'max', 'sqrt', 'clamp', body);
+  for (let x = -240; x <= 640; x += 7) for (let z = -400; z <= 260; z += 7) {
+    assert.ok(Math.abs(shader(x, z, Math.max, Math.sqrt, clamp) - groundRise(x, z)) < 1e-4, `${x}, ${z}`);
+  }
+});
+
+test('long surfaces are cut to follow the slope', () => {
+  const flat = new THREE.PlaneGeometry(8, 90).rotateX(-Math.PI / 2).translate(244, 0, -157), road = drape(flat);
+  const p = road.attributes.position, height = (i) => groundRise(p.getX(i), p.getZ(i));
+  let area = 0;
+  for (let i = 0; i < p.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k));
+    area += b.clone().sub(a).cross(c.clone().sub(a)).y / 2;
+    const middle = groundRise((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3);
+    assert.ok(Math.abs(middle - (height(i) + height(i + 1) + height(i + 2)) / 3) < .01);
+  }
+  assert.ok(Math.abs(area - 720) < .01);
+  const level = new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2);
+  assert.equal(drape(level), level, 'level ground keeps its triangles');
+});
+
+test('a building stands level on the slope', () => {
+  const hostel = CONTEXT.find((b) => b.id === '5j'), corners = [[221, -192], [239, -192], [239, -166], [221, -166]];
+  assert.deepEqual([hostel.x, hostel.z], [230, -179]);
+  const walls = corners.flatMap(([x, z]) => [x, 0, z]);
+  standLevel(walls, corners);
+  for (let i = 0; i < walls.length; i += 3) assert.ok(Math.abs(walls[i + 1] + groundRise(walls[i], walls[i + 2]) + DROP) < .02);
+});
+
+test('picking and labels follow the bent ground', () => {
+  const camera = new THREE.PerspectiveCamera(55, 1, .5, 4000);
+  camera.position.set(246, 30, -120);
+  camera.lookAt(260, 0, -215);
+  camera.updateMatrixWorld();
+  const spot = new THREE.Vector3(260, 0, -215), seen = projectOnGround(spot.clone(), camera);
+  const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  ray.setFromCamera(seen, camera);
+  const hit = hitOnGround(ray, camera, () => ray.ray.intersectPlane(ground, new THREE.Vector3()));
+  assert.ok(hit.distanceTo(spot) < .3, `off by ${hit.distanceTo(spot)}`);
+});
+
+test('the hostel road is clear to walk and its walls stop the walker', () => {
+  const scene = new THREE.Scene(), obbs = [], kerbs = [];
+  buildHostelRoad(scene, { paint: {}, concrete: {} }, pickQuality({ override: 'low' }), obbs, kerbs);
+  const world = { circles: [], boxes: [], obbs: [...obbs, ...CONTEXT.map(contextObb)], arcs: [], kerbs };
+  const { from, to } = HOSTEL_ROAD, walker = hostelRoadPoint(from, 0), top = hostelRoadPoint(to, 0);
+  move(walker, top.x - walker.x, top.z - walker.z, .35, world);
+  assert.ok(Math.hypot(walker.x - top.x, walker.z - top.z) < .01, 'nothing stands on the road');
+  for (const side of [-9, 9]) {
+    const start = hostelRoadPoint(60, 0), goal = hostelRoadPoint(60, side), p = { ...start };
+    move(p, goal.x - start.x, goal.z - start.z, .35, world, .25, { minY: 1, maxY: 2.7 });
+    const { w } = hostelRoadLocal(p.x, p.z);
+    assert.ok(w > -4.1 && w < HOSTEL_ROAD.wall.side, `stopped at ${w}`);
+  }
+  const p = hostelRoadPoint(43, 2), back = hostelRoadLocal(p.x, p.z);
+  assert.ok(Math.abs(back.s - 43) < 1e-9 && Math.abs(back.w - 2) < 1e-9);
+});
+
+test('no seeded plant grows on the hostel road or inside its walls', () => {
+  for (const tier of ['low', 'mid', 'high']) {
+    const site = planSite(pickQuality({ override: tier }));
+    for (const name of ['palms', 'trees', 'shrubs', 'flowers', 'grass']) {
+      assert.equal(site[name].filter((p) => !p.hidden && besideHostelRoad(p.x, p.z)).length, 0, `${tier} ${name}`);
+    }
+  }
 });

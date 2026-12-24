@@ -1,0 +1,197 @@
+import * as THREE from 'three';
+import { BANK, BLOCK } from './site.js';
+
+// The college stands higher than the SIMATS side. The road beside the pink hostel
+// climbs about 2.4 m, measured from the vanishing lines of a February 2023 video.
+// Allow 0.8 m. The rest of the step follows a coarse elevation map and is a guess.
+//
+// Walking, collisions, vehicles and saved places all work on level ground, where
+// height counts from the local ground. Only the drawing bends: the shaders below
+// lower each vertex by groundRise() at its own x and z. So nothing here needs to
+// know about the slope, and new objects follow it without extra code.
+export const DROP = 2.4;
+// The south edge of the high ground runs along the college, and its foot lies this
+// far out. The west edge runs north past the back towers, above the pond.
+const SOUTH = { from: 48, width: 56 }, WEST = { from: 184, width: 14 }, SHORE = { from: 1, width: 10 };
+const SIN = Math.sin(BLOCK.a), COS = Math.cos(BLOCK.a);
+
+// Only the three banks nearest the college matter. West of them all is low.
+const banks = [7, 6, 5].map((i) => {
+  const [ax, az] = BANK[i], [bx, bz] = BANK[i + 1], len = Math.hypot(bx - ax, bz - az);
+  const nx = (bz - az) / len, nz = -(bx - ax) / len;
+  return [nx, nz, -(nx * ax + nz * az)];
+});
+
+// Below 0 on the high ground, above 1 on the low ground. With a `reach` in metres,
+// the most that the step could be anywhere that near.
+function step(x, z, reach = 0) {
+  const south = ((z - BLOCK.z) * COS - (x - BLOCK.x) * SIN - SOUTH.from + reach) / SOUTH.width, west = (WEST.from - x + reach) / WEST.width;
+  const corner = south > 0 && west > 0 ? Math.hypot(south, west) : Math.max(south, west);
+  const shore = Math.max(...banks.map(([nx, nz, d]) => nx * x + nz * z + d));
+  return Math.max(corner, 1 - (shore - SHORE.from - reach) / SHORE.width);
+}
+
+const touchesSlope = (x, z, reach) => step(x, z, -reach) < 1 && step(x, z, reach) > 0;
+
+// Height of the ground, 0 at the college and -DROP on the SIMATS side.
+export function groundRise(x, z) {
+  const t = Math.min(1, Math.max(0, step(x, z)));
+  return DROP * ((1 - t) ** 3 * (1 + 3 * t) - 1);
+}
+
+const f = (n) => n.toFixed(6);
+export const RISE_GLSL = `
+float groundRise(vec2 p) {
+  float south = max(((p.y - ${f(BLOCK.z)}) * ${f(COS)} - (p.x - ${f(BLOCK.x)}) * ${f(SIN)} - ${f(SOUTH.from)}) / ${f(SOUTH.width)}, 0.);
+  float west = max((${f(WEST.from)} - p.x) / ${f(WEST.width)}, 0.);
+  float shore = ${banks.map(([nx, nz, d]) => `p.x * ${f(nx)} + p.y * ${f(nz)} + ${f(d)}`).reduce((a, b) => `max(${a}, ${b})`)};
+  float t = clamp(max(sqrt(south * south + west * west), 1. - (shore - ${f(SHORE.from)}) / ${f(SHORE.width)}), 0., 1.);
+  float u = 1. - t;
+  return ${f(DROP)} * (u * u * u * (1. + 3. * t) - 1.);
+}
+`;
+
+const sphere = new THREE.Sphere();
+let bent = false;
+// Bends every built-in material, in the picture and in the shadow maps. Call it
+// before the first render, because compiled shaders do not change.
+export function bendGround() {
+  if (bent) return;
+  bent = true;
+  const chunks = THREE.ShaderChunk;
+  chunks.common += `\n#ifndef GROUND_RISE\n#define GROUND_RISE\n${RISE_GLSL}#endif\n`;
+  chunks.project_vertex = `
+    vec4 onGround = vec4(transformed, 1.);
+    #ifdef USE_BATCHING
+      onGround = batchingMatrix * onGround;
+    #endif
+    #ifdef USE_INSTANCING
+      onGround = instanceMatrix * onGround;
+    #endif
+    vec4 mvPosition = modelViewMatrix * onGround;
+    mvPosition.xyz += viewMatrix[1].xyz * groundRise((modelMatrix * onGround).xz);
+    gl_Position = projectionMatrix * mvPosition;
+  `;
+  chunks.worldpos_vertex = chunks.worldpos_vertex.replace('worldPosition = modelMatrix * worldPosition;', '$&\n\tworldPosition.y += groundRise(worldPosition.xz);');
+  // Bounds are kept on level ground, so shift them the same way before culling.
+  const inside = THREE.Frustum.prototype.intersectsSphere;
+  THREE.Frustum.prototype.intersectsSphere = function intersectsSphere({ center, radius }) {
+    sphere.center.copy(center);
+    sphere.center.y += groundRise(center.x, center.z);
+    sphere.radius = radius + Math.min(DROP, radius * .5);
+    return inside.call(this, sphere);
+  };
+}
+
+// Draws with the camera standing on the bent ground, then puts it back.
+export function renderOnGround(renderer, scene, camera) {
+  const { y } = camera.position;
+  camera.position.y += groundRise(camera.position.x, camera.position.z);
+  renderer.render(scene, camera);
+  camera.position.y = y;
+  camera.updateMatrixWorld();
+}
+
+// Projects a point to where the picture shows it.
+export function projectOnGround(point, camera) {
+  point.y += groundRise(point.x, point.z) - groundRise(camera.position.x, camera.position.z);
+  return point.project(camera);
+}
+
+// Finds what the picture shows along a ray from the camera. The scene stays level,
+// so shift the ray until the hit and the shift agree.
+export function hitOnGround(ray, camera, cast) {
+  const { origin } = ray.ray, { y } = origin, lift = groundRise(camera.position.x, camera.position.z);
+  let hit = null;
+  for (let i = 0; i < 4; i++) {
+    const next = cast();
+    if (!next) break;
+    hit = next;
+    const p = hit.point ?? hit, shifted = y + lift - groundRise(p.x, p.z);
+    if (Math.abs(shifted - origin.y) < .01) break;
+    origin.y = shifted;
+  }
+  return hit;
+}
+
+// Stands a rigid building level on the slope, with its floor at the lowest corner.
+// `positions` holds x, y, z triples. Such a mesh sets `userData.level`, because
+// drape() would bend it again.
+export function standLevel(positions, corners, from = 0) {
+  const level = Math.min(...corners.map(([x, z]) => groundRise(x, z)));
+  for (let i = from; i < positions.length; i += 3) positions[i + 1] += level - groundRise(positions[i], positions[i + 2]);
+}
+
+// Long triangles are cut along these lines, given as x and z factors and an offset.
+// Every surface uses the same lines, so a road and the ground below it bend together.
+// The steep bank above the pond needs them closer together.
+const alongSouth = (out) => [-SIN, COS, BLOCK.x * SIN - BLOCK.z * COS - SOUTH.from - out];
+const LINES = [
+  ...Array.from({ length: 10 }, (_, i) => alongSouth(24 + i * 4)),
+  ...Array.from({ length: 39 }, (_, i) => alongSouth(i - 18)),
+  ...Array.from({ length: 31 }, (_, i) => [1, 0, -(WEST.from - WEST.width + i)]),
+];
+
+// Cuts long triangles so that they can follow the bend. Returns the same geometry
+// when nothing needs a cut.
+export function drape(geometry, matrix = new THREE.Matrix4()) {
+  const { index, attributes } = geometry, { elements: e } = matrix, { position } = attributes;
+  const corner = (i) => (index ? index.getX(i) : i), count = index ? index.count : position.count;
+  const spot = (x, y, z) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[2] * x + e[6] * y + e[10] * z + e[14]];
+  const at = (i) => spot(position.getX(i), position.getY(i), position.getZ(i));
+  const cuts = [], kept = [];
+  for (let i = 0; i < count; i += 3) {
+    const tri = [corner(i), corner(i + 1), corner(i + 2)], spots = tri.map(at), [[x, z]] = spots;
+    const reach = Math.max(...spots.map(([a, b]) => Math.hypot(a - x, b - z)));
+    (reach > 1.5 && touchesSlope(x, z, reach) ? cuts : kept).push(...tri);
+  }
+  if (!cuts.length) return geometry;
+
+  // A corner is one flat list of every attribute, position first.
+  const names = ['position', ...Object.keys(attributes).filter((n) => n !== 'position')], sizes = names.map((n) => attributes[n].itemSize);
+  const read = (i) => names.flatMap((n, k) => Array.from({ length: sizes[k] }, (_, c) => attributes[n].getComponent(i, c)));
+  const added = [];
+  for (let i = 0; i < cuts.length; i += 3) {
+    let shapes = [[read(cuts[i]), read(cuts[i + 1]), read(cuts[i + 2])]];
+    for (const [lx, lz, d] of LINES) {
+      shapes = shapes.flatMap((shape) => {
+        const side = shape.map(([x, y, z]) => { const [wx, wz] = spot(x, y, z); return wx * lx + wz * lz + d; });
+        if (Math.min(...side) > -1e-3 || Math.max(...side) < 1e-3) return [shape];
+        const halves = [[], []];
+        shape.forEach((v, k) => {
+          const next = (k + 1) % shape.length, from = side[k], to = side[next];
+          if (from >= 0) halves[0].push(v);
+          if (from <= 0) halves[1].push(v);
+          if (from * to >= 0) return;
+          const t = from / (from - to), cross = v.map((value, c) => value + (shape[next][c] - value) * t);
+          halves[0].push(cross);
+          halves[1].push(cross);
+        });
+        return halves;
+      });
+    }
+    for (const shape of shapes) for (let k = 2; k < shape.length; k++) added.push(shape[0], shape[k - 1], shape[k]);
+  }
+
+  const draped = new THREE.BufferGeometry();
+  let from = 0;
+  names.forEach((n, k) => {
+    const size = sizes[k], array = new Float32Array((kept.length + added.length) * size);
+    kept.forEach((v, i) => { for (let c = 0; c < size; c++) array[i * size + c] = attributes[n].getComponent(v, c); });
+    added.forEach((v, i) => { for (let c = 0; c < size; c++) array[(kept.length + i) * size + c] = v[from + c]; });
+    draped.setAttribute(n, new THREE.BufferAttribute(array, size));
+    from += size;
+  });
+  return draped;
+}
+
+// Drapes every fixed mesh that reaches the slope.
+export function drapeScene(scene) {
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isSky || o.userData.level || o.geometry.groups.length) return;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+    if (touchesSlope(sphere.center.x, sphere.center.z, sphere.radius)) o.geometry = drape(o.geometry, o.matrixWorld);
+  });
+}

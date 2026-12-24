@@ -6,6 +6,7 @@ import { solarArray } from './ring.js';
 import * as T from './textures.js';
 import { buildScadEnd } from './scad-end.js';
 import { facadeMaterial, concreteMaterial, mesh } from './materials.js';
+import { standLevel } from './terrain.js';
 
 const FLOOR = 3.4;
 const HOUSE_FLOOR = 3.3;
@@ -21,7 +22,8 @@ const STYLES = {
   grey: { wall: [178, 177, 170], trim: '#cfcdc6', roof: '#8e8b85', ledges: true },
   concrete: { wall: [160, 157, 150], trim: '#b3afa7', roof: '#8a867e', win: [0.18, 0.82, 0.2, 0.8], glass: [52, 54, 54], blinds: 0 },
   mustard: { wall: [204, 146, 56], trim: '#e0b060', roof: '#a8a49b', win: [0.3, 0.7, 0.3, 0.72] },
-  pink: { wall: [190, 146, 158], trim: '#e2d2d4', roof: '#a8a49b', core: true, ledges: true },
+  // The road and north sides of this one get their own fronts in hostel-road.js.
+  pink: { wall: [214, 142, 134], trim: '#d9b0a8', roof: '#a8a49b', core: true },
   scad: { wall: [104, 108, 110], trim: '#ecebe6', roof: '#b25a40', win: [0.06, 0.94, 0.12, 0.9], glass: [70, 86, 92], frame: [70, 72, 74], blinds: 0.1 },
   house0: { wall: [232, 224, 204], trim: '#efe7d6', roof: '#a85a3e', ledges: true, house: true },
   house1: { wall: [226, 204, 194], trim: '#f1e5dc', roof: '#b0623f', ledges: true, house: true },
@@ -44,7 +46,20 @@ export function buildContext(scene, tex) {
   const obbs = [];
   const builder = (map, key) => (map[key] ||= new MeshBuilder());
 
-  const place = (g, b) => g.rotateY(b.rot).translate(b.x, 0, b.z);
+  const cornersOf = (b) => {
+    const o = contextObb(b);
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => [o.x + o.ux * o.hu * a - o.uz * o.hv * c, o.z + o.uz * o.hu * a + o.ux * o.hv * c]);
+  };
+  const place = (g, b) => {
+    g.rotateY(b.rot).translate(b.x, 0, b.z);
+    standLevel(g.attributes.position.array, cornersOf(b));
+    return g;
+  };
+  // Every mesh here is made of buildings that already stand level on the slope.
+  const addLevel = (m) => {
+    m.userData.level = true;
+    scene.add(m);
+  };
   const put = (key, mb, b) => local[key].push(place(mb.build(), b));
 
   for (const [index, b] of CONTEXT.entries()) {
@@ -59,11 +74,13 @@ export function buildContext(scene, tex) {
     const st = STYLES[key];
     const storey = st.house ? HOUSE_FLOOR : FLOOR;
     const vx = -o.uz, vz = o.ux;
-    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => [o.x + o.ux * hu * a + vx * hv * c, o.z + o.uz * hu * a + vz * hv * c]);
+    const corners = cornersOf(b);
     const cols = st.cols ?? 4;
-    prism(builder(walls, key), corners, 0, b.h, { su: st.house ? 2.6 * cols : 3 * cols, sv: 4 * storey });
+    const wall = builder(walls, key), wallFrom = wall.pos.length;
+    prism(wall, corners, 0, b.h, { su: st.house ? 2.6 * cols : 3 * cols, sv: 4 * storey });
     const roofColour = b.roof === 'red' ? RED_ROOF : st.roof;
-    cap(builder(roofs, roofColour), corners, b.h);
+    const roof = builder(roofs, roofColour), roofFrom = roof.pos.length;
+    cap(roof, corners, b.h);
 
     // Parapet with a coping that overhangs the wall a little.
     const lip = st.house ? 0.25 : 0.4;
@@ -72,12 +89,13 @@ export function buildContext(scene, tex) {
       const u = dx * o.ux + dz * o.uz, v = dx * vx + dz * vz;
       return [x + Math.sign(u) * lip * o.ux + Math.sign(v) * lip * vx, z + Math.sign(u) * lip * o.uz + Math.sign(v) * lip * vz];
     });
-    const trim = builder(trims, st.trim);
+    const trim = builder(trims, st.trim), trimFrom = trim.pos.length;
     prism(trim, eaves, b.h - 0.3, b.h + (b.terrace ? 1.1 : 0.9));
     for (let i = 0; i < 4; i++) {
       const k = (i + 1) % 4;
       cap(trim, [eaves[i], eaves[k], corners[k], corners[i]], b.h + (b.terrace ? 1.1 : 0.9));
     }
+    for (const [part, from] of [[wall, wallFrom], [roof, roofFrom], [trim, trimFrom]]) standLevel(part.pos, corners, from);
 
     // Continuous sunshade over each window row and a plinth at the base.
     const ledges = new MeshBuilder();
@@ -139,13 +157,13 @@ export function buildContext(scene, tex) {
     const st = STYLES[key];
     return T.facade({ seed, wall: st.wall, cols: st.cols ?? 4, frame: st.frame ?? [230, 228, 220], glass: st.glass, win: st.win ?? [0.2, 0.8, 0.25, 0.72], blinds: st.blinds ?? 0.2, size: st.house ? 256 : 512 });
   };
-  Object.entries(walls).forEach(([key, mb], i) => scene.add(mesh(mb.build(), facadeMaterial(facadeTex(key, 41 + i * 7)), { name: `context-${key}` })));
-  for (const [colour, mb] of Object.entries(roofs)) scene.add(mesh(mb.build(), concreteMaterial(tex, colour), { name: 'context-roofs', cast: false }));
+  Object.entries(walls).forEach(([key, mb], i) => addLevel(mesh(mb.build(), facadeMaterial(facadeTex(key, 41 + i * 7)), { name: `context-${key}` })));
+  for (const [colour, mb] of Object.entries(roofs)) addLevel(mesh(mb.build(), concreteMaterial(tex, colour), { name: 'context-roofs', cast: false }));
   for (const [colour, mb] of Object.entries(trims)) {
     const geo = mergeGeometries([mb.build(), ...(ledgeGeos[colour] || [])]);
-    scene.add(mesh(geo, concreteMaterial(tex, colour, { paint: true }), { name: 'context-trim' }));
+    addLevel(mesh(geo, concreteMaterial(tex, colour, { paint: true }), { name: 'context-trim' }));
   }
-  const add = (key, mat, name) => local[key].length && scene.add(mesh(mergeGeometries(local[key]), mat, { name }));
+  const add = (key, mat, name) => local[key].length && addLevel(mesh(mergeGeometries(local[key]), mat, { name }));
   add('core', concreteMaterial(tex, '#e4dccb', { paint: true }), 'context-stair-cores');
   add('glass', new THREE.MeshStandardMaterial({ color: '#2a3439', roughness: 0.2, metalness: 0.6 }), 'context-stair-glazing');
   add('tank', new THREE.MeshStandardMaterial({ color: '#1d1e1f', roughness: 0.55 }), 'context-water-tanks');

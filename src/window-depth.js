@@ -147,7 +147,7 @@ function paneRooms(mat, rooms) {
         mat4 place = modelMatrix * instanceMatrix;
         vec3 size = vec3(length(place[0].xyz), length(place[1].xyz), length(place[2].xyz));
         vSpot = position * size;
-        vRay = (cameraPosition - place[3].xyz) * mat3(place[0].xyz / size.x, place[1].xyz / size.y, place[2].xyz / size.z);
+        vRay = (cameraPosition - vec3(0., groundRise(place[3].xz), 0.) - place[3].xyz) * mat3(place[0].xyz / size.x, place[1].xyz / size.y, place[2].xyz / size.z);
       #endif`);
     sh.fragmentShader = `varying float vRoom, vGlass, vSeed;\nvarying vec3 vSpot, vRay;\n${ROOM}` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       vec3 glow = mix(vec3(1., .84, .62), vec3(.86, .92, 1.), step(.75, vRoom)) * vRoom * uNight * 2.4;
