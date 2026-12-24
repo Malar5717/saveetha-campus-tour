@@ -3,8 +3,7 @@ import { blocked, AVENUE_START, GATE, LAWN } from './site.js';
 import { rng } from './rng.js';
 
 // Dry grass is a dull olive with straw-coloured patches a few metres wide. The sprinklers keep
-// the avenue lawn a fresh green, as in 034-lawn-sprinklers and R21. The ground and the blades
-// share this, so they match.
+// the avenue lawn a fresh green, as in R21. The ground and the blades share this, so they match.
 export const TURF_TONE = `
 // "thirst" rises towards bare soil, so grass turns to straw before it gives out.
 vec3 turfTone(vec3 turf, vec2 xz, float thirst, float watered) {

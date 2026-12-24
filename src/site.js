@@ -1017,8 +1017,9 @@ function unavailable(x, z, pad) {
 // The watered lawn along the avenue, in metres from its centre line. It fades between the two.
 export const LAWN = { full: 22, end: 36 };
 
-// Pop-up sprinklers from 034-lawn-sprinklers, one thin jet each. The photo proves the heads and
-// the jets. The count, spacing and exact spots are estimates. aim is the unit way off the road.
+// Pop-up sprinklers, one thin jet each. The owner confirmed them on the college lawn. Their look
+// comes from 034-lawn-sprinklers, which was taken near the floral clock. The count, spacing and
+// exact spots are estimates. aim is the unit way off the road.
 export const SPRINKLERS = [-1, 1].flatMap((side) => Array.from({ length: 17 }, (_, i) => {
   const distance = 18 + i * 14 + (side > 0 ? 7 : 0), p = avenuePoint(distance, side * 9.2), q = avenuePoint(distance, side * 10.2);
   return { ...p, aim: { x: q.x - p.x, z: q.z - p.z } };
