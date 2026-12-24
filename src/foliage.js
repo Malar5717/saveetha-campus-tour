@@ -318,6 +318,41 @@ export function bushGeometry(r, { radii, height, kind, warm = 1, clipped = false
   return { canopy: sprayCards(cards, crown, { fold: D.fold, shadeLow: 0.26 }), wood: stems.length ? mergeGeometries(stems.map((s) => branch(s, (t) => 0.014 * (1.2 - t), 5, 4))) : null };
 }
 
+// A clump of spider lilies: long arching straps and a few white flowers on bare stalks.
+export function lilyGeometry(r) {
+  const position = [], normal = [], color = [];
+  const strap = (a, length, width, lift, droop, base, tip) => {
+    const out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x), p = V(out.x * 0.05, 0, out.z * 0.05), steps = 5, rows = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, pitch = lift - droop * t * t, w = width * Math.sqrt(1 - t * 0.98) / 2;
+      rows.push([p.clone().addScaledVector(side, -w), p.clone().addScaledVector(side, w), out.clone().multiplyScalar(-Math.sin(pitch)).addScaledVector(UP, Math.cos(pitch) + 0.6).normalize(), t]);
+      p.addScaledVector(out, Math.cos(pitch) * length / steps).addScaledVector(UP, Math.sin(pitch) * length / steps);
+    }
+    for (let i = 0; i < steps; i++) {
+      const [a0, b0, n0, t0] = rows[i], [a1, b1, n1, t1] = rows[i + 1];
+      for (const [q, n, t] of [[a0, n0, t0], [a1, n1, t1], [b0, n0, t0], [b0, n0, t0], [a1, n1, t1], [b1, n1, t1]]) {
+        position.push(q.x, q.y, q.z);
+        normal.push(n.x, n.y, n.z);
+        color.push(...base.map((c, k) => c + (tip[k] - c) * t));
+      }
+    }
+  };
+  for (let i = 0; i < 64; i++) {
+    const k = 0.75 + r() * 0.5;
+    strap(i * 2.39996, 0.5 + r() * 0.35, 0.045, 0.75 + r() * 0.7, 1.1 + r() * 0.8, [0.05 * k, 0.11 * k, 0.025 * k], [0.16 * k, 0.3 * k, 0.07 * k]);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = r() * 6.283, stalk = V(Math.cos(a) * 0.12, 0.62 + r() * 0.1, Math.sin(a) * 0.12);
+    strap(a, stalk.y + 0.02, 0.014, 1.4, 0, [0.09, 0.2, 0.05], [0.2, 0.34, 0.12]);
+    const from = position.length;
+    for (let k = 0; k < 9; k++) strap(k * 0.698, 0.12, 0.016, 0.7, 1.6, [0.85, 0.86, 0.78], [0.9, 0.9, 0.86]);
+    for (let k = from; k < position.length; k += 3) { position[k] += stalk.x; position[k + 1] += stalk.y; position[k + 2] += stalk.z; }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, data] of Object.entries({ position, normal, color })) g.setAttribute(name, new THREE.Float32BufferAttribute(data, 3));
+  return g;
+}
+
 // Mast trees along the paths: a narrow spire of long hanging leaves.
 export function spireGeometry(r, level = 0) {
   const D = [{ cards: 330, size: 0.78, fold: true }, { cards: 120, size: 1.25, fold: false }, { cards: 46, size: 2, fold: false }][level];

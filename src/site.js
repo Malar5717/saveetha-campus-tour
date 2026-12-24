@@ -215,6 +215,79 @@ WALK.yard = 19.4 - WALK.u0;
 // Concrete forecourt between the last straight and the planted bed by the doors (111523,
 // 4.7 to 6 s). The bed edge is read off the porch columns, one bay from the orange wall.
 export const FORECOURT_EDGE = -14;
+// Planted island between the covered drive and the road (104606, and 104623 at 0 to 10 s
+// and 33 to 37 s). Its kerb runs right behind the porch columns and along the road, and
+// closes in a round end one bay from each outer column. Allow about 1 m.
+export const ENTRANCE_BED = { tip: -FORECOURT_EDGE, nose: 5, inner: BLOCK.face.colR + .75 };
+// The covered drive comes back out to the road between the island and this line. The clip
+// shows a kerb there from the last column outwards. Its angle is an estimate.
+export const PORCH_EXIT = 22.3;
+// Walkable line from the road where the palm avenue ends, round the island, up to the steps.
+export const DOOR_ROUTE = [[85, 0], [85, -9], [83.9, -19.6], [69.5, -17.5], [66.7, -5], [66.6, 0]];
+
+// Inner edge of the road beside the island, as u at a given v.
+function roadEdgeAt(v) {
+  const c = v < DRIVE.side.v ? DRIVE.side : DRIVE, r = c.R - ROAD_W / 2;
+  return v < 0 && v > DRIVE.side.v ? c.u + r : c.u + Math.sqrt(r * r - (v - c.v) ** 2);
+}
+
+// Kerb line of the island at a given v: u on the porch side, then on the road side.
+export function entranceBedEdges(v) {
+  const { tip, nose, inner } = ENTRANCE_BED, f = BLOCK.face;
+  const near = f.u + Math.sqrt(inner * inner - (v - f.v) ** 2), far = roadEdgeAt(v) - .12;
+  const t = Math.min(1, Math.max(0, (Math.abs(v) - tip + nose) / nose));
+  const middle = (near + far) / 2, half = (far - near) / 2 * Math.sqrt(1 - t * t);
+  return [middle - half, middle + half];
+}
+
+// Closed kerb line, along the road and back behind the columns.
+export function entranceBedOutline() {
+  const { tip, nose } = ENTRANCE_BED, straight = tip - nose, end = [];
+  for (let i = 0; i < 10; i++) end.push(straight + nose * Math.cos(i * Math.PI / 20));
+  const vs = end.map((v) => -v);
+  for (let v = -straight; v <= straight; v++) vs.push(v);
+  vs.push(...end.reverse());
+  return [...vs.map((v) => [entranceBedEdges(v)[1], v]), ...vs.slice(1, -1).reverse().map((v) => [entranceBedEdges(v)[0], v])];
+}
+
+// Points at even steps along a closed line, with the heading from +u towards +v.
+export function alongOutline(points, step) {
+  const sides = points.map((a, i) => {
+    const b = points[(i + 1) % points.length];
+    return { a, b, length: Math.hypot(b[0] - a[0], b[1] - a[1]) };
+  });
+  const total = sides.reduce((sum, side) => sum + side.length, 0), n = 2 * Math.round(total / step / 2), out = [];
+  let i = 0, start = 0;
+  for (let k = 0; k < n; k++) {
+    const at = (k + .5) * total / n;
+    while (at > start + sides[i].length) start += sides[i++].length;
+    const { a, b, length } = sides[i], t = (at - start) / length;
+    out.push({ u: a[0] + (b[0] - a[0]) * t, v: a[1] + (b[1] - a[1]) * t, h: Math.atan2(b[1] - a[1], b[0] - a[0]) });
+  }
+  return out;
+}
+
+export function inEntranceBed(u, v, pad = 0) {
+  const { tip } = ENTRANCE_BED;
+  if (Math.abs(v) >= tip + pad) return false;
+  const [near, far] = entranceBedEdges(Math.max(-tip, Math.min(tip, v)));
+  return u > near - pad && u < far + pad;
+}
+
+// Outline of the drive under the porch roof. It joins the forecourt on the canteen side,
+// fills the corners round the island, and tucks under the road and the lobby.
+export function porchDriveOutline() {
+  const { notch, end } = BLOCK.head, road = [];
+  for (let v = PORCH_EXIT; v > FORECOURT_EDGE; v--) road.push([roadEdgeAt(v) + .35, v]);
+  return [[notch[0], FORECOURT_EDGE], notch, [end[0], PORCH_EXIT], ...road, [roadEdgeAt(FORECOURT_EDGE) + .35, FORECOURT_EDGE]];
+}
+
+export function onPorchDrive(u, v, pad = 0) {
+  const { notch, end } = BLOCK.head;
+  if (v < FORECOURT_EDGE - pad || v > PORCH_EXIT + pad || u > roadEdgeAt(v) + pad) return false;
+  const wall = notch[0] + Math.max(0, (v - notch[1]) / (end[1] - notch[1])) * (end[0] - notch[0]);
+  return u > wall - pad && !inEntranceBed(u, v, -pad);
+}
 // Paved drive between the yard and the garden, block coordinates. Width estimated.
 export const CROSS_DRIVE = { u0: 44.6, u1: 48.2, v0: -54, v1: -26.2 };
 // Raised kerb beside the rings in 111433. Height above the ground is estimated.
@@ -525,7 +598,6 @@ export const PAVED = [
   { kind: 'rect', x0:-16,x1:16,z0:-2.4,z1:2.4 },
   { kind: 'rect', x0:-2.5,x1:2.5,z0:-15,z1:15 },
   { kind: 'block', u0: -74, u1: 45, v0: -48.2, v1: 48.2 },
-  { kind: 'block', u0: 64, u1: 82, v0: -3, v1: 3 },
   { kind: 'block', u0: BIKES.u0 - 1, u1: BIKES.u1 + 1, v0: 67, v1: 72.4 },
   { kind: 'strip', ...COURT_PATH },
   { kind: 'disc', x: GALLERY.x, z: GALLERY.z, r: GALLERY.r, tint: 'red' },
@@ -706,10 +778,12 @@ export const SPAWN = {
   drive: { ...avenuePoint(65), look: { ...blockToWorld(44,0), y: 8 } },
   wing: { ...blockToWorld(26, 62), look: { ...blockToWorld(0, 46), y: 11 } },
   ring: { x: 0, z: 100, look: { x: 0, y: 19, z: 0 } },
-  // Start beside the centre column, with a clear line to reception.
-  entrance: { ...blockToWorld(72, 1.3), look: { ...blockToWorld(40, 1.3), y: 1.9 } },
+  // Start where the drive runs in under the porch roof, with the doors in view between
+  // two columns.
+  entrance: { ...blockToWorld(69.5, -17.5), look: { ...blockToWorld(58, 1), y: 1.9 } },
+  // On the road, looking over the planted island.
   block: (() => {
-    const p = blockToWorld(80, 1.3);
+    const p = blockToWorld(85, 1.3);
     const c = blockToWorld(BLOCK.drum.u, 1.3);
     return { x: p.x, z: p.z, look: { x: c.x, y: 7, z: c.z } };
   })(),
@@ -817,6 +891,11 @@ export function onParking(x, z, pad = 0) {
 }
 
 export function onPaved(x, z, pad = 0) {
+  const { u, v } = worldToBlock(x, z);
+  return onPorchDrive(u, v, pad) || onLaidPaving(x, z, pad);
+}
+
+function onLaidPaving(x, z, pad) {
   for (const s of PAVED) {
     if (s.kind === 'rect' && x > s.x0 - pad && x < s.x1 + pad && z > s.z0 - pad && z < s.z1 + pad) return true;
     if (s.kind === 'disc' && Math.hypot(x - s.x, z - s.z) < s.r + pad) return true;
@@ -841,6 +920,26 @@ export const SEC_SIGN = { u: 79, v: 6.8, width: 6.4, depth: .74, base: .7, heigh
 // Block coordinates and size are estimates; r is the outer basin radius.
 export const SEC_FOUNTAIN = { u: 75.65, v: 9.8, r: 2.5 };
 
+// Planting on the entrance island, block coordinates: a row of royal palms along the road
+// kerb, loose shrubs with bare stems behind the columns, bright green ones by the doors and
+// spider lilies on the lawn (104606, 104623 and the front drive photo). Counts and gaps are
+// estimates. The palms leave room for the SEC letters and the fountain.
+const bedSpots = (list) => list.map(([u, v, s], i) => ({ ...blockToWorld(u, v), s, rot: i * 2.4 }));
+export const BED_PALMS = bedSpots([
+  [78.3, -11.2, .72], [79.6, -7.9, .8], [79.8, -4.8, .74], [79.7, -1.9, .82], [79.7, 1.5, .76],
+  [70.6, -11.4, .7], [70.4, -4.3, .5], [70.7, 4.5, .74],
+]).map((p) => ({ ...p, r: .26, royal: true }));
+export const BED_SHRUBS = {
+  loose: bedSpots([[68.9, -10.6, 1.05], [69.3, -8.6, 1.2], [69.6, -6.6, 1.1], [69.8, -2.8, 1.15], [69.2, 7.2, 1.1], [69, 9.3, 1], [69.5, 11.4, .9]]),
+  bright: bedSpots([[69.7, -1.2, .8], [70, .3, .9], [69.8, 1.8, .85], [69.9, 3, .75]]),
+  lilies: bedSpots([[75, -4.4, 1], [75.6, -3.5, 1.15], [75.1, -2.7, 1.05], [76, -2.3, .95], [76.2, -4.7, .9]]),
+};
+// Low purple hedge just inside the kerb, one clump for each metre.
+export const BED_BORDER = alongOutline(entranceBedOutline(), 1).map(({ u, v, h }, i) => {
+  const c = Math.cos(h), s = Math.sin(h);
+  return { ...blockToWorld(u - s * .42, v + c * .42), s: .95 + .1 * Math.sin(i * 1.9), rot: -BLOCK.a - h };
+});
+
 function reservedForLandmark(x,z,pad=0) {
   if (Math.abs(x-85)<5+pad && z>82-pad && z<108+pad) return true;
   if (inFoodSite(x,z,pad) || Math.hypot(x-44,z-239)<8+pad) return true;
@@ -858,13 +957,13 @@ function onEntranceFeature(u, v, pad) {
 
 export function blocked(x, z, pad = 0) {
   const { u, v } = worldToBlock(x, z);
-  return onEntranceFeature(u, v, pad) || unavailable(x, z, pad);
+  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || unavailable(x, z, pad);
 }
 
 function unavailable(x, z, pad) {
   if (reservedForLandmark(x,z,pad) || inBusLot(x, z, pad)) return true;
   if (x > 258-pad && x < 302+pad && z > -154-pad && z < -126+pad) return true;
-  return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad) || onRoad(x, z, pad) || onParking(x, z, pad) || onPaved(x, z, pad);
+  return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad) || onRoad(x, z, pad) || onParking(x, z, pad) || onLaidPaving(x, z, pad);
 }
 
 export const inBound = (x, z, pad = 0) => x > BOUND.minX + pad && x < BOUND.maxX - pad && z > BOUND.minZ + pad && z < BOUND.maxZ - pad;
@@ -1022,7 +1121,7 @@ export function planSite(q) {
   // Every court keeps the entries, order and spacing it had before the courts were rebuilt, so
   // plants elsewhere keep their variant, scale and random sequence. Courts that draw their own
   // planting hide these entries. New court plants go in courtPlants, after all random draws.
-  const courtPlants = { trees: [], shrubs: [], trunks: [], palms: ROW_PALMS };
+  const courtPlants = { trees: [], shrubs: [], trunks: [], palms: [...ROW_PALMS, ...BED_PALMS] };
   const orange = BLOCK.courts[4];
   for (const [ci, c] of BLOCK.courts.entries()) {
     const own = ci === REAR_COURT || ci === 1 || ci === 2;
@@ -1202,7 +1301,15 @@ export function planSite(q) {
   }
   // Use explicit rotations so the yard does not shift plants elsewhere.
   courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES);
-  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS);
+  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS, ...BED_PALMS);
+  // The entrance island is planted by hand. The pots on the steps stay.
+  const byDoors = (p) => {
+    const { u, v } = worldToBlock(p.x, p.z);
+    return !p.y && (inEntranceBed(u, v, .3) || onPorchDrive(u, v, .35));
+  };
+  for (const list of [palms, shrubs, grass, flowers]) for (const p of list) if (byDoors(p)) p.hidden = true;
+  for (const t of trunks) if (byDoors(t)) t.hidden = true;
+  Object.assign(courtPlants, { ...BED_SHRUBS, border: BED_BORDER });
   for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
     const p = walkPoint(s, w);
     courtPlants.shrubs.push({ ...blockToWorld(p.u, p.v), s: scale, rot: s });
