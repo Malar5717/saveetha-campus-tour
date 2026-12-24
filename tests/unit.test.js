@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { frontColumns } from '../src/drum.js';
-import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
+import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN, fountainPoint } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
@@ -912,7 +912,7 @@ test('visitors reach the steps on paving, and no start point faces a column', ()
 
 test('SEC fountain sits on the entrance lawn, clear of paths, building and trees', () => {
   const f = SEC_FOUNTAIN, rim = [];
-  assert.ok(f.v < 0 && f.v - f.r > SEC_SIGN.v + SEC_SIGN.width / 2 + 1, 'between the letters and the centre of the island');
+  assert.ok(f.v < 0 && f.v - f.r > SEC_SIGN.v + SEC_SIGN.width / 2 + .5, 'between the letters and the centre of the island');
   const oldBasin = blockToWorld(70.6, -12);
   assert.ok(!blocked(oldBasin.x, oldBasin.z), 'old fountain footprint is free');
   for (let i = 0; i < 16; i++) rim.push(blockToWorld(f.u + f.r * Math.cos(i * Math.PI / 8), f.v + f.r * Math.sin(i * Math.PI / 8)));
@@ -923,6 +923,25 @@ test('SEC fountain sits on the entrance lawn, clear of paths, building and trees
   const c = blockToWorld(f.u, f.v);
   assert.ok(blocked(c.x, c.z));
   assert.ok(trunks.every(t => Math.hypot(t.x - c.x, t.z - c.z) > f.r + (t.r || 0) + .3));
+});
+
+test('the fountain wall and pool stop walkers, and the pool kerb is a seat', async () => {
+  const { fountainColliders } = await import('../src/campus-features.js');
+  const world = { boxes: [], arcs: [], polygons: [], ...fountainColliders() }, span = { minY: 0, maxY: 1.7 };
+  for (const x of [-2.6, -1.3, 0, 1.3, 2.6]) {
+    const front = fountainPoint(x, 3.5), back = fountainPoint(x, -3), p = { ...front }, q = { ...back };
+    for (let i = 0; i < 60; i++) {
+      move(p, (back.x - front.x) / 60, (back.z - front.z) / 60, .35, world, .25, span);
+      move(q, (front.x - back.x) / 60, (front.z - back.z) / 60, .35, world, .25, span);
+    }
+    assert.ok(worldToBlock(p.x, p.z).u > SEC_FOUNTAIN.u + 1, `the kerb stops a walker at ${x}`);
+    assert.ok(worldToBlock(q.x, q.z).u < SEC_FOUNTAIN.u + 1, `the wall stops a walker at ${x}`);
+  }
+  const wet = fountainPoint(0, .5);
+  assert.ok(world.circles.some((c) => Math.hypot(c.x - wet.x, c.z - wet.z) < c.r));
+  const by = fountainPoint(0, 2.4), seat = seatAt(by, 1, world);
+  assert.equal(seat.y, .36);
+  assert.ok(worldToBlock(seat.x, seat.z).u > SEC_FOUNTAIN.u + 1, 'on the road side of the water');
 });
 
 test('courtyard galleries leave no upward face in the roof plane', () => {

@@ -919,10 +919,23 @@ export const pavingRise = (x, z) => (onRoad(x, z) || onPaved(x, z) || onParking(
 // from behind, past the porch columns. Position read off those columns, size estimated.
 export const SEC_SIGN = { u: 77.4, v: -9.4, width: 6.4, depth: .74, base: .7, height: 1.82 };
 
-// The fountain stands beside the letters, just right of the centre column. Position from the
-// same clip and the front drive photo, within about 2 m. The tiered shape and size are
-// estimates; r is the outer basin radius.
-export const SEC_FOUNTAIN = { u: 75.4, v: -1.6, r: 2.5 };
+// The fountain stands beside the letters, just right of the centre column: a low stone wall,
+// flat in the middle, with both ends sweeping down and forward round a pool that faces the
+// road. The same clip shows its back and the front drive photo its front. Position good to
+// about 2 m, sizes to about 20%. r is the round lawn it stands on.
+export const SEC_FOUNTAIN = { u: 75.1, v: -1.6, r: 3.9, back: -.7, flat: 1.1, wing: 3, turn: 1.15, height: 1.12, end: .4, thick: .22 };
+
+// Centre line of the fountain wall from one end to the other. x runs towards -v and z towards
+// the road from the middle of the lawn, h is the heading along the wall and y its top.
+export const FOUNTAIN_WALL = (() => {
+  const f = SEC_FOUNTAIN, steps = 14, half = [{ x: 0, z: f.back, h: 0, y: f.height }, { x: f.flat, z: f.back, h: 0, y: f.height }];
+  for (let i = 1; i <= steps; i++) {
+    const p = half.at(-1), h = f.turn * i / steps, mid = h - f.turn / steps / 2, d = f.wing / steps;
+    half.push({ x: p.x + Math.cos(mid) * d, z: p.z + Math.sin(mid) * d, h, y: f.end + (f.height - f.end) * (1 - i / steps) ** 1.8 });
+  }
+  return [...half.slice(1).reverse().map((p) => ({ ...p, x: -p.x, h: -p.h })), ...half.slice(1)];
+})();
+export const fountainPoint = (x, z) => blockToWorld(SEC_FOUNTAIN.u + z, SEC_FOUNTAIN.v - x);
 
 // Planting on the entrance island, block coordinates: a row of royal palms along the road
 // kerb and spider lilies on the lawn. Behind the columns, facing the doors, stand dark
@@ -943,11 +956,13 @@ export const BED_SHRUBS = {
   }),
   lilies: bedSpots([[78.3, 8.6, 1], [78.6, 7.4, 1.15], [78.1, 6.7, 1.05], [78.6, 6, .95], [78.2, 5.3, .9]]),
 };
-// Low purple hedge just inside the kerb, one clump for each metre.
-export const BED_BORDER = alongOutline(entranceBedOutline(), 1).map(({ u, v, h }, i) => {
-  const c = Math.cos(h), s = Math.sin(h);
-  return { ...blockToWorld(u - s * .42, v + c * .42), s: .95 + .1 * Math.sin(i * 1.9), rot: -BLOCK.a - h };
-});
+// Low purple hedge just inside the kerb, one clump for each metre, and along the back of the
+// fountain wall.
+export const BED_BORDER = [
+  ...alongOutline(entranceBedOutline(), 1).map(({ u, v, h }) => ({ ...blockToWorld(u - Math.sin(h) * .42, v + Math.cos(h) * .42), h })),
+  ...FOUNTAIN_WALL.filter((_, i) => i % 4 === 1).concat({ x: -.55, z: SEC_FOUNTAIN.back, h: 0 }, { x: .55, z: SEC_FOUNTAIN.back, h: 0 })
+    .map(({ x, z, h }) => ({ ...fountainPoint(x + Math.sin(h) * .5, z - Math.cos(h) * .5), h: h - Math.PI / 2 })),
+].map(({ x, z, h }, i) => ({ x, z, s: .95 + .1 * Math.sin(i * 1.9), rot: -BLOCK.a - h }));
 
 function reservedForLandmark(x,z,pad=0) {
   if (Math.abs(x-85)<5+pad && z>82-pad && z<108+pad) return true;

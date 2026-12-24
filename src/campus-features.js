@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, blockObb, blockToWorld, SEC_SIGN, SEC_FOUNTAIN } from './site.js';
+import { BLOCK, blockObb, blockToWorld, SEC_SIGN, SEC_FOUNTAIN, FOUNTAIN_WALL, fountainPoint } from './site.js';
 import { windTime } from './wind.js';
 import { rng } from './rng.js';
 import { MeshBuilder, ringSolid } from './geometry.js';
@@ -20,8 +20,6 @@ function labelTexture(draw, width = 1024, height = 256) {
   return texture;
 }
 
-// Grey stone basin with a two-tier bowl, falling water sheets and a central jet.
-// The form follows common campus fountains; it is not traced from a photograph.
 function waterTexture(draw, size, repeatX, repeatY) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -32,29 +30,153 @@ function waterTexture(draw, size, repeatX, repeatY) {
   return texture;
 }
 
+// A strip that follows `path`, from half a width behind it to half a width in front.
+// Each point carries its heading h; y0 and y1 give the bottom and top there.
+function sweep(path, width, y0, y1) {
+  const position = [], normal = [], uv = [], index = [];
+  const quad = (corners, normals, uvs) => {
+    const i = position.length / 3;
+    corners.forEach((p, k) => { position.push(...p); normal.push(...normals[k]); uv.push(...uvs[k]); });
+    const [p, q, , s] = corners.map((v) => new THREE.Vector3(...v));
+    const flip = q.sub(p).cross(s.sub(p)).dot(new THREE.Vector3(...normals[0])) < 0;
+    index.push(...(flip ? [i, i + 2, i + 1, i, i + 3, i + 2] : [i, i + 1, i + 2, i, i + 2, i + 3]));
+  };
+  let along = 0;
+  const rows = path.map((p, i) => {
+    if (i) along += Math.hypot(p.x - path[i - 1].x, p.z - path[i - 1].z);
+    const n = [-Math.sin(p.h), 0, Math.cos(p.h)], lo = y0(p), hi = y1(p);
+    const at = (side, y) => [p.x + n[0] * side * width / 2, y, p.z + n[2] * side * width / 2];
+    return { n, lo, hi, at, along };
+  });
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1], b = rows[i];
+    for (const side of [1, -1]) {
+      const na = a.n.map((v) => v * side), nb = b.n.map((v) => v * side);
+      quad([a.at(side, a.lo), b.at(side, b.lo), b.at(side, b.hi), a.at(side, a.hi)], [na, nb, nb, na],
+        [[a.along, a.lo], [b.along, b.lo], [b.along, b.hi], [a.along, a.hi]]);
+    }
+    const up = [0, 1, 0], down = [0, -1, 0];
+    quad([a.at(-1, a.hi), b.at(-1, b.hi), b.at(1, b.hi), a.at(1, a.hi)], [up, up, up, up],
+      [[a.along, 0], [b.along, 0], [b.along, width], [a.along, width]]);
+    if (a.lo > 0) quad([a.at(-1, a.lo), b.at(-1, b.lo), b.at(1, b.lo), a.at(1, a.lo)], [down, down, down, down],
+      [[a.along, 0], [b.along, 0], [b.along, width], [a.along, width]]);
+  }
+  for (const [row, sign] of [[rows[0], -1], [rows.at(-1), 1]]) {
+    const n = [row.n[2] * sign, 0, -row.n[0] * sign];
+    quad([row.at(-1, row.lo), row.at(1, row.lo), row.at(1, row.hi), row.at(-1, row.hi)], [n, n, n, n],
+      [[0, row.lo], [width, row.lo], [width, row.hi], [0, row.hi]]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+
+const FOUNTAIN_RIM = { width: .34, height: .36, bulge: .75 };
+const FOUNTAIN_POOL = .27;
+
+// Pool kerb from one wall end to the other, bowed towards the road.
+function fountainRim() {
+  const end = FOUNTAIN_WALL.at(-1), n = 14;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n * 2 - 1, slope = -2 * FOUNTAIN_RIM.bulge * t / end.x;
+    return { x: end.x * t, z: end.z + FOUNTAIN_RIM.bulge * (1 - t * t), h: Math.atan(slope) };
+  });
+}
+
+// Honed grey-green slate in tall slabs, one metre of wall for each unit of u.
+function slateTexture() {
+  const W = 1024, H = 512, metres = 4, r = rng(93);
+  const texture = labelTexture((c) => {
+    for (let k = 0; k < 6; k++) {
+      const tone = 92 + r() * 16;
+      c.fillStyle = `rgb(${tone * .93},${tone * 1.02},${tone * 1.03})`;
+      c.fillRect(k * W / 6, 0, W / 6 + 1, H);
+    }
+    for (let i = 0; i < 5200; i++) {
+      const light = r() > .5;
+      c.fillStyle = light ? `rgba(196,206,204,${.03 + r() * .1})` : `rgba(24,32,34,${.04 + r() * .12})`;
+      c.beginPath();
+      c.ellipse(r() * W, r() * H, 1 + r() * 9, .6 + r() * 2.4, r() * .5, 0, 7);
+      c.fill();
+    }
+    // Damp and lime marks run down from the coping.
+    for (let i = 0; i < 60; i++) {
+      const x = r() * W, y = r() * H * .5, h = 40 + r() * 190, g = c.createLinearGradient(0, y, 0, y + h);
+      g.addColorStop(0, `rgba(210,216,210,${.04 + r() * .1})`);
+      g.addColorStop(1, 'rgba(210,216,210,0)');
+      c.fillStyle = g;
+      c.fillRect(x, y, 2 + r() * 9, h);
+    }
+    c.fillStyle = 'rgba(18,24,26,.7)';
+    for (let k = 0; k < 6; k++) c.fillRect(k * W / 6, 0, 2.5, H);
+  }, W, H);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1 / metres, 1 / 2);
+  return texture;
+}
+
+// Teal glass mosaic behind the falling water.
+function mosaicTexture() {
+  const r = rng(94), cells = 32, size = 512, step = size / cells;
+  const texture = labelTexture((c) => {
+    c.fillStyle = '#23484a';
+    c.fillRect(0, 0, size, size);
+    for (let i = 0; i < cells; i++) for (let j = 0; j < cells; j++) {
+      const l = .72 + r() * .5;
+      c.fillStyle = `rgb(${26 * l},${112 * l},${112 * l})`;
+      c.fillRect(i * step + 1, j * step + 1, step - 2, step - 2);
+    }
+  }, size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+export function fountainColliders() {
+  const colliders = { circles: [], obbs: [] }, rim = fountainRim();
+  const strip = (path, step, width, extra) => {
+    for (let i = 0; i + 1 < path.length; i += step) {
+      const a = path[i], b = path[Math.min(i + step, path.length - 1)];
+      const p = fountainPoint(a.x, a.z), q = fountainPoint(b.x, b.z), length = Math.hypot(q.x - p.x, q.z - p.z);
+      colliders.obbs.push({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, hu: length / 2, hv: width / 2,
+        ux: (q.x - p.x) / length, uz: (q.z - p.z) / length, ...extra(a, b) });
+    }
+  };
+  strip(FOUNTAIN_WALL, 1, SEC_FOUNTAIN.thick, (a, b) => ({ maxY: Math.max(a.y, b.y) }));
+  // People can sit on the pool kerb. The water behind it stays blocked.
+  strip(rim, 2, FOUNTAIN_RIM.width, () => ({ maxY: FOUNTAIN_RIM.height, surface: true, seat: true }));
+  for (const [x, z, r] of [[0, .45, .85], [-1.35, .65, .75], [1.35, .65, .75], [-2.5, .95, .35], [2.5, .95, .35]]) {
+    colliders.circles.push({ ...fountainPoint(x, z), r, noHeadHit: true });
+  }
+  return colliders;
+}
+
 function buildFountain(tex) {
-  const f = SEC_FOUNTAIN, at = blockToWorld(f.u, f.v);
+  const f = SEC_FOUNTAIN, at = fountainPoint(0, 0), wall = FOUNTAIN_WALL, rim = fountainRim();
   const group = new THREE.Group();
   group.name = 'sec-fountain';
   group.position.set(at.x, 0, at.z);
-  const lathe = (points, segments = 48) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments);
-  const stone = concreteMaterial(tex, '#d6d0c2', { roughness: .86 });
-  stone.side = THREE.DoubleSide;
+  group.rotation.y = Math.PI / 2 - BLOCK.a;
+  const add = (geometry, material, name, cast = true) => group.add(mesh(geometry, material, { name, cast }));
 
-  // Basin wall with a broad coping, then the stacked pedestal and two bowls.
-  const basin = lathe([[2.16, .42], [2.16, .5], [2.22, .58], [f.r, .58], [f.r + .04, .52], [f.r, 0]]);
-  const pedestal = lathe([
-    [.42, .4], [.36, .52], [.26, .62], [.24, 1.02], [.36, 1.1], [.8, 1.2], [1.02, 1.3], [1.08, 1.4], [1, 1.4], [.16, 1.4],
-    [.13, 1.42], [.13, 1.8], [.24, 1.86], [.5, 1.96], [.55, 2.04], [.48, 2.04], [.1, 2.04], [.08, 2.06], [.08, 2.22], [.14, 2.27], [0, 2.36],
-  ]);
-  for (const [geometry, name] of [[basin, 'fountain-basin'], [pedestal, 'fountain-pedestal']]) {
-    const part = new THREE.Mesh(geometry, stone);
-    part.name = name;
-    part.castShadow = part.receiveShadow = true;
-    group.add(part);
-  }
+  const slate = new THREE.MeshPhysicalMaterial({ map: slateTexture(), roughness: .42, clearcoat: .3, clearcoatRoughness: .35 });
+  add(sweep(wall, f.thick, () => 0, (p) => p.y - .05), slate, 'fountain-wall');
+  add(mergeGeometries([
+    sweep(wall, f.thick + .1, (p) => p.y - .05, (p) => p.y),
+    sweep(wall, f.thick + .07, () => 0, () => .06),
+    new THREE.BoxGeometry(1.62, .06, .24).translate(0, .82, f.back + .2).toNonIndexed(),
+  ].map((g) => g.index ? g.toNonIndexed() : g)), concreteMaterial(tex, '#aeb4b0', { roughness: .7 }), 'fountain-coping');
+  // The kerb is sunk between the wall ends, so the two never share a face.
+  add(sweep(rim, FOUNTAIN_RIM.width, () => 0, () => FOUNTAIN_RIM.height), concreteMaterial(tex, '#c2a47e', { roughness: .82 }), 'fountain-rim');
+  const lawnEdge = new THREE.RingGeometry(f.r - .1, f.r, 72).rotateX(-Math.PI / 2).translate(0, .09, 0);
+  const lawnSide = new THREE.CylinderGeometry(f.r, f.r, .09, 72, 1, true).translate(0, .045, 0);
+  add(mergeGeometries([lawnEdge, lawnSide]), concreteMaterial(tex, '#b79c7c', { roughness: .9 }), 'fountain-lawn-edge', false);
 
-  // Pool and bowl surfaces share one rippled material.
+  const niche = new THREE.PlaneGeometry(1.5, .56).translate(0, .52, f.back + f.thick / 2 + .006);
+  add(niche, new THREE.MeshPhysicalMaterial({ map: mosaicTexture(), roughness: .2, clearcoat: .8, clearcoatRoughness: .1 }), 'fountain-mosaic', false);
+
   const ripples = waterTexture((c, n) => {
     c.fillStyle = 'rgb(128,128,255)';
     c.fillRect(0, 0, n, n);
@@ -67,17 +189,18 @@ function buildFountain(tex) {
       c.fillStyle = g;
       c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
-  }, 256, 3, 3);
-  const surfaces = [[2.16, .46], [1, 1.37], [.48, 2.01]].map(([radius, y]) => new THREE.CircleGeometry(radius, 48).rotateX(-Math.PI / 2).translate(0, y, 0));
-  const water = new THREE.Mesh(mergeGeometries(surfaces), new THREE.MeshStandardMaterial({
-    color: '#4f8f97', roughness: .08, metalness: .05, normalMap: ripples, normalScale: new THREE.Vector2(.45, .45), transparent: true, opacity: .88,
-  }));
-  water.name = 'fountain-water';
-  water.receiveShadow = true;
+  }, 256, .55, .55);
+  // The shape lies in x and -z, then turns flat.
+  const pool = new THREE.ShapeGeometry(new THREE.Shape([...wall, ...[...rim].reverse()].map((p) => new THREE.Vector2(p.x, -p.z))))
+    .rotateX(-Math.PI / 2).translate(0, FOUNTAIN_POOL, 0);
+  const water = mesh(pool, new THREE.MeshStandardMaterial({
+    color: '#3f7f80', roughness: .06, metalness: .05, normalMap: ripples, normalScale: new THREE.Vector2(.35, .35),
+  }), { name: 'fountain-water', cast: false });
   group.add(water);
 
-  // Streaked sheets pour from both bowl rims; the jet rises from the finial.
-  const streaks = waterTexture((c, n) => {
+  // A streaked sheet falls from the stone lip in front of the mosaic. The photo does not show
+  // the water running, so the lip and the sheet are estimates.
+  const falling = waterTexture((c, n) => {
     c.fillStyle = '#000';
     c.fillRect(0, 0, n, n);
     const r = rng(92);
@@ -87,36 +210,26 @@ function buildFountain(tex) {
       c.fillRect(x, y, w, h);
       c.fillRect(x, y - n, w, h);
     }
-  }, 128, 10, 1);
-  const sheetMaterial = (map) => new THREE.MeshBasicMaterial({
-    color: '#e4f1f3', alphaMap: map, transparent: true, opacity: .8, depthWrite: false,
-  });
-  const falling = streaks, rising = streaks.clone();
-  rising.repeat.set(2, 1);
-  const sheets = new THREE.Mesh(mergeGeometries([
-    new THREE.CylinderGeometry(1.1, 1.26, .92, 48, 1, true).translate(0, .92, 0),
-    new THREE.CylinderGeometry(.56, .7, .64, 32, 1, true).translate(0, 1.7, 0),
-  ]), sheetMaterial(falling));
-  const jet = new THREE.Mesh(new THREE.CylinderGeometry(.03, .07, .9, 12, 1, true).translate(0, 2.8, 0), sheetMaterial(rising));
-  sheets.name = 'fountain-sheets';
-  jet.name = 'fountain-jet';
-  group.add(sheets, jet);
-
-  // White water where the sheets land.
-  const foam = new THREE.Mesh(new THREE.RingGeometry(1.06, 1.55, 48).rotateX(-Math.PI / 2).translate(0, .47, 0), new THREE.MeshBasicMaterial({
-    color: '#f4fbfb', alphaMap: streaks.clone(), transparent: true, opacity: .55, depthWrite: false,
+  }, 128, 4, 1);
+  const lip = f.back + .31;
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1.44, .56).translate(0, .53, lip), new THREE.MeshBasicMaterial({
+    color: '#e4f1f3', alphaMap: falling, transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  sheet.name = 'fountain-sheet';
+  const foam = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .3).rotateX(-Math.PI / 2).translate(0, FOUNTAIN_POOL + .01, lip + .04), new THREE.MeshBasicMaterial({
+    color: '#f4fbfb', alphaMap: falling.clone(), transparent: true, opacity: .5, depthWrite: false,
   }));
   foam.name = 'fountain-foam';
-  group.add(foam);
+  group.add(sheet, foam);
 
   // Advance the water with the shared wind clock while the fountain is drawn.
   water.onBeforeRender = () => {
     const t = windTime.value;
-    ripples.offset.set(t * .02, t * .013);
+    ripples.offset.set(t * .02, t * .03);
     falling.offset.y = t * .9;
-    rising.offset.y = -t * 1.6;
     foam.material.alphaMap.offset.x = t * .05;
   };
+
   return group;
 }
 
@@ -210,11 +323,9 @@ export function buildCampusFeatures(tex) {
   group.add(clock); colliders.circles.push({ ...CLOCK });
 
   group.add(buildSecSign(colliders));
-  const fountain = buildFountain(tex);
-  group.add(fountain);
-  // Basin rim (0.58 m tall, 0.34 m wide) is jumpable and walkable; inner water stays blocked
-  // (r = 2.0 + walker radius 0.35 keeps feet centered on the 2.16–2.50 m stone coping).
-  colliders.arcs.push({ x: fountain.position.x, z: fountain.position.z, rIn: 2.16, rOut: SEC_FOUNTAIN.r, mid: 0, half: Math.PI, maxY: .58, surface: true, seat: true });
-  colliders.circles.push({ x: fountain.position.x, z: fountain.position.z, r: 2.0, noHeadHit: true });
+  group.add(buildFountain(tex));
+  const fountain = fountainColliders();
+  colliders.obbs.push(...fountain.obbs);
+  colliders.circles.push(...fountain.circles);
   return { group, colliders };
 }
