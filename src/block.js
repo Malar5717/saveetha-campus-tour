@@ -4,7 +4,7 @@ import { MeshBuilder, cap, rect, box, footprint, loopWalls, loopBand } from './g
 import { concreteMaterial, mesh } from './materials.js';
 import { paneWindows } from './window-depth.js';
 import { solarArray } from './ring.js';
-import { buildDrum, frontColumns } from './drum.js';
+import { buildDrum, frontColumns, porchPaint } from './drum.js';
 import { entryDoors } from './entry.js';
 import { buildInterior } from './interior.js';
 import { buildCourtyards } from './courtyard.js';
@@ -141,10 +141,10 @@ export function buildBlock(tex, quality) {
   const fp = footprint(B.wings);
   const perimeter = perimeterLoop(fp.loops), courtLoops = fp.loops.filter(l=>l.every(e=>e.a[0]!==B.head.root[0]));
   wingWindows(group,perimeter,B);
-  const outer = new MeshBuilder(), ends = new MeshBuilder();
+  const outer = new MeshBuilder(), ends = new MeshBuilder(), porchWalls = new MeshBuilder();
   for (const side of [-1, 1]) {
     const [[u, v], [, glass]] = notchReturn(side);
-    box(outer, u - WALL / 2, u + WALL / 2, 0, B.drum.ledge, Math.min(v, glass), Math.max(v, glass));
+    box(porchWalls, u - WALL / 2, u + WALL / 2, 0, B.drum.ledge, Math.min(v, glass), Math.max(v, glass));
   }
   const isJoin = (k) => k === 'join';
   const isOpen = (k) => k !== 'white';
@@ -178,13 +178,14 @@ export function buildBlock(tex, quality) {
   group.add(buildSmallCourts(B, tex, quality));
   const middle = buildMiddleCourts(tex, quality);
   group.add(middle.group);
-  const drum = buildDrum(B.drum, H, tex, roof);
+  const drum = buildDrum(B.drum, H, tex, roof, quality);
   panels.push(...drum.panels);
 
   const roofMat = concreteMaterial(tex, '#a55f46', { roughness: 0.93 });
   const trimMat = concreteMaterial(tex, '#f3eee4', { paint: true });
 
   group.add(mesh(outer.build(),concreteMaterial(tex,'#eae8dd',{paint:true}),{name:'outer-wings'}));
+  group.add(mesh(porchWalls.build(), porchPaint(), { name: 'porch-end-walls' }));
   group.add(mesh(ends.build(),concreteMaterial(tex,'#c9673b',{paint:true}),{name:'terracotta-ends'}));
   group.add(mesh(roof.build(), roofMat, { name: 'roof', cast: false }));
   group.add(mesh(trim.build(), trimMat, { name: 'parapets' }));
