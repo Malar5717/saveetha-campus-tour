@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { box, MeshBuilder, ringSolid } from './geometry.js';
 import { mesh } from './materials.js';
-import { COLLEGE_ENTRY as E, LOBBY } from './site.js';
+import { BLOCK, COLLEGE_ENTRY as E, LOBBY } from './site.js';
 
 // The college doors are automatic sliders, as in R44, shown open. The two
 // leaves sit retracted in front of the fixed side lights, leaving a 3.3 m
@@ -25,7 +25,7 @@ function openSliders(entry) {
   box(track, -half + .1, half - .1, doorH, doorH + .22, .08, .3);
   box(track, -.5, .5, doorH + .05, doorH + .1, .3, .31, { faces: 's' });
   const add = (b, o) => entry.add(mesh(b.build(), new THREE.MeshStandardMaterial({ roughness: .5, ...o }), { name: 'entry-detail', cast: false }));
-  add(trim, { color: '#e2d9c5', roughness: .64 });
+  add(trim, { color: '#e9e7e2', roughness: .64, userData: { weathered: true } });
   add(frames, { color: '#a1a098', roughness: 1, metalness: 0 });
   add(track, { color: '#c9c9c3', roughness: 1, metalness: 0 });
   const pane = new THREE.Mesh(glass.build(), new THREE.MeshStandardMaterial({ color: '#9fb5b8', transparent: true, opacity: .22, roughness: 1, metalness: 0, depthWrite: false }));
@@ -130,7 +130,46 @@ function collegeSign(entry, { width, h, doorH, open }) {
   entry.add(sign);
 }
 
-// Freestanding achievement board and stainless rails frame the broad approach.
+// Big boards cover the two white end walls of the porch (104623, 17 and 39 s).
+function wallBoard(entry, canvas, side) {
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 6.2), new THREE.MeshStandardMaterial({ map, roughness: .7, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: .18 }));
+  board.position.set(side * 15.9, 3.7 - LOBBY.floor, BLOCK.head.notch[0] + .23 - E.originU);
+  board.name = 'porch-wall-board';
+  entry.add(board);
+}
+
+// The placement board. Its small print and the recruiter names cannot be read in the clip,
+// so they stay as plain bars, and the portrait is left out.
+function placementBoard(entry) {
+  const c = document.createElement('canvas');
+  c.width = 768; c.height = 1107;
+  const ctx = c.getContext('2d'), text = (s, x, y, font, color = '#ffffff') => { ctx.fillStyle = color; ctx.font = font; ctx.fillText(s, x, y); };
+  const wash = ctx.createLinearGradient(0, 0, 0, c.height);
+  wash.addColorStop(0, '#1a1418'); wash.addColorStop(.55, '#1f1a3a'); wash.addColorStop(1, '#1c2263');
+  ctx.fillStyle = wash; ctx.fillRect(0, 0, c.width, c.height);
+  text('SAVEETHA', 40, 66, 'bold 46px Arial');
+  text('ENGINEERING COLLEGE', 40, 104, 'bold 31px Arial');
+  ctx.fillStyle = '#d9d53a'; ctx.fillRect(40, 118, 372, 10);
+  text('EXCELLENCE IN PLACEMENT', 40, 202, 'bold 41px Arial', '#e8a08c');
+  ctx.fillStyle = '#6d6a78'; ctx.fillRect(40, 424, 688, 3); ctx.fillRect(382, 244, 3, 352);
+  for (const [value, first, second, x, y] of [['97%', 'Placement', 'Record', 40, 318], ['₹34', 'Lakhs', 'Highest Salary', 420, 318], ['₹5.36', 'Lakhs', 'Avg. Salary', 40, 502], ['652+', 'Companies', 'Visited', 420, 502]]) {
+    text(value, x, y, 'bold 84px Arial', '#dfe04a');
+    text(first, x, y + 38, 'bold 30px Arial');
+    text(second, x, y + 72, 'bold 30px Arial');
+  }
+  text('TOP 10 PLACEMENTS', 176, 672, 'bold 41px Arial', '#dfe04a');
+  for (let i = 0; i < 10; i++) {
+    const x = 40 + Math.floor(i / 5) * 352, y = 702 + (i % 5) * 72;
+    ctx.fillStyle = '#2f49a8'; ctx.fillRect(x, y, 46, 54);
+    text(String(i + 1), x + (i === 9 ? 6 : 14), y + 38, 'bold 30px Arial');
+    ctx.fillStyle = '#eceaf2'; ctx.fillRect(x + 54, y, 270, 54);
+    ctx.fillStyle = '#8d8ba4'; ctx.fillRect(x + 72, y + 21, 104, 13); ctx.fillRect(x + 214, y + 21, 84, 13);
+  }
+  wallBoard(entry, c, 1);
+}
+
+// Achievement board, pots, steps and stainless rails frame the broad approach.
 function entranceFittings(entry) {
   const c = document.createElement('canvas');
   c.width = 768; c.height = 1024;
@@ -161,13 +200,8 @@ function entranceFittings(entry) {
     ctx.fillStyle = '#fff'; ctx.font = 'bold 20px Arial';
     ctx.fillText(titles[i], x + 174, y + 48, 320);
   }
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 5.35), new THREE.MeshStandardMaterial({ map, roughness: .7, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: .18 }));
-  const boardX = E.rampX0 - .5;
-  const radius = LOBBY.glassR + .28;
-  board.rotation.y = Math.asin(boardX / radius);
-  board.position.set(boardX, 2.75, Math.sqrt(radius ** 2 - boardX ** 2) - LOBBY.glassR - .16);
-  entry.add(board);
+  wallBoard(entry, c, -1);
+  placementBoard(entry);
   const pots=new MeshBuilder();
   for (const x of E.potCenters) {
     const center={cx:x,cz:E.potDepth,segments:16};
@@ -177,13 +211,6 @@ function entranceFittings(entry) {
   entry.add(mesh(pots.build(),new THREE.MeshStandardMaterial({color:'#ac5130',roughness:.8}),{name:'entry-pots'}));
   // Straight treads and the separate ramp meet the same raised landing.
   const stone = new THREE.MeshStandardMaterial({ color: '#a58a76', roughness: .78 });
-  // Contrasting strip at the foot of the entrance steps.
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(E.stepRight - E.stepLeft, .9),
-    new THREE.MeshStandardMaterial({ color: '#c6a464', roughness: .94, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
-  strip.rotation.x = -Math.PI / 2;
-  strip.position.set((E.stepLeft + E.stepRight) / 2, .075 - LOBBY.floor, E.outerEnd + .45);
-  strip.receiveShadow = true;
-  entry.add(strip);
   const treads = new MeshBuilder(), nosings = new MeshBuilder();
   box(treads, E.stepLeft, E.stepRight, -LOBBY.floor, 0, E.landingStart, E.stepStart);
   const depth = (E.outerEnd-E.stepStart)/(E.risers-1);

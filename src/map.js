@@ -1,4 +1,4 @@
-import { AHS, BANK, BLOCK, BOUND, CONTEXT, PARKING, PAVED, RING, ROADS, ROAD_W, SPAWN, headOutline, blockObb, blockToWorld, contextObb, ringWingObb } from './site.js';
+import { AHS, BANK, BLOCK, BOUND, CONTEXT, PARKING, PAVED, porchDriveOutline, entranceBedOutline, RING, ROADS, ROAD_W, SPAWN, headOutline, blockObb, blockToWorld, contextObb, ringWingObb } from './site.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
 
 export const MAP_WIDTH = BOUND.maxX - BOUND.minX;
@@ -103,6 +103,12 @@ function drawCampus() {
     else if (p.kind === 'strip') strip(p.a, p.b, p.w);
     else if (p.kind === 'block') obb(blockObb(p.u0, p.u1, p.v0, p.v1));
   }
+  g.beginPath();
+  for (const outline of [porchDriveOutline(), entranceBedOutline()]) {
+    outline.forEach(([u, v], i) => { const { x, z } = blockToWorld(u, v); if (i) g.lineTo(x, z); else g.moveTo(x, z); });
+    g.closePath();
+  }
+  g.fill('evenodd');
   g.lineCap = 'round';
   g.strokeStyle = '#fffdf6';
   for (const road of ROADS) {

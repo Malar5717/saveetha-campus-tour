@@ -20,6 +20,7 @@ import {
   RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE,
   blockToWorld, worldToBlock, onRoadsideWalk, contextObb, onRoad, onPaved, ringWingObb, secCars,
   WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach,
+  PORCH_EXIT, roadEdgeAt, alongOutline, entranceBedOutline, inEntranceBed, porchDriveOutline,
 } from './site.js';
 
 function overlay(mat, units) {
@@ -127,6 +128,12 @@ function aoDecal(scene, q) {
     }
     poly(pts, blur);
   };
+  const { drum, head } = BLOCK, groundFloor = [head.root, head.tip, head.notch];
+  for (let i = 0; i <= 24; i++) {
+    const a = (1 - i / 12) * 1.2;
+    groundFloor.push([drum.u + drum.entryR * Math.cos(a), drum.v + drum.entryR * Math.sin(a)]);
+  }
+  groundFloor.push(...[head.notch, head.tip, head.root].map(([u, v]) => [u, -v]));
   for (let pass = 0; pass < 2; pass++) {
     const blur = pass ? 1.2 : 4;
     sector(RING.rIn - 0.3, RING.rWall + 0.4, -RING.half, RING.half, blur);
@@ -137,7 +144,8 @@ function aoDecal(scene, q) {
       poly([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [o.x + o.ux * o.hu * a + vx * o.hv * b, o.z + o.uz * o.hu * a + vz * o.hv * b]), blur);
     }
     for (const w of BLOCK.wings) poly([[w.u0, w.v0], [w.u1, w.v0], [w.u1, w.v1], [w.u0, w.v1]].map(([u, v]) => { const p = blockToWorld(u, v); return [p.x, p.z]; }), blur);
-    poly(headOutline(BLOCK.face.r).map(([u, v]) => { const p = blockToWorld(u, v); return [p.x, p.z]; }), blur);
+    // The porch stands open, so only the recessed ground floor darkens the drive.
+    poly(groundFloor.map(([u, v]) => { const p = blockToWorld(u, v); return [p.x, p.z]; }), blur);
     for (const b of CONTEXT) {
       const o = contextObb(b);
       poly([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, bb]) => [o.x + o.ux * o.hu * a - o.uz * o.hv * bb, o.z + o.uz * o.hu * a + o.ux * o.hv * bb]), blur);
@@ -208,13 +216,22 @@ function roadMeshes(scene, tex, kerbZones) {
   scene.add(driveway);
 
   // The December walk frames show a lighter surface beside these benches.
-  const benchRoad = concreteMaterial(tex, '#e8e0cf');
-  benchRoad.emissive.set('#8d8678');
-  benchRoad.emissiveIntensity = .7;
-  const approach = new THREE.Mesh(worldUV(roadsideApproachGeometry().toNonIndexed(), 6), overlay(benchRoad, 4));
+  const paleConcrete = () => {
+    const mat = concreteMaterial(tex, '#e8e0cf');
+    mat.emissive.set('#8d8678');
+    mat.emissiveIntensity = .7;
+    return mat;
+  };
+  const approach = new THREE.Mesh(worldUV(roadsideApproachGeometry().toNonIndexed(), 6), overlay(paleConcrete(), 4));
   approach.receiveShadow = true;
   approach.name = 'bench-road-concrete';
   scene.add(approach);
+  // The same light floor runs on under the porch roof (104623, 18 to 42 s). It has no slope
+  // bias, which would lift it through the entrance steps.
+  const porch = new THREE.Mesh(worldUV(porchDriveGeometry(), 6), paleConcrete());
+  porch.receiveShadow = true;
+  porch.name = 'porch-drive';
+  scene.add(porch);
 
   const plain = tex.junction = tex.road.clone();
   plain.repeat.set(0.07, 0.2);
@@ -230,6 +247,8 @@ function roadMeshes(scene, tex, kerbZones) {
   const near = (x, z) => JUNCTIONS.some((j) => Math.hypot(x - j.x, z - j.z) < ROAD_W);
   const walkKerb = (x, z) => { const l = worldToBlock(x, z); return onRoadsideWalk(l.u, l.v, .4); };
   const addKerb = (x, z, rot, road, i) => {
+    const l = worldToBlock(x, z);
+    if (inEntranceBed(l.u, l.v, .5)) return; // The island has its own closed kerb.
     if (x>70 && x<82 && Math.abs(z+112)<1) return;
     if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z)) return;
     kerbs.push({ x, z, rot, c: i % 2 ? (road.campus || road===ROADS[3] ? '#f8bf30' : '#efede6') : '#1c1d1e' });
@@ -253,6 +272,11 @@ function roadMeshes(scene, tex, kerbZones) {
       }
     }
   }
+  const exitFrom = BLOCK.head.end[0] + 1.3;
+  const exitKerb = Array.from({ length: Math.floor(roadEdgeAt(PORCH_EXIT) - exitFrom + .5) }, (_, i) => ({ u: exitFrom + i, v: PORCH_EXIT + .12, h: 0 }));
+  for (const line of [alongOutline(entranceBedOutline(), 1), exitKerb]) line.forEach(({ u, v, h }, i) => {
+    kerbs.push({ ...blockToWorld(u, v), rot: -BLOCK.a - h, c: i % 2 ? '#f8bf30' : '#1c1d1e' });
+  });
   const km = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.2, 0.24), new THREE.MeshStandardMaterial({ roughness: 0.8 }), kerbs.length);
   const m4 = new THREE.Matrix4();
   const qq = new THREE.Quaternion();
@@ -276,7 +300,8 @@ export function roadsideApproachGeometry() {
   const count = Math.ceil(WALK.end / .5);
   for (let i = 0; i <= count; i++) {
     const s = WALK.end * i / count;
-    for (const w of [WALK_BANDS.kerb[1] - .02, roadsideRoadEdge(s)]) {
+    // Runs a little under the road, so no lawn shows between them.
+    for (const w of [WALK_BANDS.kerb[1] - .02, roadsideRoadEdge(s) + .35]) {
       const p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
       positions.push(c.x, .031, c.z);
       uv.push(w / 8, s / 16);
@@ -292,6 +317,13 @@ export function roadsideApproachGeometry() {
   g.setIndex(indices);
   g.computeVertexNormals();
   return g;
+}
+
+export function porchDriveGeometry() {
+  const world = (points) => points.map(([u, v]) => { const p = blockToWorld(u, v); return new THREE.Vector2(p.x, -p.z); });
+  const shape = new THREE.Shape(world(porchDriveOutline()));
+  shape.holes.push(new THREE.Path(world(entranceBedOutline())));
+  return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, .05, 0);
 }
 
 function stripToBasics(g) {
@@ -409,7 +441,7 @@ function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
 function entranceLights(scene, obbs) {
   const steel = [], lenses = [], bulbs = [];
   // The first one stands behind the bench row, clear of the walk.
-  for (const a of [-1,-.32,.32,.86]) {
+  for (const a of [-1,-.14,.32,.86]) {
     const p = blockToWorld(BLOCK.drum.u+32*Math.cos(a),32*Math.sin(a));
     const yaw = Math.PI/2 - BLOCK.a - a;
     steel.push(new THREE.CylinderGeometry(.052,.095,6.4,10).translate(p.x,3.2,p.z));

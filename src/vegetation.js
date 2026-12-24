@@ -7,7 +7,7 @@ import { buildTreePosters } from './tree-posters.js';
 import { windTime } from './wind.js';
 import { NearbyDetail } from './nearby.js';
 import { palmPlan, palmGeometry } from './palms.js';
-import { TREES, OPEN_TREES, SPRAY, treePlan, treeGeometry, bushGeometry, spireGeometry, sprayTexture, keepCover } from './foliage.js';
+import { TREES, OPEN_TREES, SPRAY, treePlan, treeGeometry, bushGeometry, lilyGeometry, vineGeometry, spireGeometry, sprayTexture, keepCover } from './foliage.js';
 
 // Light that passes through thin leaves.
 export const leafGlow = { value: new THREE.Vector3(.2, .22, .1) };
@@ -304,6 +304,7 @@ export function buildVegetation(scene, tex, layout, q) {
   const low = q.tier === 'low';
 
   const palmBarkMat = new THREE.MeshStandardMaterial({ map: tex.palmBark, vertexColors: true, roughness: 0.95 });
+  const royalBarkMat = new THREE.MeshStandardMaterial({ map: tex.royalBark, vertexColors: true, roughness: 0.85 });
   const frondMat = addSway(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.56 }), 0.0016, 6);
   const spray = sprayTexture(q.aniso);
   const leafDepth = alphaDepth(spray, 0.42);
@@ -327,9 +328,9 @@ export function buildVegetation(scene, tex, layout, q) {
   const shape = rng(405);
   // Low quality skips the finest level.
   const levels = (build, near, far) => [0, 1, 2].slice(low ? 1 : 0).map((k) => ({ parts: build(k), within: [near, far][k] * q.reach }));
-  const plantPalms = (plan, list) => forest.addLevels(levels((k) => {
+  const plantPalms = (plan, list, bark = palmBarkMat) => forest.addLevels(levels((k) => {
     const g = palmGeometry(plan, k);
-    return [[g.trunk, palmBarkMat], [g.fronds, frondMat]];
+    return [[g.trunk, bark], [g.fronds, frondMat]];
   }, 34, 95), list);
 
   const variants = 4;
@@ -342,7 +343,7 @@ export function buildVegetation(scene, tex, layout, q) {
   const avenue = royals.map((p) => ({ ...p, sy: p.s * (0.92 + r() * 0.16), rot: r() * Math.PI * 2 }));
   // Hand-placed palms keep their own size and turn, so the seeded ones do not change.
   avenue.push(...(layout.courtPlants?.palms ?? []).map((p) => ({ ...p, sy: p.s })));
-  plantPalms(palmPlan(shape, { height: 11.2, girth: 0.23, reach: 3.9, lean: 0.03 }), avenue);
+  plantPalms(palmPlan(shape, { height: 11.2, girth: 0.23, fronds: 15, reach: 3.5, lean: 0.03, plume: true }), avenue, royalBarkMat);
   palmBuckets.forEach((list, v) => plantPalms(palmPlan(shape, { height: 9 + v * 1.6, girth: 0.17 + v * 0.012 }), list));
 
   const openShape = rng(406);
@@ -378,9 +379,12 @@ export function buildVegetation(scene, tex, layout, q) {
   // Photographs show clipped balls around the lattice building and loose bushes elsewhere.
   const clippedAt = (p) => Math.hypot(p.x, p.z) < 135;
   const plantBushes = (spec, list) => {
-    const seed = Math.floor(shape() * 1e6);
+    const seed = Math.floor(shape() * 1e6), { tint = [1, 1, 1], thin = 1 } = spec;
     forest.addLevels(levels((k) => {
-      const g = bushGeometry(rng(seed), spec, k), parts = [[g.canopy, shrubLeafMat, { depth: leafDepth, shadow: k < 2 }]];
+      const g = bushGeometry(rng(seed), spec, k), color = g.canopy.attributes.color;
+      for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * tint[0], color.getY(i) * tint[1], color.getZ(i) * tint[2]);
+      g.canopy.scale(1, 1, thin);
+      const parts = [[g.canopy, shrubLeafMat, { depth: leafDepth, shadow: k < 2 }]];
       if (g.wood) parts.push([g.wood, barkMat, { shadow: false }]);
       return parts;
     }, 16, 48), list);
@@ -422,10 +426,26 @@ export function buildVegetation(scene, tex, layout, q) {
     forest.add(core(new THREE.Vector3(...centre), new THREE.Vector3(...radii)), coreMat, balls);
   }
   [SPRAY.ixora, SPRAY.bougainvillea, SPRAY.allamanda].forEach((kind, v) => plantBushes({ radii: 0.8, height: 1.05, kind }, flowerList.filter((_, i) => i % 3 === v)));
+  // The entrance island: dark shrubs, bright green ones, a clipped hedge, a purple border
+  // and spider lilies.
+  const { loose: bedShrubs = [], bright = [], hedge = [], border = [], lilies = [], balls = [], vines = [] } = layout.courtPlants ?? {};
+  plantBushes({ radii: 0.9, height: 1.35, kind: SPRAY.pongam, warm: 1.02 }, bedShrubs);
+  plantBushes({ radii: 0.8, height: 1.3, kind: SPRAY.pongam, warm: 1.1, tint: [1.9, 1.75, 0.9] }, bright);
+  plantBushes({ radii: 0.78, height: 0.95, kind: SPRAY.shrub, clipped: true, thin: 0.62, fine: 2.3, tint: [2, 1.65, 2.9] }, hedge);
+  forest.add(core(new THREE.Vector3(0, 0.44, 0), new THREE.Vector3(0.64, 0.42, 0.38)), coreMat, hedge);
+  plantBushes({ radii: 0.66, height: 0.36, kind: SPRAY.shrub, clipped: true, tint: [0.95, 0.2, 2.6], thin: 0.42 }, border);
+  forest.add(lilyGeometry(rng(97)), addSway(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.6 }), 0.0008), lilies);
+  // A clipped ball on bare stems and a palm wrapped in money plant, behind the SEC letters.
+  plantBushes({ radii: 1.05, height: 1.9, kind: SPRAY.pongam, clipped: true, fine: 1.9, lift: 1.75, tint: [1.9, 1.75, 0.9] }, balls);
+  forest.add(core(new THREE.Vector3(0, 2.66, 0), new THREE.Vector3(0.9, 0.84, 0.9)), coreMat, balls);
+  forest.add(vineGeometry(rng(98)), addSway(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.42 }), 0.0006), vines);
 
   // Soft foliage zones for bush resistance, rustling and leaf bursts (no RNG draws).
   forest.foliage = [
     ...lowShrubs.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.75 * p.s, maxY: (p.y || 0) + 1.05 * p.s, kind: 'leaf', tall: false })),
+    ...[...bedShrubs, ...bright].map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.8 * p.s, maxY: 1.35 * p.s, kind: 'leaf', tall: true })),
+    ...hedge.map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.55, maxY: 0.95, kind: 'leaf', tall: false })),
+    ...lilies.map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.6 * p.s, maxY: 0.6 * p.s, kind: 'leaf', tall: false })),
     ...tallShrubs.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.6 * p.s, maxY: (p.y || 0) + 1.63 * p.s, kind: 'leaf', tall: true })),
     ...flowerList.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.72 * p.s, maxY: (p.y || 0) + 1.05 * p.s, kind: 'flower', tall: false })),
   ];
@@ -439,6 +459,7 @@ export function buildVegetation(scene, tex, layout, q) {
     ...layout.flowers.map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * (p.s || 1), sy: 1 })),
     ...layout.palms.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 1.5 * (p.s || 1), sy: 1 })),
     ...layout.trees.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * (p.s || 1), sy: 1 })),
+    ...[...bedShrubs, ...bright, ...hedge, ...lilies, ...balls].map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * p.s, sy: 1 })),
     ...layout.columns.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.4 * (p.s || 1), sy: 1 })),
     ...(layout.courtPlants?.trees ?? []).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * p.s, sy: 1 })),
   ];

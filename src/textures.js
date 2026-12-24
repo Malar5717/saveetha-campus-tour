@@ -653,6 +653,20 @@ export function palmBark(seed = 91) {
   return tex(c);
 }
 
+// Royal palms have smooth pale grey trunks with faint leaf-scar rings (ALlQaSZVbis, 0:01).
+export function royalBark(seed = 98) {
+  const W = 256, H = 1024, n = valueNoise(seed), rings = 26;
+  const c = pixels(W, H, (u, v, o) => {
+    const m = fbm(n, u, v, 5, 9, 4), fine = fbm(n, u, v, 40, 90, 2), at = v * rings + (n(u * 6, v * 8, 6, 8) - .5) * .35;
+    const scar = Math.exp(-(((at % 1) + 1) % 1) * 14) * (.5 + .5 * n(u * 3, Math.floor(at), 3, rings));
+    const lichen = Math.max(0, m - .56) * 1.1, L = .9 + (m - .5) * .3 + (fine - .5) * .16 - scar * .2;
+    o[0] = 214 * L + lichen * 60;
+    o[1] = 210 * L + lichen * 62;
+    o[2] = 201 * L + lichen * 58;
+  });
+  return tex(c);
+}
+
 export function treeBark(seed = 95) {
   const W = 128;
   const H = 256;
@@ -945,14 +959,24 @@ export function cladding(seed = 161, { base = [164, 161, 162], joint = 0.25, pol
     o[0] = base[0] * L; o[1] = base[1] * L; o[2] = base[2] * L;
   });
   const ctx = c.getContext('2d');
-  const crystals = polish ? [[9000, 'rgba(12,6,8,.5)', 1.6], [5200, 'rgba(150,98,84,.34)', 1.9], [1100, 'rgba(206,176,164,.4)', 1.3]] : [[9000, 'rgba(70,66,78,.42)', 1.5], [6000, 'rgba(226,222,228,.4)', 1.8], [900, 'rgba(30,28,36,.55)', 1.4]];
+  const crystals = polish ? [[7000, 'rgba(12,6,8,.45)', 2.2], [2600, 'rgba(136,80,64,.26)', 1.9]] : [[9000, 'rgba(70,66,78,.42)', 1.5], [6000, 'rgba(226,222,228,.4)', 1.8], [900, 'rgba(30,28,36,.55)', 1.4]];
   for (const [count, colour, size] of crystals) {
     ctx.fillStyle = colour;
     for (let i = 0; i < count; i++) { ctx.beginPath(); ctx.ellipse(r() * W, r() * H, size * (0.4 + r()), size * (0.3 + r() * 0.7), r() * 3, 0, 7); ctx.fill(); }
   }
+  // Short pale veins run through the polished maroon stone, and its joints are pale too
+  // (104623, 35 s).
+  if (polish) for (let i = 0; i < 620; i++) {
+    let x = r() * W, y = r() * H, a = r() * 6.28;
+    ctx.strokeStyle = `rgba(${r() < .6 ? '176,120,100' : '208,186,172'},${(.14 + r() * .3).toFixed(2)})`;
+    ctx.lineWidth = .6 + r() * 1.1;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let k = 0; k < 5; k++) { a += (r() - .5) * 1.5; x += Math.cos(a) * 6; y += Math.sin(a) * 9; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
   for (let k = 0; k < rows; k++) {
     const y = (k * H) / rows;
-    ctx.fillStyle = 'rgba(18,14,16,.75)'; ctx.fillRect(0, y, W, 3);
+    ctx.fillStyle = polish ? 'rgba(150,132,122,.7)' : 'rgba(18,14,16,.75)'; ctx.fillRect(0, y, W, 3);
     ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(0, y + 3, W, 1.5);
   }
   ctx.fillStyle = 'rgba(18,14,16,.6)';
