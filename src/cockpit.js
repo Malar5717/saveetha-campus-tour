@@ -9,8 +9,8 @@ import { skin, loft, pipe, turned, Parts, RUBBER, PLASTIC, GLOSS, CHROME } from 
 const SEAT_X = -0.36;
 const CLOTH = { rough: [0.92, 0] }, VINYL = { rough: [0.7, 0] };
 const BLACK = '#17181a', DARK = '#25272a', SAND = '#8f8575', LINING = '#9a968c';
-const WHEEL = { y: 0.84, z: 0.42, r: 0.18, tilt: 0.45 };
-const DIALS = { y: 0.958, z: 0.605, w: 0.3, h: 0.1, tilt: 0.3 };
+const WHEEL = { y: 0.83, z: 0.46, r: 0.172, tilt: 0.42 };
+const DIALS = { y: 0.97, z: 0.585, w: 0.29, h: 0.097, tilt: 0.12 };
 const TOP_KMH = 160, SWEEP = 2.2;
 
 const span = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
@@ -52,7 +52,7 @@ function trimInside(parts, shape, at) {
     return [[a[0], a[1]], [b[0], b[1]], [c[0], c[1]], [-b[0], b[1]], [-a[0], a[1]]].map(([x, y]) => [x * 0.96, y - 0.03, z]);
   })), LINING, CLOTH);
   for (const s of [-1, 1]) {
-    parts.add(pipe(span(screenBase + 0.02, screenTop, 6).map((z) => edge(s, z)), 0.034, 9, 14), LINING, VINYL);
+    parts.add(pipe(span(screenBase + 0.02, screenTop, 6).map((z) => edge(s, z)), 0.028, 9, 14), '#5b5954', VINYL);
     parts.add(pipe(span(screenTop, rearTop, 6).map((z) => edge(s, z)), 0.03, 8, 14), LINING, CLOTH);
     parts.add(pipe(span(rearTop, rearBase, 5).map((z) => edge(s, z)), 0.06, 8, 12), LINING, CLOTH);
     for (const z of shape.posts) {
@@ -76,19 +76,17 @@ function dashboard(parts) {
     const wrap = 0.05 * (Math.abs(x) / half) ** 4;
     return profile.map(([z, y]) => [x, y, z - wrap]);
   })), colour, finish);
-  across([[1.06, 0.93], [0.92, 0.95], [0.72, 0.957], [0.62, 0.945], [0.575, 0.915], [0.575, 0.875]], DARK, VINYL);
+  across([[1.06, 0.93], [0.92, 0.95], [0.74, 0.957], [0.65, 0.952], [0.6, 0.938], [0.577, 0.915], [0.575, 0.875]], DARK, VINYL);
   across([[0.575, 0.875], [0.57, 0.868], [0.575, 0.858]], '#a9adb0', CHROME);
   across([[0.575, 0.858], [0.585, 0.76], [0.64, 0.65], [0.74, 0.5], [0.8, 0.3]], SAND, VINYL);
   // Hood over the dials.
-  parts.add(skin([[0.5, 0.94], [0.56, 1], [0.66, 1], [0.76, 0.6]].map(([z, h]) => Array.from({ length: 13 }, (_, i) => {
-    const a = i / 12 * Math.PI;
-    return [SEAT_X + Math.cos(a) * 0.178, 0.94 + Math.sin(a) ** 0.6 * 0.078 * h, z];
-  }))), BLACK, VINYL);
+  parts.add(loft([[0.93, 0.86, 0.12, 0.012, 3], [0.945, 0.76, 0.165, 0.045, 3], [0.962, 0.64, 0.176, 0.066, 3.4], [0.968, 0.552, 0.178, 0.07, 3.6], [0.968, 0.544, 0.172, 0.065, 3.6], [0.968, 0.556, 0.163, 0.057, 3.6], [0.968, 0.6, 0.158, 0.053, 3.6]], { x: SEAT_X, sides: 32, steps: 3 }), BLACK, VINYL);
   const box = (w, h, d, x, y, z, colour, finish = PLASTIC, tilt = 0) => parts.add(new THREE.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z), colour, finish);
   // Air vents with slats, the screen, and three round controls below it.
   for (const x of [-0.65, -0.125, 0.125, 0.65]) {
-    box(0.13, 0.062, 0.02, x, 0.905, 0.568, '#0b0c0d');
-    for (let k = -1; k <= 1; k++) box(0.122, 0.005, 0.02, x, 0.905 + k * 0.018, 0.556, '#34373a', PLASTIC, 0.35);
+    const z = 0.581 - 0.05 * (Math.abs(x) / 0.765) ** 4;
+    box(0.13, 0.044, 0.02, x, 0.897, z, '#0b0c0d');
+    for (let k = -1; k <= 1; k++) box(0.122, 0.003, 0.012, x, 0.897 + k * 0.013, z - 0.007, '#2c2f32', PLASTIC, 0.35);
   }
   box(0.22, 0.13, 0.02, 0, 0.79, 0.57, '#050607', GLOSS, 0.08);
   for (const x of [-0.065, 0, 0.065]) {
@@ -96,8 +94,8 @@ function dashboard(parts) {
   }
   box(0.4, 0.004, 0.006, 0.4, 0.8, 0.575, '#4b453b');
   // Stalks and column behind the steering wheel.
-  parts.add(pipe([[SEAT_X, WHEEL.y - 0.01, WHEEL.z + 0.03], [SEAT_X, WHEEL.y - 0.09, 0.66]], 0.042, 12), BLACK, PLASTIC);
-  for (const s of [-1, 1]) parts.add(pipe([[SEAT_X, WHEEL.y - 0.01, 0.5], [SEAT_X + s * 0.15, WHEEL.y + 0.035, 0.475]], 0.008, 7), BLACK, PLASTIC);
+  parts.add(pipe([[SEAT_X, WHEEL.y - 0.01, WHEEL.z + 0.03], [SEAT_X, WHEEL.y - 0.07, 0.68]], 0.042, 12), BLACK, PLASTIC);
+  for (const s of [-1, 1]) parts.add(pipe([[SEAT_X, WHEEL.y - 0.01, WHEEL.z + 0.07], [SEAT_X + s * 0.15, WHEEL.y + 0.03, WHEEL.z + 0.045]], 0.007, 7), BLACK, PLASTIC);
   // Tunnel, gear lever and handbrake.
   parts.add(loft([[0.33, 0.8, 0.09, 0.1, 4], [0.33, 0.2, 0.09, 0.1, 4], [0.34, -0.34, 0.09, 0.13, 4]], { sides: 14, steps: 2 }), BLACK, VINYL);
   parts.add(pipe([[0, 0.42, 0.34], [0, 0.6, 0.3]], 0.009, 7), '#8b8f92', CHROME);

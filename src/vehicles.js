@@ -15,7 +15,7 @@ const CAR = {
   name: 'car', cabin: true, cruise: 11, sprint: 18, push: 3.8, fade: 0.6, brake: 8, coast: 1.2, back: 3.5,
   grip: 7, wheelbase: SEC_CAR_WHEELS.halfWheelbase * 2, lock: 0.55, turn: 4.5, lean: -0.1, wheel: 0.312,
   radius: 0.9, reach: 1.15, kerb: 1.4, bounce: 0.4, side: 1.4, look: -0.09, follow: { distance: 6.4, height: 2.6 },
-  eye: { x: 0.36, y: 1.2, z: 0.05 }, box: { hu: 0.95, hv: 2.1, maxY: 1.55, noHeadHit: true }, stand: 0,
+  eye: { x: 0.36, y: 1.23, z: 0.13 }, box: { hu: 0.95, hv: 2.1, maxY: 1.55, noHeadHit: true }, stand: 0,
   motor: { idle: 26, top: 105, gears: [5, 9, 14, 22], volume: 0.11 },
 };
 export const VEHICLES = {

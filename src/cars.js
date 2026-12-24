@@ -220,7 +220,7 @@ function carFittings(shape, density, wheels = true) {
   if (!near) return parts.build();
   for (const s of [-1, 1]) {
     parts.add(loft([[0.985, 0.66, 0.02, 0.035, 2.6], [1.0, 0.7, 0.085, 0.058, 2.8], [1.0, 0.76, 0.06, 0.04, 2.5]], { sides: 12, steps: 3, x: s * 0.93 }), '#1a1c1e', GLOSS);
-    parts.add(new THREE.PlaneGeometry(0.135, 0.085).rotateY(Math.PI).translate(s * 0.93, 1.0, 0.655), '#aab7bf', CHROME);
+    parts.add(new THREE.CircleGeometry(1, 28).scale(0.077, 0.049, 1).rotateY(Math.PI).translate(s * 0.93, 1.0, 0.697), '#aab7bf', CHROME);
     parts.add(pipe([[s * 0.8, 0.94, 0.74], [s * 0.88, 0.97, 0.72]], 0.018, 6), '#15171a', PLASTIC);
     for (const z of shape === SHAPES.hatch ? [0.03, -0.86] : [0.05, -0.84]) {
       parts.add(pipe([[s * 0.848, 0.775, z - 0.09], [s * 0.882, 0.78, z - 0.06], [s * 0.882, 0.78, z + 0.06], [s * 0.848, 0.775, z + 0.09]], 0.0125, 6, 8), '#c4c8cb', { rough: [0.22, 0.6] });
