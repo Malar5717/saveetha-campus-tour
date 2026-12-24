@@ -959,12 +959,14 @@ export const fountainPoint = (x, z) => blockToWorld(SEC_FOUNTAIN.u + z, SEC_FOUN
 const bedSpots = (list) => list.map(([u, v, s], i) => ({ ...blockToWorld(u, v), s, rot: i * 2.4 }));
 export const BED_PALMS = bedSpots([
   [79.8, -4.8, .74], [79.7, -1.9, .82], [79.7, 1.5, .76], [79.8, 4.7, .8], [79.6, 7.9, .74], [78.3, 11.2, .72],
-  [73, -6.8, .8], [71.5, -7.4, .74], [71.4, -10.6, .72], [70.6, 2, .5],
+  [73, -6.4, .8], [71.8, -6.7, .74], [71.4, -10.6, .72], [70.6, 2, .5],
 ]).map((p) => ({ ...p, r: .26, royal: true }));
 export const BED_SHRUBS = {
   loose: bedSpots([[69.8, 3.2, 1.1], [69.7, 5, 1.2], [69.4, 6.7, 1.05], [69.1, 8.4, 1.15], [69, 10.1, 1], [69.6, 11.6, .9],
     [78.4, 3.2, 1.15], [75.2, -6.1, 1.2]]),
-  bright: bedSpots([[70, .7, .8], [69.7, -.7, .9], [69.9, -2, .85], [69.7, -3.3, .9], [69.8, -4.6, .75], [73.6, -5.5, 1.7], [71.7, 3.4, 1.6]]),
+  bright: bedSpots([[70, .7, .8], [69.7, -.7, .9], [69.9, -2, .85], [69.7, -3.3, .9], [69.8, -4.6, .75], [71.7, 3.4, 1.6]]),
+  balls: bedSpots([[73.7, -5.4, 1]]),
+  vines: bedSpots([[71.8, -6.7, 1]]),
   hedge: [-6, -7.1, -8.2, -9.3, -10.4].map((v) => {
     const f = BLOCK.face, u = f.u + Math.sqrt((ENTRANCE_BED.inner + 1.3) ** 2 - v * v);
     return { ...blockToWorld(u, v), s: 1, rot: -BLOCK.a - Math.atan2(v, u - f.u) - Math.PI / 2 };

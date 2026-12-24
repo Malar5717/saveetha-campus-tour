@@ -5,7 +5,7 @@ import { BLOCK, COLLEGE_ENTRY, headOutline } from './site.js';
 import * as T from './textures.js';
 import { rng } from './rng.js';
 import { clearGlass } from './loft.js';
-import { concreteMaterial, groundShade, mesh, glowAtNight, finishAfterDay } from './materials.js';
+import { concreteMaterial, groundShade, mesh, glowAtNight, finishAfterDay, NIGHT } from './materials.js';
 
 // Sunlit paving throws light up on the outer porch ceiling. It fades towards the
 // glass, and every surface that faces down shows the change.
@@ -21,6 +21,22 @@ function porchLight(mat, D, F = BLOCK.face) {
       #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => key + 'porch';
+}
+
+// From out in the sun the lobby looks dim behind its glass (ALlQaSZVbis, 0:01). The shade
+// lifts as the visitor comes near, like eyes that adjust, and it is gone after dark.
+function lobbyShade(arc, height) {
+  const builder = new MeshBuilder();
+  ringSolid({ ...arc, rOut: BLOCK.drum.entryR - .07, y0: .45, y1: height, faces: 'o' }, builder);
+  const shade = mesh(builder.build(), new THREE.MeshBasicMaterial({ color: '#141a18', transparent: true, depthWrite: false }), { name: 'lobby-shade', cast: false, receive: false });
+  const eye = new THREE.Vector3();
+  shade.renderOrder = -1;
+  shade.onBeforeRender = (renderer, scene, camera) => {
+    shade.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
+    const away = Math.hypot(eye.x - arc.cx, eye.z - arc.cz) - BLOCK.drum.entryR;
+    shade.material.opacity = .68 * THREE.MathUtils.smoothstep(away, 2, 9) * (1 - NIGHT.value);
+  };
+  return shade;
 }
 
 // Column centres along the glass front. The photos show seven.
@@ -214,6 +230,7 @@ export function buildDrum(D, H, tex, roof, quality) {
     mesh(spandrel.build(), paint('#ddd0ca'), { name: 'drum-spandrels' }),
     mesh(curtain.build(), curtainMat, { name: 'drum-glass', cast: false }),
     mesh(clerestory.build(), upperGlass, { name: 'porch-upper-glass', cast: false }),
+    lobbyShade(arc, transom),
     mesh(shop.build(), shopMat, { name: 'drum-entrance', cast: false }),
     mesh(frame.build(), new THREE.MeshStandardMaterial({ color: '#a4a9aa', roughness: .42, metalness: .5 }), { name: 'porch-frames', cast: false }),
     mesh(stone.build(), concreteMaterial(tex, '#b3a296', { roughness: 1 }), { name: 'drum-steps', cast: false }),

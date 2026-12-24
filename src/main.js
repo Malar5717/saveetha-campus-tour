@@ -135,6 +135,7 @@ function boot() {
     flowers: T.leafCluster(72, true),
     creeper: T.leafCluster(71, false, true),
     palmBark: T.palmBark(),
+    royalBark: T.royalBark(),
     treeBark: T.treeBark(),
     blob: T.blob(),
   };

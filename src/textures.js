@@ -653,6 +653,20 @@ export function palmBark(seed = 91) {
   return tex(c);
 }
 
+// Royal palms have smooth pale grey trunks with faint leaf-scar rings (ALlQaSZVbis, 0:01).
+export function royalBark(seed = 98) {
+  const W = 256, H = 1024, n = valueNoise(seed), rings = 26;
+  const c = pixels(W, H, (u, v, o) => {
+    const m = fbm(n, u, v, 5, 9, 4), fine = fbm(n, u, v, 40, 90, 2), at = v * rings + (n(u * 6, v * 8, 6, 8) - .5) * .35;
+    const scar = Math.exp(-(((at % 1) + 1) % 1) * 14) * (.5 + .5 * n(u * 3, Math.floor(at), 3, rings));
+    const lichen = Math.max(0, m - .56) * 1.1, L = .9 + (m - .5) * .3 + (fine - .5) * .16 - scar * .2;
+    o[0] = 214 * L + lichen * 60;
+    o[1] = 210 * L + lichen * 62;
+    o[2] = 201 * L + lichen * 58;
+  });
+  return tex(c);
+}
+
 export function treeBark(seed = 95) {
   const W = 128;
   const H = 256;
