@@ -26,6 +26,7 @@ import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
+import { figureShapes } from '../src/figure.js';
 import { canStand } from '../src/stand.js';
 import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { valueNoise } from '../src/textures.js';
@@ -1797,8 +1798,8 @@ test('a rider keeps both shoes on the pedals and both hands on the grips', () =>
       assert.ok(Math.hypot(y - (0.32 + Math.cos(phase) * 0.165), z - (0.095 - Math.sin(phase) * 0.165)) < 0.02, `shoe off the pedal at ${crank}`);
     }
     const pitch = pose.torsoTilt + pose.lShPitch;
-    const y = pose.hipY + 0.48 * Math.cos(pose.torsoTilt) - 0.27 * Math.cos(pitch) - 0.27 * Math.cos(pitch + pose.lElbow);
-    const z = pose.hipZ + 0.48 * Math.sin(pose.torsoTilt) - 0.27 * Math.sin(pitch) - 0.27 * Math.sin(pitch + pose.lElbow);
+    const y = pose.hipY + 0.45 * Math.cos(pose.torsoTilt) - 0.27 * Math.cos(pitch) - 0.27 * Math.cos(pitch + pose.lElbow);
+    const z = pose.hipZ + 0.45 * Math.sin(pose.torsoTilt) - 0.27 * Math.sin(pitch) - 0.27 * Math.sin(pitch + pose.lElbow);
     assert.ok(Math.hypot(y - 1.03, z + 0.36) < 0.02, 'hand off the grip');
   }
 });
@@ -1913,11 +1914,10 @@ test('avatar moves step the view back, finish by themselves and stop when walkin
 });
 
 test('palms meet in front of the chest in a namaste', () => {
-  const avatar = createWalkerAvatar('male'), hands = [];
+  const avatar = createWalkerAvatar('male');
   for (let i = 0; i < 80; i++) avatar.update({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, runPhase: 0, flight: null, ground: 0, rolling: null, rollBlend: 0, stunDuration: 0.5, gesture: { kind: 'namaste', t: i / 60 } }, 1 / 60);
   avatar.group.updateMatrixWorld(true);
-  avatar.group.traverse((o) => { if (o.geometry?.type === 'SphereGeometry' && o.geometry.parameters.radius === 0.042) hands.push(o.matrixWorld.elements.slice(12, 15)); });
-  assert.equal(hands.length, 2);
+  const hands = ['left', 'right'].map((side) => avatar.hand(side, new Vector3()).toArray());
   assert.ok(Math.abs(hands[0][0] - hands[1][0]) < 0.09, 'palms touching');
   // The avatar turns round to face the camera, which sits at +z.
   for (const [, y, z] of hands) assert.ok(z > 0.2 && y > 1 && y < 1.35, `hand at ${y}, ${z}`);
@@ -2197,7 +2197,7 @@ test('both legs fit between the Tree Canteen ring and planter, seated and throug
       const start = { x: s.x + s.nx * 0.65 - s.nz * along, z: s.z + s.nz * 0.65 + s.nx * along };
       const { w, avatar } = seatedWalker(treeRing.obbs, start, { thirdPerson: true, circles: treeRing.circles });
       const legs = [];
-      avatar.group.traverse((o) => { if (o.isMesh && o.position.x === 0 && [-0.2, -0.19, -0.39].includes(o.position.y)) legs.push(o); });
+      avatar.group.traverse((o) => { if ([figureShapes().thigh, figureShapes().shin, figureShapes().shoe].includes(o.geometry)) legs.push(o); });
       assert.equal(legs.length, 6);
       assert.equal(w.sit(), true);
       for (let i = 0; i < 60; i++) w.update(1 / 60);

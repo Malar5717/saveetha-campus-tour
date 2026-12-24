@@ -18,27 +18,24 @@ const forward = (() => { const a = diningPoint(0, 0), b = diningPoint(0, 1); ret
 export const KEEPER_YAW = Math.atan2(forward.x, forward.z);
 export const CUSTOMER_YAW = Math.atan2(-forward.x, -forward.z);
 
-// Eyes, and a mouth that opens for talking and chewing.
+// A mouth that opens for talking and chewing.
 export function addFace(head, { moustache = false } = {}) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x1a1210, roughness: 0.6 });
   const face = new THREE.Group();
-  for (const x of [-0.052, 0.052]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), dark);
-    eye.scale.set(0.8, 1.15, 0.5);
-    eye.position.set(x, 0.203, -0.139);
-    face.add(eye);
-  }
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 6), new THREE.MeshStandardMaterial({ color: 0x7c2f2a, roughness: 0.8 }));
-  mouth.position.set(0, 0.128, -0.122);
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.02, 14, 8), new THREE.MeshStandardMaterial({ color: 0x4a1d1a, roughness: 0.7 }));
+  mouth.position.set(0, 0.1225, -0.0925);
   face.add(mouth);
   if (moustache) {
-    const hair = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0115, 6, 12, Math.PI), dark);
-    hair.scale.set(1.15, 0.6, 1);
-    hair.position.set(0, 0.146, -0.136);
+    const hair = new THREE.Mesh(new THREE.TorusGeometry(0.0215, 0.0052, 7, 16, Math.PI), dark);
+    hair.scale.set(1.15, 0.5, 1);
+    hair.position.set(0, 0.1295, -0.0985);
     face.add(hair);
   }
   head.add(face);
-  const open = (amount) => mouth.scale.set(1 - amount * 0.25, 0.16 + amount * 0.62, 0.4);
+  const open = (amount) => {
+    mouth.visible = amount > 0.03;
+    mouth.scale.set(0.95 - amount * 0.25, 0.12 + amount * 0.55, 0.4);
+  };
   open(0);
   return { group: face, open };
 }
@@ -56,9 +53,9 @@ function towel() {
   map.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.95 });
   const parts = [
-    new THREE.BoxGeometry(0.12, 0.3, 0.016).rotateX(0.05).translate(-0.12, 0.38, -0.215),
-    new THREE.BoxGeometry(0.12, 0.016, 0.4).translate(-0.12, 0.537, -0.01),
-    new THREE.BoxGeometry(0.12, 0.34, 0.016).translate(-0.12, 0.36, 0.205),
+    new THREE.BoxGeometry(0.1, 0.3, 0.012).rotateX(0.05).translate(-0.105, 0.34, -0.138),
+    new THREE.BoxGeometry(0.1, 0.012, 0.256).rotateZ(0.16).translate(-0.105, 0.494, -0.004),
+    new THREE.BoxGeometry(0.1, 0.34, 0.012).translate(-0.105, 0.325, 0.126),
   ];
   return new THREE.Mesh(mergeGeometries(parts), material);
 }
@@ -73,8 +70,8 @@ function bake(root) {
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       g.applyMatrix4(o.matrixWorld);
       const colors = new Float32Array(g.attributes.position.count * 3);
-      const c = o.material.map ? new THREE.Color(0xe7c9bd) : o.material.color;
-      for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
+      const c = o.material.map ? new THREE.Color(0xe7c9bd) : o.material.color, own = o.material.vertexColors && g.attributes.color.array;
+      for (let i = 0; i < colors.length; i++) colors[i] = [c.r, c.g, c.b][i % 3] * (own ? own[i] : 1);
       for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
       parts.push(g.setAttribute('color', new THREE.BufferAttribute(colors, 3)));
     }

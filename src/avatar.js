@@ -1,24 +1,25 @@
 import * as THREE from 'three';
+import { figureShapes } from './figure.js';
 import { moveBlend, movePose } from './moves.js';
 import { riderPose, bikeBumpLift, bikeBumpPitch, bikeBumpRoll } from './bicycle.js';
 
 const PALETTES = {
   male: {
-    skin: 0xd59a72,
-    hair: 0x111113,
+    skin: 0xb8835c,
+    hair: 0x0e0c0c,
     top: 0x4d7c3f, // sap green oversized tee
     sleeveInner: 0xf8fafc, // white full sleeves
     accent: 0x3b6230,
-    bottom: 0x18181b, // black pants
-    shoe: 0xf8fafc,
+    bottom: 0x232a36, // dark denim
+    shoe: 0xb9bcc0,
   },
   female: {
-    skin: 0xe0a984,
-    hair: 0x111113,
+    skin: 0xc6936c,
+    hair: 0x0e0c0c,
     top: 0xf8fafc, // white shirt
     sleeveInner: 0xf8fafc,
     accent: 0xe2e8f0,
-    bottom: 0x18181b, // black pants
+    bottom: 0x232a36, // dark denim
     shoe: 0xf8fafc,
   },
 };
@@ -50,7 +51,7 @@ const THIGH = 0.4;
 const SHIN_TO_SOLE = 0.4325;
 const UPPER_ARM = 0.27;
 const FOREARM = 0.26;
-const SHOULDER = 0.48;
+const SHOULDER = 0.45;
 const SIT_HIP = 0.095;
 // Thigh angle that carries the soles over the seat while turning round on it.
 const LIFTED_SLOPE = -1.12;
@@ -64,17 +65,20 @@ const HOLD_ARM = { ShPitch: 0.29, ShYaw: 0.89, ShRoll: 0.32, Elbow: 1.43 };
 const DIP_ARM = { ShPitch: 0.71, ShYaw: 1.35, ShRoll: 0.31, Elbow: 1.03 };
 const MOUTH_ARM = { ShPitch: 1.5, ShYaw: 1.47, ShRoll: 0.71, Elbow: 1.56 };
 
-// Builds a lightweight procedural stylized low-poly student avatar (Option 1)
-// using shared Three.js primitives with articulated 2-segment arms and legs,
-// male/female styling, and a 3D halo of spinning dizzy stars on obstacle hits.
+// Builds a student with articulated two-segment arms and legs, male and female
+// outfits, and a halo of spinning dizzy stars on obstacle hits.
 export function createWalkerAvatar(initialGender = 'male', palette = null) {
   const group = new THREE.Group();
   group.name = 'walker-avatar';
   group.visible = false;
 
   const mats = {
-    skin: new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0 }),
-    hair: new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }),
+    skin: new THREE.MeshStandardMaterial({ roughness: 0.58, metalness: 0 }),
+    // The face shades its own lips and eye sockets on top of the skin colour.
+    face: new THREE.MeshStandardMaterial({ roughness: 0.56, metalness: 0, vertexColors: true }),
+    eyes: new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0, vertexColors: true }),
+    hair: new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0 }),
+    sole: new THREE.MeshStandardMaterial({ color: 0xe6e3db, roughness: 0.75, metalness: 0 }),
     top: new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0 }),
     sleeveInner: new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0 }),
     accent: new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0 }),
@@ -84,15 +88,14 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     leaf: new THREE.MeshBasicMaterial({ color: 0x52a33a, side: THREE.DoubleSide }),
   };
 
-  // Shared geometries across limbs to keep draw overhead and memory small.
-  const thighGeo = new THREE.CylinderGeometry(0.075, 0.062, 0.4, 8);
-  const shinGeo = new THREE.CylinderGeometry(0.058, 0.048, 0.38, 8);
-  const shoeGeo = new THREE.BoxGeometry(0.11, 0.085, 0.22);
-  const teeSleeveGeo = new THREE.CylinderGeometry(0.082, 0.078, 0.22, 8);
-  const flareSleeveGeo = new THREE.CylinderGeometry(0.05, 0.108, 0.26, 9);
-  const upperArmGeo = new THREE.CylinderGeometry(0.052, 0.045, 0.27, 7);
-  const forearmGeo = new THREE.CylinderGeometry(0.046, 0.038, 0.26, 7);
-  const handGeo = new THREE.SphereGeometry(0.042, 7, 5);
+  const shape = figureShapes();
+  const place = (parent, geometry, material, x = 0, y = 0, z = 0) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
 
   const pivot = new THREE.Group();
   pivot.position.y = 0.8;
@@ -104,82 +107,41 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
   function buildLeg(xOff) {
     const hip = new THREE.Group();
     hip.position.set(xOff, 0, 0);
-    const thigh = new THREE.Mesh(thighGeo, mats.bottom);
-    thigh.position.y = -0.2;
-    thigh.castShadow = true;
-    hip.add(thigh);
-
+    place(hip, shape.thigh, mats.bottom);
     const knee = new THREE.Group();
     knee.position.y = -0.4;
-    const shin = new THREE.Mesh(shinGeo, mats.bottom);
-    shin.position.y = -0.19;
-    shin.castShadow = true;
-    knee.add(shin);
-
-    const shoe = new THREE.Mesh(shoeGeo, mats.shoe);
-    shoe.position.set(0, -0.39, -0.045);
-    shoe.castShadow = true;
-    knee.add(shoe);
+    place(knee, shape.shin, mats.bottom);
+    place(knee, shape.shoe, mats.shoe);
+    place(knee, shape.sole, mats.sole);
 
     hip.add(knee);
     body.add(hip);
     return { hip, knee };
   }
 
-  const leftLeg = buildLeg(-0.1);
-  const rightLeg = buildLeg(0.1);
+  const leftLeg = buildLeg(-0.082);
+  const rightLeg = buildLeg(0.082);
 
   const torso = new THREE.Group();
   body.add(torso);
 
-  // Clean unobstructed back so the 3rd-person camera clearly shows the outfit.
-  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.175, 0.54, 10), mats.top);
-  chest.position.y = 0.27;
-  chest.castShadow = true;
-  torso.add(chest);
-
-  // Oversized sap-green tee hem draped slightly lower for the male avatar.
-  const oversizedHem = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.18, 10), mats.top);
-  oversizedHem.position.y = 0.02;
-  oversizedHem.castShadow = true;
-  torso.add(oversizedHem);
-
-  // Subtle collar rim at the top of the tee/shirt.
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.05, 8), mats.accent);
-  collar.position.y = 0.54;
-  torso.add(collar);
+  place(body, shape.pelvis, mats.bottom);
+  const chest = place(torso, shape.chestMale, mats.top);
+  place(torso, shape.collar, mats.accent, 0, 0.526, 0.01);
 
   function buildArm(xOff) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(xOff, 0.48, 0);
+    shoulder.position.set(xOff, 0.45, 0);
 
-    // Male: oversized sap-green short sleeve over white full sleeve.
-    const teeSleeve = new THREE.Mesh(teeSleeveGeo, mats.top);
-    teeSleeve.position.y = -0.1;
-    teeSleeve.castShadow = true;
-    shoulder.add(teeSleeve);
-
-    const upper = new THREE.Mesh(upperArmGeo, mats.sleeveInner);
-    upper.position.y = -0.135;
-    upper.castShadow = true;
-    shoulder.add(upper);
-
+    // Male: loose short sleeve over a full white sleeve.
+    const teeSleeve = place(shoulder, shape.teeSleeve, mats.top);
+    const upper = place(shoulder, shape.longSleeve, mats.sleeveInner);
     const elbow = new THREE.Group();
     elbow.position.y = -0.27;
-    const forearm = new THREE.Mesh(forearmGeo, mats.sleeveInner);
-    forearm.position.y = -0.13;
-    forearm.castShadow = true;
-    elbow.add(forearm);
-
-    // Female: full-length white flared bell sleeve widening from elbow to wrist.
-    const flareSleeve = new THREE.Mesh(flareSleeveGeo, mats.top);
-    flareSleeve.position.y = -0.13;
-    flareSleeve.castShadow = true;
-    elbow.add(flareSleeve);
-
-    const hand = new THREE.Mesh(handGeo, mats.skin);
-    hand.position.y = -0.26;
-    elbow.add(hand);
+    const forearm = place(elbow, shape.forearm, mats.sleeveInner);
+    // Female: full-length white sleeve that widens from elbow to wrist.
+    const flareSleeve = place(elbow, shape.flareSleeve, mats.top);
+    const hand = place(elbow, xOff < 0 ? shape.handLeft : shape.handRight, mats.skin, 0, -0.26);
 
     shoulder.add(elbow);
     torso.add(shoulder);
@@ -190,47 +152,21 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
   const rightArm = buildArm(0.26);
 
   const headGroup = new THREE.Group();
-  headGroup.position.y = 0.54;
+  headGroup.position.y = 0.508;
+  headGroup.scale.setScalar(1.07);
   torso.add(headGroup);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.064, 0.1, 7), mats.skin);
-  neck.position.y = 0.05;
-  headGroup.add(neck);
+  place(headGroup, shape.neck, mats.skin);
+  place(headGroup, shape.head, mats.face);
+  place(headGroup, shape.lids, mats.face);
+  place(headGroup, shape.eyes, mats.eyes);
+  const hair = place(headGroup, shape.hairMale, mats.hair);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 7), mats.skin);
-  head.scale.set(0.96, 1.08, 0.96);
-  head.position.y = 0.21;
-  head.castShadow = true;
-  headGroup.add(head);
-
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 6), mats.hair);
-  hairCap.scale.set(1, 0.84, 1.03);
-  hairCap.position.set(0, 0.26, 0.015);
-  hairCap.castShadow = true;
-  headGroup.add(hairCap);
-
-  // Back hair coverage so both avatars read cleanly from behind.
-  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.145, 9, 6), mats.hair);
-  hairBack.scale.set(0.96, 0.9, 0.72);
-  hairBack.position.set(0, 0.2, 0.07);
-  headGroup.add(hairBack);
-
-  // Female high ponytail anchored near the upper crown on the back (+Z).
+  // Female ponytail tied at the back of the crown.
   const ponytail = new THREE.Group();
-  ponytail.position.set(0, 0.34, 0.12);
-  const hairTie = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.016, 6, 10), mats.accent);
-  hairTie.rotation.x = Math.PI / 2 - 0.3;
-  ponytail.add(hairTie);
-  const tailUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.074, 0.16, 8), mats.hair);
-  tailUpper.position.set(0, -0.05, 0.06);
-  tailUpper.rotation.x = 0.65;
-  tailUpper.castShadow = true;
-  ponytail.add(tailUpper);
-  const tailLower = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.032, 0.28, 8), mats.hair);
-  tailLower.position.set(0, -0.22, 0.12);
-  tailLower.rotation.x = 0.22;
-  tailLower.castShadow = true;
-  ponytail.add(tailLower);
+  ponytail.position.set(0, 0.225, 0.112);
+  place(ponytail, shape.band, mats.accent);
+  place(ponytail, shape.tail, mats.hair);
   headGroup.add(ponytail);
 
   // Spinning golden stars orbiting above the head for 0.5 s on obstacle hits.
@@ -270,6 +206,7 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     gender = next === 'female' ? 'female' : 'male';
     const pal = palette || PALETTES[gender];
     mats.skin.color.setHex(pal.skin);
+    mats.face.color.setHex(pal.skin);
     mats.hair.color.setHex(pal.hair);
     mats.top.color.setHex(pal.top);
     mats.sleeveInner.color.setHex(pal.sleeveInner);
@@ -278,12 +215,12 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     mats.shoe.color.setHex(pal.shoe);
 
     const isFemale = gender === 'female';
-    oversizedHem.visible = !isFemale;
     ponytail.visible = isFemale;
-    // Male: slightly broader oversized tee; Female: fitted white shirt.
-    chest.scale.set(isFemale ? 0.9 : 1.14, 1, isFemale ? 0.9 : 1.12);
-    leftArm.shoulder.position.x = isFemale ? -0.22 : -0.27;
-    rightArm.shoulder.position.x = isFemale ? 0.22 : 0.27;
+    // Male: loose tee. Female: fitted white shirt.
+    chest.geometry = isFemale ? shape.chestFemale : shape.chestMale;
+    hair.geometry = isFemale ? shape.hairFemale : shape.hairMale;
+    leftArm.shoulder.position.x = isFemale ? -0.155 : -0.186;
+    rightArm.shoulder.position.x = isFemale ? 0.155 : 0.186;
 
     for (const arm of [leftArm, rightArm]) {
       arm.teeSleeve.visible = !isFemale;

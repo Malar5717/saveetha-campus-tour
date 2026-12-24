@@ -149,7 +149,7 @@ export function riderPose({ crank, spec = BICYCLE }) {
     ? reach(foot.y - hip.y, foot.z - hip.z, 0.4, 0.43, 1)
     : reach(CRANK.y + Math.cos(phase) * CRANK.arm + 0.02 - hip.y, CRANK.z + 0.045 - Math.sin(phase) * CRANK.arm - hip.z, 0.4, 0.43, 1));
   const [lThigh, lShin] = leg(crank), [rThigh, rShin] = leg(crank + Math.PI);
-  const shoulder = { y: hip.y + 0.48 * Math.cos(tilt), z: hip.z + 0.48 * Math.sin(tilt) };
+  const shoulder = { y: hip.y + 0.45 * Math.cos(tilt), z: hip.z + 0.45 * Math.sin(tilt) };
   const [arm, elbow] = reach(grip.y - shoulder.y, grip.z - shoulder.z, 0.27, 0.27, -1);
   return {
     hipX: 0, hipY: hip.y, hipZ: hip.z, torsoTilt: tilt, torsoYaw: 0, lThigh, rThigh, lShin, rShin, knees,
