@@ -600,6 +600,15 @@ test('one grate fills each gap between garden seats and none lies under a seat',
   assert.ok(BENCH_S.every(s => s > WALK.yard), 'no seat beside the white block');
 });
 
+test('no planting that is drawn stands on a road', () => {
+  const site = planSite(pickQuality({ override: 'high' }));
+  for (const [name, list] of Object.entries({ ...site, courtTrees: site.courtPlants.trees })) {
+    if (!Array.isArray(list)) continue;
+    const bad = list.filter(p => !p.hidden && onRoad(p.x, p.z)).map(p => worldToBlock(p.x, p.z));
+    assert.deepEqual(bad, [], name);
+  }
+});
+
 test('the factory wall stands beyond the road, clear of trunks and buildings', () => {
   const { trunks } = planSite(pickQuality({ override: 'high' }));
   FACTORY_WALL.points.forEach(([u1, v1], i) => {
@@ -1039,7 +1048,7 @@ const PLANT_HASHES = {
     grass: '0b9097c97c6307bb',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '23b8555e2410cbad',
+    trunks: 'd36284994c4ec004',
   },
   mid: {
     palms: 'd452d6c577611938',
@@ -1049,7 +1058,7 @@ const PLANT_HASHES = {
     grass: '3fc1b28e63a918f3',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '4dd05cb3bee707ef',
+    trunks: 'b05c42b9a1efb1d7',
   },
   high: {
     palms: '4957fb2bc45d884a',
@@ -1059,7 +1068,7 @@ const PLANT_HASHES = {
     grass: 'b13f7418df0fa4b2',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: '4f07105ae5d97676',
+    trunks: 'abcd5d280e81c2cb',
   },
 };
 

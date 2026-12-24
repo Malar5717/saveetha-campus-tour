@@ -267,7 +267,7 @@ export const ROW_PALMS = [[WALK.exit + 6.2, -1.5, .95], [WALK.exit + 9.2, -1.6, 
   return { ...blockToWorld(p.u, p.v), s: scale, r: .27, rot: i * 2.1, royal: true };
 });
 // Trees on the verge between the road and the factory wall. Spacing estimated.
-export const VERGE_TREES = treesBeside([[16, 12.8, 1.2], [23, 13, 1.35], [30, 12.7, 1.2], [37, 13, 1.4], [44, 12.8, 1.25], [51, 13, 1.3]]);
+export const VERGE_TREES = treesBeside([[16, 14.6, 1.2], [23, 13, 1.35], [30, 12.7, 1.2], [37, 13, 1.4], [44, 12.8, 1.25], [51, 13, 1.3]]);
 // Tall stained wall of the factory across the road (YumWrTOYGYM, 16:21 and
 // 8UjUCtYwEAo, 9:52), block coordinates. It ends where the films stop showing it.
 // Its line and height are estimates.
