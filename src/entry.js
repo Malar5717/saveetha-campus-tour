@@ -25,7 +25,7 @@ function openSliders(entry) {
   box(track, -half + .1, half - .1, doorH, doorH + .22, .08, .3);
   box(track, -.5, .5, doorH + .05, doorH + .1, .3, .31, { faces: 's' });
   const add = (b, o) => entry.add(mesh(b.build(), new THREE.MeshStandardMaterial({ roughness: .5, ...o }), { name: 'entry-detail', cast: false }));
-  add(trim, { color: '#e2d9c5', roughness: .64 });
+  add(trim, { color: '#e9e7e2', roughness: .64, userData: { weathered: true } });
   add(frames, { color: '#a1a098', roughness: 1, metalness: 0 });
   add(track, { color: '#c9c9c3', roughness: 1, metalness: 0 });
   const pane = new THREE.Mesh(glass.build(), new THREE.MeshStandardMaterial({ color: '#9fb5b8', transparent: true, opacity: .22, roughness: 1, metalness: 0, depthWrite: false }));

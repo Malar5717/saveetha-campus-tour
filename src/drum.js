@@ -17,7 +17,7 @@ function porchLight(mat, D, F = BLOCK.face) {
       vPorch = vec2(length(position.xz - vec2(${D.u.toFixed(2)}, ${D.v.toFixed(2)})), position.y < ${(D.ledge + .4).toFixed(2)} ? max(0., -normal.y) : 0.);`);
     sh.fragmentShader = 'varying vec2 vPorch;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
       float bounce = smoothstep(${D.entryR.toFixed(2)}, ${(F.u + F.colR - D.u + 1).toFixed(2)}, vPorch.x);
-      outgoingLight *= mix(vec3(1.), mix(vec3(.62, .62, .63), vec3(1.16, 1.13, 1.08), bounce), vPorch.y);
+      outgoingLight *= mix(vec3(1.), mix(vec3(.62, .62, .63), vec3(1.02, 1.07, 1.2), bounce), vPorch.y);
       #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => key + 'porch';
@@ -43,7 +43,7 @@ function frontSlab(builder, radius, height, down = false) {
 
 // Clean white paint for walls and ceilings that the porch roof keeps dry (104623).
 export function porchPaint() {
-  const mat = new THREE.MeshStandardMaterial({ color: '#f4f2ed', roughness: .62, emissive: '#74726e' });
+  const mat = new THREE.MeshStandardMaterial({ color: '#e9e7e2', roughness: .62, emissive: '#4c4b49' });
   mat.userData.weathered = true;
   porchLight(mat, BLOCK.drum);
   return mat;
@@ -59,7 +59,7 @@ function porchFloor(quality) {
     // The field is narrow by the ramp and widens past the far end of the steps.
     const wide = .5 + 1.5 * THREE.MathUtils.smoothstep(-v, stepLeft, stepRight), aside = Math.max(0, -stepRight - v, v + stepLeft);
     const ochre = Math.hypot(Math.max(0, u + tile / 2 - foot), aside) < wide, k = .97 + n() * .05;
-    ctx.fillStyle = `rgb(${(ochre ? [190, 153, 104] : [217, 211, 199]).map((c) => Math.round(c * k)).join(' ')})`;
+    ctx.fillStyle = `rgb(${(ochre ? [176, 139, 92] : [190, 184, 172]).map((c) => Math.round(c * k)).join(' ')})`;
     ctx.fillRect((u - u0) * px, (v + half) * px, tile * px + 1, tile * px + 1);
   }
   ctx.fillStyle = 'rgb(120 108 92 / .22)';
@@ -74,7 +74,7 @@ function porchFloor(quality) {
   }
   const g = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, .06, 0), p = g.attributes.position;
   g.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => [(p.getX(i) - u0) / (u1 - u0), 1 - (p.getZ(i) + half) / (half * 2)]).flat(), 2));
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: .5, emissive: '#5e5a52', emissiveIntensity: .6 });
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: .5, emissive: '#5e5a52', emissiveIntensity: .3 });
   mat.userData.weathered = true;
   return mesh(g, mat, { name: 'porch-floor', cast: false });
 }
