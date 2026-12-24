@@ -300,7 +300,8 @@ export function roadsideApproachGeometry() {
   const count = Math.ceil(WALK.end / .5);
   for (let i = 0; i <= count; i++) {
     const s = WALK.end * i / count;
-    for (const w of [WALK_BANDS.kerb[1] - .02, roadsideRoadEdge(s)]) {
+    // Runs a little under the road, so no lawn shows between them.
+    for (const w of [WALK_BANDS.kerb[1] - .02, roadsideRoadEdge(s) + .35]) {
       const p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
       positions.push(c.x, .031, c.z);
       uv.push(w / 8, s / 16);
