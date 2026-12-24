@@ -227,7 +227,7 @@ export const PORCH_EXIT = 22.3;
 export const DOOR_ROUTE = [[85, 0], [85, -9], [83.9, -19.6], [69.8, -16.2], [66.6, -12.6], [65, -7.5], [66.6, -3.5], [66.6, 0]];
 
 // Inner edge of the road beside the island, as u at a given v.
-function roadEdgeAt(v) {
+export function roadEdgeAt(v) {
   const c = v < DRIVE.side.v ? DRIVE.side : DRIVE, r = c.R - ROAD_W / 2;
   return v < 0 && v >= DRIVE.side.v ? c.u + r : c.u + Math.sqrt(r * r - (v - c.v) ** 2);
 }

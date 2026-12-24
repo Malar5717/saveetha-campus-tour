@@ -19,8 +19,8 @@ import { facadeMaterial, concreteMaterial, mesh, glowAtNight, finishAfterDay } f
 import {
   RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE,
   blockToWorld, worldToBlock, onRoadsideWalk, contextObb, onRoad, onPaved, ringWingObb, secCars,
-  DRIVE, WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach,
-  PORCH_EXIT, alongOutline, entranceBedOutline, inEntranceBed, porchDriveOutline,
+  WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach,
+  PORCH_EXIT, roadEdgeAt, alongOutline, entranceBedOutline, inEntranceBed, porchDriveOutline,
 } from './site.js';
 
 function overlay(mat, units) {
@@ -128,7 +128,7 @@ function aoDecal(scene, q) {
     }
     poly(pts, blur);
   };
-  const { drum, head } = BLOCK, groundFloor = [[head.root[0], head.root[1]], head.tip, head.notch];
+  const { drum, head } = BLOCK, groundFloor = [head.root, head.tip, head.notch];
   for (let i = 0; i <= 24; i++) {
     const a = (1 - i / 12) * 1.2;
     groundFloor.push([drum.u + drum.entryR * Math.cos(a), drum.v + drum.entryR * Math.sin(a)]);
@@ -272,8 +272,8 @@ function roadMeshes(scene, tex, kerbZones) {
       }
     }
   }
-  const exit = [[BLOCK.head.end[0] + .8, PORCH_EXIT + .12], [DRIVE.u + Math.sqrt((DRIVE.R - ROAD_W / 2) ** 2 - PORCH_EXIT ** 2), PORCH_EXIT + .12]];
-  const exitKerb = Array.from({ length: Math.floor(exit[1][0] - exit[0][0]) }, (_, i) => ({ u: exit[0][0] + i + .5, v: exit[0][1], h: 0 }));
+  const exitFrom = BLOCK.head.end[0] + 1.3;
+  const exitKerb = Array.from({ length: Math.floor(roadEdgeAt(PORCH_EXIT) - exitFrom + .5) }, (_, i) => ({ u: exitFrom + i, v: PORCH_EXIT + .12, h: 0 }));
   for (const line of [alongOutline(entranceBedOutline(), 1), exitKerb]) line.forEach(({ u, v, h }, i) => {
     kerbs.push({ ...blockToWorld(u, v), rot: -BLOCK.a - h, c: i % 2 ? '#f8bf30' : '#1c1d1e' });
   });
