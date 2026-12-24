@@ -500,6 +500,8 @@ export function buildVegetation(scene, tex, layout, q) {
   });
   const royal = palmGeometry(r, 11.2, true);
   const avenue = royals.map((p) => ({ ...p, sy: p.s * (0.92 + r() * 0.16), rot: r() * Math.PI * 2 }));
+  // Hand-placed palms keep their own size and turn, so the seeded ones do not change.
+  avenue.push(...(layout.courtPlants?.palms ?? []).map((p) => ({ ...p, sy: p.s })));
   forest.add(royal.trunk, palmBarkMat, avenue);
   forest.add(royal.fronds, frondMat, avenue, { depth: frondDepth });
   palmBuckets.forEach((list, v) => {

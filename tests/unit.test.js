@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
-import { BLOCK, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
+import { frontColumns } from '../src/drum.js';
+import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
@@ -17,10 +18,10 @@ import * as THREE from 'three';
 import { LOOKS } from '../src/looks.js';
 import { createLightPool } from '../src/night.js';
 import { glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
-import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
+import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
-import { CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
-import { blocked, WALK, WALK_BANDS, WALK_LIFT, BENCH_YARD_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
+import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
+import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
@@ -36,6 +37,13 @@ import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes
 import { carMeshes } from '../src/cars.js';
 import { BIKE_CLIMB, CRUISE_SPEED, createBicycle, newRide, riderPose, stepRide } from '../src/bicycle.js';
 import { MOVES } from '../src/moves.js';
+import { SHOPS, SECTIONS, shopAt } from '../src/menus.js';
+import { buildMeal } from '../src/meals.js';
+import { BITES, BITE_TIME, eatStep, tableAhead } from '../src/canteen-orders.js';
+import { SHOTS, SEAT_Z, scenePlan, shotAt } from '../src/canteen-scene.js';
+import { GREETINGS, clipsFor, lineSeconds, prepFor } from '../src/canteen-talk.js';
+import { CLIP_SECONDS } from '../src/canteen-clips.js';
+import '../canteen-audio.js';
 import { POSTER, posterPlace, trunkSection } from '../src/tree-posters.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
 import { ambienceAt } from '../src/sounds.js';
@@ -337,11 +345,27 @@ test('college coordinates round trip including walk spawn', () => {
   const {u,v}=worldToBlock(SPAWN.block.x,SPAWN.block.z);
   const p=blockToWorld(u,v);
   assert.ok(Math.hypot(p.x-SPAWN.block.x,p.z-SPAWN.block.z)<1e-6);
-  assert.ok(u>BLOCK.drum.u+BLOCK.drum.r);
+  assert.ok(u>BLOCK.face.u+BLOCK.face.colR);
+});
+
+test('the college has two rear towers, a broad middle wing and a shallow curved front', () => {
+  const covered = (u, v) => BLOCK.wings.some((w) => u > w.u0 && u < w.u1 && v > w.v0 && v < w.v1);
+  assert.ok(!covered(-60, 0), 'gap between rear towers');
+  for (const side of [-1, 1]) {
+    assert.ok(covered(-60, side * 22), 'rear tower');
+    assert.ok(covered(0, side * 45), 'middle wing');
+    assert.ok(!covered(0, side * 47), 'outside the wing');
+  }
+  const front = headOutline();
+  const depth = Math.max(...front.map(([u]) => u)) - BLOCK.head.end[0];
+  assert.ok(Math.abs(depth - 7.4) < .3, 'depth from the outer ends of the curve');
+  for (const well of SMALL_COURTS) {
+    assert.ok(!covered((well.u0 + well.u1) / 2, (well.v0 + well.v1) / 2));
+  }
 });
 
 test('the roof encloses five courtyards and two small light wells without filling their centres', () => {
-  const {cells, loops} = footprint([...BLOCK.flanks,...BLOCK.wings]);
+  const {cells, loops} = footprint(BLOCK.wings);
   assert.equal(BLOCK.courts.length,5);
   assert.equal(loops.length,6+SMALL_COURTS.length);
   for (const c of BLOCK.courts) {
@@ -374,12 +398,11 @@ const footprintPoints = (b) => {
 };
 
 test('surrounding blocks stay off roads, water, paving, the yard and the main buildings', () => {
-  const drum = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
   const clash = (x, z) => {
     const r = Math.hypot(x, z);
     if (r > RING.rIn - 2 && r < RING.roofOut + 2 && Math.abs(Math.atan2(x, z)) < RING.half + 0.05) return 'lattice';
     if (BLOCK.wings.some((w) => inBox(x, z, blockObb(w.u0, w.u1, w.v0, w.v1), 2))) return 'college';
-    if (Math.hypot(x - drum.x, z - drum.z) < BLOCK.drum.colR + 3) return 'college drum';
+    if (inHead(x, z, 2)) return 'college head';
     if (Math.hypot(x - AHS.x, z - AHS.z) < AHS.r + 6) return 'AHS';
     if (Math.hypot(x - GALLERY.x, z - GALLERY.z) < GALLERY.r + 2) return 'gallery';
     if (onRoad(x, z, 0.5)) return 'road';
@@ -443,8 +466,8 @@ const walkPlan = tier => planSite(pickQuality({ override: tier })).trunks.map(t 
 test('bench yard is open to the new wall and the court huts fit inside the roofed block', async () => {
   const { blockColliders } = await import('../src/block.js');
   const world = { ...blockColliders(), boxes: [], arcs: [] };
-  for (const u of [-20, 5, 20]) {
-    const yard = blockToWorld(u, -30), wall = blockToWorld(u, -23.5);
+  for (const [u, face] of [[0, -46.2], [25, -27.6], [35, -27.6], [42, -24]]) {
+    const yard = blockToWorld(u, face - .7), wall = blockToWorld(u, face + .2);
     assert.equal(onBuilding(yard.x, yard.z), false, `yard at ${u}`);
     assert.equal(canStand(yard.x, yard.z, 0, world), true, `yard collider at ${u}`);
     assert.equal(onBuilding(wall.x, wall.z), true, `wall at ${u}`);
@@ -457,7 +480,7 @@ test('bench yard is open to the new wall and the court huts fit inside the roofe
     assert.ok(h.v - 2.2 >= c.v0 && h.v + 2.2 <= c.v1);
   }
   const layout = planSite(pickQuality({ override: 'high' }));
-  for (const t of BENCH_YARD_TREES) {
+  for (const t of GARDEN_TREES) {
     assert.ok(layout.trunks.includes(t) && layout.courtPlants.trees.includes(t));
     assert.equal(onBuilding(t.x, t.z, t.r), false);
     const { u, v } = worldToBlock(t.x, t.z), { s, w } = walkLocal(u, v);
@@ -488,7 +511,7 @@ test('the pavement carries a walker up and down at the straight and curved secti
   }
   const positions = paving.geometry.attributes.position;
   for (let i = 0; i < positions.count; i++) assert.ok(Math.abs(positions.getY(i) - WALK_LIFT) < 1e-6);
-  for (const s of [6, 23, WALK.corner, WALK.end - 2]) {
+  for (const s of [4, 23, 39, WALK.turn, WALK.end - 2]) {
     const outside = walkPoint(s, 3.2), inside = walkPoint(s, 1.65);
     const a = blockToWorld(outside.u, outside.v), b = blockToWorld(inside.u, inside.v);
     assert.equal(floorAt(a.x, a.z), 0);
@@ -510,7 +533,7 @@ test('the pavement carries a walker up and down at the straight and curved secti
   }
 });
 
-test('the road infill meets the lane and becomes a narrow apron after the turn', () => {
+test('the road infill meets the lane for the whole walk', () => {
   const geometry = roadsideApproachGeometry();
   const p = geometry.attributes.position;
   for (let i = 0; i < p.count; i += 2) {
@@ -519,46 +542,100 @@ test('the road infill meets the lane and becomes a narrow apron after the turn',
     const a = walkLocal(kerb.u, kerb.v), b = walkLocal(edge.u, edge.v);
     assert.ok(Math.abs(a.w - (WALK_BANDS.kerb[1] - .02)) < .001);
     assert.ok(b.w >= a.w);
-    if (a.s > WALK.run + .001) {
-      assert.ok(b.w < 4, 'keep the lawn beside the entrance');
-      continue;
-    }
-    assert.ok(onRoad(p.getX(i + 1), p.getZ(i + 1)), `road gap at ${a.s}`);
+    if (a.s > WALK.run && a.s < WALK.turn) assert.ok(b.w < 3, 'the road runs right beside the garden walk');
+    if (edge.v > FORECOURT_EDGE - .2) assert.ok(a.s > WALK.turn, 'only the last straight borders the forecourt');
+    else assert.ok(onRoad(p.getX(i + 1), p.getZ(i + 1)), `road gap at ${a.s}`);
   }
   geometry.dispose();
 });
 
-test('the walk centre line runs straight, then turns right towards the entrance board without a kink', () => {
-  const end = walkPoint(WALK.run), before = walkPoint(WALK.run - 1e-6), after = walkPoint(WALK.run + 1e-6);
+test('the walk follows the real road edge round the garden and ends at the orange wall', async () => {
+  const before = walkPoint(WALK.run - 1e-6), after = walkPoint(WALK.run + 1e-6);
   assert.ok(Math.hypot(before.u - after.u, before.v - after.v) < 1e-5);
-  assert.equal(end.h, 0);
-  assert.ok(after.h < 1e-6);
-  for (const s of [0, 30, WALK.run, WALK.corner, WALK.exit, WALK.end]) {
+  assert.ok(before.h === 0 && after.h < 1e-6);
+  for (const s of [0, 30, WALK.run, 80, WALK.turn, (WALK.turn + WALK.exit) / 2, WALK.exit, WALK.end]) {
     for (const w of [WALK_BANDS.ledge[0], 0, WALK_BANDS.kerb[1]]) {
       const p = walkPoint(s, w), back = walkLocal(p.u, p.v);
       assert.ok(Math.abs(back.s - s) < 1e-6 && Math.abs(back.w - w) < 1e-6);
     }
   }
-  assert.ok(Math.abs(walkPoint(WALK.corner).h - Math.PI / 4) < 1e-6);
-  assert.ok(WALK.exit - WALK.run < 10);
-  const exit = walkPoint(WALK.exit), porch = walkPoint(WALK.end);
-  assert.equal(porch.h, Math.PI / 2);
-  assert.equal(exit.u, porch.u);
-  assert.ok(porch.u > 41 && porch.u < 47 && Math.abs(porch.v + BLOCK.drum.colR) < 1);
+  // Middle of the pale strip in block coordinates, read off the capture.
+  for (const [u, v] of [[24.9, -56.1], [36, -56.3], [47.2, -54.4], [58.7, -49.9], [66.1, -44], [70.3, -38.6], [71.3, -33], [67.8, -26.5]]) {
+    const { s, w } = walkLocal(u, v);
+    assert.ok(s > 0 && s < WALK.end && Math.abs(w) < 2.1, `${w.toFixed(1)} m off the strip at ${u},${v}`);
+  }
+  for (const joint of [WALK.turn, WALK.exit]) {
+    const a = walkPoint(joint - 1e-6), b = walkPoint(joint + 1e-6);
+    assert.ok(Math.hypot(a.u - b.u, a.v - b.v) < 1e-5 && Math.abs(a.h - b.h) < 1e-5, 'no kink');
+  }
+  // The last straight stops at the orange wall, between its tip and the notch.
+  const end = walkPoint(WALK.end), { tip, notch } = BLOCK.head;
+  assert.ok(Math.hypot(end.u - (tip[0] + notch[0]) / 2, end.v + (tip[1] + notch[1]) / 2) < 3, 'the walk reaches the orange wall');
+  const { blockColliders } = await import('../src/block.js');
+  const world = { ...blockColliders(), boxes: [], arcs: [] };
+  for (let s = 0; s <= WALK.end; s += .5) for (const w of [0, .82, 1.9]) {
+    const p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
+    const clear = s < WALK.turn ? !onBuilding(c.x, c.z, .1) : canStand(c.x, c.z, WALK_LIFT, world);
+    assert.ok(clear, `walk runs into the building at ${s}`);
+  }
+});
+
+test('the yard stays open between the white block and the garden, with a paved drive beside it', () => {
+  const layout = planSite(pickQuality({ override: 'high' }));
+  const inYard = (u, v) => u > 20 && u < CROSS_DRIVE.u1 && v > -53.5 && v < -28;
+  assert.ok(layout.trunks.every(t => { const { u, v } = worldToBlock(t.x, t.z); return !inYard(u, v); }), 'trunk in the yard');
+  const drive = blockToWorld((CROSS_DRIVE.u0 + CROSS_DRIVE.u1) / 2, -40);
+  assert.ok(onPaved(drive.x, drive.z));
+  for (const s of [...BENCH_S, ...GRATE_S]) {
+    const { u } = walkPoint(s, 0);
+    assert.ok(u < CROSS_DRIVE.u0 - .5 || u > CROSS_DRIVE.u1 + .5, 'seat or grate blocks the cross drive');
+  }
+});
+
+test('one grate fills each gap between garden seats and none lies under a seat', () => {
+  for (const s of GRATE_S) assert.ok(BENCH_S.every(b => Math.abs(b - s) >= BENCH.length / 2 + .75 - 1e-9), `grate under a seat at ${s}`);
+  const garden = BENCH_S.filter(s => s < WALK.turn);
+  for (let i = 1; i < garden.length; i++) assert.equal(GRATE_S.filter(s => s > garden[i - 1] && s < garden[i]).length, 1);
+  assert.ok(BENCH_S.every(s => s + BENCH.length / 2 < WALK.turn || s - BENCH.length / 2 > WALK.exit), 'no seat on the right turn');
+  assert.ok(BENCH_S.every(s => s > WALK.yard), 'no seat beside the white block');
+});
+
+test('no planting that is drawn stands on a road', () => {
+  const site = planSite(pickQuality({ override: 'high' }));
+  for (const [name, list] of Object.entries({ ...site, courtTrees: site.courtPlants.trees })) {
+    if (!Array.isArray(list)) continue;
+    const bad = list.filter(p => !p.hidden && onRoad(p.x, p.z)).map(p => worldToBlock(p.x, p.z));
+    assert.deepEqual(bad, [], name);
+  }
+});
+
+test('the factory wall stands beyond the road, clear of trunks and buildings', () => {
+  const { trunks } = planSite(pickQuality({ override: 'high' }));
+  FACTORY_WALL.points.forEach(([u1, v1], i) => {
+    if (!i) return;
+    const [u0, v0] = FACTORY_WALL.points[i - 1], n = Math.ceil(Math.hypot(u1 - u0, v1 - v0));
+    for (let k = 0; k <= n; k++) {
+      const p = blockToWorld(u0 + (u1 - u0) * k / n, v0 + (v1 - v0) * k / n);
+      assert.ok(!onRoad(p.x, p.z, .3), 'wall on the road');
+      assert.ok(!CONTEXT.some(b => inBox(p.x, p.z, contextObb(b), .1)), 'wall in a building');
+      assert.ok(trunks.every(t => Math.hypot(t.x - p.x, t.z - p.z) > .5), 'wall through a trunk');
+    }
+  });
 });
 
 test('benches lie on the walk and face its tangent, with a 0.45 m seat that blocks', () => {
   const { obbs } = benchWorld();
-  const seats = obbs.filter(o => o.surface && o.maxY === WALK_LIFT + BENCH.top);
+  const seats = obbs.filter(o => o.surface && o.seat?.canTurn);
   assert.equal(seats.length, BENCH_S.length);
   seats.forEach((o, i) => {
     assert.equal(o.maxY, WALK_LIFT + BENCH.top);
     assert.equal(BENCH.top, .45);
     const local = worldToBlock(o.x, o.z), onWalk = walkLocal(local.u, local.v);
     assert.ok(Math.abs(onWalk.w) < 1e-6 && Math.abs(onWalk.s - BENCH_S[i]) < 1e-6);
-    const heading = Math.atan2(o.uz, o.ux) - BLOCK.a;
-    assert.ok(Math.abs(heading - walkPoint(BENCH_S[i]).h) < 1e-9);
+    const heading = BLOCK.a + walkPoint(BENCH_S[i]).h;
+    assert.ok(Math.hypot(o.ux - Math.cos(heading), o.uz - Math.sin(heading)) < 1e-9);
   });
+  assert.ok(seats.some(o => Math.atan2(o.uz, o.ux) - BLOCK.a > .1), 'some seats stand round the bend');
   const seat = seats[2], p = { x: seat.x - seat.ux * 3, z: seat.z - seat.uz * 3 };
   move(p, seat.ux * 3, seat.uz * 3, .35, { boxes: [], circles: [], obbs });
   assert.ok(Math.hypot(p.x - seat.x, p.z - seat.z) > BENCH.length / 2 + .3);
@@ -592,8 +669,7 @@ test('a walker passes every seat, ring and box along the bench walk', () => {
   assert.ok(CONCRETE_RING.w - CONCRETE_RING.radius - WALK_BANDS.ledge[0] > 1.2, 'room inside the rings');
   const nearBox = BENCH_S.filter(s => INSPECTION_BOXES.s.some(b => Math.abs(b - s) < BENCH.length / 2 + INSPECTION_BOXES.side / 2));
   if (nearBox.length) assert.ok(INSPECTION_BOXES.w - INSPECTION_BOXES.side / 2 - seatEdge > .85, 'room between seat and box');
-  const lane = s => s > 12 && s < 16.2 ? .3 : .82;
-  const at = s => { const q = walkPoint(s, lane(s)); return blockToWorld(q.u, q.v); };
+  const at = s => { const q = walkPoint(s, benchLane(s)); return blockToWorld(q.u, q.v); };
   const p = at(WALK.end - .5);
   let error = 0;
   for (let s = WALK.end - .5; s > 0; s -= .25) {
@@ -701,9 +777,9 @@ test('both boards stand behind the seats, parallel to the walk, print towards th
 
 test('the red 36 LPA board stands two seats before the turn, both boards clear of road and building', () => {
   const b = PLACEMENT_BANNER, { obbs } = benchWorld();
-  const before = BENCH_S.filter(s => s + BENCH.length / 2 < WALK.run);
+  const before = BENCH_S.filter(s => s + BENCH.length / 2 < WALK.turn);
   assert.equal(b.s, before.at(-2));
-  assert.ok(b.s + b.width / 2 < WALK.run);
+  assert.ok(b.s + b.width / 2 < WALK.turn);
   assert.ok(b.width >= 2.5 && b.width <= 3);
   assert.equal(b.bottom, 1);
   for (const board of [PLACEMENT_BANNER, ENTRANCE_BANNER]) {
@@ -725,35 +801,10 @@ test('the red 36 LPA board stands two seats before the turn, both boards clear o
 test('the 44 LPA board stands after the right turn, behind seats', () => {
   const b = ENTRANCE_BANNER;
   assert.ok(b.s - b.width / 2 > WALK.exit);
-  assert.ok(BENCH_S.filter(s => Math.abs(s - b.s) < 2).length >= 2);
-});
-
-test('the curve holds no seat, and a close row runs from the turn towards the doors', () => {
-  const half = BENCH.length / 2, after = BENCH_S.filter(s => s > WALK.run);
-  assert.ok(BENCH_S.every(s => s + half <= WALK.run || s - half >= WALK.exit), 'a seat stands on the curve');
-  assert.ok(after.length >= 3, 'the row runs along the entrance side');
-  assert.ok(after.at(-1) + half < WALK.end, 'the row stops before the porch');
-  for (let i = 1; i < after.length; i++) {
-    const gap = after[i] - after[i - 1] - BENCH.length;
-    assert.ok(gap > .3 && gap < .6, `${gap.toFixed(2)} m between two seats of the row`);
-  }
-});
-
-test('drain grates keep to the seven gaps along the straight walk', () => {
-  const { meshes } = benchWorld();
-  const at = new THREE.Matrix4(), grates = [];
-  for (const mesh of meshes.filter(m => m.isInstancedMesh)) {
-    for (let i = 0; i < mesh.count; i++) {
-      mesh.getMatrixAt(i, at);
-      const [x, y, z] = [0, 4, 8].map(k => Math.hypot(at.elements[k], at.elements[k + 1], at.elements[k + 2]));
-      if (Math.abs(x - .9) > 1e-6 || Math.abs(y - .009) > 1e-6 || Math.abs(z - .6) > 1e-6) continue;
-      const p = worldToBlock(at.elements[12], at.elements[14]);
-      grates.push(walkLocal(p.u, p.v).s);
-    }
-  }
-  const expected = [6.25, 14.25, 23, 31.75, 40.25, 50.25, 59].flatMap(s => [s - .55, s + .55]);
-  assert.equal(grates.length, expected.length);
-  grates.sort((a, b) => a - b).forEach((s, i) => assert.ok(Math.abs(s - expected[i]) < 1e-3, `grate at ${s.toFixed(2)}`));
+  const after = BENCH_S.filter(s => s > WALK.exit);
+  assert.equal(after.length, 4);
+  for (let i = 1; i < 4; i++) assert.ok(after[i] - after[i - 1] - PORCH_SEAT.length > 1, 'a clear gap between seats');
+  assert.ok(after.slice(0, 2).every(s => Math.abs(s - b.s) < BENCH.length / 2 + b.width / 2), 'behind the first two seats');
 });
 
 test('Sirappu SEC faces the drive on the palm island across from the benches', () => {
@@ -856,23 +907,25 @@ test('no shrubs or flowers stand on the palm avenue road', () => {
   }
 });
 
-test('both orange flanks beside the drum are solid and the lobby corridor stays open', async () => {
-  // The same colliders buildBlock registers, so dropping a flank there fails here.
+test('both orange walls beside the glass front are solid and the lobby corridor stays open', async () => {
+  // The same colliders buildBlock registers, so dropping a wall there fails here.
   const { blockColliders } = await import('../src/block.js');
   const { obbs, circles } = blockColliders();
   const world = { circles, boxes: [], obbs, arcs: [] };
-  const flanks = BLOCK.flanks.filter((f) => f.kind === 'orange');
-  assert.equal(flanks.length, 2, 'two orange flanks');
-  for (const f of flanks) {
-    const side = f.v0 < 0 ? 'north' : 'south';
-    for (const [u, v] of [[(f.u0 + f.u1) / 2, (f.v0 + f.v1) / 2], [f.u0 + 0.2, f.v0 + 0.2], [f.u1 - 0.2, f.v1 - 0.2]]) {
-      const start = blockToWorld(u, v), p = { ...start };
-      resolve(p, 0.3, world);
-      assert.ok(Math.hypot(p.x - start.x, p.z - start.z) > 0.2, side + ' flank lets a walker stand inside at ' + u + ',' + v);
+  const { root, tip, notch } = BLOCK.head;
+  for (const side of [-1, 1]) {
+    for (const [a, b] of [[root, tip], [tip, notch]]) {
+      const du = b[0] - a[0], dv = b[1] - a[1], len = Math.hypot(du, dv);
+      for (const t of [.1, .5, .9]) {
+        const at = (out) => blockToWorld(a[0] + du * t - dv / len * out, side * (a[1] + dv * t + du / len * out));
+        const p = at(1), q = at(-1);
+        move(p, q.x - p.x, q.z - p.z, 0.3, world);
+        assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 1, `walked through the orange wall at ${t} on side ${side}`);
+      }
     }
   }
-  // Walk from the lobby, through the join between the flanks, down the corridor.
-  const from = blockToWorld(50, 0), to = blockToWorld(26, 0), p = { ...from };
+  // Walk from the lobby, through the join behind the head, down the corridor.
+  const from = blockToWorld(50, 0), to = blockToWorld(36, 0), p = { ...from };
   for (let i = 0; i < 48; i++) {
     move(p, (to.x - from.x) / 48, (to.z - from.z) / 48, 0.3, world);
     const { u, v } = worldToBlock(p.x, p.z);
@@ -984,62 +1037,49 @@ test('court 3 steps rise to the platform on both sides', async () => {
   assert.equal(middleCourtHeight(c.u0 - 1, c.v), 0);
 });
 
-// Fingerprints of the campus planting on main, outside the five courts. Courts may change
-// their own plants, but every other plant must keep its position, scale and list index,
-// because variants and random draws follow list order.
-const MAIN_PLANTS = {
+// Keep placement, scale and list order stable. Plant variants and the grass
+// around trunk bases depend on the order as well as the coordinates.
+const PLANT_HASHES = {
   low: {
-    palms: { len: 373, hash: '17ab6a4fd1e1ca52', inside: [[154,168]] },
-    trees: { len: 568, hash: 'a2f346171c75297c', inside: [[162,166]] },
-    shrubs: { len: 803, hash: 'c456b4b9ee9dec7d', inside: [[189,340]] },
-    flowers: { len: 41, hash: '22c1e07c6b47ba91', inside: [] },
-    grass: { len: 905, hash: 'd76bed1bfff33497', inside: [] },
-    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
-    far: { len: 357, hash: '9a4584970b7ef16a', inside: [] },
-    trunks: { len: 1126, hash: 'ad1c5d59d1ee35af', inside: [[501,520]] },
+    palms: '823d0ade8c999cd8',
+    trees: 'f641afccaa504729',
+    shrubs: '5da23fc29918b0b1',
+    flowers: '6a11f36aeb6f95cc',
+    grass: '0b9097c97c6307bb',
+    columns: '089cb16748b3138d',
+    far: '9a4584970b7ef16a',
+    trunks: 'd36284994c4ec004',
   },
   mid: {
-    palms: { len: 392, hash: '1a17703d8ce33d12', inside: [[159,173]] },
-    trees: { len: 613, hash: '8933db082c4b1fcc', inside: [[162,166]] },
-    shrubs: { len: 804, hash: '21486dd0b57bf0b7', inside: [[189,340]] },
-    flowers: { len: 40, hash: 'bb6e229b6b264554', inside: [] },
-    grass: { len: 2203, hash: '41f5a4a6c1c9f08b', inside: [] },
-    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
-    far: { len: 512, hash: '9614bde730c82719', inside: [] },
-    trunks: { len: 1190, hash: '7ecb828ec8e0fe65', inside: [[506,525]] },
+    palms: 'd452d6c577611938',
+    trees: 'a22449977c67b05a',
+    shrubs: '9d19bb3e3fdf2a1a',
+    flowers: '2745cb095d4f7623',
+    grass: '3fc1b28e63a918f3',
+    columns: '089cb16748b3138d',
+    far: '9614bde730c82719',
+    trunks: 'b05c42b9a1efb1d7',
   },
   high: {
-    palms: { len: 421, hash: 'ff9bcbbf7521e318', inside: [[166,180]] },
-    trees: { len: 665, hash: '5c82a7a9db7cde17', inside: [[162,166]] },
-    shrubs: { len: 804, hash: 'e7c02669b52c47c6', inside: [[189,340]] },
-    flowers: { len: 40, hash: 'bb6e229b6b264554', inside: [] },
-    grass: { len: 4005, hash: '7b87108f36d4dff2', inside: [] },
-    columns: { len: 185, hash: '089cb16748b3138d', inside: [] },
-    far: { len: 630, hash: '2b0294b76b898550', inside: [] },
-    trunks: { len: 1271, hash: '7dcee582355c22f8', inside: [[513,532]] },
+    palms: '4957fb2bc45d884a',
+    trees: 'bf2e18db1c2a5b9a',
+    shrubs: '6165d50dfaf1a2f1',
+    flowers: '2745cb095d4f7623',
+    grass: 'b13f7418df0fa4b2',
+    columns: '089cb16748b3138d',
+    far: '2b0294b76b898550',
+    trunks: 'abcd5d280e81c2cb',
   },
 };
 
 const plantKey = (p) => [p.x, p.z, p.s, p.y, p.royal, p.r].map((n) => n === undefined ? '' : typeof n === 'number' ? n.toFixed(3) : n).join(',');
 const plantHash = (list) => createHash('sha1').update(list.map(plantKey).join('|')).digest('hex').slice(0, 16);
-const nearCourt = (p) => {
-  const l = worldToBlock(p.x, p.z);
-  return BLOCK.courts.some((c) => l.u > c.u0 - 3 && l.u < c.u1 + 3 && l.v > c.v0 - 3 && l.v < c.v1 + 3);
-};
 
 for (const tier of ['low', 'mid', 'high']) {
-  test(`planting outside the courts and new yard trees matches main at ${tier} quality`, () => {
+  test(`campus planting stays stable at ${tier} quality`, () => {
     const site = planSite(pickQuality({ override: tier }));
-    for (const [name, want] of Object.entries(MAIN_PLANTS[tier])) {
-      const list = site[name];
-      assert.ok(list.length >= (name === 'trunks' ? 0 : want.len), `${name} list shrank`);
-      if (name === 'trunks') {
-        assert.equal(plantHash(list.filter((p) => !nearCourt(p) && !BENCH_YARD_TREES.includes(p))), want.hash, name);
-        continue;
-      }
-      const inside = new Set(want.inside.flatMap(([a, b = a]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)));
-      assert.equal(plantHash(list.slice(0, want.len).filter((_, i) => !inside.has(i))), want.hash, name);
-      assert.ok(list.slice(want.len).every(nearCourt), `${name} gained plants outside the courts`);
+    for (const [name, expected] of Object.entries(PLANT_HASHES[tier])) {
+      assert.equal(plantHash(site[name]), expected, name);
     }
   });
 }
@@ -1335,9 +1375,9 @@ test('the scaffold stops walkers but leaves the Tree Canteen path open both ways
       world.obbs.push({ x, z, hu: w / 2, hv: d / 2, ux: 1, uz: 0 });
     },
   });
-  const p = { x: -18, z: 25 };
+  const p = { x: -13, z: 16 };
   move(p, 0, 5, .35, world);
-  assert.ok(p.z < 27.2, 'stopped before the first rail');
+  assert.ok(p.z < 18.2, 'stopped before the first rail');
   const path = { x: -21, z: 25 };
   move(path, 0, 5, .35, world);
   assert.equal(path.z, 30);
@@ -2312,10 +2352,10 @@ const countStumbles = (w, frames) => {
   return count;
 };
 
-test('a walker rounds the bend in both directions and sits on every seat after it', () => {
+test('a walker rounds the right turn in both directions and sits on every seat after it', () => {
   const { obbs } = benchWorld();
   const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
-  const from = WALK.run - 4, to = WALK.end - 1;
+  const from = WALK.turn - 4, to = WALK.end - 1;
   for (const [start, end] of [[from, to], [to, from]]) {
     const way = Math.sign(end - start), w = kerbWalker([], spot(start, 1.3), spot(start + way, 1.3), WALK_LIFT);
     w.world.obbs = obbs;
@@ -2329,7 +2369,7 @@ test('a walker rounds the bend in both directions and sits on every seat after i
     }
     assert.ok((end - s) * way <= .3, `stopped at ${s.toFixed(1)} m on the way to ${end.toFixed(1)} m`);
   }
-  for (const s of BENCH_S.filter(s => s > WALK.run)) {
+  for (const s of BENCH_S.filter(s => s > WALK.exit)) {
     const w = kerbWalker([], spot(s, .75), spot(s, 0), WALK_LIFT), seat = spot(s, 0);
     w.world.obbs = obbs;
     w.held.clear();
@@ -2340,11 +2380,11 @@ test('a walker rounds the bend in both directions and sits on every seat after i
   }
 });
 
-test('the roadside bench kerb trips a walker once in both directions, on the straight and round the bend', () => {
+test('the roadside bench kerb trips a walker once in both directions, round every bend too', () => {
   const kerbs = [];
   buildBenchPath({ add() {}, environment: null }, [], kerbs);
   const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
-  for (let s = 1.5; s < WALK.end - 1.5; s += s > WALK.run - 1 && s < WALK.exit + 1 ? 0.1 : 0.7) {
+  for (let s = 1.5; s < WALK.end - 1.5; s += s > WALK.turn - 1 && s < WALK.exit + 1 ? 0.1 : 0.7) {
     const road = spot(s, 3.6), path = spot(s, 0.9), where = `at ${s.toFixed(1)} m`;
     assert.equal(countStumbles(kerbWalker(kerbs, road, path), 90), 1, `stepping up ${where}`);
     assert.equal(countStumbles(kerbWalker(kerbs, path, road, WALK_LIFT), 90), 1, `stepping down ${where}`);
@@ -2456,6 +2496,17 @@ test('night lights only stand at lamps the campus already has', () => {
   assert.ok(lights.every((l) => !l.visible));
 });
 
+test('seven front columns stand on the shallow arc and no planting grows inside the head', () => {
+  const columns = frontColumns();
+  assert.equal(columns.length, 7);
+  for (const [u, v] of columns) assert.ok(Math.abs(Math.hypot(u - BLOCK.face.u, v) - BLOCK.face.colR) < 1e-6);
+  const site = planSite(pickQuality({ override: 'high' }));
+  for (const name of ['palms', 'trees', 'shrubs', 'flowers', 'grass']) {
+    const inside = site[name].filter((p) => !p.hidden && !p.y && inHead(p.x, p.z));
+    assert.equal(inside.length, 0, name);
+  }
+});
+
 test('a poster rests on the bark of a leaning, turned and scaled trunk', () => {
   const trunk = new THREE.CylinderGeometry(0.2, 0.25, 4, 7, 1, true).translate(0, 2, 0);
   trunk.applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0.1, 0.06, 0, 0));
@@ -2478,4 +2529,157 @@ test('a poster rests on the bark of a leaning, turned and scaled trunk', () => {
     }
   }
   assert.ok(POSTER.y - POSTER.h / 2 > PLANTER.top + 0.3, 'clear of the planter');
+});
+
+test('each canteen counter opens its own menu and nowhere else does', () => {
+  assert.deepEqual(SHOPS.map((shop) => [shop.id, shop.items.length]), [['cassandra', 23], ['cafe', 151], ['sankar', 23], ['gg', 36]]);
+  for (const shop of SHOPS) {
+    for (const side of [-2, 0, 2]) assert.equal(shopAt(diningPoint(shop.x + side, 6.4)), shop);
+    assert.equal(shopAt(diningPoint(shop.x, 4)), null);
+  }
+  assert.equal(shopAt(diningPoint(12, 6.4)), null, 'the closed bay sells nothing');
+  assert.equal(shopAt(treePoint(0, 0)), null);
+});
+
+test('every dish has a price, a section and food that can be finished', () => {
+  const kinds = SECTIONS.flatMap(([, list]) => list);
+  const built = new Set();
+  for (const shop of SHOPS) for (const item of shop.items) {
+    assert.ok(item.name && Number.isInteger(item.price) && item.price > 0, item.name);
+    assert.ok(kinds.includes(item.kind), `${item.name} has no section`);
+    if (/chicken|egg|omelette/i.test(item.name)) assert.equal(item.veg, false, item.name);
+    if (built.has(item.kind)) continue;
+    built.add(item.kind);
+    const meal = buildMeal(item);
+    const size = new Box3().setFromObject(meal.group).getSize(new Vector3());
+    assert.ok(Math.max(size.x, size.y, size.z) < 0.32, `${item.name} is ${size.toArray().map((n) => n.toFixed(2))} m`);
+    for (const left of [1, 0.5, 0]) meal.show(left);
+    meal.dispose();
+  }
+  assert.deepEqual([...built].sort(), [...kinds].sort());
+});
+
+test('a meal goes down one bite at a time and then ends', () => {
+  const meal = { t: 0, left: 1, bite: 0 };
+  let bites = 0, seconds = 0, done = false, last = 1;
+  while (!done && seconds < 30) {
+    const step = eatStep(meal, 1 / 60);
+    bites += step.swallowed;
+    done = step.done;
+    assert.ok(meal.left <= last && meal.bite >= 0 && meal.bite <= 1);
+    last = meal.left;
+    seconds += 1 / 60;
+  }
+  assert.equal(bites, BITES);
+  assert.equal(meal.left, 0);
+  assert.ok(Math.abs(seconds - BITES * BITE_TIME) < 0.1);
+});
+
+test('food in hand keeps the walker off the bicycle and is set down at a table', () => {
+  const table = { x: 0, z: -1.88, hu: 1.45, hv: 0.38, ux: 1, uz: 0, maxY: 0.84, surface: true };
+  const { w, avatar } = seatedWalker([testBench, table], { x: 0, z: -0.5 }, { thirdPerson: true });
+  let refused = 0;
+  w.bicycle = {};
+  w.onHandsFull = () => { refused++; };
+  w.handsFull = true;
+  assert.ok(!w.startGesture(Object.keys(MOVES)[0]) && !w.roll() && !w.toggleRide());
+  assert.equal(refused, 3);
+
+  assert.equal(tableAhead(w), null);
+  assert.equal(w.sit(), true);
+  if (!w.seated.facingTable) {
+    assert.equal(tableAhead(w), null, 'nothing to set a plate on when facing outward');
+    w.turnSeat();
+  }
+  for (let i = 0; i < 90; i++) w.update(1 / 60);
+  const spot = tableAhead(w);
+  assert.ok(spot && spot.y === 0.84 && Math.abs(spot.z - table.z) < table.hv, JSON.stringify(spot));
+
+  // The right hand reaches the face at the top of a bite.
+  const mouth = new Vector3(), low = new Vector3();
+  w.carry = { side: 'right', hold: 1, reach: 0, bite: 0 };
+  w.update(1 / 60);
+  avatar.hand('right', low);
+  w.carry = { ...w.carry, bite: 1 };
+  w.update(1 / 60);
+  avatar.hand('right', mouth);
+  assert.ok(mouth.y - low.y > 0.3, `hand rises ${(mouth.y - low.y).toFixed(2)} m`);
+});
+
+test('an arm reaches exactly where it is sent, and as far as it can beyond that', () => {
+  const avatar = createWalkerAvatar('male');
+  const stand = { x: 12, y: 0, z: -7, yaw: 0.8, speed: 0, runPhase: 0, flight: null, ground: 0, rolling: null, rollBlend: 0, stunDuration: 1 };
+  const found = new Vector3(), goal = new Vector3();
+  for (const side of ['left', 'right']) for (const [x, y, z, near] of [[0.1, 1.3, -0.4, true], [0.3, 1.5, -0.3, true], [-0.05, 1.45, -0.2, true], [0.2, 1.2, -2, false]]) {
+    avatar.update(stand, 0);
+    goal.set(side === 'left' ? -x : x, y, z).applyAxisAngle(new Vector3(0, 1, 0), stand.yaw).add(new Vector3(stand.x, 0, stand.z));
+    avatar.reach(side, goal);
+    const miss = avatar.hand(side, found).distanceTo(goal);
+    if (near) assert.ok(miss < 0.02, `${side} hand misses by ${miss.toFixed(3)} m`);
+    else assert.ok(miss > 1 && Number.isFinite(miss));
+  }
+});
+
+test('a canteen visit runs from the order to the last bite, with every line in Tamil', () => {
+  const kinds = new Set();
+  for (const shop of SHOPS) {
+    assert.ok(GREETINGS[shop.id]);
+    for (const item of shop.items) {
+      const plan = scenePlan(item, BITES, BITE_TIME), ids = plan.map((step) => step.id);
+      kinds.add(prepFor(item));
+      for (const [first, then] of [['order', 'reply'], ['reply', 'prepare'], ['prepare', 'handover'], ['handover', 'walk'], ['walk', 'sit'], ['sit', 'first'], ['last', 'full']]) {
+        assert.ok(ids.indexOf(first) >= 0 && ids.indexOf(first) < ids.indexOf(then), `${first} before ${then}`);
+      }
+      const eating = plan.filter((step) => step.eating).reduce((sum, step) => sum + step.seconds, 0);
+      assert.ok(Math.abs(eating - BITES * BITE_TIME) < 1e-6);
+      assert.ok(plan.reduce((sum, step) => sum + step.seconds, 0) < 42);
+      for (const { shot, line } of plan) {
+        assert.ok(SHOTS[shot], shot);
+        if (line) assert.ok(/[\u0b80-\u0bff]/.test(line.ta) && line.say && line.en && ['anna', 'you'].includes(line.who), line.say);
+      }
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ['blend', 'cook', 'pick', 'pour']);
+});
+
+test('the film camera stays off the tables and the walk to the seat is short and clear', () => {
+  const tables = [-12.6, -7.4, -2.6, 2.6, 7.4, 12.6].flatMap((x) => [-7.4, -2.4, 1.25, 4.9].map((z) => ({ x, z })));
+  for (const shop of SHOPS) {
+    assert.ok(tables.some((t) => t.x === shop.table && t.z === 4.9) && Math.abs(shop.table - shop.x) < 3);
+    const p = diningPoint(shop.table, SEAT_Z);
+    assert.ok(Math.abs(p.x - diningPoint(shop.x, SEAT_Z).x) < 4);
+    for (const name of Object.keys(SHOTS)) for (const k of [0, 0.5, 1]) {
+      const { eye, look } = shotAt(name, k, shop.x, shop.table, { x: shop.x, z: SEAT_Z });
+      assert.ok(eye[1] > 1 && eye[1] < 2.4 && Math.hypot(eye[0] - look[0], eye[2] - look[2]) > 0.7, name);
+      for (const t of tables) assert.ok(eye[1] > 1.1 || Math.abs(eye[0] - t.x) > 1.5 || Math.abs(eye[2] - t.z) > 1, `${name} sits in a table`);
+    }
+  }
+});
+
+test('every line of a canteen visit has a real sound clip and time to be heard', () => {
+  const used = new Set();
+  const check = (line) => {
+    for (const gender of ['male', 'female']) {
+      const names = clipsFor(line, gender);
+      assert.ok(names.length);
+      for (const name of names) assert.ok(CANTEEN_CLIPS[name], `${name} has no clip`);
+      assert.ok(names.reduce((sum, name) => sum + CLIP_SECONDS[name], 0) < lineSeconds(line), line.say);
+      names.forEach((name) => used.add(name));
+    }
+  };
+  for (const shop of SHOPS) {
+    check(GREETINGS[shop.id]);
+    for (const item of shop.items) for (const step of scenePlan(item, BITES, BITE_TIME)) if (step.line) {
+      check(step.line);
+      assert.ok(step.seconds >= lineSeconds(step.line) || step.eating, `${step.id} ends before ${item.name} is said`);
+    }
+  }
+  const kitchen = ['fry', 'spatula', 'mixer', 'pour', 'packet', 'plate', 'glass', ...['crunch', 'soft', 'straw', 'sip'].flatMap((kind) => [0, 1, 2].map((turn) => `${kind}.${turn}`))];
+  assert.deepEqual(Object.keys(CANTEEN_CLIPS), Object.keys(CLIP_SECONDS));
+  assert.deepEqual(Object.keys(CLIP_SECONDS).filter((name) => !used.has(name)).sort(), kitchen.map((name) => `kitchen.${name}`).sort(), 'no clip is left over');
+  for (const [name, seconds] of Object.entries(CLIP_SECONDS)) {
+    const bytes = Buffer.from(CANTEEN_CLIPS[name], 'base64');
+    assert.ok(seconds > 0.3 && seconds < 5 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0, `${name} is MP3`);
+    if (/^kitchen\.\w+\.\d$/.test(name)) assert.ok(seconds < BITE_TIME, `${name} ends before the next bite`);
+  }
 });

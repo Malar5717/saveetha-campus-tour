@@ -7,7 +7,7 @@ import { earthTexture, plasterTexture, blockTexture, weaveTexture, fabricTexture
 // Construction yard between the Engineering Canteen gate, the college's south-west
 // corner and Tree Canteen, as filmed on 15 Dec 2026 (#54). Coordinates are canteen
 // local metres: x along the shop row, z from the counters toward the college.
-// The college's west face stands at x -19 from z 29 and Tree Canteen begins near z 30.
+// The college's rear corner tower spans x -14.2 to -4.3 from z 20.2, and Tree Canteen begins near z 30.
 // All sizes are estimates read from handheld video.
 // The gate line runs from Cassandra (x -15.1) west to the shed corner: a full-height
 // turnstile, the sliding leaf, a second turnstile, then a tall fixed bar panel.
@@ -22,10 +22,10 @@ export const YARD = { x0: -45, x1: -8, z0: -2, z1: 30, notch: { x: -15.3, z: 11 
 export const SHED = { x: -28, z: 16.7, w: 9, d: 18, h: 3.9 };
 const SAND_Y = .07;
 const HEAPS = [
-  [-14.2, 23.6, 2.6, 1.5, 22], [-17.4, 21.2, 1.3, .8, 8],
-  [-11.6, 20.4, 1.1, .7, 7], [-12.2, 26.4, 1.2, .6, 6],
+  [-17, 24.6, 2.6, 1.5, 22], [-16.6, 20.9, 1.3, .8, 8],
+  [-15.7, 28.3, 1.1, .7, 7], [-17.6, 28.6, 1.2, .6, 6],
 ];
-const SCAFFOLD = { x0: -19.8, x1: -10, z: 28.3, h: 26.4, bay: 1.8, lift: 2 };
+const SCAFFOLD = { x0: -14.1, x1: -4.3, z: 19.3, h: 26.4, bay: 1.8, lift: 2 };
 const BEAMS = (() => {
   const random = rng(5406);
   return Array.from({ length: 5 }, (_, i) => ({
@@ -33,7 +33,7 @@ const BEAMS = (() => {
     y: .08 + .1 * (i % 2), yaw: (random() - .5) * .5, tilt: i === 4 ? .35 : 0,
   }));
 })();
-const STACK = { x: -12.3, z: 17.6, len: 3.8 };
+const STACK = { x: -9.8, z: 15.6, len: 3.8 };
 const NETS = [[-21.6, 14.2, 2.8, 1.7, .3, 0], [-22.3, 15.9, 1.6, 1, -.5, 2], [-20.5, 13.2, 1.1, .8, .9, 4]];
 const COIL = { x: -15.5, z: 15.2 };
 const TONES = [0x8a5a48, 0x9a6a4c, 0x80807a, 0x7a4a3a, 0xa07a5a, 0x6e6a64, 0x9a9488];

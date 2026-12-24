@@ -1,23 +1,32 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, WALK, WALK_BANDS, WALK_LIFT, blockToWorld, walkPoint, walkObb } from './site.js';
+import { BLOCK, CROSS_DRIVE, WALK, WALK_BANDS, WALK_LIFT, blockToWorld, walkLocal, walkPoint, walkObb } from './site.js';
 import { buildBenchWorks, HEAPS, BENCH_S, GRATE_S } from './bench-works.js';
 import {
-  canvasMap, speckle, yardEarth, buffPavers, redClay, sheerNet, PAVER_TILE, CLAY_TILE,
+  canvasMap, speckle, yardEarth, wornConcrete, stripTiles, gardenSoil, wornLine, redClay, sheerNet,
+  CONCRETE_TILE, STRIP_TILE, SOIL_TILE, CLAY_TILE,
 } from './roadside-textures.js';
 
 export { BENCH_S };
 // Seat top about 0.45 m: a person sits with the thigh level (111523 4.0 s).
 export const BENCH = { length: 2.5, depth: .68, top: .45, slab: .09 };
+// The seats by the porch are shorter, on two round posts, with a clear gap between
+// them (111523 0 and 5 s). Length estimated against the seat height.
+export const PORCH_SEAT = { length: 1.8, posts: [-.55, .55] };
 
-// Low shade net on poles at the soil edge. Each run is a list of [s, height]
-// ties, w metres outward. The 111433 clip shows partial, bowed net 1.5 to 2 m
-// high with gaps between runs. Positions and heights are estimates.
+// Arc length where the yard earth stops and the garden soil starts, either side of the cross drive.
+const YARD_END = walkLocal(CROSS_DRIVE.u0, CROSS_DRIVE.v0).s, GARDEN_START = walkLocal(CROSS_DRIVE.u1, CROSS_DRIVE.v0 + 1.3).s;
+
+// Low shade net on poles. Each run is a list of [s, height] ties, w metres
+// outward. The 111433 clip shows partial, bowed net 1.5 to 2 m high near the
+// canteen. Round the bend one long net hangs right behind the seats, from the last
+// garden seats to the orange wall (111433 11.25 and 12 s, 111523 0 to 3 s).
+// Heights and tie points are estimates.
 export const NET_RUNS = [
-  { w: -3.2, ties: [[3, 1.5], [7.5, 1.85], [12, 1.7], [15.5, 1.9]] },
+  { w: -1.5, ties: [[3, 1.5], [7.5, 1.85], [12, 1.7], [15.5, 1.9]] },
   { w: -1.5, ties: [[18, 1.7], [22.5, 1.9], [27, 1.6], [32, 1.85]] },
-  { w: -1.5, ties: [[44, 1.8], [49, 1.55], [54, 1.9], [59, 1.7]] },
-  { w: -2.2, ties: [[WALK.corner - 3, 1.75], [WALK.corner, 1.6], [WALK.corner + 3, 1.85]] },
+  { w: -2.1, ties: [[83.4, 2.15], [87.2, 1.8], [91, 1.95], [94.6, 1.8], [WALK.turn + 3, 1.95], [WALK.turn + 6.5, 1.75], [WALK.exit + 1, 1.95],
+    [WALK.exit + 4.5, 1.85], [WALK.exit + 8, 2], [WALK.exit + 11.5, 1.8]] },
 ];
 
 export function shadeNetGeometry() {
@@ -48,9 +57,9 @@ export function shadeNetGeometry() {
 // towards the path (frames 6 and 7). Placement given by the contributor on
 // 20 December 2026. Offsets from the seats are estimates.
 // Red 36 LPA board: behind the second seat before the right turn.
-export const PLACEMENT_BANNER = { s: BENCH_S.filter(s => s + BENCH.length / 2 < WALK.run).at(-2), w: -1.15, width: 2.8, bottom: 1, height: 2.4 };
+export const PLACEMENT_BANNER = { s: BENCH_S.filter(s => s + BENCH.length / 2 < WALK.turn).at(-2), w: -1.15, width: 2.8, bottom: 1, height: 2.4 };
 // 44 LPA highlights board: behind the first seats after the turn, towards the doors.
-export const ENTRANCE_BANNER = { s: WALK.exit + 3.5, w: -1.15, width: 3.45, bottom: 1, height: 2.3 };
+export const ENTRANCE_BANNER = { s: WALK.exit + 3.4, w: -1.15, width: 3.45, bottom: .88, height: 2.6 };
 
 // Pill shapes by hand: CanvasRenderingContext2D.roundRect is missing in Safari 15.
 function pill(c, left, top, width, height, fill, r = height / 2) {
@@ -305,16 +314,15 @@ function buildPlacementBanner(scene, obbs, b, draw) {
 
 // Flat band of the walk between w0 and w1 metres outward, from arc length s0
 // to s1, in world coordinates. The map repeats every `tile` metres, or runs 0 to
-// 1 across the band when `span` is set. Arc sections use 0.75 m steps.
+// 1 across the band when `span` is set. Curves use steps of up to 0.5 m.
 function ribbon(s0, s1, w0, w1, y, tile, span = false) {
-  const rows = [s0];
-  if (s0 < WALK.run && WALK.run < s1) rows.push(WALK.run);
-  rows.push(s1);
+  const breaks = [WALK.run, WALK.turn, WALK.exit].filter(s => s0 < s && s < s1);
+  const rows = [s0, ...breaks, s1];
   const stations = [];
   rows.forEach((s, i) => {
     stations.push(s);
     if (i + 1 < rows.length && s >= WALK.run) {
-      const n = Math.ceil((rows[i + 1] - s) / .75);
+      const n = Math.ceil((rows[i + 1] - s) / .5);
       for (let k = 1; k < n; k++) stations.push(s + (rows[i + 1] - s) * k / n);
     }
   });
@@ -342,7 +350,7 @@ function walkSide(w) {
   const vertices = [], indices = [];
   const count = Math.ceil(WALK.end / .5);
   for (let i = 0; i <= count; i++) {
-    const p = walkPoint(WALK.end * i / count, w), c = blockToWorld(p.u, p.v);
+    const s = WALK.end * i / count, p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
     vertices.push(c.x, 0, c.z, c.x, WALK_LIFT, c.z);
     if (i < count) {
       const a = i * 2;
@@ -356,15 +364,16 @@ function walkSide(w) {
   return geometry;
 }
 
-// The paint stops above the concrete footing. Bevel and wear are estimates.
+// Faded yellow and black paint covers only the road face, above the concrete footing
+// (111402 14 s, 111433 12 s). Bevel and wear are estimates.
 function kerbGeometry() {
   const [inner, outer] = WALK_BANDS.kerb;
   const vertices = [], colors = [], indices = [];
   const footing = new THREE.Color(0x71665a), concrete = new THREE.Color(0xb5aa96);
   for (let s = 0; s < WALK.end; s++) {
-    const paint = new THREE.Color(s % 2 ? 0xe7ae32 : 0x343331);
+    const paint = new THREE.Color(s % 2 ? 0xb8923f : 0x57534c);
     const profile = [
-      [inner, WALK_LIFT, paint], [outer - .025, WALK_LIFT, paint],
+      [inner, WALK_LIFT, concrete], [outer - .025, WALK_LIFT, concrete],
       [outer, WALK_LIFT - .025, concrete], [outer, .075, paint],
       [outer, .075, concrete], [outer, 0, footing],
     ];
@@ -400,21 +409,20 @@ function contactStrip(w0, w1, y, fadeOut) {
 }
 
 // The benches and drain grates sit on the ledge of the roadside walk. Everything
-// follows the centre line in site.js, so the row bends round the drive with it.
+// follows the centre line in site.js, so the row bends round the garden with it.
 export function buildBenchPath(scene, obbs, kerbs = []) {
   const groups = new Map();
   const material = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .88, ...extra });
   // These layers lie within centimetres of the paving, which is itself depth
   // offset. Each needs a stronger offset or it vanishes at walking angles.
   const over = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 });
-  const granite = canvasMap(256, 96, speckle('#121214', ['#6e6c72', '#4a4950', '#242328', '#3c3b42', '#050506'], 1500, .45));
-  // The 111402 and 111433 clips show dark stone with restrained reflections.
-  const stone = material(0xffffff, {
-    map: granite, roughness: .72, metalness: 0,
-  });
+  const granite = canvasMap(256, 96, speckle('#1a1a1b', ['#2b2b2c', '#222223', '#101011'], 1500, .45));
+  // Polished black slabs that mirror the sky and the boards (111433 11.25 s, 111523 0 s).
+  const stone = material(0xffffff, { map: granite, roughness: .22, metalness: 0, envMapIntensity: 5 });
   const rim = material(0x4a4a49, { roughness: .72 });
   const concrete = material(0xcdc8bd);
-  const steel = material(0x161617, { metalness: .5, roughness: .5, ...over(8) });
+  const post = material(0xc9bfac);
+  const steel = material(0x5d554d, { metalness: .2, roughness: .8, ...over(8) });
   const recess = material(0x0c0907, { roughness: 1, ...over(6) });
   const net = material(0x3d4540, { metalness: .4, roughness: .55 });
   const add = (mat, s, w, y, len, h, wid, dh = 0) => {
@@ -423,63 +431,110 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
     groups.get(mat).push({ u: p.u, v: p.v, h: p.h + dh, y, len, hgt: h, wid });
   };
 
-  const paving = material(0xffffff, { map: buffPavers(), roughness: .94, ...over(5) });
+  const paving = material(0xffffff, { map: wornConcrete(), roughness: .94, ...over(5) });
+  const tiles = material(0xffffff, { map: stripTiles(), roughness: .92, ...over(5) });
   const soil = material(0xffffff, { map: redClay(), roughness: .98, ...over(5) });
   const bands = WALK_BANDS;
-  const verge = new THREE.Mesh(ribbon(0, WALK.end, ...bands.soil, .058, CLAY_TILE), soil);
+  const verge = new THREE.Mesh(ribbon(0, YARD_END, ...bands.soil, .058, CLAY_TILE), soil);
   verge.receiveShadow = true;
   scene.add(verge);
-  // Open earth behind the walk, stopping short of the estimated block faces.
-  const depth = WALK.r - 24;
-  const ground = mergeGeometries([
-    ribbon(0, 50, -depth, bands.soil[0], .055, WALK.run),
-    ribbon(50, WALK.run, 28 - WALK.r, bands.soil[0], .055, WALK.run),
-  ]);
-  const uv = ground.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 + uv.getY(i) * WALK.run / depth);
+  // Bare soil covers the whole garden, from the seats back to the orange wall.
+  const [tipU, tipV] = BLOCK.head.tip;
+  const outline = [new THREE.Vector2(CROSS_DRIVE.u1, CROSS_DRIVE.v1), new THREE.Vector2(tipU, -tipV)];
+  for (let s = WALK.end; s > GARDEN_START; s -= .5) {
+    const p = walkPoint(s, bands.soil[1]);
+    outline.push(new THREE.Vector2(p.u, p.v));
+  }
+  outline.push(new THREE.Vector2(CROSS_DRIVE.u1, walkPoint(GARDEN_START, bands.soil[1]).v));
+  const bed = new THREE.ShapeGeometry(new THREE.Shape(outline)), at = bed.attributes.position;
+  for (let i = 0; i < at.count; i++) {
+    const u = at.getX(i), v = at.getY(i), c = blockToWorld(u, v);
+    at.setXYZ(i, c.x, .058, c.z);
+    bed.attributes.uv.setXY(i, u / SOIL_TILE, v / SOIL_TILE);
+  }
+  bed.computeVertexNormals();
+  const garden = new THREE.Mesh(bed, material(0xffffff, { map: gardenSoil(), roughness: 1, side: THREE.DoubleSide, ...over(5) }));
+  garden.receiveShadow = true;
+  garden.name = 'bench-garden-soil';
+  scene.add(garden);
+  // Open earth behind the walk, stopping short of the estimated block faces. Its
+  // columns run straight back from the walk so the arc closes up to the cross drive.
+  const depth = WALK.r - WALK.v - 27.7;
+  const position = [], uvs = [], index = [];
+  for (const [from, to] of [[0, WALK.yard], [WALK.yard, YARD_END]]) {
+    const start = position.length / 3, count = Math.ceil((to - from) / 1.5);
+    for (let i = 0; i <= count; i++) {
+      const s = from + (to - from) * i / count, near = walkPoint(s, bands.soil[0]);
+      const back = from ? -27.7 : -46.3;
+      for (const [v, w] of [[back, WALK.v - WALK.r - back], [near.v, bands.soil[0]]]) {
+        const c = blockToWorld(near.u, v);
+        position.push(c.x, .055, c.z);
+        uvs.push(s / YARD_END, 1 + w / depth);
+      }
+      const a = start + 2 * i;
+      if (i < count) index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+  const ground = new THREE.BufferGeometry();
+  ground.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  ground.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  ground.setIndex(index);
+  ground.computeVertexNormals();
   const yard = new THREE.Mesh(ground, material(0xffffff, {
-    map: yardEarth(WALK.run, depth, HEAPS), roughness: 1, ...over(5),
+    map: yardEarth(YARD_END, depth, HEAPS), roughness: 1, ...over(5),
   }));
   yard.receiveShadow = true;
   yard.name = 'bench-yard-earth';
   scene.add(yard);
-  const pavers = new THREE.Mesh(ribbon(0, WALK.end, bands.ledge[0], bands.strip[1], WALK_LIFT, PAVER_TILE), paving);
+  // Worn concrete under the seats, with a narrow tiled strip along the kerb.
+  const TILED = 1.5;
+  const pavers = new THREE.Mesh(ribbon(0, WALK.end, bands.ledge[0], TILED, WALK_LIFT, CONCRETE_TILE), paving);
   pavers.name = 'roadside-walk-pavers';
-  pavers.receiveShadow = true;
-  scene.add(pavers);
+  const strip = new THREE.Mesh(ribbon(0, WALK.end, TILED, bands.strip[1], WALK_LIFT, STRIP_TILE), tiles);
+  const line = new THREE.Mesh(ribbon(2, WALK.exit + 5, 3, 3.13, .05, 6), material(0xffffff, {
+    map: wornLine(), roughness: .9, transparent: true, depthWrite: false, ...over(9),
+  }));
+  // The line map runs once across the paint.
+  const lineUv = line.geometry.attributes.uv;
+  for (let i = 0; i < lineUv.count; i++) lineUv.setY(i, i % 2);
+  for (const m of [pavers, strip, line]) {
+    m.receiveShadow = true;
+    scene.add(m);
+  }
   scene.add(new THREE.Mesh(walkSide(bands.ledge[0]), material(0xaaa397, { side: THREE.DoubleSide })));
 
   // Close the riser where the raised path meets the lower entrance paving.
   const [inside, outside] = [bands.ledge[0], bands.kerb[1]];
-  add(concrete, WALK.end - .02, (inside + outside) / 2, WALK_LIFT / 2, .04, WALK_LIFT, outside - inside);
+  for (const s of [.02, WALK.end - .02]) {
+    add(concrete, s, (inside + outside) / 2, WALK_LIFT / 2, .04, WALK_LIFT - .002, outside - inside);
+  }
 
   function seat(s) {
-    const { length, depth, slab } = BENCH, top = WALK_LIFT + BENCH.top;
+    const { depth, slab } = BENCH, porch = s > WALK.exit;
+    const length = porch ? PORCH_SEAT.length : BENCH.length, top = WALK_LIFT + BENCH.top;
     add(stone, s, 0, top - slab / 2, length, slab, depth);
     for (const side of [-1, 1]) {
       add(rim, s, side * (depth / 2 - .015), top + .006, length, .012, .03);
       add(rim, s + side * (length / 2 - .015), 0, top + .006, .03, .012, depth - .06);
     }
     obbs.push({ ...walkObb(s, 0, length / 2, depth / 2), maxY: top, surface: true, seat: { canTurn: true } });
-    for (const offset of [-.82, .82]) {
-      add(concrete, s + offset, 0, WALK_LIFT + (BENCH.top - slab) / 2, .18, BENCH.top - slab, .32);
+    // Three square posts round the garden, two round ones by the porch.
+    for (const offset of porch ? PORCH_SEAT.posts : [-.9, 0, .9]) {
+      add(porch ? post : concrete, s + offset, 0, WALK_LIFT + (BENCH.top - slab) / 2, .17, BENCH.top - slab, .17);
     }
   }
   BENCH_S.forEach(seat);
 
-  // Cast grates in pairs between the seats, the second set towards
-  // the road across the trench (111402 2.5 s). About 0.9 by 0.6 m (111433 5.0 s).
-  const grate = (s, w) => {
-    add(recess, s, w, WALK_LIFT + .001, .9, .009, .6);
-    for (const side of [-1, 1]) {
-      add(steel, s, w + side * .28, WALK_LIFT + .015, .9, .03, .045);
-      add(steel, s + side * .43, w, WALK_LIFT + .015, .045, .03, .6);
-    }
-    for (let i = 0; i < 6; i++) add(steel, s, w + (i - 2.5) * .09, WALK_LIFT + .015, .84, .026, .03);
-  };
+  // One long grate fills each gap in the row. Thick bars and closer
+  // cross ties leave a grid of slots (111433 11.25 s). About 1.5 by 1.05 m, scaled against a seat.
   for (const s of GRATE_S) {
-    grate(s - .55, 0);
-    grate(s + .55, .72);
+    add(recess, s, 0, WALK_LIFT + .001, 1.5, .009, 1.05);
+    for (const side of [-1, 1]) {
+      add(steel, s, side * .5, WALK_LIFT + .015, 1.5, .03, .05);
+      add(steel, s + side * .725, 0, WALK_LIFT + .015, .05, .03, 1.05);
+    }
+    for (let i = 1; i < 10; i++) add(steel, s + (i - 5) * .145, 0, WALK_LIFT + .012, .03, .024, 1);
+    for (let i = 1; i < 6; i++) add(steel, s, (i - 3) * .167, WALK_LIFT + .015, 1.44, .028, .06);
   }
 
   buildBenchWorks(scene, obbs);
@@ -498,9 +553,10 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
   const [kIn, kOut] = bands.kerb;
   const kMid = (kIn + kOut) / 2;
   // The zones reach just above the path so stepping down counts too. The kerb is
-  // longer than the centre line on the bend, so its zones are shorter and stretched to meet.
+  // longer than the centre line on the bends, so its zones are shorter and stretched to meet.
   for (const [from, to, step, stretch] of [
-    [0, WALK.run, 2, 1], [WALK.run, WALK.exit, .7, (WALK.turnR + kMid) / WALK.turnR], [WALK.exit, WALK.end, 2, 1],
+    [0, WALK.run, 2, 1], [WALK.run, WALK.turn, 2, (WALK.r + kMid) / WALK.r],
+    [WALK.turn, WALK.exit, .7, (WALK.turnR + kMid) / WALK.turnR], [WALK.exit, WALK.end, 2, 1],
   ]) {
     const count = Math.ceil((to - from) / step), half = (to - from) / count / 2;
     for (let i = 0; i < count; i++) {
@@ -520,18 +576,18 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
 
   const up = new THREE.Vector3(0, 1, 0);
   const matrix = new THREE.Matrix4();
-  const position = new THREE.Vector3();
+  const place = new THREE.Vector3();
   const scale = new THREE.Vector3();
   const rotation = new THREE.Quaternion();
-  const box = new THREE.BoxGeometry(1, 1, 1);
+  const box = new THREE.BoxGeometry(1, 1, 1), drum = new THREE.CylinderGeometry(.5, .5, 1, 14);
   for (const [mat, parts] of groups) {
-    const mesh = new THREE.InstancedMesh(box, mat, parts.length);
+    const mesh = new THREE.InstancedMesh(mat === post ? drum : box, mat, parts.length);
     parts.forEach((part, i) => {
       const p = blockToWorld(part.u, part.v);
-      position.set(p.x, part.y, p.z);
+      place.set(p.x, part.y, p.z);
       scale.set(part.len, part.hgt, part.wid);
       rotation.setFromAxisAngle(up, -(BLOCK.a + part.h));
-      matrix.compose(position, rotation, scale);
+      matrix.compose(place, rotation, scale);
       mesh.setMatrixAt(i, matrix);
     });
     mesh.instanceMatrix.needsUpdate = true;

@@ -1,6 +1,11 @@
 import { SEC_FOUNTAIN, RING, blockToWorld, inPond, onBuilding } from './site.js';
+import { CLIP_SECONDS } from './canteen-clips.js';
+import { LINE_GAP } from './canteen-talk.js';
 
 const STORE_KEY = 'campus-sound';
+const KITCHEN = 0.8;
+// A clip that arrives later than this no longer fits the scene.
+const LATE = 0.6;
 const fountain = blockToWorld(SEC_FOUNTAIN.u, SEC_FOUNTAIN.v);
 
 const nearness = (distance, full, silent) => {
@@ -27,7 +32,7 @@ function noiseBuffer(ctx, seconds) {
   return buffer;
 }
 
-// Every sound is generated here, so the tour ships no audio files.
+// Campus sounds are generated here. Only the canteen uses recorded clips, built into the page.
 export function createSounds(button) {
   const Context = window.AudioContext || window.webkitAudioContext;
   let ctx = null, master, noise, water, muted = readMuted(), active = false;
@@ -90,6 +95,83 @@ export function createSounds(button) {
     osc.start(at);
     osc.stop(at + seconds + 0.05);
   }
+
+  // Canteen scenes play short recorded clips, loaded and decoded the first time they are
+  // needed. A script tag also works from a saved copy with the clips file beside it.
+  const decoded = new Map();
+  let clips = null;
+  let kitchen = null, voice = null, cooking = null, line = 0;
+
+  function loadClips() {
+    clips ??= new Promise((done) => {
+      const tag = document.createElement('script');
+      tag.src = 'canteen-audio.js';
+      tag.onload = () => done(globalThis.CANTEEN_CLIPS);
+      tag.onerror = () => {
+        tag.remove();
+        clips = null;
+        done(null);
+      };
+      document.head.append(tag);
+    });
+    return clips;
+  }
+
+  function clip(name) {
+    if (!decoded.has(name)) decoded.set(name, loadClips().then((data) => {
+      if (!data?.[name]) {
+        decoded.delete(name);
+        return null;
+      }
+      return ctx.decodeAudioData(Uint8Array.from(atob(data[name]), (c) => c.charCodeAt(0)).buffer).catch(() => null);
+    }));
+    return decoded.get(name);
+  }
+
+  function bus(volume) {
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    gain.connect(master);
+    return gain;
+  }
+
+  function play(buffer, out, { at = ctx.currentTime, volume = 1, loop } = {}) {
+    if (!buffer) return null;
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = buffer;
+    gain.gain.value = volume;
+    source.connect(gain).connect(out);
+    if (loop) {
+      // The clip runs a little past its loop, so the seam is never heard.
+      source.loop = true;
+      source.loopStart = 0.1;
+      source.loopEnd = 0.1 + loop;
+    }
+    source.start(at);
+    if (loop) source.stop(at + 30);
+    return source;
+  }
+
+  function effect(name, options) {
+    kitchen ??= bus(KITCHEN);
+    const out = kitchen, asked = ctx.currentTime;
+    clip(name).then((buffer) => { if (out === kitchen && audible() && ctx.currentTime - asked < LATE) play(buffer, out, options); });
+  }
+
+  function release(gain, fade = 0.05) {
+    if (!gain) return;
+    gain.gain.cancelScheduledValues(ctx.currentTime);
+    gain.gain.setTargetAtTime(0, ctx.currentTime, fade);
+    setTimeout(() => gain.disconnect(), fade * 8000);
+  }
+
+  // What each way of getting food ready sounds like: one steady loop, and hits that repeat.
+  const PREP = {
+    cook: { loop: 'kitchen.fry', hit: 'kitchen.spatula', every: 2.42, first: 0.5, volume: 0.35 },
+    blend: { loop: 'kitchen.mixer', volume: 0.6 },
+    pour: { hit: 'kitchen.pour', every: 2.42, first: 0.1, volume: 1 },
+    pick: { hit: 'kitchen.packet', every: 9, first: 0, volume: 1 },
+  };
 
   function birdCall(volume) {
     const base = 2100 + Math.random() * 1900, pan = Math.random() * 1.6 - 0.8, notes = 2 + Math.floor(Math.random() * 4);
@@ -177,6 +259,61 @@ export function createSounds(button) {
           note.stop(at + seconds + 0.02);
         }
       }
+    },
+    // Gets clips ready early, so that a scene starts on time. The file can arrive before
+    // the first tap has finished turning the sound on.
+    load(names = []) {
+      if (muted) return;
+      loadClips();
+      if (audible()) for (const name of names) clip(name);
+    },
+    // Starts the sound of getting food ready, and stops it again without a kind.
+    prepare(kind) {
+      release(cooking, 0.12);
+      cooking = null;
+      if (!kind || !audible()) return;
+      const { loop, hit, every, first, volume } = PREP[kind];
+      kitchen ??= bus(KITCHEN);
+      const out = cooking = ctx.createGain(), at = ctx.currentTime;
+      out.gain.setValueAtTime(0, at);
+      out.gain.linearRampToValueAtTime(1, at + 0.2);
+      out.connect(kitchen);
+      if (loop) clip(loop).then((buffer) => { if (out === cooking) play(buffer, out, { loop: CLIP_SECONDS[loop], volume: kind === 'cook' ? 1 : volume }); });
+      if (hit) clip(hit).then((buffer) => {
+        if (out !== cooking) return;
+        for (let t = first; t < 15; t += every) play(buffer, out, { at: ctx.currentTime + t, volume });
+      });
+    },
+    plate(drink) {
+      if (audible()) effect(drink ? 'kitchen.glass' : 'kitchen.plate', { volume: 0.8 });
+    },
+    // One mouthful of soft, crunch, straw or sip. Each kind has three that take turns.
+    bite(kind, turn) {
+      if (audible()) effect(`kitchen.${kind}.${turn % 3}`);
+    },
+    // Speaks the clips of one line after each other, over a quieter kitchen.
+    talk(names) {
+      release(voice, 0.02);
+      voice = null;
+      if (!audible()) return;
+      const out = voice = bus(1), mine = ++line, asked = ctx.currentTime;
+      Promise.all(names.map(clip)).then((buffers) => {
+        if (out !== voice || !audible() || ctx.currentTime - asked > LATE) return;
+        let at = ctx.currentTime + 0.03;
+        for (const buffer of buffers) {
+          play(buffer, out, { at });
+          at += (buffer?.duration || 0) + LINE_GAP;
+        }
+        if (!kitchen) return;
+        kitchen.gain.setTargetAtTime(KITCHEN * 0.25, ctx.currentTime, 0.06);
+        const quiet = kitchen;
+        setTimeout(() => { if (mine === line && quiet === kitchen) kitchen.gain.setTargetAtTime(KITCHEN, ctx.currentTime, 0.15); }, (at - ctx.currentTime) * 1000);
+      });
+    },
+    hush() {
+      if (!ctx) return;
+      for (const gain of [cooking, voice, kitchen]) release(gain);
+      cooking = voice = kitchen = null;
     },
     freewheel() {
       if (audible()) burst({ frequency: 3400, q: 3, volume: 0.05, seconds: 0.02 });

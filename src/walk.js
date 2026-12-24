@@ -92,6 +92,12 @@ export class WalkControls {
     this.onHorn = onHorn;
     this.ride = null;
     this.gesture = null;
+    // Food in hand: what the avatar's arms do, and whether they are free.
+    this.carry = null;
+    this.handsFull = false;
+    // Set while a scene walks the walker: { yaw, move }.
+    this.autopilot = null;
+    this.onHandsFull = null;
     this.onSeatChange = onSeatChange;
     this.random = random;
     this.enabled = false;
@@ -447,11 +453,17 @@ export class WalkControls {
 
   startGesture(kind) {
     if (!this.enabled || !MOVES[kind] || this.flight || this.rolling || this.ride || this.seated || this.striding) return false;
+    if (this.refuseHandsFull()) return false;
     // Nobody can see their own wave in first person, so step back for it.
     const stepBack = this.gesture ? this.gesture.stepBack : !this.thirdPerson;
     if (!this.thirdPerson) this.setThirdPerson(true);
     this.gesture = { kind, t: 0, stepBack };
     return true;
+  }
+
+  refuseHandsFull() {
+    if (this.handsFull) this.onHandsFull?.();
+    return this.handsFull;
   }
 
   stopGesture() {
@@ -464,6 +476,7 @@ export class WalkControls {
   toggleRide() {
     if (this.ride) return this.getOff();
     if (!this.enabled || !this.bicycle || this.flight || this.rolling || this.seated) return false;
+    if (this.refuseHandsFull()) return false;
     if (this.room || this.upperGallery || this.world.indoors) {
       this.onRide?.(false, true);
       return false;
@@ -510,7 +523,7 @@ export class WalkControls {
   }
 
   roll() {
-    if (!this.enabled || this.ride) return false;
+    if (!this.enabled || this.ride || this.refuseHandsFull()) return false;
     if (this.seated) this.stand();
     this.stopGesture();
     this.striding = null;
@@ -593,6 +606,12 @@ export class WalkControls {
     let s = (this.held.has('r') ? 1 : 0) - (this.held.has('l') ? 1 : 0) + this.joy.x;
     // A 360-degree parkour roll or long stride carries forward momentum even from a standstill.
     if ((this.rolling || this.striding) && Math.hypot(f, s) < 0.1) f = 0.85;
+    if (this.autopilot) {
+      f = this.autopilot.move ? 1 : 0;
+      s = 0;
+      this.yaw = this.autopilot.yaw;
+      this.run = false;
+    }
     const mag = Math.hypot(f, s);
     if (mag > 1) {
       f /= mag;
@@ -909,6 +928,7 @@ export class WalkControls {
           yaw: this.ride ? this.ride.heading : this.avatarYaw,
           ride: this.ride,
           gesture: this.gesture,
+          carry: this.carry,
           speed: this.lastMoveSpeed,
           runPhase: this.runPhase,
           flight: this.flight,

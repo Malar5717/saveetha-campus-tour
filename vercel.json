@@ -6,5 +6,7 @@
       "**": false,
       "main": true
     }
-  }
+  },
+  "buildCommand": "npm run build && node build.mjs --check && npm test && mkdir -p dist && cp index.html canteen-audio.js dist/",
+  "outputDirectory": "dist"
 }
