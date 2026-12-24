@@ -22,7 +22,10 @@ function exposeFog() {
     #ifdef TONE_MAPPING
       air = linearToOutputTexel( vec4( toneMapping( sRGBTransferEOTF( vec4( air, 1. ) ).rgb ), 1. ) ).rgb;
     #endif
-    gl_FragColor.rgb = mix( gl_FragColor.rgb, air, fogFactor );`);
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, air, fogFactor );
+    // Edge smoothing reads surfaces just past their rim, where a steep one can give
+    // any number. One bad sample would otherwise turn its whole pixel black.
+    gl_FragColor.rgb = min( max( gl_FragColor.rgb, 0. ), 60. );`);
 }
 
 // Coastal humidity whitens the horizon and greys distant trees fast, so the
