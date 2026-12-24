@@ -7,7 +7,7 @@ import { buildTreePosters } from './tree-posters.js';
 import { windTime } from './wind.js';
 import { NearbyDetail } from './nearby.js';
 import { palmPlan, palmGeometry } from './palms.js';
-import { TREES, SPRAY, treePlan, treeGeometry, bushGeometry, spireGeometry, sprayTexture, keepCover } from './foliage.js';
+import { TREES, OPEN_TREES, SPRAY, treePlan, treeGeometry, bushGeometry, spireGeometry, sprayTexture, keepCover } from './foliage.js';
 
 // Light that passes through thin leaves.
 export const leafGlow = { value: new THREE.Vector3(.2, .22, .1) };
@@ -20,7 +20,8 @@ function addSway(mat, strength, from = 0, { disturb = false, transmit = true } =
     // Real leaves lie at every angle, so a flat card must not flash white in the sun.
     if (transmit) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
-        'outgoingLight += diffuseColor.rgb * leafGlow - reflectedLight.directSpecular * .7;\n#include <opaque_fragment>').replace('void main() {', 'uniform vec3 leafGlow;\nvoid main() {');
+        // Light inside a crown has already passed through other leaves, which take the blue.
+        'outgoingLight += diffuseColor.rgb * leafGlow - reflectedLight.indirectDiffuse * vec3(-.06, 0., .38) - reflectedLight.indirectSpecular * .5 - reflectedLight.directSpecular * .7;\n#include <opaque_fragment>').replace('void main() {', 'uniform vec3 leafGlow;\nvoid main() {');
       sh.uniforms.leafGlow = leafGlow;
     }
     sh.uniforms.uTime = windTime;
@@ -344,14 +345,15 @@ export function buildVegetation(scene, tex, layout, q) {
   plantPalms(palmPlan(shape, { height: 11.2, girth: 0.23, reach: 3.9, lean: 0.03 }), avenue);
   palmBuckets.forEach((list, v) => plantPalms(palmPlan(shape, { height: 9 + v * 1.6, girth: 0.17 + v * 0.012 }), list));
 
-  const treePlans = TREES.map((spec) => treePlan(shape, spec));
+  const openShape = rng(406);
+  const treePlans = [...TREES.map((spec) => treePlan(shape, spec)), ...OPEN_TREES.map((spec) => treePlan(openShape, spec))];
   const treeBuckets = treePlans.map(() => []);
   layout.trees.forEach((p, i) => {
     const tree = { ...p, rot: r() * Math.PI * 2, s: (p.s || 0.8 + r() * 0.5) * (0.9 + r() * 0.2) };
-    if (!p.hidden) treeBuckets[i % treeBuckets.length].push(tree);
+    if (!p.hidden) treeBuckets[i % TREES.length].push(tree);
   });
   // Court plants carry their own rotation, so they take no random draws and move nothing else.
-  layout.courtPlants?.trees.forEach((p, i) => treeBuckets[i % treeBuckets.length].push(p));
+  layout.courtPlants?.trees.forEach((p, i) => treeBuckets[p.open ? TREES.length + i % OPEN_TREES.length : i % TREES.length].push(p));
   const trunks = treePlans.map((plan, v) => {
     const built = levels((k) => {
       const g = treeGeometry(plan, k);

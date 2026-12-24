@@ -220,6 +220,13 @@ export const TREES = [
   { kind: SPRAY.mango, radii: [4.7, 2.9, 4.4], fork: 2.7, clumps: 40, spread: 1.4, girth: 0.22, warm: 1.02 },
   { kind: SPRAY.pongam, radii: [5.2, 3.2, 5.4], fork: 3.3, clumps: 48, spread: 1.5, girth: 0.25, warm: 0.96 },
 ];
+// The trees along the bench walk: slim leaning trunks that fork about 2 m up into
+// long bent limbs under a thin, high crown (2025 walk, 111433 at 11 s). Sizes are
+// estimates and stand on a scale of about 1.5.
+export const OPEN_TREES = [
+  { kind: SPRAY.neem, radii: [5, 1.7, 5], fork: 1.35, lift: 1.5, lean: 1.3, clumps: 34, spread: 1.4, cards: 0.6, girth: 0.13, limb: 0.8, warm: 1.08 },
+  { kind: SPRAY.pongam, radii: [4.6, 1.9, 5.2], fork: 1.15, lift: 1.5, lean: 1.6, clumps: 32, spread: 1.4, cards: 0.6, girth: 0.12, limb: 0.85, warm: 1.06 },
+];
 // Card count, card size and branch detail from near to far.
 export const TREE_DETAIL = [
   { cards: 34, size: 0.92, sides: [16, 9, 6], steps: [14, 9, 5], twigs: true, fold: true },
@@ -229,7 +236,8 @@ export const TREE_DETAIL = [
 ];
 
 export function treePlan(r, spec) {
-  const radii = V(...spec.radii), center = V(0, spec.fork + radii.y * 0.72, 0), clumps = [];
+  const { lift = 0, lean: tilt = 0.5 } = spec;
+  const radii = V(...spec.radii), center = V(0, spec.fork + radii.y * 0.72 + lift, 0), clumps = [];
   for (let i = 0; clumps.length < spec.clumps && i < 4000; i++) {
     const d = unit(r);
     if (d.y < -0.42) continue;
@@ -239,7 +247,7 @@ export function treePlan(r, spec) {
     if (clumps.every((c) => c.p.distanceTo(p) > spec.spread * (i < 1500 ? 1 : 0.7))) clumps.push({ p, size: spec.spread * (0.78 + r() * 0.4), seed: Math.floor(r() * 1e6) });
   }
   const limbs = 4 + Math.floor(r() * 2), turn = r() * 6.283;
-  const lean = V((r() - 0.5) * 0.5, 0, (r() - 0.5) * 0.5), fork = V(lean.x, spec.fork, lean.z);
+  const lean = V((r() - 0.5) * tilt, 0, (r() - 0.5) * tilt), fork = V(lean.x, spec.fork, lean.z);
   const main = Array.from({ length: limbs }, (_, k) => {
     const a = turn + k / limbs * 6.283 + (r() - 0.5) * 0.5, reach = 0.5 + r() * 0.16;
     const end = V(Math.cos(a) * radii.x * reach, center.y - spec.fork + radii.y * (0.05 + r() * 0.5), Math.sin(a) * radii.z * reach).add(V(0, fork.y, 0));
@@ -259,14 +267,14 @@ export function treePlan(r, spec) {
 }
 
 export function treeGeometry(plan, level = 0) {
-  const D = TREE_DETAIL[level], { spec } = plan, girth = spec.girth, wood = [];
+  const D = TREE_DETAIL[level], { spec } = plan, { girth, limb: thick = 0.62, cards: share = 1 } = spec, wood = [];
   wood.push(branch(plan.trunk, (t) => girth * (1 - 0.3 * t + 0.75 * Math.exp(-t * spec.fork / 0.32)), D.sides[0], D.steps[0], 1));
-  for (const limb of plan.main) wood.push(branch(limb, (t) => girth * (0.62 * (1 - t) ** 0.8 + 0.12), D.sides[1], D.steps[1]));
+  for (const limb of plan.main) wood.push(branch(limb, (t) => girth * (thick * (1 - t) ** 0.8 + 0.12), D.sides[1], D.steps[1]));
   if (D.twigs) for (const twig of plan.twigs) wood.push(branch(twig, (t) => girth * (0.2 * (1 - t) + 0.05), D.sides[2], D.steps[2]));
   const cards = [];
   for (const clump of plan.clumps) {
     const r = rng(clump.seed);
-    for (let k = 0; k < D.cards; k++) {
+    for (let k = 0; k < D.cards * share; k++) {
       const d = unit(r), p = d.clone().multiplyScalar(clump.size * (0.25 + 0.75 * Math.sqrt(r()))).multiply(V(1, 0.66, 1)).add(clump.p);
       // Sprays point outwards and droop a little under their own weight.
       const up = d.clone().multiplyScalar(0.7).add(p.clone().sub(plan.crown.center).normalize().multiplyScalar(0.55)).addScaledVector(unit(r), 0.5);

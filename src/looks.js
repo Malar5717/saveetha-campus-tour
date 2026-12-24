@@ -105,7 +105,7 @@ export function applyLook(key, ctx) {
   scene.environmentIntensity = light.env;
   scene.fog.color.set(light.fog);
   setNight(look.night);
-  leafGlow.value.fromArray(night ? [.05, .06, .035] : isDay && dome ? [.4, .46, .16] : [.2, .22, .1]);
+  leafGlow.value.fromArray(night ? [.05, .06, .035] : isDay && dome ? [.6, .66, .2] : [.2, .22, .1]);
   pool.setAnchors(anchors, { street: look.lamps, room: look.rooms, porch: look.lamps });
   photo.setLook(look.post, isDay ? day.grade : undefined);
 }
