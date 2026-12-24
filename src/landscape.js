@@ -18,7 +18,7 @@ import * as T from './textures.js';
 import { MeshBuilder, ringSolid, prism, cap } from './geometry.js';
 import { facadeMaterial, concreteMaterial, mesh, glowAtNight, finishAfterDay } from './materials.js';
 import {
-  RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE,
+  RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE, LAWN,
   blockToWorld, worldToBlock, onRoadsideWalk, contextObb, onRoad, onPaved, ringWingObb, secCars,
   WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach, besideHostelRoad,
   PORCH_EXIT, roadEdgeAt, alongOutline, entranceBedOutline, inEntranceBed, porchDriveOutline,
@@ -75,15 +75,15 @@ function macroGround(mat, macro, size) {
       // The maintained palm lawns are greener than the dry perimeter plots.
       vec2 delta=vWorldXZ-uDrive.xy;
       float along=clamp(dot(delta,uDrive.zw)/dot(uDrive.zw,uDrive.zw),0.,1.);
-      float lawn=1.-smoothstep(14.,32.,length(delta-uDrive.zw*along));
+      float lawn=1.-smoothstep(${LAWN.full.toFixed(1)},${LAWN.end.toFixed(1)},length(delta-uDrive.zw*along));
       #ifdef PHOTO_GROUND
         // Watered lawn along the avenue. Elsewhere the grass dries out and bare soil shows through.
         float worn = macro.r - macro.g * .84 + (macro2.r - .47) * .5;
         float height = dot(second, vec3(.33));
-        float bare = smoothstep(.02, .16, worn - height * .25 - lawn * .22 + .03);
+        float bare = smoothstep(.02, .16, worn - height * .25 - lawn * .6 + .03);
         vec3 soil = mix(texture2D(uSoil, vWorldXZ / 3.1).rgb, texture2D(uSoil, mat2(.8,.6,-.6,.8) * vWorldXZ / 7.3).rgb, .45);
         vec3 turf = mix(diffuseColor.rgb, second, .4) * mix(vec3(1.16, 1.02, .92), vec3(.94, 1.04, .9), lawn) * (.72 + macro2.g * .56);
-        diffuseColor.rgb = mix(turfTone(turf, vWorldXZ, worn - lawn * .3), soil, bare);
+        diffuseColor.rgb = mix(turfTone(turf, vWorldXZ, worn - lawn * .3, lawn), soil, bare);
       #else
         diffuseColor.rgb *= mix(vec3(1.),vec3(.51,1.16,.44),lawn);
       #endif`,
