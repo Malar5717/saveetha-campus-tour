@@ -13,6 +13,8 @@ const ROOM = `
   uniform float uNight;
   float cellHash(vec2 id) { return fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453); }
   vec3 roomTone(vec3 o, vec3 dir, float rnd) {
+    // A ray along a wall never meets it, and must not divide by zero.
+    dir = mix(dir, vec3(1e-5), vec3(lessThan(abs(dir), vec3(1e-5))));
     vec3 ts = (step(0., dir) - o) / dir;
     float t = min(min(ts.x, ts.y), ts.z);
     vec3 h = o + dir * t;
@@ -152,7 +154,7 @@ function paneRooms(mat, rooms) {
         // A room 3 m wide, 3.2 m high and 4.5 m deep, its sill .95 m up.
         vec3 look = normalize(vSpot - vRay) / vec3(3., 3.2, -4.5);
         vec3 tone = roomTone(vec3(vSpot.xy / vec2(3., 3.2) + .5, 0.), vec3(look.xy, max(look.z, 1e-3)), vSeed);
-        glow = clamp(dayRoom(tone) + tone * glow, 0., 3.);
+        glow = clamp(dayRoom(tone) + tone * glow * .4, 0., 3.);
         ${GLAZE('1.')}
         normal = hang(normal, vSeed);
       }` : ''}

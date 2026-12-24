@@ -73,7 +73,7 @@ export function weather(mat, { boxes = false, dust = 1 } = {}) {
           float height = specks * .0011 + patchy * .004;
           vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), ax = cross(py, normal), ay = cross(normal, px);
           float area = dot(px, ax) * faceDirection;
-          normal = normalize(abs(area) * normal - sign(area) * (dFdx(height) * ax + dFdy(height) * ay));
+          if (abs(area) > 1e-9) normal = normalize(abs(area) * normal - sign(area) * (dFdx(height) * ax + dFdy(height) * ay));
         }`);
   };
   mat.customProgramCacheKey = () => `weather${boxes || ''}${dust}${prevKey}`;

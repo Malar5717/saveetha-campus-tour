@@ -108,7 +108,9 @@ export function applySurfacePhotos(photos, tex, scene) {
   }
   ctx.globalAlpha = 1;
   swap(tex.road, road);
-  swap(tex.junction, road);
+  // Junctions are 10 m squares without lane paint.
+  swap(tex.junction, paint(photos.asphalt));
+  tex.junction.repeat.set(2.5, 2.5);
 
   // Bush cores and the entrance glass take detail only when photographs exist.
   const cores = new Set();
