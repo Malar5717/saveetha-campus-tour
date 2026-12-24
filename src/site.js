@@ -1409,12 +1409,12 @@ export function planSite(q) {
     const { u, v } = worldToBlock(p.x, p.z);
     if (onRoadsideWalk(u, v, .35) || onEntranceFeature(u, v, .75) || onRoad(p.x, p.z) || inBenchGarden(u, v) || besideHostelRoad(p.x, p.z)) p.hidden = true;
   }
-  // Use explicit rotations so the yard does not shift plants elsewhere.
   for (const list of [palms, trees, trunks]) for (const p of list) {
     const { s, w } = hostelRoadLocal(p.x, p.z);
     // The video shows open sky behind the wall, so no tall tree stands there.
     if (besideHostelRoad(p.x, p.z, .8) || (s > 40 && s < 82 && w > 0 && w < 20)) p.hidden = true;
   }
+  // Use explicit rotations so the yard does not shift plants elsewhere.
   courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES, ...BED_TREES, ...SHADE_TREES);
   courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS, ...BED_PALMS, ...BED_TREES, ...SHADE_TREES);
   // The entrance island is planted by hand. The pots on the steps stay.
