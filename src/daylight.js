@@ -102,6 +102,7 @@ export function bakeEnvironment(renderer, source, groundColor) {
 // after the light changes.
 let porch = null;
 export function capturePorch(renderer, scene, group, point, strength = 1) {
+  const floor = group.getObjectByName('porch-floor').material;
   const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
   const camera = new THREE.CubeCamera(.3, 4200, target);
   camera.position.set(point.x, 3.2, point.z);
@@ -113,6 +114,10 @@ export function capturePorch(renderer, scene, group, point, strength = 1) {
     glass.roughness = .09;
     glass.needsUpdate = true;
   }
+  floor.envMap = target.texture;
+  floor.envMapIntensity = .7 * strength;
+  floor.roughness = .24;
+  floor.needsUpdate = true;
   porch?.dispose();
   porch = target;
 }

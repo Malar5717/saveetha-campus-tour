@@ -1,4 +1,4 @@
-import { AVENUE_LENGTH, SPAWN, WALK, avenuePoint, blockToWorld, walkPoint } from './site.js';
+import { AVENUE_LENGTH, DOOR_ROUTE, SPAWN, WALK, avenuePoint, blockToWorld, walkPoint } from './site.js';
 import { diningPoint } from './food-sites.js';
 import { benchLane } from './bench-works.js';
 
@@ -29,7 +29,7 @@ export const TOUR_STOPS = [
   { title: 'Palm avenue', text: 'Palms and parked buses line the road up to the college.', speed: 15,
     path: [avenuePoint(AVENUE_LENGTH - 14, 0.8), blockToWorld(85, 0)] },
   { title: 'Saveetha Engineering College', text: 'The curved orange building is the college. The doors are open, so walk straight in.', speed: 3.2,
-    path: block([[85, 0], [72, 1.8], [65, 1.8], [59, 0]]) },
+    path: block([...DOOR_ROUTE, [59, 0]]) },
   { title: 'College lobby', text: 'Reception is in front, with trophy displays around the hall.', speed: 2.4,
     path: block([[59, 0], [55, 0], [55, -5.9], [50.7, -5.9], [50.7, -5], [48, -5], [45, 0]]) },
   { title: 'Ground-floor corridor', text: 'The computer lab and classroom open off this corridor.', speed: 2.8,

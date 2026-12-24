@@ -286,19 +286,22 @@ export function treeGeometry(plan, level = 0) {
 }
 
 // A loose garden bush: several stems, each ending in a mound of sprays.
-export function bushGeometry(r, { radii, height, kind, warm = 1, clipped = false }, level = 0) {
+// `fine` packs smaller sprays closer together. `lift` raises a clipped ball onto bare stems.
+export function bushGeometry(r, { radii, height, kind, warm = 1, clipped = false, fine = 1, lift = 0 }, level = 0) {
   const D = [{ cards: 26, size: 0.36, fold: true }, { cards: 11, size: 0.56, fold: false }, { cards: 4, size: 0.86, fold: false }][level];
   const crown = { center: V(0, height * 0.42, 0), radii: V(radii, height * 0.62, radii) }, cards = [], stems = [];
   if (clipped) {
     // Shears leave short sprays that lie close to the surface.
-    const shell = V(radii, height * 0.52, radii), middle = V(0, height * 0.48, 0), n = [230, 74, 26][level];
+    const shell = V(radii, height * 0.52, radii), middle = V(0, height * 0.48, 0), n = Math.round([230, 74, 26][level] * fine ** 1.6);
     for (let k = 0; k < n; k++) {
       const d = unit(r), p = d.clone().multiply(shell).multiplyScalar(0.84 + 0.1 * r()).add(middle);
       if (p.y < 0.04) continue;
       const up = unit(r).addScaledVector(d, 0.25).addScaledVector(UP, 0.4).normalize();
-      cards.push({ p, up, out: d, clump: middle, size: D.size * (0.62 + r() * 0.3), cell: kind + (level ? BOUGH : 0), light: 0.92 + r() * 0.26, warm: warm + (r() - 0.5) * 0.1 });
+      cards.push({ p, up, out: d, clump: middle, size: D.size / fine * (0.62 + r() * 0.3), cell: kind + (level ? BOUGH : 0), light: 0.92 + r() * 0.26, warm: warm + (r() - 0.5) * 0.1 });
     }
-    return { canopy: sprayCards(cards, { center: middle, radii: shell }, { fold: D.fold, shadeLow: 0.3 }), wood: null };
+    const canopy = sprayCards(cards, { center: middle, radii: shell }, { fold: D.fold, shadeLow: 0.3 }).translate(0, lift, 0);
+    const stem = (a) => branch([V(Math.cos(a) * .08, -.05, Math.sin(a) * .08), V(Math.cos(a) * .16, lift * .6, Math.sin(a) * .16), V(Math.cos(a) * radii * .5, lift + height * .3, Math.sin(a) * radii * .5)], (t) => .045 * (1.3 - t), 6, 5);
+    return { canopy, wood: lift ? mergeGeometries([.4, 1.9, 3.3, 5.1].map(stem)) : null };
   }
   const mounds = 9, turn = r() * 6.283;
   for (let m = 0; m < mounds; m++) {
@@ -316,6 +319,69 @@ export function bushGeometry(r, { radii, height, kind, warm = 1, clipped = false
     }
   }
   return { canopy: sprayCards(cards, crown, { fold: D.fold, shadeLow: 0.26 }), wood: stems.length ? mergeGeometries(stems.map((s) => branch(s, (t) => 0.014 * (1.2 - t), 5, 4))) : null };
+}
+
+// Money plant climbing a palm trunk: big glossy heart-shaped leaves that hang outwards.
+export function vineGeometry(r, { from = .5, to = 7, girth = .24, leaves = 900 } = {}) {
+  const position = [], normal = [], color = [];
+  const outline = [[0, 0], [-.3, -.14], [-.5, .12], [-.42, .5], [0, 1], [.42, .5], [.5, .12], [.3, -.14]];
+  for (let i = 0; i < leaves; i++) {
+    const h = r() ** .8, a = r() * 6.283, y = from + (to - from) * h, size = (.1 + r() * .17) * (.7 + h * .55);
+    const clump = .5 + .5 * Math.sin(a * 2 + y * 2.3) * Math.sin(y * 3.1 + a), deep = r() ** 1.4;
+    const thick = .03 + (.1 + .34 * clump) * Math.min(1, h * 2.2) * deep, rad = girth + thick;
+    const out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x).applyAxisAngle(out, (r() - .5) * 1.1);
+    const down = V(0, -1, 0).addScaledVector(out, .25 + r() * .7).addScaledVector(side, (r() - .5) * .8).normalize();
+    const face = V().crossVectors(side, down).normalize();
+    if (face.dot(out) < 0) face.negate();
+    const at = ([x, t]) => out.clone().multiplyScalar(rad).setY(y).addScaledVector(side, x * size).addScaledVector(down, t * size).addScaledVector(face, Math.abs(x) * size * .22 - t * t * size * .18);
+    const light = (.3 + r() * .55) * (.35 + deep * .75), pale = r() < .22 ? 1 : 0;
+    const tone = [(.17 + pale * .22) * light, (.27 + pale * .16) * light, (.06 + pale * .05) * light], n = face.clone().addScaledVector(UP, .35).normalize();
+    for (let k = 1; k < outline.length; k++) for (const q of [outline[0], outline[k], outline[k % (outline.length - 1) + 1]]) {
+      position.push(...at(q).toArray());
+      normal.push(n.x, n.y, n.z);
+      color.push(...(q === outline[0] ? tone.map((c) => c * 1.9) : k % 2 ? tone : tone.map((c) => c * .72)));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  return g;
+}
+
+// A clump of spider lilies: long arching straps and a few white flowers on bare stalks.
+export function lilyGeometry(r) {
+  const position = [], normal = [], color = [];
+  const strap = (a, length, width, lift, droop, base, tip) => {
+    const out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x), p = V(out.x * 0.05, 0, out.z * 0.05), steps = 5, rows = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, pitch = lift - droop * t * t, w = width * Math.sqrt(1 - t * 0.98) / 2;
+      rows.push([p.clone().addScaledVector(side, -w), p.clone().addScaledVector(side, w), out.clone().multiplyScalar(-Math.sin(pitch)).addScaledVector(UP, Math.cos(pitch) + 0.6).normalize(), t]);
+      p.addScaledVector(out, Math.cos(pitch) * length / steps).addScaledVector(UP, Math.sin(pitch) * length / steps);
+    }
+    for (let i = 0; i < steps; i++) {
+      const [a0, b0, n0, t0] = rows[i], [a1, b1, n1, t1] = rows[i + 1];
+      for (const [q, n, t] of [[a0, n0, t0], [a1, n1, t1], [b0, n0, t0], [b0, n0, t0], [a1, n1, t1], [b1, n1, t1]]) {
+        position.push(q.x, q.y, q.z);
+        normal.push(n.x, n.y, n.z);
+        color.push(...base.map((c, k) => c + (tip[k] - c) * t));
+      }
+    }
+  };
+  for (let i = 0; i < 64; i++) {
+    const k = 0.75 + r() * 0.5;
+    strap(i * 2.39996, 0.5 + r() * 0.35, 0.045, 0.75 + r() * 0.7, 1.1 + r() * 0.8, [0.05 * k, 0.11 * k, 0.025 * k], [0.16 * k, 0.3 * k, 0.07 * k]);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = r() * 6.283, stalk = V(Math.cos(a) * 0.12, 0.62 + r() * 0.1, Math.sin(a) * 0.12);
+    strap(a, stalk.y + 0.02, 0.014, 1.4, 0, [0.09, 0.2, 0.05], [0.2, 0.34, 0.12]);
+    const from = position.length;
+    for (let k = 0; k < 9; k++) strap(k * 0.698, 0.12, 0.016, 0.7, 1.6, [0.85, 0.86, 0.78], [0.9, 0.9, 0.86]);
+    for (let k = from; k < position.length; k += 3) { position[k] += stalk.x; position[k + 1] += stalk.y; position[k + 2] += stalk.z; }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, data] of Object.entries({ position, normal, color })) g.setAttribute(name, new THREE.Float32BufferAttribute(data, 3));
+  return g;
 }
 
 // Mast trees along the paths: a narrow spire of long hanging leaves.

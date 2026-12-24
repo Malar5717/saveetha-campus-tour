@@ -311,7 +311,7 @@ function eastSide(scene, tex, q, obbs, kerbs) {
   }
   cover.computeVertexNormals();
   for (let i = 0; i < at.count; i++) cover.attributes.uv.setXY(i, at.getX(i) / 1.4, at.getZ(i) / 1.4);
-  scene.add(mesh(lay(cover), new THREE.MeshStandardMaterial({ map: tex.grass, color: q.tier === 'low' ? '#33421f' : '#1c2614', roughness: 1, envMapIntensity: .4 }), { name: 'hostel-road-bed', cast: false }));
+  scene.add(mesh(lay(cover), new THREE.MeshStandardMaterial({ map: tex.grass, color: q.tier === 'low' ? '#6b8042' : '#1c2614', roughness: 1, envMapIntensity: .4 }), { name: 'hostel-road-bed', cast: false }));
   // A thick mat of narrow leaves, dark inside and lighter at the tips.
   const leaves = q.tier === 'high' ? 34 : q.tier === 'mid' ? 22 : 12, points = [], tones = [], normals = [];
   for (let k = 0; k < leaves; k++) {
@@ -329,7 +329,7 @@ function eastSide(scene, tex, q, obbs, kerbs) {
   // Both faces of a leaf light like the mat around it.
   material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
   material.customProgramCacheKey = () => 'hostel-road-cover';
-  const count = Math.round(length * (bed1 - bed0) * { high: 42, mid: 24, low: 10 }[q.tier]), tufts = new THREE.InstancedMesh(clump, material, count), size = new THREE.Vector3();
+  const count = Math.round(length * (bed1 - bed0) * { high: 42, mid: 24, low: 16 }[q.tier]), tufts = new THREE.InstancedMesh(clump, material, count), size = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
     const across = random(), p = hostelRoadPoint(from + random() * length, bed0 + .03 + across * (bed1 - bed0 - .1)), k = .75 + random() * .6;
     matrix.compose(new THREE.Vector3(p.x, .12 + .15 * Math.sin(Math.PI * Math.min(1, across * 1.15)), p.z), turn.setFromAxisAngle(axis, random() * 6.283), size.set(k, k * (.8 + random() * .5), k));

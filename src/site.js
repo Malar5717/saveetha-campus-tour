@@ -73,8 +73,11 @@ export const BLOCK = {
   head: { root: [47.2, 24], tip: [49.6, 26], notch: [56.4, 18.7], end: [61.7, 22.3] },
   // Shallow arc of the glass front. r is the glass and colR the column centres.
   face: { u: 31.9, v: 0, r: 34.9, colR: 36.1, half: Math.asin(22.3 / 37.3), columns: 7 },
-  // The recessed ground-floor glass keeps its own curve behind the columns.
-  drum: { u: 44, v: 0, half: 100 * DEG, ground: 4.2, ledge: 7.7, crown: 23.6, entryR: 17.5 },
+  // The recessed ground-floor glass keeps its own curve behind the columns. A storey of
+  // blinds stands between the porch ledge and an upper ledge, with the maroon columns
+  // running past it. Heights come from a camera fit to the front drive photo, scaled to
+  // this roof. Allow about .3 m.
+  drum: { u: 44, v: 0, half: 100 * DEG, ground: 4.2, ledge: 7.7, upper: 12, spandrels: [[15.55, 16.25], [18, 19.1], [22, 22.6]], crown: 23.6, entryR: 17.5 },
 };
 
 // Walkable ground floor behind the drum's doors, block coordinates. The floor
@@ -215,6 +218,86 @@ WALK.yard = 19.4 - WALK.u0;
 // Concrete forecourt between the last straight and the planted bed by the doors (111523,
 // 4.7 to 6 s). The bed edge is read off the porch columns, one bay from the orange wall.
 export const FORECOURT_EDGE = -14;
+// Planted island between the covered drive and the road (104606, and 104623 at 0 to 10 s
+// and 33 to 37 s). Its kerb runs right behind the porch columns and along the road, and
+// closes in a round end one bay from each outer column. Allow about 1 m.
+export const ENTRANCE_BED = { tip: -FORECOURT_EDGE, nose: 5, inner: BLOCK.face.colR + .75 };
+// The covered drive comes back out to the road between the island and this line. The clip
+// shows a kerb there from the last column outwards. Its angle is an estimate.
+export const PORCH_EXIT = 22.3;
+// Walkable line from the end of the palm avenue, round the island, in between two columns
+// and up to the steps.
+export const DOOR_ROUTE = [[85, 0], [85, -9], [83.9, -19.6], [69.8, -16.2], [66.6, -12.6], [65, -7.5], [66.6, -3.5], [66.6, 0]];
+
+// Inner edge of the road beside the island, as u at a given v.
+export function roadEdgeAt(v) {
+  const c = v < DRIVE.side.v ? DRIVE.side : DRIVE, r = c.R - ROAD_W / 2;
+  return v < 0 && v >= DRIVE.side.v ? c.u + r : c.u + Math.sqrt(r * r - (v - c.v) ** 2);
+}
+
+// Kerb line of the island at a given v: u on the porch side, then on the road side. The
+// right corner is cut straight in front of the SEC letters (ALlQaSZVbis at 0:05).
+export function entranceBedEdges(v) {
+  const { tip, nose, inner } = ENTRANCE_BED, f = BLOCK.face;
+  const near = f.u + Math.sqrt(inner * inner - (v - f.v) ** 2), far = roadEdgeAt(v) - .12;
+  const t = Math.min(1, Math.max(0, (Math.abs(v) - tip + nose) / nose)), round = Math.sqrt(1 - t * t);
+  if (v < 0) {
+    const cut = signKerb(v), gap = Math.max(0, 1 - Math.abs(far - cut) / 2);
+    return [signKerb(-tip) + (near - signKerb(-tip)) * round, Math.min(far, cut) - gap * gap / 2];
+  }
+  const middle = (near + far) / 2, half = (far - near) / 2 * round;
+  return [middle - half, middle + half];
+}
+
+// Closed kerb line, along the road and back behind the columns.
+export function entranceBedOutline() {
+  const { tip, nose } = ENTRANCE_BED, straight = tip - nose, end = [];
+  for (let i = 0; i < 10; i++) end.push(straight + nose * Math.cos(i * Math.PI / 20));
+  const vs = end.map((v) => -v);
+  for (let v = -straight; v <= straight; v++) vs.push(v);
+  vs.push(...end.reverse());
+  return [...vs.map((v) => [entranceBedEdges(v)[1], v]), ...vs.slice(1, -1).reverse().map((v) => [entranceBedEdges(v)[0], v])];
+}
+
+// Points at even steps along a closed line, with the heading from +u towards +v.
+export function alongOutline(points, step) {
+  const sides = points.map((a, i) => {
+    const b = points[(i + 1) % points.length];
+    return { a, b, length: Math.hypot(b[0] - a[0], b[1] - a[1]) };
+  });
+  const total = sides.reduce((sum, side) => sum + side.length, 0), n = 2 * Math.round(total / step / 2), out = [];
+  let i = 0, start = 0;
+  for (let k = 0; k < n; k++) {
+    const at = (k + .5) * total / n;
+    while (at > start + sides[i].length) start += sides[i++].length;
+    const { a, b, length } = sides[i], t = (at - start) / length;
+    out.push({ u: a[0] + (b[0] - a[0]) * t, v: a[1] + (b[1] - a[1]) * t, h: Math.atan2(b[1] - a[1], b[0] - a[0]) });
+  }
+  return out;
+}
+
+export function inEntranceBed(u, v, pad = 0) {
+  const { tip } = ENTRANCE_BED;
+  if (Math.abs(v) >= tip + pad) return false;
+  const [near, far] = entranceBedEdges(Math.max(-tip, Math.min(tip, v)));
+  return u > near - pad && u < far + pad;
+}
+
+// Outline of the drive under the porch roof. It joins the forecourt on the canteen side,
+// fills the corners round the island, and tucks under the road and the lobby.
+export function porchDriveOutline() {
+  const { notch, end } = BLOCK.head, road = [];
+  for (let v = PORCH_EXIT; v > FORECOURT_EDGE; v--) road.push([roadEdgeAt(v) + .35, v]);
+  const join = FORECOURT_EDGE - .15; // Overlaps the forecourt, so no ground shows between them.
+  return [[notch[0], join], notch, [end[0], PORCH_EXIT], ...road, [roadEdgeAt(join) + .35, join]];
+}
+
+export function onPorchDrive(u, v, pad = 0) {
+  const { notch, end } = BLOCK.head;
+  if (v < FORECOURT_EDGE - pad || v > PORCH_EXIT + pad || u > roadEdgeAt(v) + pad) return false;
+  const wall = notch[0] + Math.max(0, (v - notch[1]) / (end[1] - notch[1])) * (end[0] - notch[0]);
+  return u > wall - pad && !inEntranceBed(u, v, -pad);
+}
 // Paved drive between the yard and the garden, block coordinates. Width estimated.
 export const CROSS_DRIVE = { u0: 44.6, u1: 48.2, v0: -54, v1: -26.2 };
 // Raised kerb beside the rings in 111433. Height above the ground is estimated.
@@ -418,7 +501,7 @@ export function hostelRoadLocal(x, z) {
 // Tall bushes behind the wall, up to the pylon. The video shows only their tops. They
 // grow from the ground, because the college side is open.
 const WALL_BUSHES = Array.from({ length: 4 }, (_, i) =>
-  ({ ...hostelRoadPoint(60.2 + i * 2.6, 9.5 + .4 * Math.sin(i * 3)), s: 3.6 + .4 * Math.sin(i * 4), rot: i * 2 }));
+  ({ ...hostelRoadPoint(60.2 + i * 2.6, 10.4 + .4 * Math.sin(i * 3)), s: 3.6 + .4 * Math.sin(i * 4), rot: i * 2 }));
 // True on the road, its walls and its planted bed, and under the pylon.
 export function besideHostelRoad(x, z, pad = 0) {
   const { s, w } = hostelRoadLocal(x, z), h = HOSTEL_ROAD, t = h.pylon;
@@ -561,7 +644,6 @@ export const PAVED = [
   { kind: 'rect', x0:-16,x1:16,z0:-2.4,z1:2.4 },
   { kind: 'rect', x0:-2.5,x1:2.5,z0:-15,z1:15 },
   { kind: 'block', u0: -74, u1: 45, v0: -48.2, v1: 48.2 },
-  { kind: 'block', u0: 64, u1: 82, v0: -3, v1: 3 },
   { kind: 'block', u0: BIKES.u0 - 1, u1: BIKES.u1 + 1, v0: 67, v1: 72.4 },
   { kind: 'strip', ...COURT_PATH },
   { kind: 'disc', x: GALLERY.x, z: GALLERY.z, r: GALLERY.r, tint: 'red' },
@@ -746,10 +828,12 @@ export const SPAWN = {
   drive: { ...avenuePoint(65), look: { ...blockToWorld(44,0), y: 8 } },
   wing: { ...blockToWorld(26, 62), look: { ...blockToWorld(0, 46), y: 11 } },
   ring: { x: 0, z: 100, look: { x: 0, y: 19, z: 0 } },
-  // Start beside the centre column, with a clear line to reception.
-  entrance: { ...blockToWorld(72, 1.3), look: { ...blockToWorld(40, 1.3), y: 1.9 } },
+  // Start where the drive runs in under the porch roof, with the doors in view between
+  // two columns.
+  entrance: { ...blockToWorld(69.8, -16.2), look: { ...blockToWorld(61, 1), y: 1.9 } },
+  // On the road, looking over the planted island.
   block: (() => {
-    const p = blockToWorld(80, 1.3);
+    const p = blockToWorld(85, 1.3);
     const c = blockToWorld(BLOCK.drum.u, 1.3);
     return { x: p.x, z: p.z, look: { x: c.x, y: 7, z: c.z } };
   })(),
@@ -857,6 +941,11 @@ export function onParking(x, z, pad = 0) {
 }
 
 export function onPaved(x, z, pad = 0) {
+  const { u, v } = worldToBlock(x, z);
+  return onPorchDrive(u, v, pad) || onLaidPaving(x, z, pad);
+}
+
+function onLaidPaving(x, z, pad) {
   for (const s of PAVED) {
     if (s.kind === 'rect' && x > s.x0 - pad && x < s.x1 + pad && z > s.z0 - pad && z < s.z1 + pad) return true;
     if (s.kind === 'disc' && Math.hypot(x - s.x, z - s.z) < s.r + pad) return true;
@@ -874,12 +963,70 @@ export function onPaved(x, z, pad = 0) {
 // so small things that stand on the ground add it to avoid sinking in.
 export const pavingRise = (x, z) => (onRoad(x, z) || onPaved(x, z) || onParking(x, z) ? 0.05 : 0);
 
-// 8UjUCtYwEAo, 10:22: palm island beside the covered drive. Dimensions estimated.
-export const SEC_SIGN = { u: 79, v: 6.8, width: 6.4, depth: .74, base: .7, height: 1.82 };
+// The letters cut across the right corner of the island as you face the doors, along the
+// kerb (nYcwBdBZhzE, 0:03 to 0:12). Turn and position come from a camera fit to three porch
+// columns in ALlQaSZVbis at 0:05, good to about 6 degrees and 1.5 m. Size estimated.
+export const SEC_SIGN = { u: 75.9, v: -9.6, turn: .73, width: 6, depth: .5, base: .68, height: 1.66 };
+// Local sign coordinates: x runs along the letters and z out of their faces.
+export function signPoint(x, z) {
+  const { u, v, turn } = SEC_SIGN, c = Math.cos(turn), s = Math.sin(turn);
+  return [u + z * c - x * s, v - z * s - x * c];
+}
+export function signLocal(u, v) {
+  const { turn } = SEC_SIGN, c = Math.cos(turn), s = Math.sin(turn), du = u - SEC_SIGN.u, dv = v - SEC_SIGN.v;
+  return [-du * s - dv * c, du * c - dv * s];
+}
+// Kerb in front of the letters, as u at a given v.
+function signKerb(v) {
+  const [u0, v0] = signPoint(0, 1.1);
+  return u0 + (v - v0) * Math.tan(SEC_SIGN.turn);
+}
 
-// A tiered fountain on the lawn near the entrance canopy.
-// Block coordinates and size are estimates; r is the outer basin radius.
-export const SEC_FOUNTAIN = { u: 75.65, v: 9.8, r: 2.5 };
+// The fountain stands beside the letters, just right of the centre column. A round stone drum
+// rises from a teal ledge with jets on it, and four walls sweep down and outwards from there
+// across a round pool. Seen from the doors in VOb93X4tP20 (3:48 to 3:51) and 104623, and from
+// the road in nYcwBdBZhzE and the front drive photo. Position good to about 2 m, sizes to
+// about 20%. r is the round lawn it stands on.
+export const SEC_FOUNTAIN = {
+  u: 75.1, v: -1.6, r: 3.9, drum: { r: .8, y: 1.2 }, ledge: { r: 1.22, y: .55 }, pool: { r: 2.4, y: .36, kerb: .28 },
+  wall: { from: 1.3, to: 3.6, high: 1.15, low: .4, thick: .22, turns: [.25, .75, 1.25, 1.75].map((t) => t * Math.PI) },
+};
+// Local fountain coordinates: x runs towards -v and z towards the road.
+export const fountainPoint = (x, z) => blockToWorld(SEC_FOUNTAIN.u + z, SEC_FOUNTAIN.v - x);
+
+// Planting on the entrance island, block coordinates: a row of royal palms along the road
+// kerb and spider lilies on the lawn. Behind the columns, facing the doors, stand dark
+// loose shrubs on the left, bright green ones by the centre column, then a clipped hedge
+// (104606, 104623 at 0 to 12 s and 33 to 37 s, and the front drive photo). Counts and gaps
+// are estimates. The palms leave the SEC letters open to the road.
+const bedSpots = (list) => list.map(([u, v, s], i) => ({ ...blockToWorld(u, v), s, rot: i * 2.4 }));
+export const BED_PALMS = bedSpots([
+  [79.8, -4.8, .74], [79.7, -1.9, .82], [79.7, 1.5, .76], [79.8, 4.7, .8], [79.6, 7.9, .74], [78.3, 11.2, .72],
+  [73, -6.4, .8], [71.8, -6.7, .74], [71.4, -10.6, .72], [70.6, 2, .5],
+]).map((p) => ({ ...p, r: .26, royal: true }));
+export const BED_SHRUBS = {
+  loose: bedSpots([[69.8, 3.2, 1.1], [69.7, 5, 1.2], [69.4, 6.7, 1.05], [69.1, 8.4, 1.15], [69, 10.1, 1], [69.6, 11.6, .9],
+    [78.4, 3.2, 1.15], [75.2, -6.1, 1.2]]),
+  bright: bedSpots([[70, .7, .8], [69.7, -.7, .9], [69.9, -2, .85], [69.7, -3.3, .9], [69.8, -4.6, .75], [71.7, 3.4, 1.6]]),
+  balls: bedSpots([[73.7, -5.4, 1]]),
+  vines: bedSpots([[71.8, -6.7, 1]]),
+  hedge: [-6, -7.1, -8.2, -9.3, -10.4].map((v) => {
+    const f = BLOCK.face, u = f.u + Math.sqrt((ENTRANCE_BED.inner + 1.3) ** 2 - v * v);
+    return { ...blockToWorld(u, v), s: 1, rot: -BLOCK.a - Math.atan2(v, u - f.u) - Math.PI / 2 };
+  }),
+  lilies: bedSpots([[78.3, 8.6, 1], [78.6, 7.4, 1.15], [78.1, 6.7, 1.05], [78.6, 6, .95], [78.2, 5.3, .9]]),
+};
+// Low purple hedge just inside the kerb, one clump for each metre, and round the pool
+// except on the road side. Only grass grows between the kerb and the SEC letters.
+export const BED_BORDER = [
+  ...alongOutline(entranceBedOutline(), 1)
+    .filter(({ u, v }) => {
+      const [x, z] = signLocal(u, v);
+      return z < 0 || Math.abs(x) > SEC_SIGN.width / 2 + .6;
+    }).map(({ u, v, h }) => ({ ...blockToWorld(u - Math.sin(h) * .42, v + Math.cos(h) * .42), h })),
+  ...[-.25, .25, Math.PI - .25, Math.PI + .25, 1.5 * Math.PI - .25, 1.5 * Math.PI + .25]
+    .map((h) => ({ ...fountainPoint(Math.cos(h) * 2.8, Math.sin(h) * 2.8), h })),
+].map(({ x, z, h }, i) => ({ x, z, s: .95 + .1 * Math.sin(i * 1.9), rot: -BLOCK.a - h }));
 
 function reservedForLandmark(x,z,pad=0) {
   if (Math.abs(x-85)<5+pad && z>82-pad && z<108+pad) return true;
@@ -891,20 +1038,20 @@ function reservedForLandmark(x,z,pad=0) {
 }
 
 function onEntranceFeature(u, v, pad) {
-  if (Math.abs(u - SEC_SIGN.u) < SEC_SIGN.depth / 2 + pad &&
-      Math.abs(v - SEC_SIGN.v) < SEC_SIGN.width / 2 + pad) return true;
+  const [x, z] = signLocal(u, v);
+  if (Math.abs(z) < SEC_SIGN.depth / 2 + pad && Math.abs(x) < SEC_SIGN.width / 2 + pad) return true;
   return Math.hypot(u - SEC_FOUNTAIN.u, v - SEC_FOUNTAIN.v) < SEC_FOUNTAIN.r + pad;
 }
 
 export function blocked(x, z, pad = 0) {
   const { u, v } = worldToBlock(x, z);
-  return onEntranceFeature(u, v, pad) || unavailable(x, z, pad);
+  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || unavailable(x, z, pad);
 }
 
 function unavailable(x, z, pad, seeding = false) {
   if (reservedForLandmark(x,z,pad) || inBusLot(x, z, pad)) return true;
   if (x > 258-pad && x < 302+pad && z > -154-pad && z < -126+pad) return true;
-  return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad, seeding) || onRoad(x, z, pad) || onParking(x, z, pad) || onPaved(x, z, pad);
+  return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad, seeding) || onRoad(x, z, pad) || onParking(x, z, pad) || onLaidPaving(x, z, pad);
 }
 
 export const inBound = (x, z, pad = 0) => x > BOUND.minX + pad && x < BOUND.maxX - pad && z > BOUND.minZ + pad && z < BOUND.maxZ - pad;
@@ -1062,7 +1209,7 @@ export function planSite(q) {
   // Every court keeps the entries, order and spacing it had before the courts were rebuilt, so
   // plants elsewhere keep their variant, scale and random sequence. Courts that draw their own
   // planting hide these entries. New court plants go in courtPlants, after all random draws.
-  const courtPlants = { trees: [], shrubs: [], trunks: [], palms: ROW_PALMS };
+  const courtPlants = { trees: [], shrubs: [], trunks: [], palms: [...ROW_PALMS, ...BED_PALMS] };
   const orange = BLOCK.courts[4];
   for (const [ci, c] of BLOCK.courts.entries()) {
     const own = ci === REAR_COURT || ci === 1 || ci === 2;
@@ -1247,7 +1394,15 @@ export function planSite(q) {
     if (besideHostelRoad(p.x, p.z, .8) || (s > 40 && s < 82 && w > 0 && w < 20)) p.hidden = true;
   }
   courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES, ...BED_TREES, ...SHADE_TREES);
-  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS, ...BED_TREES, ...SHADE_TREES);
+  courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS, ...BED_PALMS, ...BED_TREES, ...SHADE_TREES);
+  // The entrance island is planted by hand. The pots on the steps stay.
+  const byDoors = (p) => {
+    const { u, v } = worldToBlock(p.x, p.z);
+    return !p.y && (inEntranceBed(u, v, .3) || onPorchDrive(u, v, .35));
+  };
+  for (const list of [palms, shrubs, grass, flowers]) for (const p of list) if (byDoors(p)) p.hidden = true;
+  for (const t of trunks) if (byDoors(t)) t.hidden = true;
+  Object.assign(courtPlants, { ...BED_SHRUBS, border: BED_BORDER });
   courtPlants.shrubs.push(...WALL_BUSHES);
   for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
     const p = walkPoint(s, w);

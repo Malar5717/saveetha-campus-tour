@@ -39,7 +39,7 @@ import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { benchLane } from './bench-works.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
-import { YARD_LINK, BOUND, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint, pavingRise } from './site.js';
+import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint, pavingRise } from './site.js';
 import { move, resolve } from './collision.js';
 import { bendGround, drapeScene, hitOnGround, projectOnGround } from './terrain.js';
 import { VIEWS, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
@@ -137,6 +137,7 @@ function boot() {
     flowers: T.leafCluster(72, true),
     creeper: T.leafCluster(71, false, true),
     palmBark: T.palmBark(),
+    royalBark: T.royalBark(),
     treeBark: T.treeBark(),
     blob: T.blob(),
   };
@@ -1178,7 +1179,8 @@ function boot() {
         }
         document.body.dataset.routeError=error.toFixed(3);
         const visitor={...SPAWN.secGate};
-        const route=[blockToWorld(85,0),SPAWN.entrance,blockToWorld(85,0)];
+        const toDoors=DOOR_ROUTE.map(([u,v])=>blockToWorld(u,v));
+        const route=[...toDoors,...toDoors.slice(0,-1).reverse()];
         for(let i=0;i<=30;i++) {
           const a=i*Math.PI/60;
           route.push(drivePoint(-a,DRIVE.R));
@@ -1233,9 +1235,9 @@ function boot() {
         document.body.dataset.accessError=accessError.toFixed(3);
         // In through the doors, round the lobby, down the corridor and back out.
         const indoor = [
-          [70,1.8], [66,1.8], [63,0], [55,0], [55,-5.9], [50.7,-5.9], [50.7,-5], [48,-5], [45,0],
+          ...DOOR_ROUTE, [63,0], [55,0], [55,-5.9], [50.7,-5.9], [50.7,-5], [48,-5], [45,0],
           [39,0], [37,0], [34.3,0], [38,0], [45,0],
-          [48,5], [50.7,5], [50.7,5.9], [55,5.9], [55,0], [60,0], [66,1.8], [70,1.8], [80,0],
+          [48,5], [50.7,5], [50.7,5.9], [55,5.9], [55,0], [60,0], ...DOOR_ROUTE.slice().reverse(),
         ].map(([u,v]) => blockToWorld(u,v));
         let lobbyError=0;
         const visited=new Set();
