@@ -54,12 +54,16 @@ function contactPass(depth, projection, resolution) {
 
       void main() {
         vec3 p = viewPosition(coord);
+        if (-p.z >= 125.) {
+          gl_FragColor = vec4(0., min(-p.z, 60000.), 0., 1.);
+          return;
+        }
         // The nearer neighbour on each side gives a clean slope at silhouettes.
         vec2 px = 1. / resolution;
         vec3 l = viewPosition(coord - vec2(px.x, 0.)), r = viewPosition(coord + vec2(px.x, 0.));
         vec3 d = viewPosition(coord - vec2(0., px.y)), u = viewPosition(coord + vec2(0., px.y));
         vec3 dx = abs(l.z - p.z) < abs(r.z - p.z) ? p - l : r - p, dy = abs(d.z - p.z) < abs(u.z - p.z) ? p - d : u - p;
-        gl_FragColor = vec4(-p.z < 125. ? contact(p, normalize(cross(dx, dy))) : 0., min(-p.z, 60000.), 0., 1.);
+        gl_FragColor = vec4(contact(p, normalize(cross(dx, dy))), -p.z, 0., 1.);
       }
     `,
   }));
@@ -253,7 +257,7 @@ function photographic(renderer, scene, camera) {
         vec3 light = texture2D(image, coord).rgb;
         if (-p.z < 125.) {
           light *= 1. - softContact(-p.z) * strength;
-          float c = cavity(p, n) * (1. - smoothstep(30., 90., -p.z));
+          float c = -p.z >= 90. ? 0. : cavity(p, n) * (1. - smoothstep(30., 90., -p.z));
           light *= 1. + .22 * max(-c, 0.) - .18 * max(c, 0.);
         }
         // Cap the sun disc so its bloom stays a glow instead of a white-out.

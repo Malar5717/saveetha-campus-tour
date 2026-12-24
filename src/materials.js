@@ -20,10 +20,16 @@ export function finishAfterDay(mat, props) {
 
 // Shader changes that golden hour and night use, so day compiles without them.
 export function shadeAfterDay(mat, change) {
-  const { onBeforeCompile, customProgramCacheKey } = mat;
+  const { onBeforeCompile } = mat, key = mat.customProgramCacheKey();
   change(mat);
   const after = { onBeforeCompile: mat.onBeforeCompile, customProgramCacheKey: mat.customProgramCacheKey };
-  Object.assign(mat, { onBeforeCompile, customProgramCacheKey });
+  mat.customProgramCacheKey = () => key;
+  // Three.js keeps a compiled shader but drops its uniforms when a material changes
+  // look, so day registers the later ones too.
+  mat.onBeforeCompile = (sh, r) => {
+    after.onBeforeCompile.call(mat, { uniforms: sh.uniforms, vertexShader: '', fragmentShader: '' }, r);
+    onBeforeCompile.call(mat, sh, r);
+  };
   finishAfterDay(mat, after);
 }
 

@@ -54,7 +54,9 @@ export function buildLawn(scene, grass, macro, macroSize, wind, q) {
       float worn = dry.r - dry.g * .84 + (dry2.r - .47) * .5;
       float cover = 1. - smoothstep(.0, .11, worn - .05 - watered * .22 + .03);
       float edge = 1. - smoothstep(${(size.reach * 0.62).toFixed(1)}, ${size.reach.toFixed(1)}, distance(spot.xz, uEye.xz));
-      transformed.y *= cover * edge * (.7 + .6 * watered);
+      float grown = cover * edge * (.7 + .6 * watered);
+      // Bare patches keep their blades out of sight below the ground.
+      transformed.y = transformed.y * grown - .03 * (1. - smoothstep(0., .1, grown));
       transformed.x += blade.x * sin(uTime * 1.7 + spot.x * .9 + spot.z * .6) * .008;
       vec3 turf = textureLod(uGrass, vec2(spot.x, -spot.z) / 5., 5.).rgb * vec3(.565, .93, .565);
       turf *= mix(vec3(1.16, 1.02, .92), vec3(.94, 1.04, .9), watered) * (.72 + dry2.g * .56);

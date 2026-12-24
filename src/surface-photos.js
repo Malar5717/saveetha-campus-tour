@@ -171,7 +171,8 @@ export function photoSky(image) {
   }));
   dome.name = 'photo-sky';
   dome.isSky = true;
-  dome.renderOrder = -1;
+  // Drawn after the campus, so hidden sky costs nothing.
+  dome.renderOrder = 1;
   dome.frustumCulled = false;
   return dome;
 }

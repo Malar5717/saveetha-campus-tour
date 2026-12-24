@@ -38,6 +38,7 @@ const GLAZE = (glass) => `
   metalnessFactor = mix(metalnessFactor, .85, ${glass});`;
 
 // For walls whose texture packs cols x rows cells a tile, one window in each.
+// Roughness and metalness share one texture.
 // `win` gives the opening as fractions of a cell: left, right, bottom, top.
 export function facadeWindows(mat, layout) {
   if (windowDepth.value) wallWindows(mat, layout, true);
@@ -57,10 +58,9 @@ function wallWindows(mat, { cols, rows, win }, recessed) {
         vec2 uvX = dFdx(vMapUv), uvY = dFdy(vMapUv), wallUv = vMapUv;
         vec3 ray = normalize(-vViewPosition), face = normalize(vNormal) * (gl_FrontFacing ? 1. : -1.), turned = face;
         // Cells per metre along the wall, from screen derivatives.
-        vec3 across = vec3(0.), upward = vec3(0.);
+        vec3 across = vec3(0.), upward = vec3(0.), q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
         float flatWall = uvX.x * uvY.y - uvY.x * uvX.y, sunned = 1.;
         if (abs(flatWall) > 1e-10) {
-          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
           vec3 dPdu = (q0 * uvY.y - q1 * uvX.y) / flatWall, dPdv = (q1 * uvX.x - q0 * uvY.x) / flatWall;
           across = dPdu / dot(dPdu, dPdu) * uCells.x;
           upward = dPdv / dot(dPdv, dPdv) * uCells.y;
@@ -70,8 +70,10 @@ function wallWindows(mat, { cols, rows, win }, recessed) {
           float back = ${SET_BACK} * (1. - smoothstep(.05, .12, max(length(q0), length(q1))));
           if (back > 0. && all(greaterThan(spot, uWin.xy)) && all(lessThan(spot, uWin.zw))) {
             vec2 slide = vec2(dot(ray, across), dot(ray, upward)) / max(dot(ray, -face), .04) * back;
-            vec2 edge = (mix(uWin.xy, uWin.zw, step(0., slide)) - spot) / (slide + vec2(1e-6));
-            float depth = min(1., min(edge.x, edge.y));
+            // A ray square to the wall never reaches the sides.
+            slide = mix(slide, vec2(1e-5), vec2(lessThan(abs(slide), vec2(1e-5))));
+            vec2 edge = (mix(uWin.xy, uWin.zw, step(0., slide)) - spot) / slide;
+            float depth = clamp(min(edge.x, edge.y), 0., 1.);
             vec2 seen = spot + slide * depth, shift = seen - spot;
             if (depth < 1.) {
               // The side of the opening shows plaster and faces across it.
@@ -93,7 +95,7 @@ function wallWindows(mat, { cols, rows, win }, recessed) {
         }
         diffuseColor *= ${at('map', 'wallUv')};`)
       .replace('#include <roughnessmap_fragment>', `vec4 texelRoughness = ${at('roughnessMap', 'wallUv')};\nfloat roughnessFactor = roughness * texelRoughness.g;`)
-      .replace('#include <metalnessmap_fragment>', `vec4 texelMetalness = ${at('metalnessMap', 'wallUv')};\nfloat metalnessFactor = metalness * texelMetalness.b;`)
+      .replace('#include <metalnessmap_fragment>', `vec4 texelMetalness = texelRoughness;\nfloat metalnessFactor = metalness * texelMetalness.b;`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (turned != face) normal = turned;')
       .replace('#include <emissivemap_fragment>', `
         #ifdef USE_EMISSIVEMAP
@@ -156,7 +158,7 @@ function paneRooms(mat, rooms) {
         vec3 tone = roomTone(vec3(vSpot.xy / vec2(3., 3.2) + .5, 0.), vec3(look.xy, max(look.z, 1e-3)), vSeed);
         glow = clamp(dayRoom(tone) + tone * glow * .4, 0., 3.);
         ${GLAZE('1.')}
-        normal = hang(normal, vSeed);
+        normal = hang(nonPerturbedNormal, vSeed);
       }` : ''}
       totalEmissiveRadiance += glow;`);
   };
