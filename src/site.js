@@ -915,21 +915,23 @@ function onLaidPaving(x, z, pad) {
 // so small things that stand on the ground add it to avoid sinking in.
 export const pavingRise = (x, z) => (onRoad(x, z) || onPaved(x, z) || onParking(x, z) ? 0.05 : 0);
 
-// 8UjUCtYwEAo, 10:22: palm island beside the covered drive. Dimensions estimated.
-export const SEC_SIGN = { u: 79, v: 6.8, width: 6.4, depth: .74, base: .7, height: 1.82 };
+// Right half of the island as you face the doors. 104623 at 33 to 35 s shows the letters
+// from behind, past the porch columns. Position read off those columns, size estimated.
+export const SEC_SIGN = { u: 77.4, v: -9.4, width: 6.4, depth: .74, base: .7, height: 1.82 };
 
-// A tiered fountain on the lawn near the entrance canopy.
-// Block coordinates and size are estimates; r is the outer basin radius.
-export const SEC_FOUNTAIN = { u: 75.65, v: 9.8, r: 2.5 };
+// The fountain stands beside the letters, just right of the centre column. Position from the
+// same clip and the front drive photo, within about 2 m. The tiered shape and size are
+// estimates; r is the outer basin radius.
+export const SEC_FOUNTAIN = { u: 75.4, v: -1.6, r: 2.5 };
 
 // Planting on the entrance island, block coordinates: a row of royal palms along the road
 // kerb and spider lilies on the lawn. Behind the columns, facing the doors, stand dark
 // loose shrubs on the left, bright green ones by the centre column, then a clipped hedge
 // (104606, 104623 at 0 to 12 s and 33 to 37 s, and the front drive photo). Counts and gaps
-// are estimates. The palms leave room for the SEC letters and the fountain.
+// are estimates. The palms leave the SEC letters open to the road.
 const bedSpots = (list) => list.map(([u, v, s], i) => ({ ...blockToWorld(u, v), s, rot: i * 2.4 }));
 export const BED_PALMS = bedSpots([
-  [78.3, -11.2, .72], [79.6, -7.9, .8], [79.8, -4.8, .74], [79.7, -1.9, .82], [79.7, 1.5, .76],
+  [79.8, -4.8, .74], [79.7, -1.9, .82], [79.7, 1.5, .76], [79.8, 4.7, .8], [79.6, 7.9, .74], [78.3, 11.2, .72],
   [70.9, -11.4, .7], [71.2, -5.4, .74], [70.6, 2, .5],
 ]).map((p) => ({ ...p, r: .26, royal: true }));
 export const BED_SHRUBS = {
@@ -939,7 +941,7 @@ export const BED_SHRUBS = {
     const f = BLOCK.face, u = f.u + Math.sqrt((ENTRANCE_BED.inner + 1.3) ** 2 - v * v);
     return { ...blockToWorld(u, v), s: 1, rot: -BLOCK.a - Math.atan2(v, u - f.u) - Math.PI / 2 };
   }),
-  lilies: bedSpots([[75, -4.4, 1], [75.6, -3.5, 1.15], [75.1, -2.7, 1.05], [76, -2.3, .95], [76.2, -4.7, .9]]),
+  lilies: bedSpots([[78.3, 8.6, 1], [78.6, 7.4, 1.15], [78.1, 6.7, 1.05], [78.6, 6, .95], [78.2, 5.3, .9]]),
 };
 // Low purple hedge just inside the kerb, one clump for each metre.
 export const BED_BORDER = alongOutline(entranceBedOutline(), 1).map(({ u, v, h }, i) => {
