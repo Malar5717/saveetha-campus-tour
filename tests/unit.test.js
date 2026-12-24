@@ -123,7 +123,10 @@ test('SEC bus parking reaches the gate approach with an open sandy aisle', () =>
       assert.ok(!onPaved(x + dx, z + dz));
     }
   }
-  assert.ok(busBays.every(b => (BUS_LOT.stepZ - b.z) * b.facing > 0));
+  assert.ok(busBays.every(b => (BUS_LOT.aisle - b.z) * b.facing > 0));
+  const [north, south] = [-1, 1].map(s => busBays.filter(b => (b.z - BUS_LOT.aisle) * s > 0).map(b => b.x));
+  assert.ok(Math.min(...north) - Math.min(...south) > 45, 'the south row starts well before the north row');
+  assert.ok(inBusLot(354, -176) && !inBusLot(372, -198), 'sand meets the college road and leaves the wooded corner');
   const court = [...secBikes, ...secCars, ...treeBeds];
   for (const [i, bay] of court.entries()) {
     const { x, z, hu, hv } = bay;
@@ -140,7 +143,7 @@ test('SEC bus parking reaches the gate approach with an open sandy aisle', () =>
   const { trunks, grass } = planSite(pickQuality({ override: 'high' }));
   assert.ok(![...trunks, ...grass].some(p => inBusLot(p.x, p.z)));
   const world = { boxes, circles: trunks, obbs: [...busBays, ...secBikes, ...treeBeds, divider] };
-  const start = { x: BUS_LOT.stepX, z: BUS_LOT.stepZ };
+  const start = { x: 365, z: BUS_LOT.aisle };
   assert.ok(treeBeds.every(b => trunks.some(t => t.x === b.x && t.z === b.z)));
   const end = divider.x - divider.hu - 0.35;
   const distance = BUS_LOT.x1 - start.x;
@@ -1165,34 +1168,34 @@ test('court 3 steps rise to the platform on both sides', async () => {
 // around trunk bases depend on the order as well as the coordinates.
 const PLANT_HASHES = {
   low: {
-    palms: '6172b9435c2d5e17',
-    trees: 'b142578dda77b91e',
+    palms: 'da9d68c5cd68857f',
+    trees: '715048462f6f1e97',
     shrubs: '5da23fc29918b0b1',
     flowers: '6a11f36aeb6f95cc',
-    grass: 'f55c8ff04aaf8245',
+    grass: '6d37b7655b86d6b9',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '25dd841ec496ca8a',
+    trunks: 'c566c33e2a450999',
   },
   mid: {
-    palms: '16576001087ef8b0',
-    trees: '7460a0cdab3dd837',
+    palms: 'd83861c24a526616',
+    trees: 'c18d1516416f9e09',
     shrubs: '9d19bb3e3fdf2a1a',
     flowers: '2745cb095d4f7623',
-    grass: '697d3b13359b7220',
+    grass: '4cd5d6626e1db0d0',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '114ee4b1c5b95fbb',
+    trunks: '778a0b269d386d06',
   },
   high: {
-    palms: '9c37bde4c560bf88',
-    trees: 'b707741038d69c1a',
+    palms: '32a99b05e6a6a8a5',
+    trees: 'df2b209e6c2df8af',
     shrubs: '6165d50dfaf1a2f1',
     flowers: '2745cb095d4f7623',
-    grass: '5826f6b147a726e5',
+    grass: 'ff7e9e85afa6b456',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: '180c27df3db39880',
+    trunks: 'a9621c89f12af036',
   },
 };
 

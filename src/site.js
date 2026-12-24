@@ -499,20 +499,28 @@ export const BIKES = { u0: 44, u1: 80, v: 69.6 };
 
 // SEC report #25 places sand almost to the gate. The setbacks, bay spacing
 // and split between vehicle types are estimates, not surveyed boundaries.
-export const BUS_LOT = { x0: 346, x1: GATE.x - 26, z0: GATE.z + 18, z1: GATE.z + 66, stepX: 365, stepZ: -179, y: 0.055 };
+// The March 2026 satellite view (map-esri-world-imagery) shows the sand running up to the college
+// road, a wooded corner before the north row and trees behind the south row.
+export const BUS_LOT = { x0: 346, x1: GATE.x - 26, z0: GATE.z + 18, z1: GATE.z + 66, aisle: -179, y: 0.055 };
+BUS_LOT.outline = [[346, BUS_LOT.z1], [346, -166], [358, -186.7], [390, -187], [399, BUS_LOT.z0], [BUS_LOT.x1, BUS_LOT.z0], [BUS_LOT.x1, BUS_LOT.z1]];
 export function inBusLot(x, z, pad = 0) {
-  const { x0, x1, z0, z1, stepX, stepZ } = BUS_LOT;
-  return x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad &&
-    (x >= stepX - pad || z >= stepZ - pad);
+  let inside = false;
+  for (const [i, [ax, az]] of BUS_LOT.outline.entries()) {
+    const [bx, bz] = BUS_LOT.outline[(i + 1) % BUS_LOT.outline.length];
+    if (segDist(x, z, { x: ax, z: az }, { x: bx, z: bz }) <= pad) return true;
+    if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) inside = !inside;
+  }
+  return inside;
 }
 
 export const BUS = { width: 2.52, length: 10.9, height: 2.72, clearance: 0.44, halfTrack: 1.18, halfWheelbase: 3.54 };
 export const busBays = [];
-for (const [start, z, end] of [[BUS_LOT.stepX + 3, -195, BUS_LOT.x1], [BUS_LOT.x0 + 4, -164, BUS_LOT.x1]]) {
-  for (let x = start, i = 0; x < end - 2; x += 4.3, i++) {
-    if (i % 10 === 8 || i % 13 === 5) continue;
+// The north row starts about 60 m after the south row, and few bays stand empty, as in the satellite view.
+for (const [start, z, empty] of [[403, -195, [13, 22, 26, 27, 34]], [BUS_LOT.x0 + 4, -164, [4, 24, 37, 38, 47]]]) {
+  for (let x = start, i = 0; x < BUS_LOT.x1 - 2; x += 4.3, i++) {
+    if (empty.includes(i)) continue;
     // The bay box covers the coach mirrors, which reach 1.54 m from the centre line.
-    busBays.push({ x, facing: z < BUS_LOT.stepZ ? 1 : -1, z: z + Math.sin(i * 4) * 0.46, hu: BUS.width / 2 + 0.29, hv: BUS.length / 2 + 0.18, ux: 1, uz: 0 });
+    busBays.push({ x, facing: z < BUS_LOT.aisle ? 1 : -1, z: z + Math.sin(i * 4) * 0.46, hu: BUS.width / 2 + 0.29, hv: BUS.length / 2 + 0.18, ux: 1, uz: 0 });
   }
 }
 // Include the projecting mirrors and the small yaw variation in each bay.
@@ -1257,6 +1265,8 @@ export function planSite(q) {
     if (i % 3 === 1) plant(palms, p.x, p.z, .31, { royal: true, s: .95 + size * .18 }, { pad: 1, gap: 2 });
     else plant(trees, p.x, p.z, .42, { s: .95 + size * .4 }, { pad: 1, gap: 3 });
   }
+  for (const [x, z, s] of [[371, -199, 1.35], [383, -196, 1.25], [391, -204, 1.1]]) plant(trees, x, z, .42, { s }, { pad: .6, gap: 3 });
+  for (let x = 352; x < 566; x += 7.5 + loose() * 5) plant(trees, x, BUS_LOT.z1 + 3 + loose() * 3, .42, { s: 1 + loose() * .4 }, { pad: 1, gap: 3 });
   for(const x of [130,139,148,156]) for(const z of [-96,-72]){
     plant(trees,x,z,.45,{s:1.65},{pad:.65,gap:3});
   }
