@@ -44,7 +44,7 @@ function courtShadows() {
 }
 
 function sand() {
-  const { x0, x1, z0, z1, stepX, stepZ } = BUS_LOT;
+  const { x0, x1, z0, z1, aisle, outline } = BUS_LOT;
   const w = x1 - x0, d = z1 - z0;
   const canvas = makeCanvas(2048, 512);
   const ctx = canvas.getContext('2d');
@@ -67,7 +67,7 @@ function sand() {
   ctx.translate(-x0, -z0);
   // Faint paired wheel tracks turn from the aisle into individual bays.
   for (const { x, z } of busBays) {
-    const dir = z < stepZ ? 1 : -1;
+    const dir = z < aisle ? 1 : -1;
     const turn = 9 + random() * 9;
     const run = 12 + random() * 5;
     for (const offset of [-0.95, 0.95]) {
@@ -84,8 +84,8 @@ function sand() {
   }
   // Broken parallel ruts in the centre, with coarser stones on the margins.
   for (let j = 0; j < 44; j++) {
-    const x = stepX + random() * (x1 - stepX);
-    const z = stepZ + (random() - 0.5) * 9;
+    const x = 356 + random() * (x1 - 356);
+    const z = aisle + (random() - 0.5) * 9;
     const span = 4 + random() * 21;
     const bend = random() * 2 - 1;
     for (const offset of [-0.93, 0.93]) {
@@ -106,14 +106,20 @@ function sand() {
     ctx.fill();
   }
   vehicleShadows(ctx, busBays, BUS);
-  const outline = new THREE.Shape();
-  outline.moveTo(stepX, -z0);
-  outline.lineTo(x1, -z0);
-  outline.lineTo(x1, -z1);
-  outline.lineTo(x0, -z1);
-  outline.lineTo(x0, -stepZ);
-  outline.lineTo(stepX, -stepZ);
-  const geometry = new THREE.ShapeGeometry(outline);
+  // Grass and dust eat into the sand where no paving or wall bounds it.
+  ctx.globalCompositeOperation = 'destination-out';
+  for (const [i, j] of [[2, 3], [3, 4], [4, 5], [6, 0]]) {
+    const [ax, az] = outline[i], [bx, bz] = outline[j], steps = Math.hypot(bx - ax, bz - az) / .35;
+    for (let k = 0; k <= steps; k++) {
+      const x = ax + (bx - ax) * k / steps, z = az + (bz - az) * k / steps, r = .35 + random() ** 2 * 1.3 + noise(x * 4, z * 4, 256, 256) * .8;
+      const bite = ctx.createRadialGradient(x, z, 0, x, z, r);
+      bite.addColorStop(.35, 'rgba(0,0,0,.8)');
+      bite.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bite;
+      ctx.fillRect(x - r, z - r, r * 2, r * 2);
+    }
+  }
+  const geometry = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z))));
   const uv = geometry.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - x0) / w, (uv.getY(i) + z1) / d);
   geometry.rotateX(-Math.PI / 2).translate(0, BUS_LOT.y, 0);
@@ -144,7 +150,7 @@ function sand() {
   gritMap.repeat.set(w / 5, d / 5);
   const lot = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
     map: canvasTexture(canvas, { repeat: false }), bumpMap: gritMap,
-    bumpScale: 0.78, roughness: 1,
+    bumpScale: 0.78, roughness: 1, transparent: true,
   }));
   // The same fine grain provides pigment and surface relief in direct sun.
   lot.material.onBeforeCompile = shader => {
@@ -166,7 +172,7 @@ export function addBusParking(scene, obbs) {
   // Short sections, so the whole fleet is not drawn when only one end shows.
   const sections = new Map();
   places.forEach((place, i) => {
-    const bay = busBays[i], key = Math.floor((bay.x - BUS_LOT.x0) / 42) * 2 + Number(bay.z > BUS_LOT.stepZ);
+    const bay = busBays[i], key = Math.floor((bay.x - BUS_LOT.x0) / 42) * 2 + Number(bay.z > BUS_LOT.aisle);
     if (!sections.has(key)) sections.set(key, []);
     sections.get(key).push(place);
   });
@@ -188,7 +194,7 @@ let parking = null;
 export function captureParking(renderer, scene, campus) {
   const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
   const camera = new THREE.CubeCamera(0.3, 4200, target);
-  camera.position.set(secCars[0].x, 2.1, BUS_LOT.stepZ);
+  camera.position.set(secCars[0].x, 2.1, BUS_LOT.aisle);
   camera.update(renderer, scene);
   for (const { material } of campus.children) {
     const intensity = material?.userData?.parkingReflection;

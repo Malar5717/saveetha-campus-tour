@@ -123,7 +123,10 @@ test('SEC bus parking reaches the gate approach with an open sandy aisle', () =>
       assert.ok(!onPaved(x + dx, z + dz));
     }
   }
-  assert.ok(busBays.every(b => (BUS_LOT.stepZ - b.z) * b.facing > 0));
+  assert.ok(busBays.every(b => (BUS_LOT.aisle - b.z) * b.facing > 0));
+  const [north, south] = [-1, 1].map(s => busBays.filter(b => (b.z - BUS_LOT.aisle) * s > 0).map(b => b.x));
+  assert.ok(Math.min(...north) - Math.min(...south) > 45, 'the south row starts well before the north row');
+  assert.ok(inBusLot(354, -176) && !inBusLot(372, -198), 'sand meets the college road and leaves the wooded corner');
   const court = [...secBikes, ...secCars, ...treeBeds];
   for (const [i, bay] of court.entries()) {
     const { x, z, hu, hv } = bay;
@@ -140,7 +143,7 @@ test('SEC bus parking reaches the gate approach with an open sandy aisle', () =>
   const { trunks, grass } = planSite(pickQuality({ override: 'high' }));
   assert.ok(![...trunks, ...grass].some(p => inBusLot(p.x, p.z)));
   const world = { boxes, circles: trunks, obbs: [...busBays, ...secBikes, ...treeBeds, divider] };
-  const start = { x: BUS_LOT.stepX, z: BUS_LOT.stepZ };
+  const start = { x: 365, z: BUS_LOT.aisle };
   assert.ok(treeBeds.every(b => trunks.some(t => t.x === b.x && t.z === b.z)));
   const end = divider.x - divider.hu - 0.35;
   const distance = BUS_LOT.x1 - start.x;
@@ -927,6 +930,18 @@ test('SEC fountain sits on the entrance lawn, clear of paths, building and trees
   assert.ok(trunks.every(t => Math.hypot(t.x - c.x, t.z - c.z) > f.r + (t.r || 0) + .3));
 });
 
+test('the sprinklers stand on open lawn and throw their water away from the avenue', async () => {
+  const { SPRINKLERS } = await import('../src/site.js');
+  const { trunks } = planSite(pickQuality({ override: 'high' }));
+  const offRoad = (p) => Math.abs((p.x - AVENUE_START.x) * (GATE.z - AVENUE_START.z) - (p.z - AVENUE_START.z) * (GATE.x - AVENUE_START.x)) / AVENUE_LENGTH;
+  assert.ok(SPRINKLERS.length > 24);
+  for (const p of SPRINKLERS) {
+    const lands = { x: p.x + p.aim.x * 6.3, z: p.z + p.aim.z * 6.3 };
+    assert.ok(!blocked(p.x, p.z, .5) && trunks.every((t) => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 0) + .5));
+    assert.ok(offRoad(lands) > offRoad(p) + 6);
+  }
+});
+
 test('the fountain walls and pool stop walkers, and the pool kerb is a seat', async () => {
   const { fountainColliders } = await import('../src/campus-features.js');
   const world = { boxes: [], polygons: [], ...fountainColliders() }, span = { minY: 0, maxY: 1.7 };
@@ -1153,34 +1168,34 @@ test('court 3 steps rise to the platform on both sides', async () => {
 // around trunk bases depend on the order as well as the coordinates.
 const PLANT_HASHES = {
   low: {
-    palms: '823d0ade8c999cd8',
-    trees: 'f641afccaa504729',
+    palms: 'da9d68c5cd68857f',
+    trees: '715048462f6f1e97',
     shrubs: '5da23fc29918b0b1',
     flowers: '6a11f36aeb6f95cc',
-    grass: '0b9097c97c6307bb',
+    grass: '6d37b7655b86d6b9',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '0cd3f2476bfb7ec9',
+    trunks: 'c566c33e2a450999',
   },
   mid: {
-    palms: 'd452d6c577611938',
-    trees: 'a22449977c67b05a',
+    palms: 'd83861c24a526616',
+    trees: 'c18d1516416f9e09',
     shrubs: '9d19bb3e3fdf2a1a',
     flowers: '2745cb095d4f7623',
-    grass: 'aa23987dbaa10371',
+    grass: '4cd5d6626e1db0d0',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: 'ac1f32e75eb67bff',
+    trunks: '778a0b269d386d06',
   },
   high: {
-    palms: '4957fb2bc45d884a',
-    trees: 'bf2e18db1c2a5b9a',
+    palms: '32a99b05e6a6a8a5',
+    trees: 'df2b209e6c2df8af',
     shrubs: '6165d50dfaf1a2f1',
     flowers: '2745cb095d4f7623',
-    grass: 'b13f7418df0fa4b2',
+    grass: 'ff7e9e85afa6b456',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: 'fed233f8fd633ce2',
+    trunks: 'a9621c89f12af036',
   },
 };
 

@@ -153,7 +153,7 @@ function boot() {
   const ahs = buildAhs(scene, tex);
   const land = buildLandscape(scene, tex, q);
   const food = buildFoodCourts(scene, tex);
-  const features = buildCampusFeatures(tex);
+  const features = buildCampusFeatures(tex, q);
   scene.add(features.group);
   const temple = buildTemple(tex), arch = buildEntranceArch(tex);
   scene.add(temple.group, arch.group);
