@@ -5,7 +5,9 @@ import { makeCanvas } from './textures.js';
 
 // Twig sprays, drawn at true leaf size. One card is a twig of forty leaves, so
 // a leaf on a near tree measures about nine centimetres.
-const GRID = [4, 2], CELL = 512;
+// Distant plants use larger cards. Rows 3 and 4 of the sheet hold the same
+// species as whole boughs, so their leaves stay small.
+const GRID = [4, 4], CELL = 512, BOUGH = 8;
 export const SPRAY = { mango: 0, neem: 1, pongam: 2, shrub: 3, ixora: 4, bougainvillea: 5, allamanda: 6, ashoka: 7 };
 const KINDS = [
   { leaf: 0.1, wide: 0.36, hue: 84, sat: 36, lit: 24, pairs: 105 },
@@ -87,6 +89,27 @@ function drawSpray(ctx, kind, r) {
   }
 }
 
+// A bough is a fan of ragged side twigs, each a small copy of the near spray.
+function drawBough(ctx, sheet, i, r) {
+  const [cols] = GRID, x0 = (i % cols) * CELL, y0 = Math.floor(i / cols) * CELL;
+  ctx.save();
+  ctx.translate(x0, y0 + CELL * GRID[1] / 2);
+  ctx.beginPath();
+  ctx.rect(0, 0, CELL, CELL);
+  ctx.clip();
+  const n = 11;
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1), side = k % 2 ? 1 : -1, scale = 0.34 * (0.7 + r() * 0.6);
+    ctx.save();
+    ctx.translate((0.5 + side * r() * 0.05) * CELL, (0.93 - t * 0.55) * CELL);
+    ctx.rotate(side * (1.35 - t * 1.1 + (r() - 0.5) * 0.4));
+    ctx.scale(scale * (r() < 0.5 ? -0.8 : 0.8), scale * 1.3);
+    ctx.drawImage(sheet, x0, y0, CELL, CELL, -CELL / 2, -CELL * 0.94, CELL, CELL);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 export function sprayTexture(aniso = 4) {
   const [cols, rows] = GRID, c = makeCanvas(CELL * cols, CELL * rows), ctx = c.getContext('2d', { willReadFrequently: true }), r = rng(811);
   KINDS.forEach((kind, i) => {
@@ -98,6 +121,7 @@ export function sprayTexture(aniso = 4) {
     drawSpray(ctx, kind, r);
     ctx.restore();
   });
+  KINDS.forEach((kind, i) => drawBough(ctx, c, i, r));
   // Clear pixels take a leaf green, so no pale line appears on leaf edges.
   const { data } = ctx.getImageData(0, 0, c.width, c.height);
   for (let i = 0; i < data.length; i += 4) if (data[i + 3] < 40) { data[i] = 58; data[i + 1] = 78; data[i + 2] = 36; }
@@ -111,13 +135,14 @@ export function sprayTexture(aniso = 4) {
   return t;
 }
 
+// Normals describe the crown, not the card, so both faces take the same light.
 // Smaller mip levels average leaves with gaps, so far crowns would go bald.
 // Lifting alpha with distance keeps them full.
 export function keepCover(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
+  shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')).replace('#include <alphatest_fragment>', `
     vec2 sprayTexel = vMapUv * vec2(${GRID[0] * CELL}., ${GRID[1] * CELL}.);
     float sprayLod = .5 * log2(max(dot(dFdx(sprayTexel), dFdx(sprayTexel)), dot(dFdy(sprayTexel), dFdy(sprayTexel))));
-    diffuseColor.a *= 1. + max(0., sprayLod) * .24;
+    diffuseColor.a *= 1. + max(0., sprayLod) * .13;
     #include <alphatest_fragment>`);
 }
 
@@ -140,6 +165,7 @@ function sprayCards(cards, crown, { fold = true, shadeLow = 0.34 }) {
     if (x.lengthSq() < 1e-4) x.set(1, 0, 0);
     x.normalize();
     n.crossVectors(x, y).normalize();
+    if (n.dot(q.copy(c.p).sub(c.clump)) < 0) n.negate();
     const cu = c.cell % GRID[0], cv = Math.floor(c.cell / GRID[0]), across = fold ? [-0.5, 0, 0.5] : [-0.5, 0.5];
     for (let row = 0; row < 2; row++) across.forEach((s, k) => {
       const j = i * per + row * across.length + k;
@@ -148,7 +174,7 @@ function sprayCards(cards, crown, { fold = true, shadeLow = 0.34 }) {
       p.toArray(position, j * 3);
       v.copy(p).sub(crown.center).divide(crown.radii);
       const depth = Math.min(1.15, v.length());
-      v.normalize().multiplyScalar(0.55).addScaledVector(q.copy(p).sub(c.clump).normalize(), 0.45).addScaledVector(n, 0.25).addScaledVector(UP, 0.3).normalize();
+      v.normalize().multiplyScalar(0.55).addScaledVector(q.copy(p).sub(c.clump).normalize(), 0.45).addScaledVector(n, 0.1).addScaledVector(UP, 0.3).normalize();
       v.toArray(normal, j * 3);
       const h = THREE.MathUtils.clamp((p.y - crown.center.y) / crown.radii.y * 0.5 + 0.5, 0, 1);
       const shade = (shadeLow + (1 - shadeLow) * THREE.MathUtils.smoothstep(depth, 0.3, 1)) * (0.66 + 0.42 * h) * c.light;
@@ -197,9 +223,9 @@ export const TREES = [
 // Card count, card size and branch detail from near to far.
 export const TREE_DETAIL = [
   { cards: 34, size: 0.92, sides: [16, 9, 6], steps: [14, 9, 5], twigs: true, fold: true },
-  { cards: 13, size: 1.5, sides: [9, 5, 3], steps: [7, 5, 2], twigs: true, fold: false },
-  { cards: 4, size: 2.7, sides: [6, 3, 3], steps: [4, 2, 1], twigs: false, fold: false },
-  { cards: 1, size: 4, sides: [5, 3, 3], steps: [2, 1, 1], twigs: false, fold: false },
+  { cards: 24, size: 1.3, sides: [9, 5, 3], steps: [7, 5, 2], twigs: true, fold: false },
+  { cards: 9, size: 2, sides: [6, 3, 3], steps: [4, 2, 1], twigs: false, fold: false },
+  { cards: 3, size: 2.8, sides: [5, 3, 3], steps: [2, 1, 1], twigs: false, fold: false },
 ];
 
 export function treePlan(r, spec) {
@@ -245,7 +271,7 @@ export function treeGeometry(plan, level = 0) {
       // Sprays point outwards and droop a little under their own weight.
       const up = d.clone().multiplyScalar(0.7).add(p.clone().sub(plan.crown.center).normalize().multiplyScalar(0.55)).addScaledVector(unit(r), 0.5);
       up.y = up.y * 0.7 - 0.12;
-      cards.push({ p, up: up.normalize(), out: unit(r).addScaledVector(UP, 1.1).normalize(), clump: clump.p, size: D.size * (0.72 + r() * 0.5), cell: spec.kind, light: 0.88 + r() * 0.3, warm: spec.warm + (r() - 0.5) * 0.12 });
+      cards.push({ p, up: up.normalize(), out: unit(r).addScaledVector(UP, 1.1).normalize(), clump: clump.p, size: D.size * (0.72 + r() * 0.5), cell: spec.kind + (level ? BOUGH : 0), light: 0.94 + r() * 0.16, warm: spec.warm + (r() - 0.5) * 0.08 });
     }
   }
   return { trunk: mergeGeometries(wood), canopy: sprayCards(cards, plan.crown, { fold: D.fold }) };
@@ -262,7 +288,7 @@ export function bushGeometry(r, { radii, height, kind, warm = 1, clipped = false
       const d = unit(r), p = d.clone().multiply(shell).multiplyScalar(0.84 + 0.1 * r()).add(middle);
       if (p.y < 0.04) continue;
       const up = unit(r).addScaledVector(d, 0.25).addScaledVector(UP, 0.4).normalize();
-      cards.push({ p, up, out: d, clump: middle, size: D.size * (0.62 + r() * 0.3), cell: kind, light: 0.92 + r() * 0.26, warm: warm + (r() - 0.5) * 0.1 });
+      cards.push({ p, up, out: d, clump: middle, size: D.size * (0.62 + r() * 0.3), cell: kind + (level ? BOUGH : 0), light: 0.92 + r() * 0.26, warm: warm + (r() - 0.5) * 0.1 });
     }
     return { canopy: sprayCards(cards, { center: middle, radii: shell }, { fold: D.fold, shadeLow: 0.3 }), wood: null };
   }
@@ -278,7 +304,7 @@ export function bushGeometry(r, { radii, height, kind, warm = 1, clipped = false
       const p = dir.clone().multiplyScalar(s * (0.45 + 0.5 * seed())).add(c);
       p.y = Math.max(0.05, p.y);
       const up = dir.clone().addScaledVector(unit(seed), 0.55).addScaledVector(UP, 0.35).normalize();
-      cards.push({ p, up, out: unit(seed).addScaledVector(UP, 0.8).normalize(), clump: c, size: D.size * (0.75 + seed() * 0.5), cell: kind, light: 0.9 + seed() * 0.3, warm: warm + (seed() - 0.5) * 0.12 });
+      cards.push({ p, up, out: unit(seed).addScaledVector(UP, 0.8).normalize(), clump: c, size: D.size * (0.75 + seed() * 0.5), cell: kind + (level ? BOUGH : 0), light: 0.9 + seed() * 0.3, warm: warm + (seed() - 0.5) * 0.12 });
     }
   }
   return { canopy: sprayCards(cards, crown, { fold: D.fold, shadeLow: 0.26 }), wood: stems.length ? mergeGeometries(stems.map((s) => branch(s, (t) => 0.014 * (1.2 - t), 5, 4))) : null };
@@ -293,7 +319,7 @@ export function spireGeometry(r, level = 0) {
     const p = V(Math.cos(a) * w * (0.45 + 0.5 * r()), y, Math.sin(a) * w * (0.45 + 0.5 * r()));
     const out = V(Math.cos(a), 0.15, Math.sin(a));
     // The spray cell already hangs, so cards stay upright and face outwards.
-    cards.push({ p, up: V(-Math.cos(a) * 0.35, 0.9, -Math.sin(a) * 0.35).addScaledVector(unit(r), 0.22).normalize(), out: out.addScaledVector(unit(r), 0.5).normalize(), clump: V(0, y - 0.3, 0), size: D.size * (0.75 + r() * 0.5), cell: SPRAY.ashoka, light: 0.88 + r() * 0.28, warm: 0.96 + (r() - 0.5) * 0.1 });
+    cards.push({ p, up: V(-Math.cos(a) * 0.35, 0.9, -Math.sin(a) * 0.35).addScaledVector(unit(r), 0.22).normalize(), out: out.addScaledVector(unit(r), 0.5).normalize(), clump: V(0, y - 0.3, 0), size: D.size * (0.75 + r() * 0.5), cell: SPRAY.ashoka + (level > 1 ? BOUGH : 0), light: 0.88 + r() * 0.28, warm: 0.96 + (r() - 0.5) * 0.1 });
   }
   return { trunk: branch([V(0, -0.1, 0), V(0.03, 3, 0.02), V(0, 7.6, 0)], (t) => 0.15 * (1 - t * 0.8) + 0.08 * Math.exp(-t * 14), level ? 6 : 10, level ? 3 : 8), canopy: sprayCards(cards, crown, { fold: D.fold }) };
 }

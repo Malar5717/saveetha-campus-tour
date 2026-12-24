@@ -1,7 +1,7 @@
 import { carMeshes } from './cars.js';
 import { windTime } from './wind.js';
 import { NearbyDetail } from './nearby.js';
-import { buildLawn } from './lawn.js';
+import { buildLawn, TURF_TONE } from './lawn.js';
 import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
 import { buildBenchPath } from './bench-path.js';
@@ -59,7 +59,7 @@ function macroGround(mat, macro, size) {
       '#include <project_vertex>',
       '#include <project_vertex>\nvWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
     );
-    sh.fragmentShader = 'uniform sampler2D uMacro, uSoil;\nuniform vec4 uDrive;\nvarying vec2 vWorldXZ;\n' + sh.fragmentShader.replace(
+    sh.fragmentShader = 'uniform sampler2D uMacro, uSoil;\nuniform vec4 uDrive;\nvarying vec2 vWorldXZ;\n' + TURF_TONE + sh.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       vec3 macro = texture2D(uMacro, vWorldXZ / ${size.toFixed(1)} + 0.5).rgb;
@@ -79,7 +79,7 @@ function macroGround(mat, macro, size) {
         float bare = smoothstep(.02, .16, worn - height * .25 - lawn * .22 + .03);
         vec3 soil = mix(texture2D(uSoil, vWorldXZ / 3.1).rgb, texture2D(uSoil, mat2(.8,.6,-.6,.8) * vWorldXZ / 7.3).rgb, .45);
         vec3 turf = mix(diffuseColor.rgb, second, .4) * mix(vec3(1.16, 1.02, .92), vec3(.94, 1.04, .9), lawn) * (.72 + macro2.g * .56);
-        diffuseColor.rgb = mix(turf, soil, bare);
+        diffuseColor.rgb = mix(turfTone(turf, vWorldXZ), soil, bare);
       #else
         diffuseColor.rgb *= mix(vec3(1.),vec3(.51,1.16,.44),lawn);
       #endif`,

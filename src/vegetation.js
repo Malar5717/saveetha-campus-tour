@@ -318,8 +318,8 @@ export function buildVegetation(scene, tex, layout, q) {
   for (const mat of [frondMat, leafMat, shrubLeafMat]) {
     mat.envMapIntensity = 0.5;
   }
-  // Low light shows the shimmering fringe of a plain alpha test on leaf edges.
-  if (q.antialias) for (const mat of [leafMat, shrubLeafMat]) finishAfterDay(mat, { alphaToCoverage: true });
+  // A plain alpha test leaves a hard, shimmering fringe on leaf edges.
+  if (q.antialias) for (const mat of [leafMat, shrubLeafMat]) mat.alphaToCoverage = true;
 
   // Shapes draw from their own seed, so editing one plant never moves another.
   const shape = rng(405);
@@ -352,7 +352,7 @@ export function buildVegetation(scene, tex, layout, q) {
     const built = levels((k) => {
       const g = treeGeometry(plan, k);
       return [[g.trunk, barkMat], [g.canopy, leafMat, { depth: leafDepth }]];
-    }, 36, 95);
+    }, 24, 80);
     forest.addLevels(built, treeBuckets[v]);
     return built[0].parts[0][0];
   });

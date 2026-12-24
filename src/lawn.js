@@ -2,6 +2,17 @@ import * as THREE from 'three';
 import { blocked, AVENUE_START, GATE } from './site.js';
 import { rng } from './rng.js';
 
+// Tropical lawn grass is a dull olive with straw-coloured patches a few metres
+// wide. The ground and the blades share this, so they match.
+export const TURF_TONE = `
+vec3 turfTone(vec3 turf, vec2 xz) {
+  float a = texture2D(uMacro, xz / 23.).g, b = texture2D(uMacro, mat2(.6, .8, -.8, .6) * xz / 7.1).g;
+  float straw = smoothstep(.4, .54, a * .6 + b * .4), light = dot(turf, vec3(.3, .6, .1));
+  turf = mix(turf, light * vec3(1.12, 1.1, .42), .36);
+  return mix(turf, light * vec3(1.62, 1.34, .66), straw * .42) * (.86 + b * .3);
+}
+`;
+
 // Grass blades around the walker. Square patches of blades recycle on a fixed
 // grid, and each patch keeps its own turn, so walking never makes grass jump.
 const TILE = 0.5;
@@ -33,7 +44,7 @@ export function buildLawn(scene, grass, macro, macroSize, wind, q) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide, envMapIntensity: 0.6 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uGrass: { value: grass }, uMacro: { value: macro }, uEye: eye, uTime: wind });
-    sh.vertexShader = `attribute vec2 blade; attribute float watered; uniform sampler2D uGrass, uMacro; uniform vec3 uEye; uniform float uTime; varying vec3 vTurf;
+    sh.vertexShader = `attribute vec2 blade; attribute float watered; uniform sampler2D uGrass, uMacro; uniform vec3 uEye; uniform float uTime; varying vec3 vTurf;${TURF_TONE}
       ${sh.vertexShader.replace('#include <begin_vertex>', `
       vec3 transformed = position;
       vec3 spot = (instanceMatrix * vec4(position.x, 0., position.z, 1.)).xyz;
@@ -46,6 +57,7 @@ export function buildLawn(scene, grass, macro, macroSize, wind, q) {
       transformed.x += blade.x * sin(uTime * 1.7 + spot.x * .9 + spot.z * .6) * .008;
       vec3 turf = textureLod(uGrass, vec2(spot.x, -spot.z) / 5., 5.).rgb * vec3(.565, .93, .565);
       turf *= mix(vec3(1.16, 1.02, .92), vec3(.94, 1.04, .9), watered) * (.72 + dry2.g * .56);
+      turf = turfTone(turf, spot.xz);
       vTurf = turf * mix(.62, 1.55, blade.x) * blade.y * mix(vec3(1.), vec3(1.12, 1.04, .72), blade.x * fract(blade.y * 37.));`)}`;
     sh.fragmentShader = `varying vec3 vTurf;\n${sh.fragmentShader
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vTurf;')

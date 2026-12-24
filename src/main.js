@@ -20,6 +20,7 @@ import { buildTemple, buildEntranceArch } from './temple.js';
 import { buildVegetation, foliageDisturb } from './vegetation.js';
 import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
+import { smoothShadows } from './soft-shadow.js';
 import { updateNearby } from './nearby.js';
 import { setupReport } from './report.js';
 import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
@@ -68,6 +69,7 @@ function boot() {
   renderer.setPixelRatio(q.pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  smoothShadows();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = params.get('live') === '1';
@@ -98,7 +100,7 @@ function boot() {
     // Bias in world units follows map resolution. A fixed depth offset detached
     // shadows from the shallow steps and from bench legs at walking distance.
     sun.shadow.bias = -0.45 * texel / (sc.far - sc.near);
-    sun.shadow.normalBias = texel * 0.75;
+    sun.shadow.normalBias = texel * 1.5;
     renderer.shadowMap.needsUpdate = true;
   };
 
