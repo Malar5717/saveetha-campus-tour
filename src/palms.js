@@ -31,24 +31,25 @@ class Triangles {
 }
 
 // Decides every frond once, so all levels of detail share one silhouette.
-export function palmPlan(r, { height, girth = 0.2, fronds = 20, reach = 3.4, lean = 0.1 }) {
+// Plume palms arch out and hang almost straight down round the neck, in a darker green.
+export function palmPlan(r, { height, girth = 0.2, fronds = 20, reach = 3.4, lean = 0.1, plume = false }) {
   const list = [];
   for (let f = 0; f < fronds; f++) {
     // Zero is the newest upright frond and one the oldest hanging frond.
     const age = (f + 0.5) / fronds;
     list.push({
-      age, az: f * 2.39996 + r() * 0.35, elev: 1.36 - age * 1.5 + (r() - 0.5) * 0.18,
-      curl: 1.3 + age * 0.35 + r() * 0.45, side: (r() - 0.5) * 0.5,
+      age, az: f * 2.39996 + r() * 0.35, elev: (plume ? 1.3 - age * 0.95 : 1.36 - age * 1.5) + (r() - 0.5) * 0.18,
+      curl: (plume ? 2.15 : 1.3) + age * 0.35 + r() * 0.45, side: (r() - 0.5) * 0.5,
       length: reach * (0.82 + 0.18 * Math.sin(age * Math.PI) + r() * 0.16), seed: Math.floor(r() * 1e6),
     });
   }
-  return { height, girth, list, lean: (r() - 0.5) * 2 * lean, twist: r() * 6.28, seed: r() * 100 };
+  return { height, girth, list, plume, lean: (r() - 0.5) * 2 * lean, twist: r() * 6.28, seed: r() * 100 };
 }
 
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
 function trunk(plan, detail) {
-  const { height, girth, lean, twist, seed } = plan, neck = 0.87;
+  const { height, girth, lean, twist, seed, plume } = plan, neck = 0.87, sheath = plume ? 0.62 : 1;
   const position = [], uv = [], color = [], index = [], { rings, sides } = detail;
   for (let i = 0; i <= rings; i++) {
     const t = i / rings, y = height * t - 0.12;
@@ -63,7 +64,7 @@ function trunk(plan, detail) {
       position.push(cx + Math.cos(a) * rad * wobble, y, cz + Math.sin(a) * rad * wobble);
       uv.push(j / sides, k ? 0.02 + t * 0.05 : t * height / 3.4);
       const damp = 0.74 + 0.26 * THREE.MathUtils.smoothstep(t * height, 0, 0.9);
-      color.push(...[[0.86, 0.62], [0.88, 1.0], [0.92, 0.4]].map(([a0, b0]) => THREE.MathUtils.lerp(a0 * damp, b0, k)));
+      color.push(...[[0.86, 0.62], [0.88, 1.0], [0.92, 0.4]].map(([a0, b0]) => THREE.MathUtils.lerp(a0 * damp, b0 * sheath, k)));
     }
   }
   for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
@@ -80,9 +81,9 @@ function trunk(plan, detail) {
 }
 
 function crown(plan, detail) {
-  const out = new Triangles(), { height, lean, twist } = plan;
+  const out = new Triangles(), { height, lean, twist, plume } = plan;
   const top = new THREE.Vector3(Math.cos(twist) * lean * height, height - 0.2, Math.sin(twist) * lean * height);
-  const fresh = new THREE.Color('#7f9f49'), deep = new THREE.Color('#4b6d31'), old = new THREE.Color('#6b6a35'), c = new THREE.Color(), rib = new THREE.Color('#8f9a58');
+  const [fresh, deep, old] = (plume ? ['#66784a', '#3c5035', '#5f5a3a'] : ['#7f9f49', '#4b6d31', '#6b6a35']).map((tone) => new THREE.Color(tone)), c = new THREE.Color(), rib = new THREE.Color('#8f9a58');
   const steps = 26, p = new THREE.Vector3(), t0 = new THREE.Vector3(), d = new THREE.Vector3(), n = new THREE.Vector3(), w = new THREE.Vector3();
   for (const frond of plan.list) {
     const out2d = new THREE.Vector3(Math.cos(frond.az), 0, Math.sin(frond.az)), across = new THREE.Vector3(-out2d.z, 0, out2d.x);
@@ -91,7 +92,7 @@ function crown(plan, detail) {
     p.copy(top).addScaledVector(out2d, 0.09);
     p.y -= frond.age * 0.28;
     for (let i = 0; i <= steps; i++) {
-      const t = i / steps, a = frond.elev - frond.curl * t ** 1.35;
+      const t = i / steps, a = Math.max(-1.5, frond.elev - frond.curl * t ** (plume ? 0.85 : 1.35));
       t0.copy(out2d).multiplyScalar(Math.cos(a)).addScaledVector(UP, Math.sin(a)).addScaledVector(across, frond.side * t * 0.7).normalize();
       spine.push(p.clone());
       tangent.push(t0.clone());
@@ -117,7 +118,7 @@ function crown(plan, detail) {
       n.crossVectors(across, dir).normalize();
       if (n.y < 0) n.negate();
       // Leaflets leave the rib all round, which gives the plume its depth.
-      const roll = (j2 - 0.42) * 2.3, length = (0.3 + 0.52 * Math.sin(Math.min(1, t * 1.16) * Math.PI) ** 0.7) * (0.85 + 0.3 * j3);
+      const roll = (j2 - 0.42) * (plume ? 3.1 : 2.3), length = (plume ? 0.82 : 1) * (0.3 + 0.52 * Math.sin(Math.min(1, t * 1.16) * Math.PI) ** 0.7) * (0.85 + 0.3 * j3);
       d.copy(dir).multiplyScalar(0.62 + 0.5 * t).addScaledVector(across, s * Math.cos(roll)).addScaledVector(n, Math.sin(roll) * 0.8).normalize();
       const tip = base.clone().addScaledVector(d, length);
       tip.y -= length * length * (0.6 + 0.6 * j1);

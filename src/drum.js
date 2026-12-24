@@ -220,7 +220,7 @@ export function buildDrum(D, H, tex, roof, quality) {
   porchLight(porcelain, D);
   const sheltered = porchPaint();
   const greyMat = new THREE.MeshPhysicalMaterial({ map: T.cladding(161), roughness: .55, clearcoat: .35, clearcoatRoughness: .3 });
-  const maroonMat = groundShade(new THREE.MeshPhysicalMaterial({ map: T.cladding(163, { base: [84, 50, 45], joint: 0.2, polish: true }), roughness: .5, clearcoat: 1, clearcoatRoughness: .09 }));
+  const maroonMat = groundShade(new THREE.MeshPhysicalMaterial({ map: T.cladding(163, { base: [74, 42, 37], joint: 1 / 3, polish: true }), roughness: .5, clearcoat: 1, clearcoatRoughness: .09 }));
 
   const meshes = [
     mesh(white.build(), porcelain, { name: 'drum-ledges' }),
