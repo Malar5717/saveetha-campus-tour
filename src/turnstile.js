@@ -249,6 +249,7 @@ export function createTurnstile(centre, angle, view) {
   show();
   return {
     rotor,
+    cage: { ...centre, r: ROTOR.wall + .03 },
     turned: false,
     push(p, fromX, fromZ) {
       local(p.x, p.z, at);

@@ -330,6 +330,7 @@ function boot() {
       sounds.horn(walk.ride?.spec.name);
       animals.honk();
     },
+    onNoExit: () => showHint('There is no room to get off here. Move a little first.', 3500),
     onRide: (riding, refused) => {
       if (refused) { showHint('The bicycle stays outdoors. Step outside to ride.', 3500); return; }
       rideBtn.setAttribute('aria-pressed', String(riding));
@@ -997,7 +998,8 @@ function boot() {
     );
     lastYaw = walk.yaw;
     lastPitch = walk.pitch;
-    const active = walking || (mode === 'aerial' && (orbiting || Boolean(glide)));
+    // Touch riders need Horn and Get off while a thumb holds the stick.
+    const active = (walking && !(mobile && walk.ride)) || (mode === 'aerial' && (orbiting || Boolean(glide)));
     if (active) idleSince = null;
     if (active === moving) return;
     if (!active) {
@@ -1030,7 +1032,8 @@ function boot() {
       if (view !== 'solai') keepTargetInside(orbit.target, camera.position, BOUND);
     }
     guide.update(dt);
-    walk.update(dt);
+    // Nobody drives on behind the open map.
+    if (!$('map-dialog').open) walk.update(dt);
     orders.update(dt, mode === 'walk' && view !== 'solai');
     if (walk.gesture && walk.gesture.kind !== 'dance') animals.greet();
     const visitor = mode === 'walk' ? walk.pos : mode === 'tour' ? camera.position : null;

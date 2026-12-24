@@ -43,8 +43,6 @@ const JUMP_LAND_REACH = JUMP_TUCK_CLEARANCE;
 export const THIRD_PERSON_DIST = 3.4;
 export const THIRD_PERSON_HEIGHT = 2.15;
 const ON_FOOT = { distance: THIRD_PERSON_DIST, height: THIRD_PERSON_HEIGHT };
-// Hands and mirrors sit closer to the eye than anything a walker meets.
-const NEAR_ON_FOOT = 0.5, NEAR_ON_RIDE = 0.2;
 
 export function floorAt(x, z, upper = false) {
   const {u,v} = worldToBlock(x,z);
@@ -154,7 +152,7 @@ export class WalkControls {
 
   bind() {
     window.addEventListener('keydown', (e) => {
-      if (!this.enabled) return;
+      if (!this.enabled || e.target.closest?.('dialog')) return;
       if (e.code === 'Escape') this.dom.classList.remove('mouse-look');
       const inField = Boolean(e.target.closest?.('button,select,input,textarea,[contenteditable]'));
       if (e.code === 'Space') {
@@ -321,6 +319,7 @@ export class WalkControls {
     this.pitch = e.x;
     this.pos.x = this.camera.position.x;
     this.pos.z = this.camera.position.z;
+    if (!this.world.indoors) this.garage?.clear(this.pos, this.radius + 0.05);
     this.flight = null;
     this.rolling = null;
     this.rollBlend = 0;
@@ -528,11 +527,18 @@ export class WalkControls {
   getOff() {
     if (!this.ride) return false;
     const { heading, spec, rise } = this.ride, { x, z } = this.pos;
+    const exit = this.enabled ? this.exitSpot(heading, spec) : null;
+    if (this.enabled && !exit) {
+      this.ride.stopping = false;
+      this.onNoExit?.(spec);
+      return false;
+    }
     this.ride = null;
     this.yawGoal = null;
     this.mount.park();
     this.mount = null;
-    if (this.enabled) this.stepOff(heading, spec);
+    if (exit && this.vehicle) this.glideTo(exit.x, this.ground, exit.z);
+    else if (exit) Object.assign(this.pos, exit);
     if (this.vehicle) {
       this.garage.leave(this.vehicle, { x, y: floorAt(x, z) + rise, z, heading });
       this.vehicle = null;
@@ -541,21 +547,20 @@ export class WalkControls {
     return true;
   }
 
-  // Steps clear on the usual side, or the other side or behind when that is blocked.
-  stepOff(heading, { side, reach = 0, radius }) {
+  // Open ground on the usual side, else the other side, behind or in front. A
+  // bicycle folds away, so its rider needs no more room than the bicycle had.
+  exitSpot(heading, { side, box, radius }) {
     const cos = Math.cos(heading), sin = Math.sin(heading), from = { ...this.pos };
     const span = { minY: this.ground, maxY: this.ground + STANDING_HEIGHT };
+    const end = (box?.hv ?? radius) + this.radius + 0.1;
     let first = null;
-    for (const [across, back] of [[side, 0], [-side, 0], [0, reach + radius + 0.45]]) {
+    for (const [across, back] of [[side, 0], [-side, 0], [0, end], [0, -end]]) {
       const spot = { ...from }, dx = cos * across + sin * back, dz = -sin * across + cos * back;
       moveAndDetect(spot, dx, dz, this.radius, this.world, 0.25, span);
+      if (Math.hypot(spot.x - from.x - dx, spot.z - from.z - dz) < 0.05) return spot;
       first ??= spot;
-      if (Math.hypot(spot.x - from.x - dx, spot.z - from.z - dz) > 0.15) continue;
-      first = spot;
-      break;
     }
-    if (this.vehicle) this.glideTo(first.x, this.ground, first.z);
-    else Object.assign(this.pos, first);
+    return box ? null : first;
   }
 
   jump() {
@@ -712,7 +717,7 @@ export class WalkControls {
     let bushDrag = 1;
     const along = this.ride ? Math.sign(this.ride.speed) : 0;
     // The middle of a car swings wide of its rear wheels in a turn.
-    const course = this.ride ? this.ride.heading + (this.ride.spec.reach ? Math.atan(Math.tan(this.ride.steer) / 2) : 0) : 0;
+    const course = this.ride ? this.ride.heading + (this.ride.spec.cabin ? Math.atan(Math.tan(this.ride.steer) / 2) : 0) : 0;
     const moveDirX = this.ride ? -Math.sin(course) * along : -sin * f + cos * s;
     const moveDirZ = this.ride ? -Math.cos(course) * along : -cos * f - sin * s;
     if (bushHit) {
@@ -952,11 +957,6 @@ export class WalkControls {
       ? this.turnstilePush + (targetPush - this.turnstilePush) * (1 - Math.exp(-(targetPush ? 14 : 8) * dt))
       : targetPush;
     const inTurnstile = Boolean(this.world.rotors?.some((r) => r.near?.(this.pos)));
-    const near = this.ride && !this.thirdPerson ? NEAR_ON_RIDE : NEAR_ON_FOOT;
-    if (this.camera.near !== near) {
-      this.camera.near = near;
-      this.camera.updateProjectionMatrix();
-    }
     const spec = this.ride?.spec;
     if (this.thirdPerson) {
       const { distance, height } = spec?.follow ?? ON_FOOT;
@@ -993,7 +993,7 @@ export class WalkControls {
 
     if (this.ride) {
       this.ride.rise += (pavingRise(x, z) - this.ride.rise) * (1 - Math.exp(-14 * dt));
-      if (spec.reach) {
+      if (spec.cabin) {
         // A long body follows the slope between its axles.
         const half = spec.wheelbase / 2, dx = -Math.sin(this.ride.heading) * half, dz = -Math.cos(this.ride.heading) * half;
         const slope = Math.atan((floorAt(x + dx, z + dz) - floorAt(x - dx, z - dz)) / spec.wheelbase);
@@ -1052,12 +1052,13 @@ export class WalkControls {
       this.ride.speed = 0;
       return;
     }
-    const { reach, cabin } = this.ride.spec;
-    if (reach) {
-      // A car stops with its bumper at a step or a doorway, not halfway through it.
-      const nose = (reach + 0.75) * Math.sign(this.ride.speed), nx = x - Math.sin(this.ride.heading) * nose, nz = z - Math.cos(this.ride.heading) * nose;
+    const { box, cabin } = this.ride.spec;
+    if (box) {
+      // Vehicles stop with their front at a doorway or a step, not halfway through
+      // it. Two-wheelers can climb the raised pavement, and nothing higher.
+      const nose = (box.hv - 0.15) * Math.sign(this.ride.speed), nx = x - Math.sin(this.ride.heading) * nose, nz = z - Math.cos(this.ride.heading) * nose;
       const ahead = worldToBlock(nx, nz);
-      if (interiorAt(ahead.u, ahead.v) || floorAt(nx, nz) - this.ground > WALK_LIFT - 0.05) {
+      if (interiorAt(ahead.u, ahead.v) || floorAt(nx, nz) - this.ground > WALK_LIFT + (cabin ? -0.05 : 0.02)) {
         this.pos.x = prevX;
         this.pos.z = prevZ;
         this.ride.speed = 0;

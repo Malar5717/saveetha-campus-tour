@@ -157,6 +157,7 @@ test('leaving a vehicle moves and rotates its collision box and changes where it
     ux: Math.cos(end.heading),
     uz: -Math.sin(end.heading),
     ...VEHICLES[kind].box,
+    maxY: end.y + VEHICLES[kind].box.maxY,
   });
   assert.equal(vehicle.heading, end.heading);
   assert.equal(garage.near(end), vehicle);

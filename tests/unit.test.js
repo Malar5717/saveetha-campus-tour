@@ -1898,10 +1898,10 @@ test('riding stops at walls, steps and doors, and the bicycle stays outdoors', (
   assert.equal(bicycle.parked, 1);
 
   // Straight at the college steps and doors from the drive.
-  const start = blockToWorld(80, 0);
+  const start = blockToWorld(80, 0), doors = blockToWorld(62, 0);
   walker.held.clear();
   Object.assign(walker.pos, start);
-  walker.yaw = BLOCK.a + Math.PI / 2;
+  walker.yaw = Math.atan2(start.x - doors.x, start.z - doors.z);
   walker.ground = 0;
   steps(walker, 0.1);
   walker.toggleRide();
@@ -1914,6 +1914,7 @@ test('riding stops at walls, steps and doors, and the bicycle stays outdoors', (
     assert.equal(walker.room, null, 'the bicycle never goes indoors');
   }
   assert.ok(highest <= BIKE_CLIMB, `climbed ${highest} m at once`);
+  assert.ok(Math.hypot(walker.pos.x - doors.x, walker.pos.z - doors.z) < 6, 'it reaches the entrance');
 
   walker.held.clear();
   walker.getOff();
@@ -1955,7 +1956,8 @@ test('a visitor takes each parked vehicle and leaves it where the ride ends', ()
     steps(walker, 4);
     assert.equal(walker.ride, null);
     assert.equal(drawn(), 1);
-    assert.ok(vehicle.z < -232 && box.z === vehicle.z && box.maxY === VEHICLES[kind].box.maxY, `${kind} left at ${vehicle.z}`);
+    assert.ok(vehicle.z < -232 && box.z === vehicle.z, `${kind} left at ${vehicle.z}`);
+    assert.ok(Math.abs(box.maxY - VEHICLES[kind].box.maxY) < 0.1, 'its obstacle is back');
     const across = Math.abs((walker.pos.x - box.x) * box.ux + (walker.pos.z - box.z) * box.uz);
     assert.ok(across > box.hu, `stands ${across} m from the middle of the ${kind}`);
     vehicle.taken = true;
@@ -1973,6 +1975,92 @@ test('a car keeps its whole length out of walls', () => {
   assert.ok(Math.abs(walker.ride.speed) < 1);
   walker.held.clear();
   walker.getOff();
+  vehicle.taken = true;
+});
+
+test('no part of a vehicle enters the lobby', () => {
+  for (const kind of Object.keys(VEHICLES)) for (const turn of [-0.5, 0, 0.5]) {
+    const start = blockToWorld(82, 0), doors = blockToWorld(62, 0);
+    const heading = Math.atan2(start.x - doors.x, start.z - doors.z) + turn;
+    const { walker, vehicle } = parkedVehicle(kind, { ...start, heading });
+    walker.toggleRide();
+    walker.held.add('f');
+    for (let i = 0; i < 480; i++) {
+      walker.update(1 / 60);
+      const front = VEHICLES[kind].box.hv - 0.3, h = walker.ride.heading;
+      const { u, v } = worldToBlock(walker.pos.x - Math.sin(h) * front, walker.pos.z - Math.cos(h) * front);
+      assert.equal(interiorAt(u, v), null, `the ${kind} stays outdoors`);
+    }
+    walker.held.clear();
+    vehicle.taken = true;
+  }
+});
+
+test('two motorcycles never park through each other', () => {
+  const { world, walker, box, vehicle } = parkedVehicle('motorcycle');
+  world.obbs.push(vehicleBox('motorcycle', { x: 440, z: -230, heading: 0 }));
+  walker.toggleRide();
+  walker.held.add('f');
+  steps(walker, 4);
+  walker.held.clear();
+  walker.getOff();
+  assert.ok(box.z - box.hv > -229 - 0.05, `its front stops at ${box.z - box.hv}`);
+  vehicle.taken = true;
+});
+
+test('getting off finds open ground or waits', () => {
+  for (const kind of ['scooter', 'saloon']) {
+    let refused = 0;
+    const { world, walker, box, vehicle } = parkedVehicle(kind);
+    walker.onNoExit = () => refused++;
+    const wall = (x, z, hx, hz) => ({ minX: 440 + x - hx, maxX: 440 + x + hx, minZ: -222 + z - hz, maxZ: -222 + z + hz });
+    const side = box.hu + 0.3, end = box.hv + 0.3;
+    walker.toggleRide();
+    world.boxes.push(wall(-side, 0, 0.1, 4), wall(side, 0, 0.1, 4), wall(0, end, 3, 0.1));
+    walker.toggleRide();
+    assert.equal(walker.ride, null, 'the front is free');
+    assert.ok(walker.pos.z < box.z - box.hv - walker.radius, `clear of the ${kind}`);
+
+    walker.toggleRide();
+    world.boxes.push(wall(0, -end, 3, 0.1));
+    walker.toggleRide();
+    assert.ok(walker.ride, 'nobody gets off into a wall');
+    assert.equal(refused, 1);
+    vehicle.taken = true;
+  }
+});
+
+test('arriving where a vehicle stands puts the visitor beside it', () => {
+  const { walker, box, vehicle } = parkedVehicle('saloon');
+  walker.disable();
+  walker.camera.position.set(box.x + 0.2, 1.65, box.z);
+  walker.enable();
+  assert.ok(Math.abs(walker.pos.x - box.x) >= box.hu + walker.radius);
+  vehicle.taken = true;
+});
+
+test('a vehicle left on the raised walk is as tall as it looks, and its empty bay is open', () => {
+  const { u, v } = walkPoint(5), { x, z } = blockToWorld(u, v), { world, walker, box, vehicle } = parkedVehicle('motorcycle');
+  walker.toggleRide();
+  assert.equal(canStand(440, -222, 0, world), true);
+  Object.assign(walker.pos, { x, z });
+  walker.ground = WALK_LIFT;
+  walker.update(1 / 60);
+  walker.getOff();
+  assert.ok(box.maxY >= WALK_LIFT + VEHICLES.motorcycle.box.maxY);
+  vehicle.taken = true;
+});
+
+test('vehicles stay out of turnstile cages', () => {
+  const { world, walker, vehicle } = parkedVehicle('motorcycle');
+  const gate = createTurnstile({ x: 440, z: -232 }, 0, { rotation: { y: 0 } });
+  world.rotors = [gate];
+  walker.toggleRide();
+  walker.held.add('f');
+  steps(walker, 4);
+  walker.held.clear();
+  assert.equal(gate.rotor.theta, 0);
+  assert.ok(walker.pos.z - VEHICLES.motorcycle.box.hv > -232 + gate.cage.r - 0.05, `stops at ${walker.pos.z}`);
   vehicle.taken = true;
 });
 

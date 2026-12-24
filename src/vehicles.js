@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { bikeBumpLift, bikeBumpPitch, bikeBumpRoll } from './bicycle.js';
 import { bikePieces } from './bikes.js';
 import { carPieces } from './cars.js';
+import { pushOutOfObb } from './collision.js';
 import { SEC_CAR_WHEELS } from './site.js';
 
 // Parked motorcycles, scooters and cars that a visitor can take. Speeds and
 // handling are chosen for the size of the campus and match no real model.
 const TWO_WHEELER = {
   fade: 0.6, brake: 8, coast: 1.4, back: 1.2, grip: 7.5, lock: 0.6, turn: 6, lean: 0.95,
-  radius: 0.5, kerb: 0.5, bounce: 0.7, side: -0.8, look: -0.12, follow: { distance: 4.1, height: 2.3 },
+  radius: 0.42, reach: 0.55, kerb: 0.5, bounce: 0.7, side: -0.8, look: -0.12, follow: { distance: 4.1, height: 2.3 },
   box: { hu: 0.36, hv: 1, maxY: 1.1 }, stand: -0.11, motor: { idle: 34, top: 150, gears: [4, 7.5, 12, 20], volume: 0.16 },
 };
 const CAR = {
@@ -35,8 +36,12 @@ export const VEHICLES = {
 const HAND_REACH = 1.25;
 const parked = [];
 
-// The collision box of a vehicle whose nose points along `heading`, where 0 is -Z.
-export const vehicleBox = (kind, { x, z, heading }) => ({ x, z, ux: Math.cos(heading), uz: -Math.sin(heading), ...VEHICLES[kind].box });
+// The collision box of a vehicle that stands at height `y` with its nose along
+// `heading`, where 0 is -Z.
+export function vehicleBox(kind, { x, y = 0, z, heading }) {
+  const { box } = VEHICLES[kind];
+  return { x, z, ux: Math.cos(heading), uz: -Math.sin(heading), ...box, maxY: y + box.maxY };
+}
 
 // Lists copy `index` of a NearbyDetail `set` as free to take. `box` is its entry
 // among the obstacles. A vehicle in use keeps the box but gives it no height.
@@ -55,6 +60,11 @@ export function vehicleNear({ x, z }, list = parked) {
     if (d < nearest) [best, nearest] = [v, d];
   }
   return best;
+}
+
+// Moves `p` out of any parked vehicle it stands in.
+export function clearOfVehicles(p, radius) {
+  for (const { box } of parked) if (box.maxY > 0) pushOutOfObb(p, radius, box);
 }
 
 const add = (parent, meshes) => { for (const m of meshes) { m.receiveShadow = true; parent.add(m); } };
@@ -129,6 +139,7 @@ export function createGarage(parent, { onChange } = {}) {
   const rigs = {};
   return {
     near: vehicleNear,
+    clear: clearOfVehicles,
     take(v) {
       v.taken = true;
       v.set.take(v.index);
