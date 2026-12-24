@@ -152,6 +152,69 @@ export function fountainColliders() {
   };
 }
 
+// Every drop is a quad on a ballistic path, stretched along its travel like a video frame
+// blurs it. Drops slow down near the top, so the plume thickens there as it does in
+// nYcwBdBZhzE at 0:03 to 0:12. Heights are estimates from that clip.
+function fountainDrops(surface) {
+  const G = 9.81, { drum, ledge, pool } = SEC_FOUNTAIN, r = rng(92), start = [], velocity = [], look = [];
+  const drop = (x, y, z, height, spread, size, alpha) => {
+    const up = Math.sqrt(2 * G * height), a = r() * Math.PI * 2, out = spread * Math.sqrt(r());
+    start.push(x, y, z, (up + Math.sqrt(up * up + 2 * G * Math.max(0, y - surface))) / G);
+    velocity.push(Math.cos(a) * out, up, Math.sin(a) * out);
+    look.push(r(), size, alpha);
+  };
+  const jet = (x, z, y, height, count) => {
+    for (let i = 0; i < count; i++) {
+      const loose = r();
+      drop(x, y, z, height * (1 - .3 * loose * loose), .05 + .3 * loose, .012 + r() * .014, .5 + r() * .5);
+    }
+    // Fine mist hangs where the stream breaks up.
+    for (let i = 0; i < count / 7; i++) drop(x, y, z, height * (.8 + r() * .18), .22, .09 + r() * .12, .07 + r() * .08);
+  };
+  for (let i = 0; i < FOUNTAIN_JETS; i++) {
+    const a = i / FOUNTAIN_JETS * Math.PI * 2;
+    jet(Math.cos(a) * JET_RING, Math.sin(a) * JET_RING, ledge.y + .16, 2.75 + .22 * Math.sin(i * 2.4), 230);
+  }
+  jet(0, 0, drum.y, 3.2, 420);
+  // Splashes where the water lands in the pool.
+  for (let i = 0; i < 420; i++) {
+    const a = r() * Math.PI * 2, d = ledge.r + .04 + r() * r() * (pool.r - pool.kerb - ledge.r - .1);
+    drop(Math.cos(a) * d, surface, Math.sin(a) * d, .03 + r() * .16, .3, .01 + r() * .012, .4 + r() * .5);
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('dropStart', new THREE.InstancedBufferAttribute(new Float32Array(start), 4));
+  g.setAttribute('dropVelocity', new THREE.InstancedBufferAttribute(new Float32Array(velocity), 3));
+  g.setAttribute('dropLook', new THREE.InstancedBufferAttribute(new Float32Array(look), 3));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.4, 0), 3.4);
+  const material = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, depthWrite: false });
+  material.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = windTime;
+    sh.vertexShader = `uniform float uTime;
+attribute vec4 dropStart;
+attribute vec3 dropVelocity, dropLook;
+varying vec3 vDrop;
+` + sh.vertexShader.replace('#include <project_vertex>', `float age = fract(uTime / dropStart.w + dropLook.x) * dropStart.w;
+vec3 speed = dropVelocity - vec3(0., ${G} * age, 0.);
+transformed = dropStart.xyz + dropVelocity * age - vec3(0., ${G / 2} * age * age, 0.);
+vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.);
+vec2 travel = (modelViewMatrix * vec4(speed, 0.)).xy;
+vec2 along = length(travel) > .001 ? normalize(travel) : vec2(0., 1.);
+// Drops thinner than a pixel stay a pixel wide and fade instead.
+float width = max(dropLook.y, -mvPosition.z * .0009);
+vDrop = vec3(position.xy, dropLook.z * dropLook.y / width);
+mvPosition.xy += vec2(along.y, -along.x) * position.x * width + along * position.y * (width + length(travel) * .008);
+gl_Position = projectionMatrix * mvPosition;`);
+    sh.fragmentShader = 'varying vec3 vDrop;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.a *= vDrop.z * smoothstep(1., .15, length(vDrop.xy));`);
+  };
+  const drops = new THREE.Mesh(g, material);
+  drops.name = 'fountain-jets';
+  return drops;
+}
+
 function buildFountain() {
   const f = SEC_FOUNTAIN, { drum, ledge, pool, wall } = f, at = fountainPoint(0, 0);
   const group = new THREE.Group();
@@ -206,50 +269,13 @@ function buildFountain() {
   }), { name: 'fountain-water', cast: false });
   group.add(water);
 
-  // Jets rise from the nozzles well above the drum and fall back as a loose veil. One thread
-  // in the middle goes higher (nYcwBdBZhzE, 0:03 to 0:12).
-  const streaks = waterTexture((c, n) => {
-    c.fillStyle = '#0c0c0c';
-    c.fillRect(0, 0, n, n);
-    const r = rng(92);
-    for (let i = 0; i < 420; i++) {
-      const x = r() * n, w = .8 + r() * 2.2, y = r() * n, h = n * (.04 + r() * .2);
-      c.fillStyle = `rgba(255,255,255,${.3 + r() * .7})`;
-      c.fillRect(x, y, w, h);
-      c.fillRect(x, y - n, w, h);
-    }
-  }, 256, 2, 2);
-  const spray = (repeatX, repeatY, opacity) => {
-    const map = streaks.clone();
-    map.repeat.set(repeatX, repeatY);
-    return new THREE.MeshLambertMaterial({ color: '#ffffff', alphaMap: map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
-  };
-  const top = 3.7;
-  const tube = (x, z, from, to, bottom, tip) => new THREE.CylinderGeometry(tip, bottom, to - from, 7, 1, true).translate(x, (from + to) / 2, z);
-  const ring = Array.from({ length: FOUNTAIN_JETS }, (_, i) => {
-    const a = i / FOUNTAIN_JETS * Math.PI * 2;
-    return tube(Math.cos(a) * JET_RING, Math.sin(a) * JET_RING, ledge.y + .14, top - .25 + .14 * Math.sin(i * 2.4), .018, .06);
-  });
-  const jets = new THREE.Mesh(mergeGeometries([...ring, tube(0, 0, drum.y, top + .75, .018, .035)]), spray(1, 3, .85));
-  // Points run upwards, so the streaks travel down with the same offset as any wall of water.
-  const veil = (points) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), 32);
-  const falls = new THREE.Mesh(mergeGeometries([
-    veil([[1.34, surface], [1.3, 1.3], [1.24, 2.4], [1.14, 3.2], [1.02, 3.5]]),
-    veil([[.62, drum.y], [.64, 2.4], [.7, 3.2], [.8, 3.55], [.9, 3.6]]),
-  ]), spray(6, 1.2, .42));
-  const foam = new THREE.Mesh(new THREE.RingGeometry(ledge.r + .02, 1.6, 40).rotateX(-Math.PI / 2).translate(0, surface + .012, 0), spray(3, 3, .8));
-  jets.name = 'fountain-jets';
-  falls.name = 'fountain-veil';
-  foam.name = 'fountain-foam';
-  group.add(jets, falls, foam);
+  const drops = fountainDrops(surface);
+  group.add(drops);
 
   // Advance the water with the shared wind clock while the fountain is drawn.
   water.onBeforeRender = () => {
     const t = windTime.value;
     ripples.offset.set(t * .02, t * .03);
-    jets.material.alphaMap.offset.y = -t * 2.1;
-    falls.material.alphaMap.offset.y = t * 1.3;
-    foam.material.alphaMap.offset.set(t * .05, t * .31);
   };
   return group;
 }
@@ -263,20 +289,18 @@ function buildSecSign(colliders) {
   sign.rotation.y = Math.PI / 2 - BLOCK.a;
   sign.position.set(at.x, 0, at.z);
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(width, base, depth),
-    new THREE.MeshStandardMaterial({ color: '#f4f1e8', roughness: .86 }));
+    new THREE.MeshStandardMaterial({ color: '#d8d1c2', roughness: .86 }));
   plinth.position.y = base / 2;
   sign.add(plinth);
   const map = labelTexture(c => {
     // Outlines traced from ALlQaSZVbis at 0:03, in the pixels of that frame.
     c.scale(1.54, 1.54);
     c.translate(10, 227 - 553);
-    const white = '#f6f5f0', red = '#d2261c';
+    const white = '#f6f5f0', red = '#b0101c';
     const draw = (width, d, colour = white) => {
-      for (const [w, tone] of colour === red ? [[width + 9, white], [width, red]] : [[width, white]]) {
-        c.lineWidth = w;
-        c.strokeStyle = tone;
-        c.stroke(new Path2D(d));
-      }
+      c.lineWidth = width;
+      c.strokeStyle = colour;
+      c.stroke(new Path2D(d));
     };
     draw(25, 'M-4 432H128M60 432C10 418 20 345 106 352M16 432V520C16 578 84 574 80 520V444M20 508C38 482 62 482 80 494');
     draw(33, 'M458 440V546H588V440M633 428V546H766M764 436V612');
@@ -284,9 +308,12 @@ function buildSecSign(colliders) {
     c.beginPath();
     c.arc(520, 388, 27, 0, 7);
     c.fill();
-    draw(42, 'M224 546C168 556 138 502 160 456C184 404 262 404 294 450M299 541V452C314 398 386 394 406 440C428 500 372 570 262 626', red);
-    draw(42, 'M914 414C892 380 858 384 860 418C862 456 928 458 926 506C924 546 880 548 862 510M1012 372V552M970 387H1128M970 536H1128M1012 461H1078M1275 410C1262 376 1166 372 1166 459C1166 548 1258 556 1296 496', red);
-    draw(20, 'M940 367V428M847 494V556M1118 370V436M1118 487V553M1076 434V488M1290 368V436', red);
+    const reds = [[42, 'M224 546C168 556 138 502 160 456C184 404 262 404 294 450M299 541V452C314 398 386 394 406 440C428 500 372 570 262 626'],
+      [42, 'M914 414C892 380 858 384 860 418C862 456 928 458 926 506C924 546 880 548 862 510M1012 372V552M970 387H1128M970 536H1128M1012 461H1078M1275 410C1262 376 1166 372 1166 459C1166 548 1258 556 1296 496'],
+      [20, 'M940 367V428M847 494V556M1118 370V436M1118 487V553M1076 434V488M1290 368V436']];
+    // White edges go down first so the serifs join their letters.
+    for (const [width, d] of reds) draw(width + 9, d);
+    for (const [width, d] of reds) draw(width, d, red);
   }, 2048, 512);
   // Cut-out layers stack up to solid letters. The thickness is an estimate.
   const layers = 9, letters = new THREE.InstancedMesh(new THREE.PlaneGeometry(width, width / 4),
@@ -297,8 +324,8 @@ function buildSecSign(colliders) {
     letters.setColorAt(i, new THREE.Color().setScalar(i ? .5 : 1));
   }
   letters.castShadow = letters.receiveShadow = true;
-  // The canvas puts the foot of the letters 163 px above its lower edge.
-  letters.position.set(0, base - width / 2048 * 163 + width / 8, depth / 2 + .012);
+  // The canvas puts the foot of the letters 149 px above its lower edge.
+  letters.position.set(0, base - width / 2048 * 149 + width / 8, depth / 2 + .012);
   sign.add(letters);
   const box = blockObb(u - depth / 2, u + depth / 2, v - width / 2, v + width / 2);
   colliders.obbs.push({ ...box, maxY: base, surface: true });
