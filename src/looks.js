@@ -68,9 +68,10 @@ export function photographDay(key, ctx) {
     exposure: 0.84,
     sunColor: new THREE.Color('#fff0dc'),
     sunIntensity: 6.6,
-    fill: [new THREE.Color('#ffffff'), new THREE.Color('#e9d8b8'), 0.25],
+    // Sunlit soil and walls warm the shade more than the baked sky alone does.
+    fill: [new THREE.Color('#ffe8c4'), new THREE.Color('#e9cfa4'), 0.5],
     environment: bakeEnvironment(ctx.renderer, ctx.dome, '#8d8468').texture,
-    env: 0.68,
+    env: 0.58,
     fog: new THREE.Color().setRGB(...HAZE),
     grade: { saturation: 1.08, contrast: 1.03 },
   });

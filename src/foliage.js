@@ -224,8 +224,8 @@ export const TREES = [
 // long bent limbs under a thin, high crown (2025 walk, 111433 at 11 s). Sizes are
 // estimates and stand on a scale of about 1.5.
 export const OPEN_TREES = [
-  { kind: SPRAY.neem, radii: [5, 1.7, 5], fork: 1.35, lift: 1.5, lean: 1.3, clumps: 34, spread: 1.4, cards: 0.6, girth: 0.13, limb: 0.8, warm: 1.08 },
-  { kind: SPRAY.pongam, radii: [4.6, 1.9, 5.2], fork: 1.15, lift: 1.5, lean: 1.6, clumps: 32, spread: 1.4, cards: 0.6, girth: 0.12, limb: 0.85, warm: 1.06 },
+  { kind: SPRAY.neem, radii: [5, 1.7, 5], fork: 1.65, lift: 1.3, lean: 1.3, limbs: 2, clumps: 34, spread: 1.4, cards: 0.6, girth: 0.13, limb: 0.58, warm: 1.08 },
+  { kind: SPRAY.pongam, radii: [4.6, 1.9, 5.2], fork: 1.45, lift: 1.4, lean: 1.6, limbs: 3, clumps: 32, spread: 1.4, cards: 0.6, girth: 0.13, limb: 0.58, warm: 1.06 },
 ];
 // Card count, card size and branch detail from near to far.
 export const TREE_DETAIL = [
@@ -246,7 +246,7 @@ export function treePlan(r, spec) {
     p.addScaledVector(d, 0.55 * Math.sin(d.x * 4.1 + d.z * 3.3 + spec.girth * 90));
     if (clumps.every((c) => c.p.distanceTo(p) > spec.spread * (i < 1500 ? 1 : 0.7))) clumps.push({ p, size: spec.spread * (0.78 + r() * 0.4), seed: Math.floor(r() * 1e6) });
   }
-  const limbs = 4 + Math.floor(r() * 2), turn = r() * 6.283;
+  const limbs = (spec.limbs ?? 4) + Math.floor(r() * 2), turn = r() * 6.283;
   const lean = V((r() - 0.5) * tilt, 0, (r() - 0.5) * tilt), fork = V(lean.x, spec.fork, lean.z);
   const main = Array.from({ length: limbs }, (_, k) => {
     const a = turn + k / limbs * 6.283 + (r() - 0.5) * 0.5, reach = 0.5 + r() * 0.16;

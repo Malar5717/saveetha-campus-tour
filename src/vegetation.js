@@ -316,7 +316,7 @@ export function buildVegetation(scene, tex, layout, q) {
     return mat;
   };
   const leafMat = sprayMat(2), shrubLeafMat = sprayMat(0, { disturb: true });
-  const barkMat = new THREE.MeshStandardMaterial({ map: tex.treeBark, roughness: 0.95, emissive: '#403329', emissiveIntensity: 0.13 });
+  const barkMat = new THREE.MeshStandardMaterial({ map: tex.treeBark, color: '#f6e3cd', roughness: 0.95, emissive: '#403329', emissiveIntensity: 0.13 });
   for (const mat of [frondMat, leafMat, shrubLeafMat]) {
     mat.envMapIntensity = 0.5;
   }
