@@ -41,6 +41,8 @@ Our goal is to make those questions easier to answer before you arrive. Start ab
 
 All three images show the 3D model. We’re building the Engineering campus first. Room positions, distances and some routes are still estimates. Use campus signs for directions on site.
 
+We used [Logesh-Pro's exterior model](https://github.com/Logesh-Pro/Saveetha-Engineering-College-3D-Model) as a reference for the shape of the Engineering College building.
+
 One question students can help answer is **how do you reach the first-floor gallery from the garden courtyard?** We can see both places in reference footage. We still need to verify the turns and landings between them. For now, select **First-floor gallery** to visit it directly.
 
 ### Share a photo or report a mismatch

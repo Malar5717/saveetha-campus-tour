@@ -60,7 +60,7 @@ export function buildNightSky() {
 export function interiorBulbs() {
   const out = [];
   for (const u of [43.5, 47.5, 51]) for (const v of [-5, 0, 5]) out.push({ ...blockToWorld(u, v), y: LOBBY.ceiling - 0.3, kind: 'room' });
-  for (let u = 25.5; u < 41; u += 3.6) out.push({ ...blockToWorld(u, 0), y: LOBBY.corridor.ceiling - 0.25, kind: 'room' });
+  for (let u = LOBBY.corridor.u0 + 1.3; u < LOBBY.back; u += 3.6) out.push({ ...blockToWorld(u, 0), y: LOBBY.corridor.ceiling - 0.25, kind: 'room' });
   // Downlights under the entrance canopy, over the steps.
   for (const v of [-6, 6]) out.push({ ...blockToWorld(COLLEGE_ENTRY.originU + 3.2, v), y: 4.6, kind: 'porch' });
   return out;

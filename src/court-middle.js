@@ -35,8 +35,8 @@ export function middleCourtHeight(u, v) {
 
 export function middleCourtHuts() {
   const c = BLOCK.courts[1];
-  // The narrowed court keeps all four huts in one row. This layout is estimated.
-  return [-10.5, -3.5, 3.5, 10.5].map(du => ({ u: c.u + du, v: c.v }));
+  // Two rows of two, with a cross path between them. This layout is estimated.
+  return [[-4.2, -3.9], [4.2, -3.9], [-4.2, 3.9], [4.2, 3.9]].map(([du, dv]) => ({ u: c.u + du, v: c.v + dv }));
 }
 
 // One diamond of chain-link wire as an alpha cutout, tiled by the panel uvs.
