@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, FACTORY_WALL, WALK, WALK_BANDS, WALK_LIFT, blockToWorld, walkLift, walkPoint, walkObb } from './site.js';
+import { BLOCK, FACTORY_WALL, WALK, WALK_BANDS, WALK_LIFT, blockToWorld, walkPoint, walkObb } from './site.js';
 import { rng } from './rng.js';
 import { gritAndLeaves, redClay, ringPaint, stainedWall, GRIT_TILE, CLAY_TILE, WALL_TILE } from './roadside-textures.js';
 
@@ -64,7 +64,7 @@ export function buildBenchWorks(scene, obbs) {
   // Place a geometry built around the origin at arc length s, w outward.
   function put(bucket, geometry, s, w, y = 0, { color = null, mottled = false, turn = 0 } = {}) {
     const p = walkPoint(s, w);
-    if (w >= WALK_BANDS.ledge[0] && w <= WALK_BANDS.kerb[1]) y += walkLift(s);
+    if (w >= WALK_BANDS.ledge[0] && w <= WALK_BANDS.kerb[1]) y += WALK_LIFT;
     geometry.rotateY(-(p.h + turn)).translate(p.u, y, p.v);
     if (color !== null) tint(geometry, color, mottled);
     buckets[bucket].push(geometry);
@@ -148,7 +148,7 @@ export function buildBenchWorks(scene, obbs) {
     }
     put('plain', new THREE.RingGeometry(bore, radius, 28).rotateX(-Math.PI / 2), s, w, 2 * height + .003, { color: 0xb9b0a0 });
     // The stack stops at its painted top, so a walker can jump onto it.
-    obbs.push({ ...walkObb(s, w, radius - .02, radius - .02), maxY: walkLift(s) + 2 * height, surface: true });
+    obbs.push({ ...walkObb(s, w, radius - .02, radius - .02), maxY: WALK_LIFT + 2 * height, surface: true });
   }
 
   // Inspection boxes: a tall outer wall and a lower inner step round a dark pit.

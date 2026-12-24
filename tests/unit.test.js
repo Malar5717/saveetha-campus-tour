@@ -21,7 +21,7 @@ import { glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/mat
 import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
-import { blocked, WALK, WALK_BANDS, WALK_LIFT, WALK_RAMP, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, walkLift, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
+import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
@@ -508,20 +508,14 @@ test('the pavement carries a walker up and down at the straight and curved secti
     const { w } = walkLocal(u, v);
     assert.ok(w >= WALK_BANDS.kerb[0] - .001 && w <= WALK_BANDS.kerb[1] + .001);
     assert.ok(edge.getY(i) >= 0 && edge.getY(i) <= WALK_LIFT + 1e-6);
-    const { s } = walkLocal(u, v);
-    assert.ok(edge.getY(i) <= walkLift(s) + .004, `kerb above the path at ${s}`);
   }
   const positions = paving.geometry.attributes.position;
-  for (let i = 0; i < positions.count; i++) {
-    const { u, v } = worldToBlock(positions.getX(i), positions.getZ(i));
-    assert.ok(Math.abs(positions.getY(i) - walkLift(walkLocal(u, v).s)) < 1e-4);
-  }
+  for (let i = 0; i < positions.count; i++) assert.ok(Math.abs(positions.getY(i) - WALK_LIFT) < 1e-6);
   for (const s of [4, 23, 39, WALK.turn, WALK.end - 2]) {
-    const lift = walkLift(s);
     const outside = walkPoint(s, 3.2), inside = walkPoint(s, 1.65);
     const a = blockToWorld(outside.u, outside.v), b = blockToWorld(inside.u, inside.v);
     assert.equal(floorAt(a.x, a.z), 0);
-    assert.ok(Math.abs(floorAt(b.x, b.z) - lift) < 1e-9);
+    assert.equal(floorAt(b.x, b.z), WALK_LIFT);
     const camera = new PerspectiveCamera();
     camera.position.set(a.x, 1.65, a.z);
     const walker = new Walker(camera, null, world, { stick: { classList: { remove() {} } } });
@@ -529,7 +523,7 @@ test('the pavement carries a walker up and down at the straight and curved secti
     walker.yaw = Math.atan2(a.x - b.x, a.z - b.z);
     walker.held.add('f');
     for (let i = 0; i < 30; i++) walker.update(1 / 60);
-    assert.ok(Math.abs(walker.ground - lift) < 1e-9, `step up at ${s}`);
+    assert.equal(walker.ground, WALK_LIFT, `step up at ${s}`);
     assert.equal(walker.flight, null);
     walker.held.clear();
     walker.held.add('b');
@@ -581,7 +575,7 @@ test('the walk follows the real road edge round the garden and ends at the orang
   const world = { ...blockColliders(), boxes: [], arcs: [] };
   for (let s = 0; s <= WALK.end; s += .5) for (const w of [0, .82, 1.9]) {
     const p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
-    const clear = s < WALK.turn ? !onBuilding(c.x, c.z, .1) : canStand(c.x, c.z, 0, world);
+    const clear = s < WALK.turn ? !onBuilding(c.x, c.z, .1) : canStand(c.x, c.z, WALK_LIFT, world);
     assert.ok(clear, `walk runs into the building at ${s}`);
   }
 });
@@ -625,7 +619,7 @@ test('benches lie on the walk and face its tangent, with a 0.45 m seat that bloc
   const seats = obbs.filter(o => o.surface && o.seat?.canTurn);
   assert.equal(seats.length, BENCH_S.length);
   seats.forEach((o, i) => {
-    assert.equal(o.maxY, walkLift(BENCH_S[i]) + BENCH.top);
+    assert.equal(o.maxY, WALK_LIFT + BENCH.top);
     assert.equal(BENCH.top, .45);
     const local = worldToBlock(o.x, o.z), onWalk = walkLocal(local.u, local.v);
     assert.ok(Math.abs(onWalk.w) < 1e-6 && Math.abs(onWalk.s - BENCH_S[i]) < 1e-6);
@@ -2349,11 +2343,11 @@ const countStumbles = (w, frames) => {
   return count;
 };
 
-test('the roadside bench kerb trips a walker once in both directions where it stands high', () => {
+test('the roadside bench kerb trips a walker once in both directions, round every bend too', () => {
   const kerbs = [];
   buildBenchPath({ add() {}, environment: null }, [], kerbs);
   const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
-  for (let s = 1.5; s < WALK_RAMP.from; s += 0.7) {
+  for (let s = 1.5; s < WALK.end - 1.5; s += s > WALK.turn - 1 && s < WALK.exit + 1 ? 0.1 : 0.7) {
     const road = spot(s, 3.6), path = spot(s, 0.9), where = `at ${s.toFixed(1)} m`;
     assert.equal(countStumbles(kerbWalker(kerbs, road, path), 90), 1, `stepping up ${where}`);
     assert.equal(countStumbles(kerbWalker(kerbs, path, road, WALK_LIFT), 90), 1, `stepping down ${where}`);
@@ -2364,12 +2358,6 @@ test('the roadside bench kerb trips a walker once in both directions where it st
         assert.equal(w[move](), true);
         assert.equal(countStumbles(w, 76), 0, `${move} should clear the kerb ${where}`);
       }
-    }
-  }
-  // Round the garden the kerb is nearly level with the road, so nobody trips on it.
-  for (let s = WALK_RAMP.to + 1; s < WALK.end - 1; s += 1.5) {
-    for (const [from, to, lift] of [[spot(s, 3.6), spot(s, .9), 0], [spot(s, .9), spot(s, 3.6), walkLift(s)]]) {
-      assert.equal(countStumbles(kerbWalker(kerbs, from, to, lift), 90), 0, `low kerb at ${s}`);
     }
   }
   // Strolling along the middle of the path stays clear of its kerb.

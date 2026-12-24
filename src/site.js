@@ -217,14 +217,8 @@ WALK.yard = 19.4 - WALK.u0;
 export const FORECOURT_EDGE = -14;
 // Paved drive between the yard and the garden, block coordinates. Width estimated.
 export const CROSS_DRIVE = { u0: 44.6, u1: 48.2, v0: -54, v1: -26.2 };
-// The kerb stands high beside the rings (111433) and nearly level with the road
-// round the garden (YumWrTOYGYM, 16:21). The ramp between them is assumed.
+// Raised kerb beside the rings in 111433. Height above the ground is estimated.
 export const WALK_LIFT = .32;
-export const WALK_RAMP = { from: 44, to: 48, low: .06 };
-export function walkLift(s) {
-  const { from, to, low } = WALK_RAMP, t = Math.min(1, Math.max(0, (s - from) / (to - from)));
-  return WALK_LIFT + (low - WALK_LIFT) * t;
-}
 
 // Lateral bands across the walk, in metres outward (towards the road) from the
 // seat centre line. The outer kerb follows the pavement.
