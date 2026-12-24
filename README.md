@@ -41,6 +41,8 @@ Our goal is to make those questions easier to answer before you arrive. Start ab
 
 All three images show the 3D model. We’re building the Engineering campus first. Room positions, distances and some routes are still estimates. Use campus signs for directions on site.
 
+We used [Logesh-Pro's exterior model](https://github.com/Logesh-Pro/Saveetha-Engineering-College-3D-Model) as a reference for the shape of the Engineering College building.
+
 One question students can help answer is **how do you reach the first-floor gallery from the garden courtyard?** We can see both places in reference footage. We still need to verify the turns and landings between them. For now, select **First-floor gallery** to visit it directly.
 
 ### Share a photo or report a mismatch
@@ -52,6 +54,14 @@ Select **Help us improve this place** in the [tour](https://campus.visalan.me/?r
 ### Contribute code
 
 Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim. For those changes, [search for similar issues](https://github.com/Visalan-H/saveetha-campus-tour/issues) first. Use the matching issue or open one if none exists. [Claim it](CONTRIBUTING.md#reserve-one-task) and start once you are the sole assignee. You can report a mismatch and fix it yourself. Submit a pull request with tests and matching before and after views for visual changes.
+
+## Contributors
+
+<a href="https://github.com/Visalan-H/saveetha-campus-tour/graphs/contributors"><img width="100%" src="https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/contributors-banner/contributors.gif" alt="Glowing 3D cards with the name of everyone who has contributed code, in front of the campus model"></a>
+
+Your card joins the banner on its own after your first pull request is merged. It shows your public GitHub name and your initials.
+
+Want your profile photo on it? Open a pull request from your own account that adds your GitHub username to [photo-opt-in.json](tools/contributors/photo-opt-in.json). Add only yourself. To take the photo off again, remove your username or ask in an issue. The banner redraws within minutes of either change reaching `main`.
 
 ## Controls
 
@@ -67,7 +77,9 @@ Only changes to [3D world code](CONTRIBUTING.md#contribute-code) require a claim
 
 ## Run it offline
 
-[Download the standalone tour](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/index.html), save it as `index.html` and open it in a WebGL 2 browser such as Chrome or Edge. The scene and controls work offline. The browser generates the grass and paving textures from code.
+[Download the standalone tour](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/index.html), save it as `index.html` and open it in a WebGL 2 browser such as Chrome or Edge. The scene and controls work offline. The browser generates the grass and paving textures from code. For the canteen voices and kitchen sounds, save [canteen-audio.js](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/canteen-audio.js) in the same folder.
+
+The canteen voices were made with the Piper Tamil Rasa [male](https://huggingface.co/tinisoft/piper-ta_IN-rasa_male-medium) and [female](https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium) models by tinisoft, trained on [AI4Bharat Rasa](https://huggingface.co/datasets/ai4bharat/Rasa), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The kitchen sounds are CC0 recordings from [BigSoundBank](https://bigsoundbank.com).
 
 <details>
 <summary><strong>Build and test the project</strong></summary>

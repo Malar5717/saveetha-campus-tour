@@ -1,5 +1,6 @@
 import { AVENUE_LENGTH, SPAWN, WALK, avenuePoint, blockToWorld, walkPoint } from './site.js';
 import { diningPoint } from './food-sites.js';
+import { benchLane } from './bench-works.js';
 
 const EYE = 1.65;
 // Seconds the camera rests at the end of each stop.
@@ -12,11 +13,10 @@ function stroll(key, metres) {
   return [{ x: s.x, z: s.z }, { x: s.x + (s.look.x - s.x) / length * metres, z: s.z + (s.look.z - s.z) / length * metres }];
 }
 
-// The bench lane keeps clear of the seats and slips inside the concrete rings.
 function benchWalk() {
   const points = [];
-  for (let s = 42; s >= 0; s -= 0.5) {
-    const p = walkPoint(s, s > 12 && s < 16.2 ? 0.3 : 0.82);
+  for (let s = WALK.end - 1; s >= 0; s -= 0.5) {
+    const p = walkPoint(s, benchLane(s));
     points.push(blockToWorld(p.u, p.v));
   }
   return points;
@@ -29,14 +29,14 @@ export const TOUR_STOPS = [
   { title: 'Palm avenue', text: 'Palms and parked buses line the road up to the college.', speed: 15,
     path: [avenuePoint(AVENUE_LENGTH - 14, 0.8), blockToWorld(85, 0)] },
   { title: 'Saveetha Engineering College', text: 'The curved orange building is the college. The doors are open, so walk straight in.', speed: 3.2,
-    path: block([[85, 0], [72, 0], [59, 0]]) },
+    path: block([[85, 0], [72, 1.8], [65, 1.8], [59, 0]]) },
   { title: 'College lobby', text: 'Reception is in front, with trophy displays around the hall.', speed: 2.4,
-    path: block([[59, 0], [55, 0], [55, -5.9], [50.7, -5.9], [50.7, -5], [48, -5], [44, 0]]) },
+    path: block([[59, 0], [55, 0], [55, -5.9], [50.7, -5.9], [50.7, -5], [48, -5], [45, 0]]) },
   { title: 'Ground-floor corridor', text: 'The computer lab and classroom open off this corridor.', speed: 2.8,
-    path: block([[44, 0], [38, 0], [26, 0]]) },
+    path: block([[45, 0], [39, 0], [35.4, 0]]) },
   { title: 'Orange courtyard', text: 'An open court inside the orange wing.', cut: true, speed: 1.1, path: stroll('orangeCourt', 5) },
   { title: 'Grey garden courtyard', text: 'Trees and planting between the grey wings.', cut: true, speed: 1.1, path: stroll('greyCourt', 2.4) },
-  { title: 'Canteen walk', text: 'Benches along the engineering wing lead to the canteens.', cut: true, speed: 4, path: benchWalk() },
+  { title: 'Canteen walk', text: 'Benches lead from the porch round the garden, then past the white block to the canteens.', cut: true, speed: 4, path: benchWalk() },
   { title: 'Engineering canteen', text: 'Long tables under the wide canopy, with food counters along one side.', cut: true, speed: 1.8,
     path: [diningPoint(-15, -4.4), diningPoint(-3, -4.4)], look: { ...diningPoint(5, 3), y: 1.7 } },
   { title: 'Tree Canteen', text: 'Red seats built around the trees.', cut: true, speed: 1.1, path: stroll('treeCanteen', 4) },

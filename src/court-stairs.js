@@ -351,7 +351,7 @@ export function buildCourt3Detail(c, S, tex, quality) {
     flat(grate, c.u0, c.u1, Math.min(ga, gb), Math.max(ga, gb), FLOOR + .02, [[0, 0], [(c.u1 - c.u0) / .8, 0], [(c.u1 - c.u0) / .8, 1], [0, 1]]);
   }
   // Yellow covers near the foot of the steps (positions estimated from ground footage).
-  for (const [u, v, w, h] of [[-23.5, 2.1, .8, .55], [-10.5, 1.9, .8, .55], [-17.5, -2.3, .8, .55]]) {
+  for (const [u, v, w, h] of [[c.u - 6, 2.1, .8, .55], [c.u + 4.5, 1.9, .8, .55], [c.u - 2.5, -2.3, .8, .55]]) {
     flat(cover, u - w / 2, u + w / 2, v - h / 2, v + h / 2, FLOOR + .02, [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
 
