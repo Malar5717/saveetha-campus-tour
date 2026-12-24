@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, blockObb, blockToWorld, SEC_SIGN, SEC_FOUNTAIN, fountainPoint } from './site.js';
+import { BLOCK, blockObb, blockToWorld, SEC_SIGN, signPoint, SEC_FOUNTAIN, fountainPoint } from './site.js';
 import { windTime } from './wind.js';
 import { rng } from './rng.js';
 import { MeshBuilder, ringSolid } from './geometry.js';
@@ -346,10 +346,10 @@ function signWallTexture() {
 }
 
 function buildSecSign(colliders) {
-  const { u, v, width, depth, base, height } = SEC_SIGN, at = blockToWorld(u, v);
+  const { u, v, turn, width, depth, base, height } = SEC_SIGN, at = blockToWorld(u, v);
   const sign = new THREE.Group();
   sign.name = 'sirappu-sec';
-  sign.rotation.y = Math.PI / 2 - BLOCK.a;
+  sign.rotation.y = Math.PI / 2 - BLOCK.a + turn;
   sign.position.set(at.x, 0, at.z);
   const cap = .06, lip = .03, thick = .09;
   sign.add(mesh(mergeGeometries([
@@ -387,9 +387,10 @@ function buildSecSign(colliders) {
     part.position.set(.13 - width / 2, base, depth / 2 + lip - .02);
     sign.add(part);
   }
-  const box = blockObb(u - depth / 2 - lip, u + depth / 2 + lip, v - width / 2, v + width / 2);
-  colliders.obbs.push({ ...box, maxY: base, surface: true });
-  colliders.obbs.push({ ...blockObb(u + depth / 2, u + depth / 2 + lip + thick, v - width / 2, v + width / 2), minY: base, maxY: height });
+  const a = BLOCK.a - turn, box = (z0, z1) => ({
+    ...blockToWorld(...signPoint(0, (z0 + z1) / 2)), hu: (z1 - z0) / 2, hv: width / 2, ux: Math.cos(a), uz: Math.sin(a) });
+  colliders.obbs.push({ ...box(-depth / 2 - lip, depth / 2 + lip), maxY: base, surface: true });
+  colliders.obbs.push({ ...box(depth / 2, depth / 2 + lip + thick), minY: base, maxY: height });
   return sign;
 }
 

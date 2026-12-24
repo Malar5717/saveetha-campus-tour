@@ -232,12 +232,17 @@ export function roadEdgeAt(v) {
   return v < 0 && v >= DRIVE.side.v ? c.u + r : c.u + Math.sqrt(r * r - (v - c.v) ** 2);
 }
 
-// Kerb line of the island at a given v: u on the porch side, then on the road side.
+// Kerb line of the island at a given v: u on the porch side, then on the road side. The
+// right corner is cut straight in front of the SEC letters (ALlQaSZVbis at 0:05).
 export function entranceBedEdges(v) {
   const { tip, nose, inner } = ENTRANCE_BED, f = BLOCK.face;
   const near = f.u + Math.sqrt(inner * inner - (v - f.v) ** 2), far = roadEdgeAt(v) - .12;
-  const t = Math.min(1, Math.max(0, (Math.abs(v) - tip + nose) / nose));
-  const middle = (near + far) / 2, half = (far - near) / 2 * Math.sqrt(1 - t * t);
+  const t = Math.min(1, Math.max(0, (Math.abs(v) - tip + nose) / nose)), round = Math.sqrt(1 - t * t);
+  if (v < 0) {
+    const cut = signKerb(v), gap = Math.max(0, 1 - Math.abs(far - cut) / 2);
+    return [signKerb(-tip) + (near - signKerb(-tip)) * round, Math.min(far, cut) - gap * gap / 2];
+  }
+  const middle = (near + far) / 2, half = (far - near) / 2 * round;
   return [middle - half, middle + half];
 }
 
@@ -915,10 +920,24 @@ function onLaidPaving(x, z, pad) {
 // so small things that stand on the ground add it to avoid sinking in.
 export const pavingRise = (x, z) => (onRoad(x, z) || onPaved(x, z) || onParking(x, z) ? 0.05 : 0);
 
-// Right half of the island as you face the doors, just inside the road kerb (nYcwBdBZhzE,
-// 0:03 to 0:12). 104623 at 33 to 35 s shows the letters from behind, past the porch columns.
-// Position read off those columns, size estimated.
-export const SEC_SIGN = { u: 79.25, v: -8.5, width: 6, depth: .5, base: .68, height: 1.66 };
+// The letters cut across the right corner of the island as you face the doors, along the
+// kerb (nYcwBdBZhzE, 0:03 to 0:12). Turn and position come from a camera fit to three porch
+// columns in ALlQaSZVbis at 0:05, good to about 6 degrees and 1.5 m. Size estimated.
+export const SEC_SIGN = { u: 75.9, v: -9.6, turn: .73, width: 6, depth: .5, base: .68, height: 1.66 };
+// Local sign coordinates: x runs along the letters and z out of their faces.
+export function signPoint(x, z) {
+  const { u, v, turn } = SEC_SIGN, c = Math.cos(turn), s = Math.sin(turn);
+  return [u + z * c - x * s, v - z * s - x * c];
+}
+export function signLocal(u, v) {
+  const { turn } = SEC_SIGN, c = Math.cos(turn), s = Math.sin(turn), du = u - SEC_SIGN.u, dv = v - SEC_SIGN.v;
+  return [-du * s - dv * c, du * c - dv * s];
+}
+// Kerb in front of the letters, as u at a given v.
+function signKerb(v) {
+  const [u0, v0] = signPoint(0, 1.1);
+  return u0 + (v - v0) * Math.tan(SEC_SIGN.turn);
+}
 
 // The fountain stands beside the letters, just right of the centre column. A round stone drum
 // rises from a teal ledge with jets on it, and four walls sweep down and outwards from there
@@ -940,13 +959,12 @@ export const fountainPoint = (x, z) => blockToWorld(SEC_FOUNTAIN.u + z, SEC_FOUN
 const bedSpots = (list) => list.map(([u, v, s], i) => ({ ...blockToWorld(u, v), s, rot: i * 2.4 }));
 export const BED_PALMS = bedSpots([
   [79.8, -4.8, .74], [79.7, -1.9, .82], [79.7, 1.5, .76], [79.8, 4.7, .8], [79.6, 7.9, .74], [78.3, 11.2, .72],
-  [77.2, -7.4, .78], [77, -10.5, .8], [75.2, -12.5, .74],
-  [70.9, -11.4, .7], [71.2, -5.4, .74], [70.6, 2, .5],
+  [73, -6.8, .8], [71.5, -7.4, .74], [71.4, -10.6, .72], [70.6, 2, .5],
 ]).map((p) => ({ ...p, r: .26, royal: true }));
 export const BED_SHRUBS = {
   loose: bedSpots([[69.8, 3.2, 1.1], [69.7, 5, 1.2], [69.4, 6.7, 1.05], [69.1, 8.4, 1.15], [69, 10.1, 1], [69.6, 11.6, .9],
-    [78.4, 3.2, 1.15], [75.6, -6.6, 1.15]]),
-  bright: bedSpots([[70, .7, .8], [69.7, -.7, .9], [69.9, -2, .85], [69.7, -3.3, .9], [69.8, -4.6, .75], [72, -7.2, 1.6], [71.7, 3.4, 1.6]]),
+    [78.4, 3.2, 1.15], [75.2, -6.1, 1.2]]),
+  bright: bedSpots([[70, .7, .8], [69.7, -.7, .9], [69.9, -2, .85], [69.7, -3.3, .9], [69.8, -4.6, .75], [73.6, -5.5, 1.7], [71.7, 3.4, 1.6]]),
   hedge: [-6, -7.1, -8.2, -9.3, -10.4].map((v) => {
     const f = BLOCK.face, u = f.u + Math.sqrt((ENTRANCE_BED.inner + 1.3) ** 2 - v * v);
     return { ...blockToWorld(u, v), s: 1, rot: -BLOCK.a - Math.atan2(v, u - f.u) - Math.PI / 2 };
@@ -957,7 +975,10 @@ export const BED_SHRUBS = {
 // except on the road side. Only grass grows between the kerb and the SEC letters.
 export const BED_BORDER = [
   ...alongOutline(entranceBedOutline(), 1)
-    .filter(({ u, v }) => u < SEC_SIGN.u - 1.6 || Math.abs(v - SEC_SIGN.v) > SEC_SIGN.width / 2 + .3 + (v < SEC_SIGN.v ? 1.5 : 0)).map(({ u, v, h }) => ({ ...blockToWorld(u - Math.sin(h) * .42, v + Math.cos(h) * .42), h })),
+    .filter(({ u, v }) => {
+      const [x, z] = signLocal(u, v);
+      return z < 0 || Math.abs(x) > SEC_SIGN.width / 2 + .6;
+    }).map(({ u, v, h }) => ({ ...blockToWorld(u - Math.sin(h) * .42, v + Math.cos(h) * .42), h })),
   ...[-.25, .25, Math.PI - .25, Math.PI + .25, 1.5 * Math.PI - .25, 1.5 * Math.PI + .25]
     .map((h) => ({ ...fountainPoint(Math.cos(h) * 2.8, Math.sin(h) * 2.8), h })),
 ].map(({ x, z, h }, i) => ({ x, z, s: .95 + .1 * Math.sin(i * 1.9), rot: -BLOCK.a - h }));
@@ -972,8 +993,8 @@ function reservedForLandmark(x,z,pad=0) {
 }
 
 function onEntranceFeature(u, v, pad) {
-  if (Math.abs(u - SEC_SIGN.u) < SEC_SIGN.depth / 2 + pad &&
-      Math.abs(v - SEC_SIGN.v) < SEC_SIGN.width / 2 + pad) return true;
+  const [x, z] = signLocal(u, v);
+  if (Math.abs(z) < SEC_SIGN.depth / 2 + pad && Math.abs(x) < SEC_SIGN.width / 2 + pad) return true;
   return Math.hypot(u - SEC_FOUNTAIN.u, v - SEC_FOUNTAIN.v) < SEC_FOUNTAIN.r + pad;
 }
 

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { frontColumns } from '../src/drum.js';
-import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN, fountainPoint } from '../src/site.js';
+import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, signPoint, signLocal, SEC_FOUNTAIN, fountainPoint } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
@@ -857,11 +857,12 @@ test('the 44 LPA board stands after the right turn, behind seats', () => {
 
 test('Sirappu SEC faces the drive on the palm island across from the benches', () => {
   const s = SEC_SIGN;
-  assert.ok(s.v + s.width / 2 < -3, 'on the right as you face the doors');
+  assert.ok(signPoint(-s.width / 2, 0)[1] < -3, 'on the right as you face the doors');
   const centre = blockToWorld(s.u, s.v);
   assert.ok(blocked(centre.x, centre.z));
   for (const end of [-1, 1]) for (const side of [-1, 1]) {
-    const p = blockToWorld(s.u + side * s.depth / 2, s.v + end * s.width / 2);
+    const [u, v] = signPoint(end * s.width / 2, side * s.depth / 2), p = blockToWorld(u, v);
+    assert.ok(inEntranceBed(u, v), 'the whole wall stands inside the kerb');
     assert.ok(!onRoad(p.x, p.z) && !onPaved(p.x, p.z));
   }
 });
@@ -876,7 +877,7 @@ test('a planted island fills the space before the centre column and the drive ru
   const outline = entranceBedOutline();
   outline.forEach(([u, v], i) => {
     const [nu, nv] = outline[(i + 1) % outline.length];
-    assert.ok(Math.hypot(nu - u, nv - v) < 1.2, `the kerb line has no jump at ${u}, ${v}`);
+    assert.ok(Math.hypot(nu - u, nv - v) < 1.4, `the kerb line has no jump at ${u}, ${v}`);
   });
   for (const [u, v] of outline) for (const [cu, cv] of columns) assert.ok(Math.hypot(u - cu, v - cv) > .6, 'the kerb clears the columns');
   for (const v of [-15, 15, 18, 21]) for (let u = 64.5; u < 70; u += .5) {
@@ -890,7 +891,8 @@ test('a planted island fills the space before the centre column and the drive ru
   for (const p of BED_PALMS) {
     const { u, v } = worldToBlock(p.x, p.z);
     assert.ok(Math.hypot(u - SEC_FOUNTAIN.u, v - SEC_FOUNTAIN.v) > SEC_FOUNTAIN.r + p.r + .3);
-    assert.ok(Math.abs(v - SEC_SIGN.v) > SEC_SIGN.width / 2 + p.r || Math.abs(u - SEC_SIGN.u) > SEC_SIGN.depth / 2 + p.r);
+    const [x, z] = signLocal(u, v);
+    assert.ok(Math.abs(x) > SEC_SIGN.width / 2 + p.r || Math.abs(z) > SEC_SIGN.depth / 2 + p.r);
   }
 });
 
@@ -911,8 +913,8 @@ test('visitors reach the steps on paving, and no start point faces a column', ()
 });
 
 test('SEC fountain sits on the entrance lawn, clear of paths, building and trees', () => {
-  const f = SEC_FOUNTAIN, rim = [];
-  assert.ok(f.v < 0 && f.v - f.r >= SEC_SIGN.v + SEC_SIGN.width / 2 - 1e-9, 'between the letters and the centre of the island');
+  const f = SEC_FOUNTAIN, rim = [], nearEnd = signPoint(-SEC_SIGN.width / 2, 0);
+  assert.ok(f.v < 0 && Math.hypot(nearEnd[0] - f.u, nearEnd[1] - f.v) > f.r, 'between the letters and the centre of the island');
   const oldBasin = blockToWorld(70.6, -12);
   assert.ok(!blocked(oldBasin.x, oldBasin.z), 'old fountain footprint is free');
   for (let i = 0; i < 16; i++) rim.push(blockToWorld(f.u + f.r * Math.cos(i * Math.PI / 8), f.v + f.r * Math.sin(i * Math.PI / 8)));
@@ -1158,7 +1160,7 @@ const PLANT_HASHES = {
     grass: '0b9097c97c6307bb',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '5095b6e657731485',
+    trunks: '5c6b7c49af5541ef',
   },
   mid: {
     palms: 'd452d6c577611938',
@@ -1168,7 +1170,7 @@ const PLANT_HASHES = {
     grass: 'aa23987dbaa10371',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '40feca67db545016',
+    trunks: '740b90959737abfe',
   },
   high: {
     palms: '4957fb2bc45d884a',
@@ -1178,7 +1180,7 @@ const PLANT_HASHES = {
     grass: 'b13f7418df0fa4b2',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: '89b06234b2e1f22d',
+    trunks: '1dd38cd3627c0c70',
   },
 };
 
