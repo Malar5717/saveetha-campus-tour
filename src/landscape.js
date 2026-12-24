@@ -1,6 +1,7 @@
 import { carMeshes } from './cars.js';
 import { windTime } from './wind.js';
 import { NearbyDetail, vehicleReach } from './nearby.js';
+import { weather } from './weather.js';
 import { parkVehicle, standMatrix, vehicleBox } from './vehicles.js';
 import { buildLawn, TURF_TONE } from './lawn.js';
 import { inFoodSite } from './food-sites.js';
@@ -160,7 +161,7 @@ function aoDecal(scene, q) {
 }
 
 function roadMeshes(scene, tex, kerbZones) {
-  const roadMat = overlay(new THREE.MeshStandardMaterial({ map: tex.road, roughness: 0.92 }), 3);
+  const roadMat = weather(overlay(new THREE.MeshStandardMaterial({ map: tex.road, roughness: 0.92 }), 3));
   const geos = [];
   const drives = [];
   for (const road of ROADS) {
@@ -203,7 +204,7 @@ function roadMeshes(scene, tex, kerbZones) {
   const driveSurface = concreteMaterial(tex,'#c6b79c');
   driveSurface.roughness = .94;
   const driveGeometry = mergeGeometries(drives.map(g=>worldUV(g.index?g.toNonIndexed():g,6)));
-  const driveway = new THREE.Mesh(driveGeometry, overlay(driveSurface,3.5));
+  const driveway = new THREE.Mesh(driveGeometry, weather(overlay(driveSurface,3.5)));
   driveway.receiveShadow = true;
   scene.add(driveway);
 

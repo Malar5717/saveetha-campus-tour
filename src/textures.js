@@ -33,7 +33,7 @@ export function valueNoise(seed, size = 256) {
   };
 }
 
-function fbm(n, u, v, fx, fy, oct) {
+export function fbm(n, u, v, fx, fy, oct) {
   let s = 0;
   let amp = 0.5;
   let norm = 0;
@@ -218,6 +218,11 @@ export function grass(S, aniso, seed = 31) {
   return tex(map, { aniso });
 }
 
+// Lane paint as [colour, x, y, width, height] in shares of one road tile.
+export const ROAD_PAINT = [
+  ['rgba(232,230,222,0.9)', 0.04, 0, 0.018, 1], ['rgba(232,230,222,0.9)', 0.942, 0, 0.018, 1],
+  ['rgba(226,178,40,0.92)', 0.49, 0.05, 0.02, 0.22], ['rgba(226,178,40,0.92)', 0.49, 0.55, 0.02, 0.22],
+];
 export function road(aniso, seed = 41) {
   const W = 256;
   const H = 1024;
@@ -233,12 +238,10 @@ export function road(aniso, seed = 41) {
   const ctx = c.getContext('2d');
   const r = rng(seed);
   speckle(ctx, W, H, 9000, r, (t) => `rgba(${t > 0.5 ? '170,168,160' : '25,25,28'},0.5)`, 0.3, 1.1);
-  ctx.fillStyle = 'rgba(232,230,222,0.9)';
-  ctx.fillRect(W * 0.04, 0, W * 0.018, H);
-  ctx.fillRect(W * 0.942, 0, W * 0.018, H);
-  ctx.fillStyle = 'rgba(226,178,40,0.92)';
-  ctx.fillRect(W * 0.49, H * 0.05, W * 0.02, H * 0.22);
-  ctx.fillRect(W * 0.49, H * 0.55, W * 0.02, H * 0.22);
+  for (const [colour, x, y, w, h] of ROAD_PAINT) {
+    ctx.fillStyle = colour;
+    ctx.fillRect(W * x, H * y, W * w, H * h);
+  }
   return tex(c, { aniso });
 }
 
@@ -767,7 +770,7 @@ export function facade({
       }
     }
   }
-  return { map: tex(c), rm: tex(rm, { srgb: false }), em: tex(em), layout: { cols, rows } };
+  return { map: tex(c), rm: tex(rm, { srgb: false }), em: tex(em), layout: { cols, rows, win } };
 }
 
 export function solarPanel() {

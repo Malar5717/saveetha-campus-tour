@@ -11,9 +11,24 @@ export function sunDirection({ azimuth, elevation } = SUN) {
   return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
 }
 
+// Light scattered into a long view at the horizon of the sky photograph.
+export const HAZE = [0.86, 0.97, 1.04];
+
+// Fog goes through the camera curve like everything else, so it meets the sky
+// at the same colour on every quality tier.
+function exposeFog() {
+  THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `
+    vec3 air = fogColor;
+    #ifdef TONE_MAPPING
+      air = linearToOutputTexel( vec4( toneMapping( sRGBTransferEOTF( vec4( air, 1. ) ).rgb ), 1. ) ).rgb;
+    #endif
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, air, fogFactor );`);
+}
+
 // Coastal humidity whitens the horizon and greys distant trees fast, so the
 // sky is hazier than a temperate clear day and the fog takes its horizon tone.
 export function setupDaylight(renderer, scene) {
+  exposeFog();
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.55;
 

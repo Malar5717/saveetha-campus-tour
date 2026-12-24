@@ -22,6 +22,8 @@ import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
 import { smoothShadows } from './soft-shadow.js';
 import { updateNearby, vehicleReach } from './nearby.js';
+import { windowDepth } from './window-depth.js';
+import { weatherAll } from './weather.js';
 import { setupReport } from './report.js';
 import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
 import { createWalkerAvatar } from './avatar.js';
@@ -67,6 +69,7 @@ const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 function boot() {
   vehicleReach.value = q.vehicles;
+  windowDepth.value = q.tier !== 'low';
   const canvas = $('scene');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
   renderer.setPixelRatio(q.pixelRatio);
@@ -162,6 +165,11 @@ function boot() {
   const vegetation = buildVegetation(scene, tex, layout, q);
   settleFinishes(scene);
   findBounceGlow(scene);
+  if (q.tier !== 'low') {
+    block.interior.removeFromParent();
+    weatherAll(scene);
+    scene.add(block.interior);
+  }
   // The indoor food hall has photo references but no verified map position.
   const campus = new THREE.Group();
   campus.add(...scene.children.slice(campusStart));

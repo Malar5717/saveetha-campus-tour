@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { concreteMaterial, mesh, glowAtNight } from './materials.js';
 import { rng } from './rng.js';
+import { weather } from './weather.js';
 
 // One continuous plastered wall with a rounded worn coping, grey plaster stained
 // by rain and a band of splashed sand at the foot. The sand band height is an estimate.
@@ -202,15 +203,15 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
     gc.fillStyle=['#7e7c77','#6a6864','#605e5a','#797670'][i%4];
     gc.fillRect(random()*256,random()*256,1+random()*3,1+random()*3);
   }
-  const grainMap=new THREE.CanvasTexture(grain);
+  const grainMap=tex.avenue=new THREE.CanvasTexture(grain);
   grainMap.colorSpace=THREE.SRGBColorSpace; grainMap.anisotropy=8;
   grainMap.wrapS=grainMap.wrapT=THREE.RepeatWrapping;
   const uv=apron.attributes.uv;
   for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*span/4,uv.getY(i)*2);
   const apronAt=at(25-span/2,0);
   apron.rotateY(angle).translate(apronAt.x,.058,apronAt.z);
-  scene.add(mesh(apron,new THREE.MeshStandardMaterial({map:grainMap,color:'#ffefda',roughness:.96,
-    polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-12}),{name:'gate-apron',cast:false}));
+  scene.add(mesh(apron,weather(new THREE.MeshStandardMaterial({map:grainMap,color:'#ffefda',roughness:.96,
+    polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-12})),{name:'gate-apron',cast:false}));
   function bench(x,z,facing) {
     for(let j=-2;j<=2;j++) piece(x,.5,z+j*.107,2.1,.07,.097,wood);
     for(const sign of [-1,1]) {

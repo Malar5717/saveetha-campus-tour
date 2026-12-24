@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { makeCanvas, cutout } from './textures.js';
+import { makeCanvas, cutout, ROAD_PAINT } from './textures.js';
 import { groundPhotos } from './landscape.js';
+import { HAZE } from './daylight.js';
 
 // Where the sun stands in the sky photograph, as a share of its width.
 const PHOTO_SUN = 0.595;
@@ -33,6 +34,20 @@ export function loadSurfacePhotos(tier) {
 function paint(image, w = image.width, h = image.height) {
   const canvas = makeCanvas(w, h);
   canvas.getContext('2d').drawImage(image, 0, 0, w, h);
+  return canvas;
+}
+
+// `image` with its average colour moved to that of `like`.
+function matchTone(image, like) {
+  const read = (canvas) => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+  const mean = ({ data }) => [0, 1, 2].map((k) => {
+    let sum = 0;
+    for (let i = k; i < data.length; i += 4) sum += data[i];
+    return sum / (data.length / 4);
+  });
+  const canvas = paint(image), pixels = read(canvas), { data } = pixels, from = mean(pixels), to = mean(read(like));
+  for (let i = 0; i < data.length; i += 4) for (let k = 0; k < 3; k++) data[i + k] += to[k] - from[k];
+  canvas.getContext('2d').putImageData(pixels, 0, 0);
   return canvas;
 }
 
@@ -78,12 +93,20 @@ export function applySurfacePhotos(photos, tex, scene) {
     swap(map, canvas);
   }
 
+  // The gate avenue keeps its tone and takes the grain of the photograph.
+  swap(tex.avenue, matchTone(photos.asphalt, tex.avenue.image));
+
   // One road tile is 7 m by 16 m and the asphalt photograph covers 4 m.
   const road = makeCanvas(photos.asphalt.width, photos.asphalt.width * 2);
   const ctx = road.getContext('2d'), w = road.width / 2, h = road.height / 4;
   for (let y = 0; y < 4; y++) for (let x = 0; x < 2; x++) ctx.drawImage(photos.asphalt, x * w, y * h, w, h);
-  ctx.globalCompositeOperation = 'lighten';
-  ctx.drawImage(tex.road.image, 0, 0, road.width, road.height);
+  // Lane paint from the generated tile, worn through where the stones stand proud.
+  for (const [colour, x0, y0, wide, long] of ROAD_PAINT) {
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = colour;
+    ctx.fillRect(x0 * road.width, y0 * road.height, wide * road.width, long * road.height);
+  }
+  ctx.globalAlpha = 1;
   swap(tex.road, road);
   swap(tex.junction, road);
 
@@ -136,7 +159,8 @@ export function photoSky(image) {
         vec3 c = pow(texture2D(map, vec2(u, clamp(asin(d.y) / 1.5707963, .004, .998))).rgb, vec3(2.2)) * 4.;
         // The photograph comes from dry highveld air. Coastal haze lifts the blue and whitens the horizon.
         c = mix(c * vec3(1.12, 1.62, 1.98), vec3(.55, .84, 1.12), .16);
-        c = mix(c, vec3(.86, .97, 1.04), .75 * exp(-max(d.y, 0.) * 7.));
+        // At the horizon it equals the fog, so far ground runs into the sky without a line.
+        c = mix(c, vec3(${HAZE.join(', ')}), .72 * exp(-max(d.y, 0.) * 7.) + .28 * exp(-max(d.y, 0.) * 45.));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

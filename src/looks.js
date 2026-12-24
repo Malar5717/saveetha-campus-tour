@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sunDirection, bakeEnvironment } from './daylight.js';
+import { sunDirection, bakeEnvironment, HAZE } from './daylight.js';
 import { setNight } from './materials.js';
 import { leafGlow } from './vegetation.js';
 
@@ -71,7 +71,7 @@ export function photographDay(key, ctx) {
     fill: [new THREE.Color('#ffffff'), new THREE.Color('#e9d8b8'), 0.25],
     environment: bakeEnvironment(ctx.renderer, ctx.dome, '#8d8468').texture,
     env: 0.68,
-    fog: new THREE.Color('#c3ccd3'),
+    fog: new THREE.Color().setRGB(...HAZE),
     grade: { saturation: 1.08, contrast: 1.03 },
   });
   applyLook(key, ctx);
