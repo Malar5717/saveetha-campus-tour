@@ -65,7 +65,6 @@ export function applySurfacePhotos(photos, tex, scene) {
   swapCutout(tex.creeper, photos.leaves, 0.4);
   swapCutout(tex.flowers, photos.flowers, 0.4);
   swapCutout(tex.frond, photos.frond, 0.31);
-  swapCutout(tex.blades, photos.blades, 0.45);
   swap(tex.palmBark, photos.palmBark);
   swap(tex.treeBark, photos.treeBark);
   swap(tex.grass, photos.grass);
