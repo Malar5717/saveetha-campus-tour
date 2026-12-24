@@ -216,18 +216,19 @@ function roadMeshes(scene, tex, kerbZones) {
   scene.add(driveway);
 
   // The December walk frames show a lighter surface beside these benches.
-  const benchRoad = concreteMaterial(tex, '#e8e0cf');
-  benchRoad.emissive.set('#8d8678');
-  benchRoad.emissiveIntensity = .7;
-  const approach = new THREE.Mesh(worldUV(roadsideApproachGeometry().toNonIndexed(), 6), overlay(benchRoad, 4));
+  const paleConcrete = () => {
+    const mat = concreteMaterial(tex, '#e8e0cf');
+    mat.emissive.set('#8d8678');
+    mat.emissiveIntensity = .7;
+    return mat;
+  };
+  const approach = new THREE.Mesh(worldUV(roadsideApproachGeometry().toNonIndexed(), 6), overlay(paleConcrete(), 4));
   approach.receiveShadow = true;
   approach.name = 'bench-road-concrete';
   scene.add(approach);
   // The same light floor runs on under the porch roof (104623, 18 to 42 s). It has no slope
   // bias, which would lift it through the entrance steps.
-  const porchFloor = benchRoad.clone();
-  porchFloor.polygonOffset = false;
-  const porch = new THREE.Mesh(worldUV(porchDriveGeometry(), 6), porchFloor);
+  const porch = new THREE.Mesh(worldUV(porchDriveGeometry(), 6), paleConcrete());
   porch.receiveShadow = true;
   porch.name = 'porch-drive';
   scene.add(porch);

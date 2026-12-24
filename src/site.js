@@ -229,7 +229,7 @@ export const DOOR_ROUTE = [[85, 0], [85, -9], [83.9, -19.6], [69.8, -16.2], [66.
 // Inner edge of the road beside the island, as u at a given v.
 function roadEdgeAt(v) {
   const c = v < DRIVE.side.v ? DRIVE.side : DRIVE, r = c.R - ROAD_W / 2;
-  return v < 0 && v > DRIVE.side.v ? c.u + r : c.u + Math.sqrt(r * r - (v - c.v) ** 2);
+  return v < 0 && v >= DRIVE.side.v ? c.u + r : c.u + Math.sqrt(r * r - (v - c.v) ** 2);
 }
 
 // Kerb line of the island at a given v: u on the porch side, then on the road side.

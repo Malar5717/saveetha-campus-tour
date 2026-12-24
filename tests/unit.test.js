@@ -21,7 +21,7 @@ import { NIGHT, glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../
 import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
-import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, BED_PALMS, BED_BORDER, DOOR_ROUTE, entranceBedOutline, inEntranceBed, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
+import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, BED_PALMS, BED_BORDER, onRoadsideApproach, DOOR_ROUTE, entranceBedOutline, inEntranceBed, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
@@ -874,6 +874,10 @@ test('a planted island fills the space before the centre column and the drive ru
     assert.ok(inEntranceBed(u, 0) && !onPaved(p.x, p.z) && !onRoad(p.x, p.z), `planted at ${u}`);
   }
   const outline = entranceBedOutline();
+  outline.forEach(([u, v], i) => {
+    const [nu, nv] = outline[(i + 1) % outline.length];
+    assert.ok(Math.hypot(nu - u, nv - v) < 1.2, `the kerb line has no jump at ${u}, ${v}`);
+  });
   for (const [u, v] of outline) for (const [cu, cv] of columns) assert.ok(Math.hypot(u - cu, v - cv) > .6, 'the kerb clears the columns');
   for (const v of [-15, 15, 18, 21]) for (let u = 64.5; u < 70; u += .5) {
     const p = blockToWorld(u, v);
