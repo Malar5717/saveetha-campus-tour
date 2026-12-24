@@ -17,7 +17,7 @@ import * as T from './textures.js';
 import { MeshBuilder, ringSolid, prism, cap } from './geometry.js';
 import { facadeMaterial, concreteMaterial, mesh, glowAtNight, finishAfterDay } from './materials.js';
 import {
-  RING, BLOCK, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE,
+  RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE,
   blockToWorld, worldToBlock, onRoadsideWalk, contextObb, onRoad, onPaved, ringWingObb, secCars,
   WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach,
 } from './site.js';
@@ -137,10 +137,7 @@ function aoDecal(scene, q) {
       poly([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [o.x + o.ux * o.hu * a + vx * o.hv * b, o.z + o.uz * o.hu * a + vz * o.hv * b]), blur);
     }
     for (const w of BLOCK.wings) poly([[w.u0, w.v0], [w.u1, w.v0], [w.u1, w.v1], [w.u0, w.v1]].map(([u, v]) => { const p = blockToWorld(u, v); return [p.x, p.z]; }), blur);
-    const dc = blockToWorld(BLOCK.drum.u, BLOCK.drum.v);
-    const drum = [];
-    for (let i = 0; i < 64; i++) drum.push([dc.x + Math.sin((i / 64) * Math.PI * 2) * 21, dc.z + Math.cos((i / 64) * Math.PI * 2) * 21]);
-    poly(drum, blur);
+    poly(headOutline(BLOCK.face.r).map(([u, v]) => { const p = blockToWorld(u, v); return [p.x, p.z]; }), blur);
     for (const b of CONTEXT) {
       const o = contextObb(b);
       poly([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, bb]) => [o.x + o.ux * o.hu * a - o.uz * o.hv * bb, o.z + o.uz * o.hu * a + o.ux * o.hv * bb]), blur);
@@ -411,7 +408,8 @@ function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
 // The slim twin floodlights set into the entrance palm bed in reference 001.
 function entranceLights(scene, obbs) {
   const steel = [], lenses = [], bulbs = [];
-  for (const a of [-.86,-.32,.32,.86]) {
+  // The first one stands behind the bench row, clear of the walk.
+  for (const a of [-1,-.32,.32,.86]) {
     const p = blockToWorld(BLOCK.drum.u+32*Math.cos(a),32*Math.sin(a));
     const yaw = Math.PI/2 - BLOCK.a - a;
     steel.push(new THREE.CylinderGeometry(.052,.095,6.4,10).translate(p.x,3.2,p.z));

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { BLOCK, COLLEGE_ENTRY, blockObb, blockToWorld, galleryObbs } from './site.js';
+import { BLOCK, COLLEGE_ENTRY, LOBBY, blockObb, blockToWorld, galleryObbs, headSide } from './site.js';
 import { MeshBuilder, cap, rect, box, footprint, loopWalls, loopBand } from './geometry.js';
 import { concreteMaterial, mesh } from './materials.js';
 import { paneWindows } from './window-depth.js';
 import { solarArray } from './ring.js';
-import { buildDrum } from './drum.js';
+import { buildDrum, frontColumns } from './drum.js';
 import { entryDoors } from './entry.js';
 import { buildInterior } from './interior.js';
 import { buildCourtyards } from './courtyard.js';
@@ -14,10 +14,48 @@ import { buildMiddleCourts } from './court-middle.js';
 
 const PARAPET = 0.9;
 
-// The orange flanks beside the drum are solid. The thin join between them is
-// left open because the lobby corridor passes through it.
-export function flankObbs() {
-  return BLOCK.flanks.filter((f) => f.kind !== 'join').map((f) => blockObb(f.u0, f.u1, f.v0, f.v1));
+const WALL = 0.4;
+
+// Wall box centred on the line between two block points.
+function wallObb([u0, v0], [u1, v1]) {
+  const a = Math.atan2(v1 - v0, u1 - u0) + BLOCK.a;
+  return { ...blockToWorld((u0 + u1) / 2, (v0 + v1) / 2), hu: Math.hypot(u1 - u0, v1 - v0) / 2, hv: WALL / 2, ux: Math.cos(a), uz: Math.sin(a) };
+}
+
+// Walls round the lobby wings and the head. A return at the notch meets the lobby
+// glass, so the space behind the orange wall stays closed.
+const notchReturn = (side) => {
+  const { u } = BLOCK.drum, r = LOBBY.glassR, notch = BLOCK.head.notch;
+  return [notch, [notch[0], Math.sqrt(r * r - (notch[0] - u) ** 2)]].map(([x, v]) => [x, side * v]);
+};
+function headObbs() {
+  const { root } = BLOCK.head;
+  const wings = BLOCK.wings.filter((w) => w.lobby);
+  return [-1, 1].flatMap((side) => {
+    const path = headSide(side);
+    return [
+      ...wings.map((w) => wallObb([w.u0, side * (w.v1 - WALL / 2)], [w.u1, side * (w.v1 - WALL / 2)])),
+      wallObb([wings[0].u1, side * root[1]], [wings[0].u1, side * wings[0].v1]),
+      ...path.slice(1).map((p, i) => wallObb(path[i], p)),
+      wallObb(...notchReturn(side)),
+    ];
+  });
+}
+
+// The outer walls with the head in place of the flat end of the last wing.
+function perimeterLoop(loops) {
+  const rear = Math.min(...BLOCK.wings.map((w) => w.u0)), root = BLOCK.head.root[0];
+  const loop = loops.find((l) => l.some((e) => e.a[0] === rear));
+  const kinds = ['orange', 'orange', 'return'];
+  return loop.flatMap((e) => {
+    if (e.a[0] !== root || e.b[0] !== root) return [e];
+    const from = Math.sign(e.a[1]), out = headSide(from), back = headSide(-from).reverse();
+    return [
+      ...kinds.map((kind, i) => ({ a: out[i], b: out[i + 1], kind })),
+      { a: out[3], b: back[0], kind: 'join' },
+      ...kinds.map((_, i) => ({ a: back[i], b: back[i + 1], kind: kinds[2 - i] })),
+    ];
+  });
 }
 
 // Window recesses face out from the perimeter. Each sill sits proud of the
@@ -25,19 +63,20 @@ export function flankObbs() {
 function wingWindows(group, loop, B) {
   const parts = [];
   for(const {a,b,kind} of loop) {
-    if(kind==='join') continue;
+    if(kind==='join'||kind==='return') continue;
     const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
-    if(len<2.4) continue;
+    if(len<(kind==='orange'?4:2.4)) continue;
     const dx=(b[0]-a[0])/len, dz=(b[1]-a[1])/len;
     const count=Math.max(1,Math.round(len/(kind==='orange'? 3.35:3.05)));
     const pitch=len/count;
     const w=Math.min(pitch*.67,kind==='orange'?1.27:1.92);
     const h=kind==='orange'?1.48:1.68;
     for(let i=0;i<count;i++) for(let k=0;k<B.floors;k++){
-      // The orange end wall has alternating offset window rows in the
-      // frontage photograph; the long white elevations retain aligned rows.
-      const stagger = kind==='orange' && count>1 ? (k%2 ? .16 : -.16)*pitch : 0;
-      const along=(i+.5)*pitch+stagger, y=k*B.floorH+1.83;
+      // The frontage photos show three window columns on the orange wall, each
+      // set at its own height. The long white elevations retain aligned rows.
+      const fromGlass = Math.abs(a[1])<Math.abs(b[1]) ? i : count-1-i;
+      const drop = kind==='orange' ? [0,.5,-.45][fromGlass%3] : 0;
+      const along=(i+.5)*pitch, y=k*B.floorH+1.83+drop;
       const piece=(u,v,depth,width,height,thickness,color)=>{
         const x=a[0]+dx*(along+u)+dz*depth;
         const z=a[1]+dz*(along+u)-dx*depth;
@@ -67,10 +106,11 @@ function wingWindows(group, loop, B) {
 // pots and drum columns. They need no DOM, so tests check the set buildBlock uses.
 export function blockColliders() {
   const B = BLOCK, D = B.drum, garden = B.courts[GREY_COURT];
-  // The wing behind the drum holds the walkable corridor; the interior supplies its walls.
-  const obbs = B.wings.filter((w) => !(w.u0 === 23 && w.u1 === 41))
-    .flatMap(w=>w.u0===-70 ? galleryObbs() : [blockObb(w.u0,w.u1,w.v0,w.v1)]);
-  obbs.push(...flankObbs());
+  // The lobby wings hold the walkable corridor; the interior supplies its walls.
+  // The wing behind the rear court is split to leave its upper gallery open.
+  const obbs = B.wings.filter((w) => !w.lobby)
+    .flatMap(w=>w.u1===B.courts[REAR_COURT].u0 ? galleryObbs() : [blockObb(w.u0,w.u1,w.v0,w.v1)]);
+  obbs.push(...headObbs());
   for(const v of [garden.v0+.45,garden.v1-.45])
     obbs.push(blockObb(garden.u0+1,garden.u1-1,v-.42,v+.42));
   const rearRun=rearPlanterRun(B.courts[REAR_COURT]);
@@ -83,10 +123,7 @@ export function blockColliders() {
   for (const x of COLLEGE_ENTRY.potCenters) {
     circles.push({ ...blockToWorld(COLLEGE_ENTRY.originU + COLLEGE_ENTRY.potDepth, -x), r: .235, maxY: .62 });
   }
-  for(let i=0;i<D.columns;i++){
-    const phi=-D.half+.06+i*(2*D.half-.12)/(D.columns-1);
-    circles.push({...blockToWorld(D.u+D.colR*Math.cos(phi),D.v+D.colR*Math.sin(phi)),r:.52});
-  }
+  for(const [u,v] of frontColumns()) circles.push({...blockToWorld(u,v),r:.52});
   return { obbs, circles };
 }
 
@@ -101,25 +138,30 @@ export function buildBlock(tex, quality) {
   const roof = new MeshBuilder();
   const trim = new MeshBuilder();
   const fac = { su: 12, sv: 4 * B.floorH };
-  const fp = footprint([...B.flanks, ...B.wings]);
-  const perimeter = fp.loops.find(l=>l.some(e=>e.a[0]===-70));
+  const fp = footprint(B.wings);
+  const perimeter = perimeterLoop(fp.loops), courtLoops = fp.loops.filter(l=>l.every(e=>e.a[0]!==B.head.root[0]));
   wingWindows(group,perimeter,B);
   const outer = new MeshBuilder(), ends = new MeshBuilder();
+  for (const side of [-1, 1]) {
+    const [[u, v], [, glass]] = notchReturn(side);
+    box(outer, u - WALL / 2, u + WALL / 2, 0, B.drum.ledge, Math.min(v, glass), Math.max(v, glass));
+  }
   const isJoin = (k) => k === 'join';
-  for (const loop of fp.loops) {
+  const isOpen = (k) => k !== 'white';
+  for (const loop of [perimeter, ...courtLoops]) {
     // The courtyard elevations are constructed as recessed open galleries.
     if (loop === perimeter) loopWalls(k=>isJoin(k)?null:k==='orange'?ends:outer, loop, 0, H, fac);
     loopBand(trim, loop, H, H + PARAPET, 0.3, 0.06, { bottom: false, skip: isJoin });
-    loopBand(trim, loop, 3.2, 3.75, 0, 0.14, { inner: false, skip: isJoin });
+    loopBand(trim, loop, 3.2, 3.75, 0, 0.14, { inner: false, skip: isOpen });
   }
   for (const c of fp.cells) cap(roof, rect(c.u0, c.u1, c.v0, c.v1), H);
 
-  const cores = [[-37, -33, 7, 5], [-37, 33, 7, 5], [-63, 0, 5, 8]];
+  // Roof rooms seen in the drone photos, two beside the rear court and two behind the head.
+  const cores = [[-18.5, -21.4, 7, 7], [-18.5, 21.4, 7, 7], [44.6, -20.6, 4, 6], [44.6, 20.6, 4, 6]];
   for (const [u, v, w, d] of cores) box(trim, u - w / 2, u + w / 2, H, H + 3.4, v - d / 2, v + d / 2, { faces: 'tnsew' });
 
   const panels = [];
-  const D = B.drum;
-  const nearCore = (u, v) => cores.some(([cu, cv, w, d]) => Math.abs(u - cu) < w / 2 + 1.6 && Math.abs(v - cv) < d / 2 + 1.2) || Math.hypot(u - D.u, v - D.v) > D.r - 1.6 && u > D.backU - 4;
+  const nearCore = (u, v) => cores.some(([cu, cv, w, d]) => Math.abs(u - cu) < w / 2 + 1.6 && Math.abs(v - cv) < d / 2 + 1.2);
   for (const w of B.wings) {
     if (!w.solar) continue;
     for (let v = w.v0 + 1.6; v < w.v1 - 1.2; v += 1.3) {
@@ -151,7 +193,7 @@ export function buildBlock(tex, quality) {
 
   const doors=entryDoors(true);
   doors.rotation.y=Math.PI/2;
-  doors.position.set(COLLEGE_ENTRY.originU,.45,D.v);
+  doors.position.set(COLLEGE_ENTRY.originU,.45,B.drum.v);
   group.add(doors);
   const inside = buildInterior(tex);
   const shell = blockColliders();

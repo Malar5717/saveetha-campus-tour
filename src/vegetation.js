@@ -338,7 +338,10 @@ export function buildVegetation(scene, tex, layout, q) {
     const palm = { ...p, rot: r() * Math.PI * 2, s: p.s || 0.85 + r() * 0.35 };
     if (!p.hidden) (p.royal ? royals : palmBuckets[i % variants]).push(palm);
   });
-  plantPalms(palmPlan(shape, { height: 11.2, girth: 0.23, reach: 3.9, lean: 0.03 }), royals.map((p) => ({ ...p, sy: p.s * (0.92 + r() * 0.16), rot: r() * Math.PI * 2 })));
+  const avenue = royals.map((p) => ({ ...p, sy: p.s * (0.92 + r() * 0.16), rot: r() * Math.PI * 2 }));
+  // Hand-placed palms keep their own size and turn, so the seeded ones do not change.
+  avenue.push(...(layout.courtPlants?.palms ?? []).map((p) => ({ ...p, sy: p.s })));
+  plantPalms(palmPlan(shape, { height: 11.2, girth: 0.23, reach: 3.9, lean: 0.03 }), avenue);
   palmBuckets.forEach((list, v) => plantPalms(palmPlan(shape, { height: 9 + v * 1.6, girth: 0.17 + v * 0.012 }), list));
 
   const treePlans = TREES.map((spec) => treePlan(shape, spec));
