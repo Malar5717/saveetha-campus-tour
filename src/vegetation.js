@@ -17,9 +17,10 @@ export const foliageDisturb = { value: new THREE.Vector4(0, 0, 0, 0) };
 function addSway(mat, strength, from = 0, { disturb = false, transmit = true } = {}) {
   mat.onBeforeCompile = (sh) => {
     // Transmission through thin leaves, including the shaded underside of fronds.
+    // Real leaves lie at every angle, so a flat card must not flash white in the sun.
     if (transmit) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
-        'outgoingLight += diffuseColor.rgb * leafGlow;\n#include <opaque_fragment>').replace('void main() {', 'uniform vec3 leafGlow;\nvoid main() {');
+        'outgoingLight += diffuseColor.rgb * leafGlow - reflectedLight.directSpecular * .7;\n#include <opaque_fragment>').replace('void main() {', 'uniform vec3 leafGlow;\nvoid main() {');
       sh.uniforms.leafGlow = leafGlow;
     }
     sh.uniforms.uTime = windTime;

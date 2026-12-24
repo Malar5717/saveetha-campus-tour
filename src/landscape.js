@@ -81,7 +81,7 @@ function macroGround(mat, macro, size) {
         float bare = smoothstep(.02, .16, worn - height * .25 - lawn * .22 + .03);
         vec3 soil = mix(texture2D(uSoil, vWorldXZ / 3.1).rgb, texture2D(uSoil, mat2(.8,.6,-.6,.8) * vWorldXZ / 7.3).rgb, .45);
         vec3 turf = mix(diffuseColor.rgb, second, .4) * mix(vec3(1.16, 1.02, .92), vec3(.94, 1.04, .9), lawn) * (.72 + macro2.g * .56);
-        diffuseColor.rgb = mix(turfTone(turf, vWorldXZ), soil, bare);
+        diffuseColor.rgb = mix(turfTone(turf, vWorldXZ, worn - lawn * .3), soil, bare);
       #else
         diffuseColor.rgb *= mix(vec3(1.),vec3(.51,1.16,.44),lawn);
       #endif`,
@@ -201,8 +201,10 @@ function roadMeshes(scene, tex, kerbZones) {
   roads.receiveShadow = true;
   roads.name = 'roads';
   scene.add(roads);
-  const driveSurface = concreteMaterial(tex,'#c6b79c');
-  driveSurface.roughness = .94;
+  tex.drive = tex.grass.clone();
+  tex.drive.source = new THREE.TextureSource(T.driveGrain());
+  tex.drive.needsUpdate = true;
+  const driveSurface = new THREE.MeshStandardMaterial({ map: tex.drive, roughness: 0.94 });
   const driveGeometry = mergeGeometries(drives.map(g=>worldUV(g.index?g.toNonIndexed():g,6)));
   const driveway = new THREE.Mesh(driveGeometry, weather(overlay(driveSurface,3.5)));
   driveway.receiveShadow = true;

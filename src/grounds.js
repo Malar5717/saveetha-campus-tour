@@ -4,8 +4,8 @@ import {buildForecourt} from './route-landmarks.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { concreteMaterial, mesh, glowAtNight } from './materials.js';
-import { rng } from './rng.js';
 import { weather } from './weather.js';
+import { driveGrain } from './textures.js';
 
 // One continuous plastered wall with a rounded worn coping, grey plaster stained
 // by rain and a band of splashed sand at the foot. The sand band height is an estimate.
@@ -195,15 +195,7 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   const span=roadLength+25;
   const apron=new THREE.PlaneGeometry(span,8).rotateX(-Math.PI/2);
   // Mottled grey, without the rain streaks of the wall concrete texture.
-  const grain=document.createElement('canvas');
-  grain.width=grain.height=256;
-  const gc=grain.getContext('2d'), random=rng(27);
-  gc.fillStyle='#74726e'; gc.fillRect(0,0,256,256);
-  for(let i=0;i<5000;i++) {
-    gc.fillStyle=['#7e7c77','#6a6864','#605e5a','#797670'][i%4];
-    gc.fillRect(random()*256,random()*256,1+random()*3,1+random()*3);
-  }
-  const grainMap=tex.avenue=new THREE.CanvasTexture(grain);
+  const grainMap=tex.avenue=new THREE.CanvasTexture(driveGrain(27,['#74726e','#7e7c77','#6a6864','#605e5a','#797670']));
   grainMap.colorSpace=THREE.SRGBColorSpace; grainMap.anisotropy=8;
   grainMap.wrapS=grainMap.wrapT=THREE.RepeatWrapping;
   const uv=apron.attributes.uv;

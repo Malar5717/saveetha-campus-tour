@@ -93,8 +93,8 @@ export function applySurfacePhotos(photos, tex, scene) {
     swap(map, canvas);
   }
 
-  // The gate avenue keeps its tone and takes the grain of the photograph.
-  swap(tex.avenue, matchTone(photos.asphalt, tex.avenue.image));
+  // The drives keep their tone and take the grain of the photograph.
+  for (const map of [tex.avenue, tex.drive]) swap(map, matchTone(photos.asphalt, map.image));
 
   // One road tile is 7 m by 16 m and the asphalt photograph covers 4 m.
   const road = makeCanvas(photos.asphalt.width, photos.asphalt.width * 2);

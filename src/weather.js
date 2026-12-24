@@ -77,19 +77,20 @@ export function weather(mat, { boxes = false, dust = 1 } = {}) {
         }`);
   };
   mat.customProgramCacheKey = () => `weather${boxes || ''}${dust}${prevKey}`;
+  mat.userData.weathered = true;
   mat.needsUpdate = true;
   return mat;
 }
 
 // Weathers every plain opaque surface under `root`. Textured, glazed, shiny and
-// flat-shaded ones keep their own finish, and so does anything marked clean.
+// flat-shaded ones keep their own finish.
 export function weatherAll(root) {
   const seen = new Set();
   root.traverse((o) => {
     const m = o.material;
     if (!m?.isMeshStandardMaterial || seen.has(m)) return;
     seen.add(m);
-    if (m.isMeshPhysicalMaterial || m.map || m.transparent || m.alphaTest || m.flatShading || m.userData.clean || m.emissiveMap) return;
+    if (m.isMeshPhysicalMaterial || (m.map && !m.userData.concrete) || m.userData.weathered || m.transparent || m.alphaTest || m.flatShading || m.emissiveMap) return;
     if (m.roughness < 0.4 || m.metalness > 0.5 || m.side === THREE.DoubleSide) return;
     const { type, parameters: p } = o.geometry;
     weather(m, { boxes: o.isInstancedMesh && type === 'BoxGeometry' && [p.width, p.height, p.depth] });

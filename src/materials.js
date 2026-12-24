@@ -100,7 +100,7 @@ export function facadeMaterial(t, { envMapIntensity = 1, color = '#ffffff' } = {
 
 export function concreteMaterial(tex, color, { roughness = 0.9, paint = false, bumpScale = paint ? 0.055 : 0.13 } = {}) {
   const t = paint ? tex.paint : tex.concrete;
-  return groundShade(
+  const mat = groundShade(
     new THREE.MeshStandardMaterial({
       map: t.map,
       bumpMap: t.bump,
@@ -110,6 +110,23 @@ export function concreteMaterial(tex, color, { roughness = 0.9, paint = false, b
       metalness: 0,
     }),
   );
+  mat.userData.concrete = true;
+  return drainLevels(mat);
+}
+
+// Rain only streaks walls. Roofs and floors blur the streaks of the map away and
+// take their grain from the relief instead.
+function drainLevels(mat) {
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+      float level = smoothstep(.7, .9, abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y));
+      diffuseColor *= texture2D(map, vMapUv, level * 7.);
+      diffuseColor.rgb *= mix(1., .72 + .5 * texture2D(bumpMap, vMapUv * 1.7).r, level);`);
+  };
+  mat.customProgramCacheKey = () => `drained${prevKey}`;
+  return mat;
 }
 
 export function mesh(geo, mat, { cast = true, receive = true, name } = {}) {

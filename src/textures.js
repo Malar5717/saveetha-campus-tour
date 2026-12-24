@@ -218,6 +218,18 @@ export function grass(S, aniso, seed = 31) {
   return tex(map, { aniso });
 }
 
+// Mottled paving without rain streaks. The first colour fills the ground.
+export function driveGrain(seed = 29, [ground, ...stones] = ['#a3967f', '#aca089', '#988b75', '#8f836e', '#a89c86']) {
+  const c = canvas(256, 256), ctx = c.getContext('2d'), random = rng(seed);
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5000; i++) {
+    ctx.fillStyle = stones[i % stones.length];
+    ctx.fillRect(random() * 256, random() * 256, 1 + random() * 3, 1 + random() * 3);
+  }
+  return c;
+}
+
 // Lane paint as [colour, x, y, width, height] in shares of one road tile.
 export const ROAD_PAINT = [
   ['rgba(232,230,222,0.9)', 0.04, 0, 0.018, 1], ['rgba(232,230,222,0.9)', 0.942, 0, 0.018, 1],
