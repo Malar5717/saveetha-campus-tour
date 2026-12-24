@@ -86,8 +86,9 @@ function fountainRim() {
   });
 }
 
-// Honed stone in six slabs for every four metres. UVs are in metres.
-function slabTexture(seed, [red, green, blue]) {
+// Honed stone in six slabs for every four metres. UVs are in metres, and `course` is the
+// height of one row of slabs.
+function slabTexture(seed, [red, green, blue], course = 2) {
   const W = 1024, H = 512, metres = 4, r = rng(seed);
   const texture = labelTexture((c) => {
     for (let k = 0; k < 6; k++) {
@@ -112,13 +113,14 @@ function slabTexture(seed, [red, green, blue]) {
     }
     c.fillStyle = 'rgba(18,24,26,.6)';
     for (let k = 0; k < 6; k++) c.fillRect(k * W / 6, 0, 2.5, H);
+    for (let y = course; y < 2; y += course) c.fillRect(0, H * (1 - y / 2), W, 2.5);
   }, W, H);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(1 / metres, 1 / 2);
   return texture;
 }
 
-// Teal glass mosaic behind the falling water.
+// Teal glass mosaic along the waterline of the wall.
 function mosaicTexture() {
   const r = rng(94), cells = 32, size = 512, step = size / cells;
   const texture = labelTexture((c) => {
@@ -161,22 +163,21 @@ function buildFountain() {
   group.rotation.y = Math.PI / 2 - BLOCK.a;
   const add = (geometry, material, name, cast = true) => group.add(mesh(geometry, material, { name, cast }));
 
-  const slate = new THREE.MeshPhysicalMaterial({ map: slabTexture(93, [104, 116, 117]), roughness: .42, clearcoat: .3, clearcoatRoughness: .35 });
+  const slate = new THREE.MeshPhysicalMaterial({ map: slabTexture(93, [104, 116, 117], .4), roughness: .42, clearcoat: .3, clearcoatRoughness: .35 });
   const buff = new THREE.MeshStandardMaterial({ map: slabTexture(95, [196, 170, 134]), roughness: .82 });
   add(sweep(wall, f.thick, () => 0, (p) => p.y - .05), slate, 'fountain-wall');
   add(mergeGeometries([
     sweep(wall, f.thick + .1, (p) => p.y - .05, (p) => p.y),
     sweep(wall, f.thick + .07, () => 0, () => .06),
-    new THREE.BoxGeometry(1.62, .06, .24).translate(0, .82, f.back + .2).toNonIndexed(),
-  ].map((g) => g.index ? g.toNonIndexed() : g)), new THREE.MeshStandardMaterial({ map: slabTexture(96, [168, 174, 170]), roughness: .6 }), 'fountain-coping');
+  ]), new THREE.MeshStandardMaterial({ map: slabTexture(96, [186, 178, 160]), roughness: .6 }), 'fountain-coping');
   // The kerb is sunk between the wall ends, so the two never share a face.
   add(sweep(rim, FOUNTAIN_RIM.width, () => 0, () => FOUNTAIN_RIM.height), buff, 'fountain-rim');
   const lawnEdge = new THREE.RingGeometry(f.r - .1, f.r, 72).rotateX(-Math.PI / 2).translate(0, .09, 0);
   const lawnSide = new THREE.CylinderGeometry(f.r, f.r, .09, 72, 1, true).translate(0, .045, 0);
   add(mergeGeometries([lawnEdge, lawnSide]), new THREE.MeshStandardMaterial({ color: '#b9a182', roughness: .9 }), 'fountain-lawn-edge', false);
 
-  const niche = new THREE.PlaneGeometry(1.5, .56).translate(0, .52, f.back + f.thick / 2 + .006);
-  add(niche, new THREE.MeshPhysicalMaterial({ map: mosaicTexture(), roughness: .2, clearcoat: .8, clearcoatRoughness: .1 }), 'fountain-mosaic', false);
+  const mosaic = new THREE.PlaneGeometry(f.flat * 2, .34).translate(0, .41, f.back + f.thick / 2 + .006);
+  add(mosaic, new THREE.MeshPhysicalMaterial({ map: mosaicTexture(), roughness: .2, clearcoat: .8, clearcoatRoughness: .1 }), 'fountain-mosaic', false);
 
   const ripples = waterTexture((c, n) => {
     c.fillStyle = 'rgb(128,128,255)';
@@ -199,38 +200,49 @@ function buildFountain() {
   }), { name: 'fountain-water', cast: false });
   group.add(water);
 
-  // A streaked sheet falls from the stone lip in front of the mosaic. The photo does not show
-  // the water running, so the lip and the sheet are estimates.
-  const falling = waterTexture((c, n) => {
+  // Thin jets stand in a ring in the pool, climb well above the wall and fall back as a loose
+  // veil. One thread in the middle goes higher (nYcwBdBZhzE, 0:03 to 0:12).
+  const streaks = waterTexture((c, n) => {
     c.fillStyle = '#000';
     c.fillRect(0, 0, n, n);
     const r = rng(92);
-    for (let i = 0; i < 160; i++) {
-      const x = r() * n, w = .6 + r() * 1.6, y = r() * n, h = n * (.2 + r() * .45);
-      c.fillStyle = `rgba(255,255,255,${.2 + r() * .45})`;
+    for (let i = 0; i < 230; i++) {
+      const x = r() * n, w = .5 + r() * 1.3, y = r() * n, h = n * (.03 + r() * .16);
+      c.fillStyle = `rgba(255,255,255,${.15 + r() * .6})`;
       c.fillRect(x, y, w, h);
       c.fillRect(x, y - n, w, h);
     }
-  }, 128, 4, 1);
-  const lip = f.back + .31;
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1.44, .56).translate(0, .53, lip), new THREE.MeshBasicMaterial({
-    color: '#e4f1f3', alphaMap: falling, transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide,
-  }));
-  sheet.name = 'fountain-sheet';
-  const foam = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .3).rotateX(-Math.PI / 2).translate(0, FOUNTAIN_POOL + .01, lip + .04), new THREE.MeshBasicMaterial({
-    color: '#f4fbfb', alphaMap: falling.clone(), transparent: true, opacity: .5, depthWrite: false,
-  }));
+  }, 256, 2, 2);
+  const spray = (repeatX, repeatY, opacity) => {
+    const map = streaks.clone();
+    map.repeat.set(repeatX, repeatY);
+    return new THREE.MeshBasicMaterial({ color: '#e9f1f0', alphaMap: map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+  };
+  const middle = .3, jetTop = 3.35;
+  const tube = (x, z, height, bottom, top) => new THREE.CylinderGeometry(top, bottom, height, 7, 1, true).translate(x, FOUNTAIN_POOL + height / 2, z);
+  const ring = Array.from({ length: 10 }, (_, i) => {
+    const a = i / 10 * Math.PI * 2;
+    return tube(Math.cos(a) * .62, middle + Math.sin(a) * .42, jetTop - .3 + .12 * Math.sin(i * 2.4), .014, .05);
+  });
+  const jets = new THREE.Mesh(mergeGeometries([...ring, tube(0, middle, jetTop + .8, .016, .035)]), spray(1, 3, .85));
+  // Points run upwards, so the streaks travel down with the same offset as any wall of water.
+  const veil = [[1.02, FOUNTAIN_POOL], [.98, 1.2], [.9, 2.1], [.76, 2.9], [.6, 3.25], [.42, 3.3]];
+  const curtain = (scale) => new THREE.LatheGeometry(veil.map(([x, y]) => new THREE.Vector2(x * scale, y)), 28).scale(1, 1, .7).translate(0, 0, middle);
+  const falls = new THREE.Mesh(mergeGeometries([curtain(1), curtain(.6)]), spray(5, 1.6, .5));
+  const foam = new THREE.Mesh(new THREE.CircleGeometry(1.15, 32).rotateX(-Math.PI / 2).scale(1, 1, .75).translate(0, FOUNTAIN_POOL + .012, middle), spray(3, 3, .7));
+  jets.name = 'fountain-jets';
+  falls.name = 'fountain-veil';
   foam.name = 'fountain-foam';
-  group.add(sheet, foam);
+  group.add(jets, falls, foam);
 
   // Advance the water with the shared wind clock while the fountain is drawn.
   water.onBeforeRender = () => {
     const t = windTime.value;
     ripples.offset.set(t * .02, t * .03);
-    falling.offset.y = t * .9;
-    foam.material.alphaMap.offset.x = t * .05;
+    jets.material.alphaMap.offset.y = -t * 2.1;
+    falls.material.alphaMap.offset.y = t * 1.3;
+    foam.material.alphaMap.offset.set(t * .05, t * .31);
   };
-
   return group;
 }
 

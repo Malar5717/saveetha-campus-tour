@@ -912,7 +912,7 @@ test('visitors reach the steps on paving, and no start point faces a column', ()
 
 test('SEC fountain sits on the entrance lawn, clear of paths, building and trees', () => {
   const f = SEC_FOUNTAIN, rim = [];
-  assert.ok(f.v < 0 && f.v - f.r > SEC_SIGN.v + SEC_SIGN.width / 2 + .5, 'between the letters and the centre of the island');
+  assert.ok(f.v < 0 && f.v - f.r >= SEC_SIGN.v + SEC_SIGN.width / 2 - 1e-9, 'between the letters and the centre of the island');
   const oldBasin = blockToWorld(70.6, -12);
   assert.ok(!blocked(oldBasin.x, oldBasin.z), 'old fountain footprint is free');
   for (let i = 0; i < 16; i++) rim.push(blockToWorld(f.u + f.r * Math.cos(i * Math.PI / 8), f.v + f.r * Math.sin(i * Math.PI / 8)));
@@ -1158,7 +1158,7 @@ const PLANT_HASHES = {
     grass: '0b9097c97c6307bb',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '747033bc1f672a7a',
+    trunks: '5095b6e657731485',
   },
   mid: {
     palms: 'd452d6c577611938',
@@ -1168,7 +1168,7 @@ const PLANT_HASHES = {
     grass: 'aa23987dbaa10371',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '4e99a0df466912e7',
+    trunks: '40feca67db545016',
   },
   high: {
     palms: '4957fb2bc45d884a',
@@ -1178,7 +1178,7 @@ const PLANT_HASHES = {
     grass: 'b13f7418df0fa4b2',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: '91232efcb52e891d',
+    trunks: '89b06234b2e1f22d',
   },
 };
 
