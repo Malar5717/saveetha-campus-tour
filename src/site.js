@@ -222,8 +222,9 @@ export const ENTRANCE_BED = { tip: -FORECOURT_EDGE, nose: 5, inner: BLOCK.face.c
 // The covered drive comes back out to the road between the island and this line. The clip
 // shows a kerb there from the last column outwards. Its angle is an estimate.
 export const PORCH_EXIT = 22.3;
-// Walkable line from the road where the palm avenue ends, round the island, up to the steps.
-export const DOOR_ROUTE = [[85, 0], [85, -9], [83.9, -19.6], [69.5, -17.5], [66.7, -5], [66.6, 0]];
+// Walkable line from the end of the palm avenue, round the island, in between two columns
+// and up to the steps.
+export const DOOR_ROUTE = [[85, 0], [85, -9], [83.9, -19.6], [69.8, -16.2], [66.6, -12.6], [65, -7.5], [66.6, -3.5], [66.6, 0]];
 
 // Inner edge of the road beside the island, as u at a given v.
 function roadEdgeAt(v) {
@@ -279,7 +280,8 @@ export function inEntranceBed(u, v, pad = 0) {
 export function porchDriveOutline() {
   const { notch, end } = BLOCK.head, road = [];
   for (let v = PORCH_EXIT; v > FORECOURT_EDGE; v--) road.push([roadEdgeAt(v) + .35, v]);
-  return [[notch[0], FORECOURT_EDGE], notch, [end[0], PORCH_EXIT], ...road, [roadEdgeAt(FORECOURT_EDGE) + .35, FORECOURT_EDGE]];
+  const join = FORECOURT_EDGE - .15; // Overlaps the forecourt, so no ground shows between them.
+  return [[notch[0], join], notch, [end[0], PORCH_EXIT], ...road, [roadEdgeAt(join) + .35, join]];
 }
 
 export function onPorchDrive(u, v, pad = 0) {
@@ -780,7 +782,7 @@ export const SPAWN = {
   ring: { x: 0, z: 100, look: { x: 0, y: 19, z: 0 } },
   // Start where the drive runs in under the porch roof, with the doors in view between
   // two columns.
-  entrance: { ...blockToWorld(69.5, -17.5), look: { ...blockToWorld(58, 1), y: 1.9 } },
+  entrance: { ...blockToWorld(69.8, -16.2), look: { ...blockToWorld(61, 1), y: 1.9 } },
   // On the road, looking over the planted island.
   block: (() => {
     const p = blockToWorld(85, 1.3);
@@ -957,7 +959,7 @@ function onEntranceFeature(u, v, pad) {
 
 export function blocked(x, z, pad = 0) {
   const { u, v } = worldToBlock(x, z);
-  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || unavailable(x, z, pad);
+  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || unavailable(x, z, pad);
 }
 
 function unavailable(x, z, pad) {

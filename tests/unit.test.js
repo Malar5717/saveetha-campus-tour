@@ -21,7 +21,7 @@ import { NIGHT, glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../
 import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
-import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
+import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, BED_PALMS, BED_BORDER, DOOR_ROUTE, entranceBedOutline, inEntranceBed, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
@@ -866,6 +866,46 @@ test('Sirappu SEC faces the drive on the palm island across from the benches', (
   }
 });
 
+test('a planted island fills the space before the centre column and the drive runs round both ends', () => {
+  const columns = frontColumns(), [centre] = [...columns].sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]));
+  assert.ok(Math.abs(centre[1]) < .01, 'seven columns leave one in the middle');
+  for (let u = centre[0] + 1; u < 80.5; u += .5) {
+    const p = blockToWorld(u, 0);
+    assert.ok(inEntranceBed(u, 0) && !onPaved(p.x, p.z) && !onRoad(p.x, p.z), `planted at ${u}`);
+  }
+  const outline = entranceBedOutline();
+  for (const [u, v] of outline) for (const [cu, cv] of columns) assert.ok(Math.hypot(u - cu, v - cv) > .6, 'the kerb clears the columns');
+  for (const v of [-15, 15, 18, 21]) for (let u = 64.5; u < 70; u += .5) {
+    const p = blockToWorld(u, v);
+    assert.ok(onPaved(p.x, p.z) || onRoadsideApproach(p.x, p.z), `the drive is open at ${u}, ${v}`);
+  }
+  for (const p of [...BED_PALMS, ...BED_BORDER]) {
+    const { u, v } = worldToBlock(p.x, p.z);
+    assert.ok(inEntranceBed(u, v, -.2), `${u}, ${v} is on the island`);
+  }
+  for (const p of BED_PALMS) {
+    const { u, v } = worldToBlock(p.x, p.z);
+    assert.ok(Math.hypot(u - SEC_FOUNTAIN.u, v - SEC_FOUNTAIN.v) > SEC_FOUNTAIN.r + p.r + .3);
+    assert.ok(Math.abs(v - SEC_SIGN.v) > SEC_SIGN.width / 2 + p.r || Math.abs(u - SEC_SIGN.u) > SEC_SIGN.depth / 2 + p.r);
+  }
+});
+
+test('visitors reach the steps on paving, and no start point faces a column', () => {
+  const columns = frontColumns();
+  for (let i = 1; i < DOOR_ROUTE.length; i++) for (let t = 0; t <= 1; t += .05) {
+    const [a, b] = [DOOR_ROUTE[i - 1], DOOR_ROUTE[i]], u = a[0] + (b[0] - a[0]) * t, v = a[1] + (b[1] - a[1]) * t, p = blockToWorld(u, v);
+    assert.ok(onRoad(p.x, p.z) || onPaved(p.x, p.z) || onRoadsideApproach(p.x, p.z), `paved at ${u}, ${v}`);
+    assert.ok(columns.every((c) => Math.hypot(u - c[0], v - c[1]) > .9), `clear of the columns at ${u}, ${v}`);
+  }
+  const from = worldToBlock(SPAWN.entrance.x, SPAWN.entrance.z), look = worldToBlock(SPAWN.entrance.look.x, SPAWN.entrance.look.z);
+  const length = Math.hypot(look.u - from.u, look.v - from.v);
+  for (const [u, v] of columns) {
+    const along = ((u - from.u) * (look.u - from.u) + (v - from.v) * (look.v - from.v)) / length;
+    const aside = Math.abs((u - from.u) * (look.v - from.v) - (v - from.v) * (look.u - from.u)) / length;
+    assert.ok(along < 0 || along > length || aside > 1.5, `column ${u}, ${v} blocks the view`);
+  }
+});
+
 test('SEC fountain sits on the entrance lawn, clear of paths, building and trees', () => {
   const f = SEC_FOUNTAIN, rim = [];
   assert.ok(f.u + f.r < SEC_SIGN.u - SEC_SIGN.depth / 2 && f.v - f.r > 3);
@@ -1096,17 +1136,17 @@ const PLANT_HASHES = {
     grass: '0b9097c97c6307bb',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: 'd36284994c4ec004',
+    trunks: 'd7c7f6fbc7c0b082',
   },
   mid: {
     palms: 'd452d6c577611938',
     trees: 'a22449977c67b05a',
     shrubs: '9d19bb3e3fdf2a1a',
     flowers: '2745cb095d4f7623',
-    grass: '3fc1b28e63a918f3',
+    grass: 'aa23987dbaa10371',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: 'b05c42b9a1efb1d7',
+    trunks: '9f5d7772280c46a2',
   },
   high: {
     palms: '4957fb2bc45d884a',
@@ -1116,7 +1156,7 @@ const PLANT_HASHES = {
     grass: 'b13f7418df0fa4b2',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: 'abcd5d280e81c2cb',
+    trunks: 'e8a698b850e61798',
   },
 };
 

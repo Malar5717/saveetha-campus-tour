@@ -429,7 +429,7 @@ export function buildVegetation(scene, tex, layout, q) {
   const { loose: bedShrubs = [], bright = [], border = [], lilies = [] } = layout.courtPlants ?? {};
   plantBushes({ radii: 0.9, height: 1.35, kind: SPRAY.pongam, warm: 1.02 }, bedShrubs);
   plantBushes({ radii: 0.8, height: 1.3, kind: SPRAY.pongam, warm: 1.1, tint: [1.9, 1.75, 0.9] }, bright);
-  plantBushes({ radii: 0.66, height: 0.42, kind: SPRAY.shrub, clipped: true, tint: [1.1, 0.34, 1.15], thin: 0.42 }, border);
+  plantBushes({ radii: 0.66, height: 0.36, kind: SPRAY.shrub, clipped: true, tint: [0.95, 0.2, 2.6], thin: 0.42 }, border);
   forest.add(lilyGeometry(rng(97)), addSway(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.6 }), 0.0008), lilies);
 
   // Soft foliage zones for bush resistance, rustling and leaf bursts (no RNG draws).
