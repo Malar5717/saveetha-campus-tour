@@ -49,7 +49,7 @@ export function palmPlan(r, { height, girth = 0.2, fronds = 20, reach = 3.4, lea
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
 function trunk(plan, detail) {
-  const { height, girth, lean, twist, seed, plume } = plan, neck = 0.87, sheath = plume ? 0.62 : 1;
+  const { height, girth, lean, twist, seed, plume } = plan, neck = 0.87;
   const position = [], uv = [], color = [], index = [], { rings, sides } = detail;
   for (let i = 0; i <= rings; i++) {
     const t = i / rings, y = height * t - 0.12;
@@ -64,7 +64,7 @@ function trunk(plan, detail) {
       position.push(cx + Math.cos(a) * rad * wobble, y, cz + Math.sin(a) * rad * wobble);
       uv.push(j / sides, k ? 0.02 + t * 0.05 : t * height / 3.4);
       const damp = 0.74 + 0.26 * THREE.MathUtils.smoothstep(t * height, 0, 0.9);
-      color.push(...[[0.86, 0.62], [0.88, 1.0], [0.92, 0.4]].map(([a0, b0]) => THREE.MathUtils.lerp(a0 * damp, b0 * sheath, k)));
+      color.push(...(plume ? [[0.86, 0.46], [0.88, 0.55], [0.92, 0.36]] : [[0.86, 0.62], [0.88, 1.0], [0.92, 0.4]]).map(([a0, b0]) => THREE.MathUtils.lerp(a0 * damp, b0, k)));
     }
   }
   for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
