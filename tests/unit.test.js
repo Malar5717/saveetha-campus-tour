@@ -35,6 +35,11 @@ import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
 import { buildTemple, buildEntranceArch } from '../src/temple.js';
 import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
 import { carMeshes } from '../src/cars.js';
+import { coachMeshes } from '../src/coach.js';
+import { bikeMeshes } from '../src/bikes.js';
+import { NearbyDetail, updateNearby } from '../src/nearby.js';
+import { TREES, treePlan, treeGeometry } from '../src/foliage.js';
+import { smoothShadows } from '../src/soft-shadow.js';
 import { BIKE_CLIMB, CRUISE_SPEED, createBicycle, newRide, riderPose, stepRide } from '../src/bicycle.js';
 import { MOVES } from '../src/moves.js';
 import { SHOPS, SECTIONS, shopAt } from '../src/menus.js';
@@ -64,6 +69,46 @@ test('SEC car mirrors and bumpers fit their collision boxes at both parking angl
       }
     }
   }
+});
+
+test('college buses stay inside their bay boxes and stand on the lot', () => {
+  const { hu, hv } = busBays[0];
+  for (const far of [false, true]) {
+    const box = new THREE.Box3();
+    for (const { geometry } of coachMeshes(1, { far })) box.union(new THREE.Box3().setFromBufferAttribute(geometry.attributes.position));
+    assert.ok(Math.max(-box.min.x, box.max.x) <= hu, `width ${box.max.x}`);
+    assert.ok(Math.max(-box.min.z, box.max.z) <= hv, `length ${box.min.z} ${box.max.z}`);
+    assert.ok(Math.abs(box.min.y - BUS_LOT.y) < 0.02, `tyres at ${box.min.y}`);
+  }
+});
+
+test('distant vehicles and trees use far fewer triangles', () => {
+  const triangles = (list) => list.reduce((n, g) => n + (g.index?.count ?? g.attributes.position.count) / 3, 0);
+  const count = (meshes) => triangles(meshes.map((m) => m.geometry));
+  assert.ok(count(coachMeshes(1, { far: true })) * 4 < count(coachMeshes(1)));
+  assert.ok(count(carMeshes(1, true, { far: true })) * 3 < count(carMeshes(1, true)));
+  assert.ok(count(bikeMeshes('scooter', 1, { far: true })) * 3 < count(bikeMeshes('scooter', 1)));
+  const plan = treePlan(rng(5), TREES[0]), levels = [0, 1, 2, 3].map((level) => triangles(Object.values(treeGeometry(plan, level))));
+  for (let i = 1; i < 4; i++) assert.ok(levels[i] < levels[i - 1] * 0.6, `level ${i}: ${levels}`);
+});
+
+test('objects change detail as the walker approaches and never go missing', () => {
+  const level = (within) => ({ within, meshes: [new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3)] });
+  const near = level(10), far = level(10), places = [0, 30, 60].map((x) => ({ matrix: new THREE.Matrix4().setPosition(x, 0, 0) }));
+  new NearbyDetail(new THREE.Scene(), [near, far], places);
+  const counts = () => [near.meshes[0].count, far.meshes[0].count];
+  updateNearby(new THREE.Vector3(1, 0, 0));
+  assert.deepEqual(counts(), [1, 2]);
+  updateNearby(new THREE.Vector3(500, 0, 0));
+  assert.deepEqual(counts(), [0, 3]);
+  assert.equal(near.meshes[0].visible, false);
+});
+
+test('the smooth shadow filter replaces the noisy one in this Three.js release', () => {
+  smoothShadows();
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment, body = chunk.slice(chunk.indexOf('float getShadow( sampler2DShadow'));
+  assert.ok(body.includes('TENT_TAP(2, 2)'));
+  assert.ok(!body.slice(0, body.indexOf('return mix')).includes('vogelDiskSample( 0'));
 });
 
 test('SEC bus parking reaches the gate approach with an open sandy aisle', () => {

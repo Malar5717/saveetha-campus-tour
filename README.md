@@ -75,7 +75,7 @@ Want your profile photo on it? Open a pull request from your own account that ad
 
 ## Run it offline
 
-[Download the standalone tour](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/index.html), save it as `index.html` and open it in a WebGL 2 browser such as Chrome or Edge. The scene and controls work offline. The browser generates the grass and paving textures from code. For the canteen voices and kitchen sounds, save [canteen-audio.js](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/canteen-audio.js) in the same folder.
+[Download the standalone tour](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/index.html), save it as `index.html` and open it in a WebGL 2 browser such as Chrome or Edge. The scene and controls work offline. The browser draws its own textures from code. For the photographed grass, bark and sky, save [surface-photos.js](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/surface-photos.js) in the same folder. [Its sources](tools/surface-photos.md) are all CC0. For the canteen voices and kitchen sounds, save [canteen-audio.js](https://raw.githubusercontent.com/Visalan-H/saveetha-campus-tour/main/canteen-audio.js) there too.
 
 The canteen voices were made with the Piper Tamil Rasa [male](https://huggingface.co/tinisoft/piper-ta_IN-rasa_male-medium) and [female](https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium) models by tinisoft, trained on [AI4Bharat Rasa](https://huggingface.co/datasets/ai4bharat/Rasa), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The kitchen sounds are CC0 recordings from [BigSoundBank](https://bigsoundbank.com).
 

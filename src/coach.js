@@ -343,12 +343,12 @@ function coachFittings(density) {
   }
   // Horn mirrors reach forward from the roof corners.
   for (const s of [-1, 1]) {
-    const horn = [[s * 1.02, 2.93, 4.72], [s * 1.26, 3.0, 5.02], [s * 1.4, 2.98, 5.42], [s * 1.42, 2.82, 5.62], [s * 1.42, 2.72, 5.63]];
+    const horn = [[s * 1.02, 2.93, 4.72], [s * 1.26, 3.0, 5.02], [s * 1.4, 2.98, 5.34], [s * 1.42, 2.82, 5.5], [s * 1.42, 2.72, 5.51]];
     parts.add(pipe(horn, 0.066, near ? 12 : 6, near ? 26 : 8), YELLOW, { rough: [0.26, 0] });
-    parts.add(loft([[2.74, 5.6, 0.06, 0.05, 3], [2.68, 5.61, 0.105, 0.075, 3.4], [2.46, 5.62, 0.11, 0.08, 3.4], [2.28, 5.61, 0.1, 0.07, 3.2], [2.24, 5.6, 0.07, 0.04, 3]].map(([y, z, w, d, e]) => [0, -y, w, d, e, z]).map(([a, b, w, d, e]) => [a, b, w, d, e]), { sides: near ? 14 : 8, steps: near ? 3 : 1 }).rotateX(Math.PI / 2).translate(s * 1.42, 0, 5.61), '#141618', GLOSS);
-    parts.add(new THREE.PlaneGeometry(0.17, 0.36).rotateY(Math.PI).translate(s * 1.42, 2.47, 5.525), '#93a6b0', CHROME);
+    parts.add(loft([[2.74, 0.06, 0.05, 3], [2.68, 0.105, 0.075, 3.4], [2.46, 0.11, 0.08, 3.4], [2.28, 0.1, 0.07, 3.2], [2.24, 0.07, 0.04, 3]].map(([y, ...size]) => [0, -y, ...size]), { sides: near ? 14 : 8, steps: near ? 3 : 1 }).rotateX(Math.PI / 2).translate(s * 1.42, 0, 5.49), '#141618', GLOSS);
+    parts.add(new THREE.PlaneGeometry(0.17, 0.36).rotateY(Math.PI).translate(s * 1.42, 2.47, 5.405), '#93a6b0', CHROME);
     if (!near) continue;
-    box(0.03, 0.3, 0.006, s * 1.42 + 0.045, 2.47, 5.693, '#c9cdcc', GLOSS);
+    box(0.03, 0.3, 0.006, s * 1.42 + 0.045, 2.47, 5.573, '#c9cdcc', GLOSS);
     parts.add(pipe([[s * 1.16, 1.62, 5.12], [s * 1.34, 1.6, 5.3], [s * 1.4, 1.72, 5.4]], 0.014, 6, 10), '#121416', PLASTIC);
     parts.add(loft([[1.68, 5.4, 0.075, 0.03, 3], [1.76, 5.41, 0.09, 0.035, 3], [1.84, 5.4, 0.07, 0.03, 3]], { sides: 10, steps: 2, x: s * 1.4 }), '#15181a', GLOSS);
     // Wiper arm and blade, parked low on the screen.

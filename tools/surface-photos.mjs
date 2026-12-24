@@ -259,8 +259,7 @@ const leaf = await sprites(await haven('island_tree_01', 'leaves_diff'), await h
 const small = (await sprites(await haven('searsia_lucida', 'Diffuse'), await haven('searsia_lucida', 'Alpha'), { min: 2500, max: 20000, right: .62 })).filter((s) => s.fill > .5);
 const feather = (await sprites(await haven('jacaranda_tree', 'leaves_diff'), await haven('jacaranda_tree', 'leaves_alpha'), { min: 15000 }));
 const blades = (await sprites(await ambient('Foliage001', 'Color'), await ambient('Foliage001', 'Opacity'), { min: 4000 })).filter((s) => s.w < s.h * .16);
-const tufts = (await sprites(await haven('grass_bermuda_01', 'Diffuse'), await haven('grass_bermuda_01', 'Alpha'), { min: 900 })).filter((s) => s.h < 220);
-console.log({ leaf: leaf.length, small: small.length, feather: feather.map((s) => [s.w, s.h]), blades: blades.length, tufts: tufts.length });
+console.log({ leaf: leaf.length, small: small.length, feather: feather.map((s) => [s.w, s.h]), blades: blades.length });
 const fronds = feather.map((sprite, i) => ({ sprite, base: i < 2 ? 'left' : 'right' }));
 
 const r = rng(71), C = 1024, S = C / 2, pad = 6;
@@ -290,11 +289,6 @@ for (const light of [.3, .5, .75]) for (let i = 0; i < 520; i++) {
 }
 
 const palm = frond(r, blades, 256, 1024);
-const grass = board(256, 256);
-for (const light of [.6, .85, 1.1]) for (let i = 0; i < 13; i++) {
-  const s = tufts[Math.floor(r() * tufts.length)];
-  stamp(grass, s, { x: 40 + r() * 176, y: 254, angle: -Math.PI / 2 + (r() - .5) * .4, length: 90 + r() * 110, width: .7, tone: vary(r, light * 1.05).map((v, k) => v * [.72, .92, .56][k]), clip: [2, 2, 254, 256] });
-}
 
 const asphalt = await haven('asphalt_04', 'Diffuse');
 const lawn = await ambient('Grass005', 'Color');
@@ -307,16 +301,13 @@ async function pack(k, q) {
     flowers: await toWebp(flowers, [n, n], q),
     hedge: await toWebp(hedge, [n / 2, n / 2], q - 6),
     frond: await toWebp(palm, [256 * k, n], q),
-    blades: await toWebp(grass, [256 * k, 256 * k], q),
     grass: await surface(lawn, [n, n], { mean: [76, 102, 40], contrast: 1.2, saturation: .85, quality: q - 6 }),
     grassRelief: await relief(await ambient('Grass005', 'NormalGL'), [n / 2, n / 2]),
     soil: await surface(await haven('dirt_floor', 'Diffuse'), [n, n], { mean: [168, 132, 96], saturation: .85, quality: q - 4 }),
-    soilRelief: await relief(await haven('dirt_floor', 'nor_gl'), [n / 2, n / 2]),
     palmBark: await surface(await haven('palm_tree_bark', 'Diffuse'), [n / 2, n], { mean: [150, 142, 128], contrast: .85, quality: q }),
     treeBark: await surface(await haven('japanese_camphor_bark', 'Diffuse'), [n / 2, n / 2], { mean: [104, 90, 76], contrast: 1.2, quality: q }),
     asphalt: await surface(asphalt, [n, n], { mean: [104, 102, 98], contrast: 1.1, quality: q - 6 }),
     plaster: await surface(await haven('painted_plaster_wall', 'Diffuse'), [n, n], { mean: [236, 233, 225], contrast: 1.25, saturation: .5, quality: q - 4 }),
-    plasterRelief: await relief(await haven('painted_plaster_wall', 'nor_gl'), [n / 2, n / 2]),
     sky: k === 1 ? skyFull : skyLite,
   };
 }
