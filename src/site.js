@@ -957,7 +957,7 @@ export const BED_SHRUBS = {
 // except on the road side. Only grass grows between the kerb and the SEC letters.
 export const BED_BORDER = [
   ...alongOutline(entranceBedOutline(), 1)
-    .filter(({ u, v }) => u < SEC_SIGN.u || Math.abs(v - SEC_SIGN.v) > SEC_SIGN.width / 2 + .3).map(({ u, v, h }) => ({ ...blockToWorld(u - Math.sin(h) * .42, v + Math.cos(h) * .42), h })),
+    .filter(({ u, v }) => u < SEC_SIGN.u - 1.6 || Math.abs(v - SEC_SIGN.v) > SEC_SIGN.width / 2 + .3 + (v < SEC_SIGN.v ? 1.5 : 0)).map(({ u, v, h }) => ({ ...blockToWorld(u - Math.sin(h) * .42, v + Math.cos(h) * .42), h })),
   ...[-.25, .25, Math.PI - .25, Math.PI + .25, 1.5 * Math.PI - .25, 1.5 * Math.PI + .25]
     .map((h) => ({ ...fountainPoint(Math.cos(h) * 2.8, Math.sin(h) * 2.8), h })),
 ].map(({ x, z, h }, i) => ({ x, z, s: .95 + .1 * Math.sin(i * 1.9), rot: -BLOCK.a - h }));

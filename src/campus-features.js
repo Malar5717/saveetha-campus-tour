@@ -316,26 +316,26 @@ function letterShape(outline) {
 function signWallTexture() {
   return labelTexture((c, W, H) => {
     const r = rng(97);
-    c.fillStyle = '#cfcabd';
+    c.fillStyle = '#b4ad9e';
     c.fillRect(0, 0, W, H);
     for (let i = 0; i < 260; i++) {
       const x = r() * W, y = r() * H, rad = 20 + r() * 110, g = c.createRadialGradient(x, y, 0, x, y, rad);
-      const tone = r() > .5 ? '236,232,222' : '150,138,118';
-      g.addColorStop(0, `rgba(${tone},${.03 + r() * .07})`);
+      const tone = r() > .5 ? '214,208,196' : '128,114,92';
+      g.addColorStop(0, `rgba(${tone},${.06 + r() * .16})`);
       g.addColorStop(1, `rgba(${tone},0)`);
       c.fillStyle = g;
       c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
     for (let i = 0; i < 70; i++) {
       const x = r() * W, h = 20 + r() * 130, g = c.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, `rgba(108,98,82,${.05 + r() * .14})`);
+      g.addColorStop(0, `rgba(108,98,82,${.08 + r() * .24})`);
       g.addColorStop(1, 'rgba(108,98,82,0)');
       c.fillStyle = g;
       c.fillRect(x, 0, 1 + r() * 5, h);
     }
     const foot = c.createLinearGradient(0, H * .72, 0, H);
     foot.addColorStop(0, 'rgba(116,100,76,0)');
-    foot.addColorStop(1, 'rgba(116,100,76,.38)');
+    foot.addColorStop(1, 'rgba(104,88,64,.5)');
     c.fillStyle = foot;
     c.fillRect(0, H * .72, W, H * .28);
     c.fillStyle = 'rgba(120,86,58,.3)';
@@ -380,7 +380,7 @@ function buildSecSign(colliders) {
     [sides, metal, 'sec-letter-sides'],
     [mergeGeometries(feet), metal, 'sec-letter-feet'],
     [faces(white), acrylic('#e9ebec', '#ffffff'), 'sec-letters-white'],
-    [faces(red), acrylic('#b9200f', '#e2401c'), 'sec-letters-red'],
+    [faces(red), acrylic('#a51a0e', '#e2401c'), 'sec-letters-red'],
   ]) {
     // They stand on the front edge of the cap, so the tails pass in front of it.
     const part = mesh(geometry, material, { name });
