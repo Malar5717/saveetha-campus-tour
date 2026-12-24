@@ -954,14 +954,21 @@ function boot() {
     if (Math.hypot(fx - shadowFit.x, fz - shadowFit.z) > 35) fitShadow(Math.round(fx), Math.round(fz), 95);
   }
 
+  const casters = [], footprint = { heading: 0, hu: 0, hv: 0 };
   function castMovingShadow() {
     const outdoors = mode === 'walk' && view !== 'solai' && !walk.room && !walk.upperGallery && (walk.ride || walk.thirdPerson);
     if (!outdoors) return movingShadow.update(renderer, null, walk.pos);
-    const casters = [], { ride, mount } = walk;
+    const { ride, mount } = walk, box = ride?.spec.box;
+    casters.length = 0;
     if (ride) casters.push(mount.group);
     if (!ride?.spec.cabin) casters.push(avatar.group);
     const paving = pavingRise(walk.pos.x, walk.pos.z);
-    movingShadow.update(renderer, casters, walk.pos, walk.ground + paving, ride?.spec.box && { heading: ride.heading, hu: ride.spec.box.hu * (ride.spec.cabin ? 0.86 : 0.3), hv: ride.spec.box.hv * 0.9 });
+    if (box) {
+      footprint.heading = ride.heading;
+      footprint.hu = box.hu * (ride.spec.cabin ? 0.86 : 0.3);
+      footprint.hv = box.hv * 0.9;
+    }
+    movingShadow.update(renderer, casters, walk.pos, walk.ground + paving, box && footprint);
   }
 
   let coasted = 0;

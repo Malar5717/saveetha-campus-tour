@@ -76,7 +76,7 @@ export function createMovingShadow(scene, sun, sunDir) {
     update(renderer, casters, { x, z }, ground, footprint) {
       sheet.visible = Boolean(casters?.length);
       if (!sheet.visible) return;
-      for (const { mesh } of [...doubles.values()].flat()) mesh.visible = false;
+      for (const mesh of stage.children) mesh.visible = false;
       for (const group of casters) {
         group.updateMatrixWorld(true);
         for (const { from, mesh } of doublesOf(group)) {

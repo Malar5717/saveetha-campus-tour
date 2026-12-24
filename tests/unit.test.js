@@ -52,7 +52,8 @@ import { CLIP_SECONDS } from '../src/canteen-clips.js';
 import '../canteen-audio.js';
 import { POSTER, posterPlace, trunkSection } from '../src/tree-posters.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
-import { ambienceAt } from '../src/sounds.js';
+import { ambienceAt, revsAt } from '../src/sounds.js';
+import { VEHICLES, createGarage, parkVehicle, vehicleBox, vehicleNear } from '../src/vehicles.js';
 import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
 import { TOUR_STOPS, createTourRun } from '../src/guided-tour.js';
 
@@ -1860,6 +1861,79 @@ test('riding stops at walls, steps and doors, and the bicycle stays outdoors', (
   steps(walker, 1);
   assert.equal(walker.toggleRide(), false);
   assert.deepEqual(seen.at(-1), [false, true]);
+});
+
+// One parked vehicle at a place on the open drive, with its obstacle.
+function parkedVehicle(kind, { x = 440, z = -222, heading = 0 } = {}) {
+  const world = openWorld(), box = vehicleBox(kind, { x, z, heading });
+  const mesh = () => new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
+  const set = new NearbyDetail(new THREE.Scene(), [{ within: 10, meshes: [mesh()] }, { within: 10, meshes: [mesh()] }], [{ matrix: new THREE.Matrix4().setPosition(x, 0, z), color: new THREE.Color('#aa2222') }]);
+  world.obbs.push(box);
+  parkVehicle(kind, set, 0, { x, z, heading, box });
+  const garage = createGarage(new THREE.Scene()), walker = testWalker(world, { bicycle: fakeBicycle(), garage });
+  walker.camera.position.set(x + box.hu + 0.5, 1.65, z);
+  walker.enable();
+  steps(walker, 0.1);
+  return { world, box, walker, drawn: () => set.levels.reduce((n, { meshes }) => n + meshes[0].count, 0), vehicle: vehicleNear(walker.pos) };
+}
+
+test('a visitor takes each parked vehicle and leaves it where the ride ends', () => {
+  for (const kind of Object.keys(VEHICLES)) {
+    const { box, walker, drawn, vehicle } = parkedVehicle(kind);
+    assert.equal(walker.nearVehicle?.kind, kind);
+    assert.equal(walker.toggleRide(), true);
+    assert.equal(walker.ride.spec, VEHICLES[kind]);
+    assert.equal(drawn(), 0, `the parked ${kind} is not drawn twice`);
+    assert.equal(vehicleNear(vehicle), null, 'nobody else takes it meanwhile');
+    walker.held.add('f');
+    steps(walker, 3);
+    walker.held.clear();
+    assert.ok(walker.ride.speed > 5, `${kind} reaches ${walker.ride.speed} m/s`);
+
+    walker.toggleRide();
+    assert.ok(walker.ride, 'it brakes before anyone gets off');
+    steps(walker, 4);
+    assert.equal(walker.ride, null);
+    assert.equal(drawn(), 1);
+    assert.ok(vehicle.z < -232 && box.z === vehicle.z && box.maxY === VEHICLES[kind].box.maxY, `${kind} left at ${vehicle.z}`);
+    const across = Math.abs((walker.pos.x - box.x) * box.ux + (walker.pos.z - box.z) * box.uz);
+    assert.ok(across > box.hu, `stands ${across} m from the middle of the ${kind}`);
+    vehicle.taken = true;
+  }
+});
+
+test('a car keeps its whole length out of walls', () => {
+  const { world, walker, vehicle } = parkedVehicle('saloon');
+  world.boxes.push({ minX: 430, maxX: 450, minZ: -241, maxZ: -240 });
+  walker.toggleRide();
+  walker.held.add('f');
+  steps(walker, 5);
+  const nose = walker.pos.z - VEHICLES.saloon.box.hv;
+  assert.ok(nose > -240.1 && nose < -239, `nose stops at ${nose}`);
+  assert.ok(Math.abs(walker.ride.speed) < 1);
+  walker.held.clear();
+  walker.getOff();
+  vehicle.taken = true;
+});
+
+test('riders of motorcycles and scooters reach the grips', () => {
+  for (const kind of ['motorcycle', 'scooter']) {
+    const spec = VEHICLES[kind], { seat } = spec, avatar = createWalkerAvatar('male');
+    const riding = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, runPhase: 0, flight: null, ground: 0, rolling: null, rollBlend: 0, stunDuration: 0.5, ride: newRide(0, spec) };
+    for (let i = 0; i < 80; i++) avatar.update(riding, 1 / 60);
+    for (const side of ['left', 'right']) {
+      const hand = avatar.hand(side, new Vector3());
+      assert.ok(Math.hypot(hand.y - seat.grip.y, hand.z - seat.grip.z) < 0.09, `${kind} hand at ${hand.y}, ${hand.z}`);
+    }
+  }
+});
+
+test('engine revs climb with speed and drop at each gear change', () => {
+  const gears = [4, 8, 12];
+  assert.equal(revsAt(0, gears), 0);
+  assert.ok(revsAt(3.9, gears) > 0.9 && revsAt(4.1, gears) < 0.6);
+  assert.equal(revsAt(30, gears), 1);
+  assert.equal(revsAt(-3, gears), revsAt(3, gears));
 });
 
 test('nobody sits on a bicycle or rides off a bench', () => {
