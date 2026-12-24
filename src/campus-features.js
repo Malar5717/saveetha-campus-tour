@@ -166,20 +166,20 @@ function fountainDrops(surface) {
   const jet = (x, z, y, height, count) => {
     for (let i = 0; i < count; i++) {
       const loose = r();
-      drop(x, y, z, height * (1 - .3 * loose * loose), .05 + .3 * loose, .012 + r() * .014, .5 + r() * .5);
+      drop(x, y, z, height * (1 - .3 * loose * loose), .04 + .3 * loose, .004 + r() * r() * .01, .35 + r() * .5);
     }
     // Fine mist hangs where the stream breaks up.
-    for (let i = 0; i < count / 7; i++) drop(x, y, z, height * (.8 + r() * .18), .22, .09 + r() * .12, .07 + r() * .08);
+    for (let i = 0; i < count / 9; i++) drop(x, y, z, height * (.8 + r() * .18), .2, .08 + r() * .14, .03 + r() * .05);
   };
   for (let i = 0; i < FOUNTAIN_JETS; i++) {
     const a = i / FOUNTAIN_JETS * Math.PI * 2;
-    jet(Math.cos(a) * JET_RING, Math.sin(a) * JET_RING, ledge.y + .16, 2.75 + .22 * Math.sin(i * 2.4), 230);
+    jet(Math.cos(a) * JET_RING, Math.sin(a) * JET_RING, ledge.y + .16, 2.75 + .22 * Math.sin(i * 2.4), 520);
   }
-  jet(0, 0, drum.y, 3.2, 420);
+  jet(0, 0, drum.y, 3.2, 900);
   // Splashes where the water lands in the pool.
   for (let i = 0; i < 420; i++) {
     const a = r() * Math.PI * 2, d = ledge.r + .04 + r() * r() * (pool.r - pool.kerb - ledge.r - .1);
-    drop(Math.cos(a) * d, surface, Math.sin(a) * d, .03 + r() * .16, .3, .01 + r() * .012, .4 + r() * .5);
+    drop(Math.cos(a) * d, surface, Math.sin(a) * d, .03 + r() * .16, .3, .004 + r() * .008, .4 + r() * .5);
   }
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -189,7 +189,7 @@ function fountainDrops(surface) {
   g.setAttribute('dropVelocity', new THREE.InstancedBufferAttribute(new Float32Array(velocity), 3));
   g.setAttribute('dropLook', new THREE.InstancedBufferAttribute(new Float32Array(look), 3));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.4, 0), 3.4);
-  const material = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, depthWrite: false });
+  const material = new THREE.MeshLambertMaterial({ color: '#e9f1ec', transparent: true, depthWrite: false });
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = windTime;
     sh.vertexShader = `uniform float uTime;
@@ -205,7 +205,7 @@ vec2 along = length(travel) > .001 ? normalize(travel) : vec2(0., 1.);
 // Drops thinner than a pixel stay a pixel wide and fade instead.
 float width = max(dropLook.y, -mvPosition.z * .0009);
 vDrop = vec3(position.xy, dropLook.z * dropLook.y / width);
-mvPosition.xy += vec2(along.y, -along.x) * position.x * width + along * position.y * (width + length(travel) * .008);
+mvPosition.xy += vec2(along.y, -along.x) * position.x * width + along * position.y * (width + length(travel) * .011);
 gl_Position = projectionMatrix * mvPosition;`);
     sh.fragmentShader = 'varying vec3 vDrop;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.a *= vDrop.z * smoothstep(1., .15, length(vDrop.xy));`);
@@ -289,13 +289,13 @@ function buildSecSign(colliders) {
   sign.rotation.y = Math.PI / 2 - BLOCK.a;
   sign.position.set(at.x, 0, at.z);
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(width, base, depth),
-    new THREE.MeshStandardMaterial({ color: '#d8d1c2', roughness: .86 }));
+    new THREE.MeshStandardMaterial({ color: '#c9c0ae', roughness: .86 }));
   plinth.position.y = base / 2;
   sign.add(plinth);
   const map = labelTexture(c => {
     // Outlines traced from ALlQaSZVbis at 0:03, in the pixels of that frame.
-    c.scale(1.54, 1.54);
-    c.translate(10, 227 - 553);
+    c.scale(1.49, 1.49);
+    c.translate(26, 227 - 553);
     const white = '#f6f5f0', red = '#b0101c';
     const draw = (width, d, colour = white) => {
       c.lineWidth = width;
@@ -324,8 +324,8 @@ function buildSecSign(colliders) {
     letters.setColorAt(i, new THREE.Color().setScalar(i ? .5 : 1));
   }
   letters.castShadow = letters.receiveShadow = true;
-  // The canvas puts the foot of the letters 149 px above its lower edge.
-  letters.position.set(0, base - width / 2048 * 149 + width / 8, depth / 2 + .012);
+  // The canvas puts the foot of the letters 160 px above its lower edge.
+  letters.position.set(0, base - width / 2048 * 160 + width / 8, depth / 2 + .012);
   sign.add(letters);
   const box = blockObb(u - depth / 2, u + depth / 2, v - width / 2, v + width / 2);
   colliders.obbs.push({ ...box, maxY: base, surface: true });
