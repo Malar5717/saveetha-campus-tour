@@ -918,24 +918,18 @@ export const pavingRise = (x, z) => (onRoad(x, z) || onPaved(x, z) || onParking(
 // Right half of the island as you face the doors, just inside the road kerb (nYcwBdBZhzE,
 // 0:03 to 0:12). 104623 at 33 to 35 s shows the letters from behind, past the porch columns.
 // Position read off those columns, size estimated.
-export const SEC_SIGN = { u: 78.7, v: -8.7, width: 6.4, depth: .74, base: .7, height: 1.82 };
+export const SEC_SIGN = { u: 78.7, v: -8.7, width: 6.4, depth: .74, base: .82, height: 1.74 };
 
-// The fountain stands beside the letters, just right of the centre column: a low stone wall,
-// flat in the middle, with both ends sweeping down and forward round a pool that faces the
-// road. Both clips and the front drive photo show it. Position good to about 2 m, sizes to
+// The fountain stands beside the letters, just right of the centre column. A round stone drum
+// rises from a teal ledge with jets on it, and four walls sweep down and outwards from there
+// across a round pool. Seen from the doors in VOb93X4tP20 (3:48 to 3:51) and 104623, and from
+// the road in nYcwBdBZhzE and the front drive photo. Position good to about 2 m, sizes to
 // about 20%. r is the round lawn it stands on.
-export const SEC_FOUNTAIN = { u: 75.1, v: -1.6, r: 3.9, back: -.7, flat: 1.1, wing: 3, turn: 1.15, height: 1.12, end: .4, thick: .22 };
-
-// Centre line of the fountain wall from one end to the other. x runs towards -v and z towards
-// the road from the middle of the lawn, h is the heading along the wall and y its top.
-export const FOUNTAIN_WALL = (() => {
-  const f = SEC_FOUNTAIN, steps = 14, half = [{ x: 0, z: f.back, h: 0, y: f.height }, { x: f.flat, z: f.back, h: 0, y: f.height }];
-  for (let i = 1; i <= steps; i++) {
-    const p = half.at(-1), h = f.turn * i / steps, mid = h - f.turn / steps / 2, d = f.wing / steps;
-    half.push({ x: p.x + Math.cos(mid) * d, z: p.z + Math.sin(mid) * d, h, y: f.end + (f.height - f.end) * (1 - i / steps) ** 1.8 });
-  }
-  return [...half.slice(1).reverse().map((p) => ({ ...p, x: -p.x, h: -p.h })), ...half.slice(1)];
-})();
+export const SEC_FOUNTAIN = {
+  u: 75.1, v: -1.6, r: 3.9, drum: { r: .8, y: 1.2 }, ledge: { r: 1.22, y: .55 }, pool: { r: 2.4, y: .36, kerb: .28 },
+  wall: { from: 1.3, to: 3.6, high: 1.15, low: .4, thick: .22, turns: [.25, .75, 1.25, 1.75].map((t) => t * Math.PI) },
+};
+// Local fountain coordinates: x runs towards -v and z towards the road.
 export const fountainPoint = (x, z) => blockToWorld(SEC_FOUNTAIN.u + z, SEC_FOUNTAIN.v - x);
 
 // Planting on the entrance island, block coordinates: a row of royal palms along the road
@@ -952,20 +946,20 @@ export const BED_PALMS = bedSpots([
 export const BED_SHRUBS = {
   loose: bedSpots([[69.8, 3.2, 1.1], [69.7, 5, 1.2], [69.4, 6.7, 1.05], [69.1, 8.4, 1.15], [69, 10.1, 1], [69.6, 11.6, .9],
     [78.4, 3.2, 1.15], [75.6, -6.6, 1.15]]),
-  bright: bedSpots([[70, .7, .8], [69.7, -.7, .9], [69.9, -2, .85], [69.7, -3.3, .9], [69.8, -4.6, .75], [72, -7.2, 1.6]]),
+  bright: bedSpots([[70, .7, .8], [69.7, -.7, .9], [69.9, -2, .85], [69.7, -3.3, .9], [69.8, -4.6, .75], [72, -7.2, 1.6], [71.7, 3.4, 1.6]]),
   hedge: [-6, -7.1, -8.2, -9.3, -10.4].map((v) => {
     const f = BLOCK.face, u = f.u + Math.sqrt((ENTRANCE_BED.inner + 1.3) ** 2 - v * v);
     return { ...blockToWorld(u, v), s: 1, rot: -BLOCK.a - Math.atan2(v, u - f.u) - Math.PI / 2 };
   }),
   lilies: bedSpots([[78.3, 8.6, 1], [78.6, 7.4, 1.15], [78.1, 6.7, 1.05], [78.6, 6, .95], [78.2, 5.3, .9]]),
 };
-// Low purple hedge just inside the kerb, one clump for each metre, and along the back of the
-// fountain wall. Only grass grows between the kerb and the SEC letters.
+// Low purple hedge just inside the kerb, one clump for each metre, and round the pool
+// except on the road side. Only grass grows between the kerb and the SEC letters.
 export const BED_BORDER = [
   ...alongOutline(entranceBedOutline(), 1)
     .filter(({ u, v }) => u < SEC_SIGN.u || Math.abs(v - SEC_SIGN.v) > SEC_SIGN.width / 2 + .3).map(({ u, v, h }) => ({ ...blockToWorld(u - Math.sin(h) * .42, v + Math.cos(h) * .42), h })),
-  ...[5, 9, 13, 16, 20, 24].map((i) => FOUNTAIN_WALL[i]).concat({ x: -.55, z: SEC_FOUNTAIN.back, h: 0 }, { x: .55, z: SEC_FOUNTAIN.back, h: 0 })
-    .map(({ x, z, h }) => ({ ...fountainPoint(x + Math.sin(h) * .5, z - Math.cos(h) * .5), h: h - Math.PI / 2 })),
+  ...[-.25, .25, Math.PI - .25, Math.PI + .25, 1.5 * Math.PI - .25, 1.5 * Math.PI + .25]
+    .map((h) => ({ ...fountainPoint(Math.cos(h) * 2.8, Math.sin(h) * 2.8), h })),
 ].map(({ x, z, h }, i) => ({ x, z, s: .95 + .1 * Math.sin(i * 1.9), rot: -BLOCK.a - h }));
 
 function reservedForLandmark(x,z,pad=0) {
