@@ -228,7 +228,7 @@ diffuseColor.a *= vDrop.z * smoothstep(1., .15, length(vDrop.xy));`);
   return new THREE.Mesh(g, material);
 }
 
-const DROPS_PER_SPRINKLER = { low: 110, mid: 220, high: 320 };
+const DROPS_PER_SPRINKLER = { low: 160, mid: 360, high: 560 };
 
 // Each head throws one thin arc about 2 m high and 6 m long that breaks into drops.
 function buildSprinklers(tier) {
@@ -247,7 +247,7 @@ function buildSprinklers(tier) {
       const loose = r() ** 2, up = Math.sqrt(2 * G * (1.75 - .5 * loose)), out = 5.1 - 1.9 * loose * r(), aside = (r() - .5) * (.12 + .7 * loose);
       start.push(x, top, z, (up + Math.sqrt(up * up + 2 * G * top)) / G);
       velocity.push(aim.x * out - aim.z * aside, up, aim.z * out + aim.x * aside);
-      look.push(r(), .005 + r() * r() * .009, .45 + r() * .5);
+      look.push(r(), .0022 + r() * r() * .0045, .3 + r() * .45);
     }
   });
   group.add(mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55 }), { name: 'sprinkler-heads' }));
