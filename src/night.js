@@ -124,7 +124,7 @@ export function createHeadlight(parent) {
   const group = new THREE.Group(), beam = new THREE.SpotLight('#ffedd2', 0, 55, 0.62, 0.85, 1.5);
   const disc = new THREE.CircleGeometry(1, 16);
   const lens = (colour, glow) => new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(glow) }), 2);
-  const front = lens('#fff1dc', 9), rear = lens('#ff1408', 2.2);
+  const front = lens('#fff1dc', 9), rear = lens('#ff0a04', 0.8);
   const at = new THREE.Matrix4(), turn = new THREE.Matrix4().makeRotationY(Math.PI);
   let lit = null;
   group.name = 'headlight';
