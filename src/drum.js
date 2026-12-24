@@ -209,11 +209,11 @@ export function buildDrum(D, H, tex, roof, quality) {
   const paint = (c, o = {}) => concreteMaterial(tex, c, { paint: true, roughness: 0.78, ...o });
   const cg = T.curtainGlass();
   // Lit from inside after dark: the curtains glow warm through the glass.
-  const [curtainMat, blindMat] = [{ map: cg.map, normalMap: cg.relief }, { map: T.blindGlass() }].map((cloth) => {
+  const [curtainMat, blindMat] = [[{ map: cg.map, normalMap: cg.relief }, 1.6], [{ map: T.blindGlass() }, .55]].map(([cloth, glow]) => {
     const mat = glowAtNight(groundShade(new THREE.MeshPhysicalMaterial({
       ...cloth, roughness: .95, clearcoat: 1, clearcoatRoughness: .02,
       clearcoatNormalMap: cg.tilt, envMapIntensity: .8,
-    })), 1.6);
+    })), glow);
     finishAfterDay(mat, { emissiveMap: cloth.map, emissive: '#ffc58a' });
     return mat;
   });
