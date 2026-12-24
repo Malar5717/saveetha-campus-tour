@@ -69,12 +69,14 @@ export function weather(mat, { boxes = false, dust = 1 } = {}) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + (patchy - .5) * .2 + soiled * .4, .05, 1.);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifndef USE_BUMPMAP
         {
           float height = specks * .0011 + patchy * .004;
           vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), ax = cross(py, normal), ay = cross(normal, px);
           float area = dot(px, ax) * faceDirection;
           if (abs(area) > 1e-9) normal = normalize(abs(area) * normal - sign(area) * (dFdx(height) * ax + dFdy(height) * ay));
-        }`);
+        }
+        #endif`);
   };
   mat.customProgramCacheKey = () => `weather${boxes || ''}${dust}${prevKey}`;
   mat.userData.weathered = true;
