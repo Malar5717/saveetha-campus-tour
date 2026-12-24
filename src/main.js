@@ -4,7 +4,7 @@ import { campusRenderer } from './contact-shadows.js';
 import { setupDaylight, capturePorch } from './daylight.js';
 import { loadSurfacePhotos, applySurfacePhotos, photoSky } from './surface-photos.js';
 import { LOOKS, LOOK_KEYS, applyLook, photographDay } from './looks.js';
-import { buildNightSky, interiorBulbs, createLightPool } from './night.js';
+import { buildNightSky, interiorBulbs, createLightPool, createHeadlight } from './night.js';
 import { settleFinishes, findBounceGlow } from './materials.js';
 import * as T from './textures.js';
 import { buildSolai } from './solai.js';
@@ -210,6 +210,7 @@ function boot() {
   const movingShadow = createMovingShadow(campus, sun, sunDir);
   // Real lights cost every pixel, so phones keep only the glow.
   const pool = createLightPool(scene, q.tier === 'high' ? 12 : q.tier === 'mid' ? 6 : 0);
+  const headlight = createHeadlight(campus);
   const lookCtx = { renderer, scene, sun, sunDir, sky, nightSky, fill, photo: renderCampus, pool, anchors: [...land.lamps, ...interiorBulbs()] };
   let savedLook = null;
   try { savedLook = localStorage.getItem('campus-look'); } catch { /* storage blocked */ }
@@ -1048,6 +1049,7 @@ function boot() {
       }
     }
     sounds.engine(mode === 'walk' ? walk.ride : null);
+    headlight.update(look === 'night', mode === 'walk' ? walk.ride : null, walk.mount?.group);
     castMovingShadow();
     if (mode === 'walk') for (const turn of food.turnstiles) turn.update(dt, walk.pos);
     updateTourControls();

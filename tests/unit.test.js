@@ -16,7 +16,7 @@ import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import * as THREE from 'three';
 import { LOOKS } from '../src/looks.js';
-import { createLightPool } from '../src/night.js';
+import { createLightPool, createHeadlight } from '../src/night.js';
 import { NIGHT, glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
 import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
@@ -2676,6 +2676,18 @@ test('night lights only stand at lamps the campus already has', () => {
   assert.ok(lights[0].intensity > 0 && lights[1].intensity === 0);
   pool.setAnchors([], { street: 0, room: 0, porch: 0 });
   assert.ok(lights.every((l) => !l.visible));
+});
+
+test('vehicles light the road at night and leave day alone', () => {
+  const headlight = createHeadlight(new THREE.Group()), ride = newRide(0, VEHICLES.saloon), group = new THREE.Group();
+  headlight.update(false, ride, group);
+  assert.equal(headlight.beam.visible, false);
+  headlight.update(true, null, undefined);
+  assert.ok(headlight.beam.visible && headlight.beam.intensity === 0, 'ready before anyone rides');
+  headlight.update(true, ride, group);
+  assert.ok(headlight.beam.intensity > 0 && headlight.beam.target.position.z < headlight.beam.position.z);
+  headlight.update(true, newRide(0), group);
+  assert.equal(headlight.beam.intensity, 0, 'the bicycle has no lamp');
 });
 
 test('seven front columns stand on the shallow arc and no planting grows inside the head', () => {

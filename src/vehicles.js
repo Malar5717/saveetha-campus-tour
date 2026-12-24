@@ -17,16 +17,18 @@ const CAR = {
   // Tighter than a real car at walking pace, so every one can leave its bay.
   grip: 6, wheelbase: SEC_CAR_WHEELS.halfWheelbase * 2, lock: 1, turn: 4.5, lean: -0.1, wheel: 0.312,
   radius: 0.85, reach: 1.2, kerb: 1.4, bounce: 0.4, side: 1.4, look: -0.09, follow: { distance: 6.4, height: 2.6 },
-  eye: { x: 0.36, y: 1.23, z: 0.13 }, box: { hu: 0.95, hv: 2.1, maxY: 1.55, noHeadHit: true }, stand: 0,
+  eye: { x: 0.36, y: 1.23, z: 0.13 }, lamps: { x: 0.62, r: 0.05, front: [0.6, 2], rear: [0.76, 2.06] }, box: { hu: 0.95, hv: 2.1, maxY: 1.55, noHeadHit: true }, stand: 0,
   motor: { idle: 26, top: 105, gears: [5, 9, 14, 22], volume: 0.11 },
 };
 export const VEHICLES = {
   motorcycle: {
     ...TWO_WHEELER, name: 'motorcycle', cruise: 11, sprint: 17, push: 4.4, wheelbase: 1.32, wheel: 0.3, eye: { x: 0, y: 1.52, z: 0.25 },
+    lamps: { x: 0, r: 0.06, front: [0.88, 0.78], rear: [0.775, 0.91] },
     seat: { hip: { y: 0.935, z: 0.15 }, grip: { y: 1.05, z: -0.345 }, foot: { y: 0.365, z: 0.13 }, tilt: -0.3, nod: 0.22, knees: 0.26, elbows: 0.12 },
   },
   scooter: {
     ...TWO_WHEELER, name: 'scooter', cruise: 9.5, sprint: 14, push: 3.6, wheelbase: 1.19, wheel: 0.225, eye: { x: 0, y: 1.5, z: 0.3 },
+    lamps: { x: 0, r: 0.05, front: [0.98, 0.58], rear: [0.685, 0.91] },
     seat: { hip: { y: 0.925, z: 0.1 }, grip: { y: 1.015, z: -0.38 }, foot: { y: 0.335, z: -0.17 }, tilt: -0.24, nod: 0.16, knees: 0.05, elbows: 0.12 },
   },
   hatch: CAR,
