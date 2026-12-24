@@ -2952,3 +2952,12 @@ test('a surface photograph never lands in the storage of a cloned texture', () =
   assert.equal(junction.image.width, 8);
   assert.ok(road.version > version, 'the new image uploads');
 });
+
+test('the college front keeps the storey heights measured from the front drive photo', () => {
+  const { ledge, upper, spandrels, crown } = BLOCK.drum;
+  // Metres in the photo fit, whose porch ledge also sits at 7.7 but whose crown is at 26.1.
+  const fitted = [12.6, 16.76, 17.58, 19.63, 20.91, 24.35, 25.13], scale = (crown - ledge) / (26.1 - ledge);
+  [upper, ...spandrels.flat()].forEach((y, i) => {
+    assert.ok(Math.abs(y - (ledge + (fitted[i] - ledge) * scale)) < .3, `level ${i} at ${y}`);
+  });
+});
