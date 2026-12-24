@@ -60,7 +60,7 @@ export function weather(mat, { boxes = false, dust = 1 } = {}) {
         if (min(vBoxSize.x, min(vBoxSize.y, vBoxSize.z)) > .1) {
           vec3 inset = vBoxSize * .5 - abs(vBox);
           float edge = min(max(inset.x, inset.y), min(max(inset.y, inset.z), max(inset.x, inset.z)));
-          float worn = texture2D(uGrain, laid * .6 + .19).g * .6 + texture2D(uGrain, laid * 1.7).r * .4 + .24 * exp(-edge * 28.);
+          float worn = texture2D(uGrain, laid * .6 + .19).g * .6 + texture2D(uGrain, laid * 1.7).r * .4 + .26 * exp(-edge * 28.) - .1 * smoothstep(.1, .4, edge);
           float bare = smoothstep(.74, .79, worn);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .33, .29) * mix(.8, 1.15, specks), bare * .85);
           // Round the hard corner a little by catching less paint there.

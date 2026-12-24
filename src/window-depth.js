@@ -53,7 +53,7 @@ function wallWindows(mat, { cols, rows, win }, recessed) {
     sh.fragmentShader = `uniform vec2 uCells;\nuniform vec4 uWin;\n${ROOM}` + sh.fragmentShader
       .replace('#include <map_fragment>', `
         vec2 uvX = dFdx(vMapUv), uvY = dFdy(vMapUv), wallUv = vMapUv;
-        vec3 ray = normalize(-vViewPosition), face = normalize(vNormal) * faceDirection, turned = face;
+        vec3 ray = normalize(-vViewPosition), face = normalize(vNormal) * (gl_FrontFacing ? 1. : -1.), turned = face;
         // Cells per metre along the wall, from screen derivatives.
         vec3 across = vec3(0.), upward = vec3(0.);
         float flatWall = uvX.x * uvY.y - uvY.x * uvX.y, sunned = 1.;

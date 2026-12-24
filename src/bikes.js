@@ -75,7 +75,11 @@ class Bike {
       this.tube([[s * bar, y - 0.2, z], [s * (bar + 0.03), y - 0.08, z + 0.02], [s * x, y - 0.015, z + 0.01]], 0.005, BLACK, PLASTIC, 6);
       const shell = new THREE.SphereGeometry(1, this.sides(16), this.fine ? 8 : 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
       this.trim.add(shell.scale(0.066, 0.042, 0.03).translate(s * x, y, z), BLACK, PLASTIC);
-      this.trim.add(new THREE.CircleGeometry(1, this.sides(20)).rotateY(Math.PI).scale(0.062, 0.038, 1).translate(s * x, y, z - 0.001), '#c3cdd3', CHROME);
+      // The glass bulges, so it mirrors a wide sweep from the paving to the sky.
+      const mirror = new THREE.RingGeometry(0, 1, this.sides(20), this.fine ? 6 : 1).rotateY(Math.PI);
+      const at = mirror.attributes.position, out = mirror.attributes.normal, n = new THREE.Vector3();
+      for (let i = 0; i < at.count; i++) out.setXYZ(i, ...n.set(at.getX(i) * 0.3, at.getY(i) * 0.3 + 0.06, -1).normalize());
+      this.trim.add(mirror.scale(0.062, 0.038, 1).translate(s * x, y, z - 0.001), '#dfe6ea', { rough: [0.02, 1] });
     }
   }
 

@@ -13,8 +13,9 @@ const TWO_WHEELER = {
 };
 const CAR = {
   name: 'car', cabin: true, cruise: 11, sprint: 18, push: 3.8, fade: 0.6, brake: 8, coast: 1.2, back: 3.5,
-  grip: 7, wheelbase: SEC_CAR_WHEELS.halfWheelbase * 2, lock: 0.55, turn: 4.5, lean: -0.1, wheel: 0.312,
-  radius: 0.9, reach: 1.15, kerb: 1.4, bounce: 0.4, side: 1.4, look: -0.09, follow: { distance: 6.4, height: 2.6 },
+  // Tighter than a real car at walking pace, so every one can leave its bay.
+  grip: 6, wheelbase: SEC_CAR_WHEELS.halfWheelbase * 2, lock: 1, turn: 4.5, lean: -0.1, wheel: 0.312,
+  radius: 0.85, reach: 1.2, kerb: 1.4, bounce: 0.4, side: 1.4, look: -0.09, follow: { distance: 6.4, height: 2.6 },
   eye: { x: 0.36, y: 1.23, z: 0.13 }, box: { hu: 0.95, hv: 2.1, maxY: 1.55, noHeadHit: true }, stand: 0,
   motor: { idle: 26, top: 105, gears: [5, 9, 14, 22], volume: 0.11 },
 };
@@ -106,7 +107,7 @@ function carRig(kind) {
       group.rotation.set(ride.tilt + bikeBumpPitch(ride), ride.heading, 0, 'YXZ');
       // The body leans out of a bend and dips under braking. The wheels do not.
       body.rotation.set(-THREE.MathUtils.clamp(ride.surge * 0.0055, -0.045, 0.03), 0, -ride.lean, 'YXZ');
-      for (const { mesh, steers } of wheels) mesh.rotation.set(ride.roll, steers ? ride.steer : 0, 0);
+      for (const { mesh, steers } of wheels) mesh.rotation.set(ride.roll, steers ? THREE.MathUtils.clamp(ride.steer, -0.62, 0.62) : 0, 0);
       drive(ride.steer, ride.speed);
     },
     // From outside, the painted glass hides the cabin.
