@@ -203,7 +203,7 @@ function buildFountain() {
   // Thin jets stand in a ring in the pool, climb well above the wall and fall back as a loose
   // veil. One thread in the middle goes higher (nYcwBdBZhzE, 0:03 to 0:12).
   const streaks = waterTexture((c, n) => {
-    c.fillStyle = '#1a1a1a';
+    c.fillStyle = '#0c0c0c';
     c.fillRect(0, 0, n, n);
     const r = rng(92);
     for (let i = 0; i < 420; i++) {
@@ -216,7 +216,7 @@ function buildFountain() {
   const spray = (repeatX, repeatY, opacity) => {
     const map = streaks.clone();
     map.repeat.set(repeatX, repeatY);
-    return new THREE.MeshBasicMaterial({ color: '#f6faf9', alphaMap: map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+    return new THREE.MeshLambertMaterial({ color: '#ffffff', alphaMap: map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
   };
   const middle = .3, jetTop = 3.35;
   const tube = (x, z, height, bottom, top) => new THREE.CylinderGeometry(top, bottom, height, 7, 1, true).translate(x, FOUNTAIN_POOL + height / 2, z);
@@ -224,11 +224,11 @@ function buildFountain() {
     const a = i / 10 * Math.PI * 2;
     return tube(Math.cos(a) * .62, middle + Math.sin(a) * .42, jetTop - .3 + .12 * Math.sin(i * 2.4), .02, .075);
   });
-  const jets = new THREE.Mesh(mergeGeometries([...ring, tube(0, middle, jetTop + .8, .02, .04)]), spray(1, 3, 1));
+  const jets = new THREE.Mesh(mergeGeometries([...ring, tube(0, middle, jetTop + .8, .02, .04)]), spray(1, 3, .85));
   // Points run upwards, so the streaks travel down with the same offset as any wall of water.
   const veil = [[1.02, FOUNTAIN_POOL], [.98, 1.2], [.9, 2.1], [.76, 2.9], [.6, 3.25], [.42, 3.3]];
   const curtain = (scale) => new THREE.LatheGeometry(veil.map(([x, y]) => new THREE.Vector2(x * scale, y)), 28).scale(1, 1, .7).translate(0, 0, middle);
-  const falls = new THREE.Mesh(mergeGeometries([curtain(1), curtain(.72), curtain(.45)]), spray(4, 1.2, .62));
+  const falls = new THREE.Mesh(mergeGeometries([curtain(1), curtain(.72), curtain(.45)]), spray(4, 1.2, .5));
   const foam = new THREE.Mesh(new THREE.CircleGeometry(1.15, 32).rotateX(-Math.PI / 2).scale(1, 1, .75).translate(0, FOUNTAIN_POOL + .012, middle), spray(3, 3, .9));
   jets.name = 'fountain-jets';
   falls.name = 'fountain-veil';
