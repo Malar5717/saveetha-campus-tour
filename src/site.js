@@ -73,8 +73,11 @@ export const BLOCK = {
   head: { root: [47.2, 24], tip: [49.6, 26], notch: [56.4, 18.7], end: [61.7, 22.3] },
   // Shallow arc of the glass front. r is the glass and colR the column centres.
   face: { u: 31.9, v: 0, r: 34.9, colR: 36.1, half: Math.asin(22.3 / 37.3), columns: 7 },
-  // The recessed ground-floor glass keeps its own curve behind the columns.
-  drum: { u: 44, v: 0, half: 100 * DEG, ground: 4.2, ledge: 7.7, crown: 23.6, entryR: 17.5 },
+  // The recessed ground-floor glass keeps its own curve behind the columns. A storey of
+  // blinds stands between the porch ledge and an upper ledge, with the maroon columns
+  // running past it. Heights come from a camera fit to the front drive photo, scaled to
+  // this roof. Allow about .3 m.
+  drum: { u: 44, v: 0, half: 100 * DEG, ground: 4.2, ledge: 7.7, upper: 12, spandrels: [[15.55, 16.25], [18, 19.1], [22, 22.6]], crown: 23.6, entryR: 17.5 },
 };
 
 // Walkable ground floor behind the drum's doors, block coordinates. The floor

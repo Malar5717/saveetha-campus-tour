@@ -922,6 +922,23 @@ export function curtainGlass(seed = 151, { bays = 8, open = 0.14, tint = [246, 2
   return { map: tex(c), relief: tex(relief, { srgb: false }), tilt: tex(tilt, { srgb: false }) };
 }
 
+// Smooth pale blinds, drawn on every pane, with thin upright seams and a few darker gaps
+// (front drive photo).
+export function blindGlass(seed = 152, { bays = 8 } = {}) {
+  const W = 2048, H = 256, n = valueNoise(seed), r = rng(seed), bw = W / bays;
+  const tones = Array.from({ length: bays }, () => .95 + r() * .06);
+  const c = pixels(W, H, (u, v, o) => {
+    const L = tones[Math.floor(u * bays)] * (.93 + .06 * n(u * 240, v * 2, 240, 8) + .04 * n(u * 40, v * 3, 40, 8)) * (.7 + .3 * Math.min(1, v / .12));
+    o[0] = 222 * L; o[1] = 231 * L; o[2] = 228 * L;
+  });
+  const ctx = c.getContext('2d');
+  for (let i = 0; i < bays; i++) {
+    ctx.fillStyle = 'rgba(96,108,108,.55)'; ctx.fillRect(i * bw, 0, 3, H);
+    for (let k = 0; k < 6; k++) { ctx.fillStyle = `rgba(70,82,84,${(r() ** 3 * .5).toFixed(2)})`; ctx.fillRect(i * bw + r() * bw, 0, 2, H); }
+  }
+  return tex(c);
+}
+
 // Broad, lightly reflective panes at the recessed entrance. The substantial
 // white columns are modelled separately; only fine glass joints belong here.
 export function porchGlass() {
