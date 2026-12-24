@@ -918,7 +918,7 @@ export const pavingRise = (x, z) => (onRoad(x, z) || onPaved(x, z) || onParking(
 // Right half of the island as you face the doors, just inside the road kerb (nYcwBdBZhzE,
 // 0:03 to 0:12). 104623 at 33 to 35 s shows the letters from behind, past the porch columns.
 // Position read off those columns, size estimated.
-export const SEC_SIGN = { u: 78.7, v: -8.7, width: 6.4, depth: .74, base: .82, height: 1.74 };
+export const SEC_SIGN = { u: 79.25, v: -8.5, width: 6, depth: .5, base: .68, height: 1.66 };
 
 // The fountain stands beside the letters, just right of the centre column. A round stone drum
 // rises from a teal ledge with jets on it, and four walls sweep down and outwards from there

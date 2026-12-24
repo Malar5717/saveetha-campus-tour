@@ -280,57 +280,116 @@ function buildFountain() {
   return group;
 }
 
-// The red letter and the last white one extend down over the plinth in the close view (flqiz3CWzG8, 0:08).
+// Letter outlines in centimetres from the foot of the first letter, traced from ALlQaSZVbis
+// at 0:01 to 0:05 and straightened to a front view. The two tails hang over the wall.
+const WHITE_LETTERS = [
+  `M50,95.3 C36.7,98.6 25.2,91.3 20.1,82.2 C16.5,75.3 17.4,67.1 21,60.8 L.6,59.1 C.6,46.8 3.6,39.3 2.4,31.8 C0,21.3 -.6,7.2 9.6,2.3 C15.6,1.6 27.6,2.6 33.7,6.7 C39.7,11.4 41.5,17.8 41.5,35.6 L57.3,37.9 L56.7,48.5 L40.6,47.1 L40.3,52.6 L55.8,53.7 L54.9,63.7 L38.2,62.6 C32.5,64.7 29.5,69.2 29.5,72.9 C29.8,79.8 36.7,83.7 47.9,84.1
+   M12,50 L29.2,51.7 L29.2,45.7 C23.1,43.6 17.1,41.3 13.2,39.2
+   M31.9,33.9 C23.1,34 15,28.6 11.4,20.9 C10.2,13.7 14.1,11.8 18,11.8 C26.1,12.2 31.9,20.9 31.9,33.9`,
+  'M189,58 L202.4,57.6 L202.4,12 L243,12 L243,52 L256.6,52 L256.6,0 L189,0',
+  'M262,56 L276,55.6 L276,12 L318.4,12 L318.4,50 L331.8,50 L331.8,-24.5 L320.5,-24.5 L318.4,0 L262,0',
+];
+const RED_LETTERS = [
+  'M95.2,2.3 C77.7,6 60.4,20.5 59.7,40.9 C59.7,58.6 74.7,72.5 96.1,72.8 C111.4,72.5 120.7,66.9 125.6,59.8 C133,66.9 143.9,70 154.7,69.7 C174.4,68.4 184.4,53.4 183.8,34.6 C181.9,8 150.1,-22.6 113.9,-31.9 L109.3,-20.7 C131.5,-14.4 161,3.6 167.8,30 C172.5,47.2 163.2,55.6 151.6,55.4 C140.2,55.1 132.7,48.4 133.3,39.1 L134,13.7 L121,12 L117,38.3 C116.1,52.2 106.8,59.6 93,59.3 C79.9,58.8 73.8,48.7 74.1,38.7 C75.3,26.4 83.8,17.5 96.7,15.2',
+  'M409.2,84.8 L409.2,59.7 L396.6,59.7 C394.7,67.6 387.8,71.6 381.9,70.9 C374.7,69.3 374.7,60.1 382.5,55.2 L400.6,44.5 C409.5,38.5 413.4,31.2 413.4,22.2 C412.8,7.4 401.6,-.7 389.7,-.5 C382.5,0 377.3,3.7 374.7,8 L374.7,0 L360.6,0 L360.6,29.4 L374.7,29.4 C376.6,19.1 382.5,14.1 388.1,14.7 C396.6,16.2 397.6,24.8 388.8,30.8 L372,41.4 C363.5,47.4 360.3,55.3 360.6,64.4 C361.3,77.5 371.1,84.7 381.5,84.7 C387.4,84.7 393,81.5 396.6,76.8 L396.6,84.8',
+  'M420.7,83.2 L489.5,83.2 L489.5,57 L475,57 L475,69.5 L451,69.5 L451,50.5 L470.5,50.5 L470.5,35.4 L451,35.4 L451,13.8 L475,13.8 L475,26.2 L489.5,26.2 L489.5,0 L420.7,0 L420.7,13.8 L430.6,13.8 L430.6,69.5 L420.7,69.5',
+  'M571,84.5 L571,57 L559.1,56.4 C554.7,65.6 547.9,70.8 539.4,70.8 C525.8,70.4 521.1,56.5 521.1,42.9 C521.4,26.6 528.5,16 539.4,15.8 C549.6,16.4 557.1,24.5 560.5,36.5 L573.8,30.5 C569.4,12.3 554.7,.6 537.7,.6 C515.7,1.6 499.8,20.1 499.8,43.8 C499.8,66.8 515.7,84.4 537.7,84.4 C546.9,84.4 554.3,81 559.1,76.6 L559.1,84.5',
+];
+
+// Reads the M, L and C commands above. The first outline is the letter, the rest are holes.
+function letterShape(outline) {
+  const [shape, ...holes] = outline.trim().split(/\s*M/).slice(1).map((part, k) => {
+    const path = k ? new THREE.Path() : new THREE.Shape();
+    for (const [, command, numbers] of ('M' + part).matchAll(/([MLC])([^MLC]+)/g)) {
+      const n = numbers.trim().split(/[\s,]+/).map((value) => value / 100);
+      if (command === 'M') path.moveTo(...n);
+      else if (command === 'L') path.lineTo(...n);
+      else path.bezierCurveTo(...n);
+    }
+    return path;
+  });
+  shape.holes = holes;
+  return shape;
+}
+
+// Painted wall under the letters: cap shadow, rain marks, a dirty foot and a joint near the middle.
+function signWallTexture() {
+  return labelTexture((c, W, H) => {
+    const r = rng(97);
+    c.fillStyle = '#cfcabd';
+    c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 260; i++) {
+      const x = r() * W, y = r() * H, rad = 20 + r() * 110, g = c.createRadialGradient(x, y, 0, x, y, rad);
+      const tone = r() > .5 ? '236,232,222' : '150,138,118';
+      g.addColorStop(0, `rgba(${tone},${.03 + r() * .07})`);
+      g.addColorStop(1, `rgba(${tone},0)`);
+      c.fillStyle = g;
+      c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    for (let i = 0; i < 70; i++) {
+      const x = r() * W, h = 20 + r() * 130, g = c.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, `rgba(108,98,82,${.05 + r() * .14})`);
+      g.addColorStop(1, 'rgba(108,98,82,0)');
+      c.fillStyle = g;
+      c.fillRect(x, 0, 1 + r() * 5, h);
+    }
+    const foot = c.createLinearGradient(0, H * .72, 0, H);
+    foot.addColorStop(0, 'rgba(116,100,76,0)');
+    foot.addColorStop(1, 'rgba(116,100,76,.38)');
+    c.fillStyle = foot;
+    c.fillRect(0, H * .72, W, H * .28);
+    c.fillStyle = 'rgba(120,86,58,.3)';
+    c.fillRect(W * .512 - 3, 0, 9, H);
+    c.fillStyle = '#5f5446';
+    c.fillRect(W * .512, 0, 3, H);
+  }, 2048, 256);
+}
+
 function buildSecSign(colliders) {
-  const { u, v, width, depth, base, height } = SEC_SIGN;
-  const at = blockToWorld(u, v);
+  const { u, v, width, depth, base, height } = SEC_SIGN, at = blockToWorld(u, v);
   const sign = new THREE.Group();
   sign.name = 'sirappu-sec';
   sign.rotation.y = Math.PI / 2 - BLOCK.a;
   sign.position.set(at.x, 0, at.z);
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(width, base, depth),
-    new THREE.MeshStandardMaterial({ color: '#c9c0ae', roughness: .86 }));
-  plinth.position.y = base / 2;
-  sign.add(plinth);
-  const map = labelTexture(c => {
-    // Outlines traced from ALlQaSZVbis at 0:03, in the pixels of that frame.
-    c.scale(1.49, 1.49);
-    c.translate(26, 227 - 553);
-    const white = '#f6f5f0', red = '#b0101c';
-    const draw = (width, d, colour = white) => {
-      c.lineWidth = width;
-      c.strokeStyle = colour;
-      c.stroke(new Path2D(d));
-    };
-    draw(25, 'M-4 432H128M60 432C10 418 20 345 106 352M16 432V520C16 578 84 574 80 520V444M20 508C38 482 62 482 80 494');
-    draw(33, 'M458 440V546H588V440M633 428V546H766M764 436V612');
-    c.fillStyle = white;
-    c.beginPath();
-    c.arc(520, 388, 27, 0, 7);
-    c.fill();
-    const reds = [[42, 'M224 546C168 556 138 502 160 456C184 404 262 404 294 450M299 541V452C314 398 386 394 406 440C428 500 372 570 262 626'],
-      [42, 'M914 414C892 380 858 384 860 418C862 456 928 458 926 506C924 546 880 548 862 510M1012 372V552M970 387H1128M970 536H1128M1012 461H1078M1275 410C1262 376 1166 372 1166 459C1166 548 1258 556 1296 496'],
-      [20, 'M940 367V428M847 494V556M1118 370V436M1118 487V553M1076 434V488M1290 368V436']];
-    // White edges go down first so the serifs join their letters.
-    for (const [width, d] of reds) draw(width + 9, d);
-    for (const [width, d] of reds) draw(width, d, red);
-  }, 2048, 512);
-  // Cut-out layers stack up to solid letters. The thickness is an estimate.
-  const layers = 9, letters = new THREE.InstancedMesh(new THREE.PlaneGeometry(width, width / 4),
-    // The letters are lit from inside after dark (VOb93X4tP20, 4:27).
-    glowAtNight(new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, alphaTest: .45, side: THREE.DoubleSide, roughness: .5 }), .9), layers);
-  for (let i = 0; i < layers; i++) {
-    letters.setMatrixAt(i, new THREE.Matrix4().setPosition(0, 0, -i * .011));
-    letters.setColorAt(i, new THREE.Color().setScalar(i ? .5 : 1));
+  const cap = .06, lip = .03, thick = .09;
+  sign.add(mesh(mergeGeometries([
+    new THREE.BoxGeometry(width, base - cap, depth).translate(0, (base - cap) / 2, 0),
+    new THREE.BoxGeometry(width + lip * 2, cap, depth + lip * 2).translate(0, base - cap / 2, 0),
+  ]), new THREE.MeshStandardMaterial({ map: signWallTexture(), roughness: .85 }), { name: 'sec-sign-wall' }));
+
+  // Box letters with metal sides and a thin metal rim round each acrylic face. The rim and
+  // the thickness are estimates.
+  const rim = .009, shapes = (outlines) => outlines.map(letterShape);
+  const dot = new THREE.Shape().absarc(2.219, .755, .132, 0, Math.PI * 2);
+  const rod = new THREE.Shape([[1.98, .56], [2.02, .56], [2.13, .665], [2.1, .69]].map((p) => new THREE.Vector2(...p)));
+  const white = [...shapes(WHITE_LETTERS), dot], red = shapes(RED_LETTERS);
+  const sides = mergeGeometries([
+    new THREE.ExtrudeGeometry([...white, ...red], { depth: thick, bevelEnabled: false, curveSegments: 14 }),
+    new THREE.ExtrudeGeometry(rod, { depth: .03, bevelEnabled: false }).translate(0, 0, .02),
+  ]);
+  const faces = (list) => new THREE.ExtrudeGeometry(list, {
+    depth: .003, bevelThickness: .002, bevelSize: 0, bevelOffset: -rim, bevelSegments: 1, curveSegments: 14,
+  }).translate(0, 0, thick);
+  // The first letters stand a little clear of the wall on small feet.
+  const feet = [.36, 1, 1.72].map((x) => new THREE.BoxGeometry(.03, .1, .04).translate(x, .05, .02));
+  // The letters are lit from inside after dark (VOb93X4tP20, 4:27).
+  const acrylic = (colour, glow) => glowAtNight(new THREE.MeshPhysicalMaterial({
+    color: colour, emissive: glow, roughness: .38, clearcoat: .5, clearcoatRoughness: .2 }), .9);
+  const metal = new THREE.MeshStandardMaterial({ color: '#c6cacc', roughness: .42, metalness: .35 });
+  for (const [geometry, material, name] of [
+    [sides, metal, 'sec-letter-sides'],
+    [mergeGeometries(feet), metal, 'sec-letter-feet'],
+    [faces(white), acrylic('#e9ebec', '#ffffff'), 'sec-letters-white'],
+    [faces(red), acrylic('#b9200f', '#e2401c'), 'sec-letters-red'],
+  ]) {
+    // They stand on the front edge of the cap, so the tails pass in front of it.
+    const part = mesh(geometry, material, { name });
+    part.position.set(.13 - width / 2, base, depth / 2 + lip - .02);
+    sign.add(part);
   }
-  letters.castShadow = letters.receiveShadow = true;
-  // The canvas puts the foot of the letters 160 px above its lower edge.
-  letters.position.set(0, base - width / 2048 * 160 + width / 8, depth / 2 + .012);
-  sign.add(letters);
-  const box = blockObb(u - depth / 2, u + depth / 2, v - width / 2, v + width / 2);
+  const box = blockObb(u - depth / 2 - lip, u + depth / 2 + lip, v - width / 2, v + width / 2);
   colliders.obbs.push({ ...box, maxY: base, surface: true });
-  colliders.obbs.push({ ...blockObb(u + depth / 2 - .06, u + depth / 2 + .06,
-    v - width / 2, v + width / 2), minY: base, maxY: height });
+  colliders.obbs.push({ ...blockObb(u + depth / 2, u + depth / 2 + lip + thick, v - width / 2, v + width / 2), minY: base, maxY: height });
   return sign;
 }
 
