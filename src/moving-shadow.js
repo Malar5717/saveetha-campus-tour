@@ -103,7 +103,7 @@ export function createMovingShadow(scene, sun, sunDir) {
       renderer.setRenderTarget(target);
       renderer.setClearColor(0x000000, 0);
       renderer.clear();
-      renderOnGround(renderer, stage, eye);
+      renderOnGround(renderer, stage, eye, { x, z });
       renderer.setRenderTarget(before);
       renderer.setClearColor(clear, alpha);
       renderer.shadowMap.needsUpdate = map;

@@ -57,7 +57,8 @@ import { ambienceAt, revsAt } from '../src/sounds.js';
 import { VEHICLES, createGarage, parkVehicle, vehicleBox, vehicleNear } from '../src/vehicles.js';
 import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
 import { TOUR_STOPS, createTourRun } from '../src/guided-tour.js';
-import { DROP, RISE_GLSL, drape, groundRise, hitOnGround, projectOnGround, standLevel } from '../src/terrain.js';
+import { DROP, RISE_GLSL, bendGround, drape, groundRise, hitOnGround, projectOnGround, standLevel } from '../src/terrain.js';
+import { createMovingShadow } from '../src/moving-shadow.js';
 import { buildHostelRoad } from '../src/hostel-road.js';
 import { HOSTEL_ROAD, hostelRoadLocal, hostelRoadPoint, besideHostelRoad } from '../src/site.js';
 
@@ -2901,9 +2902,9 @@ test('the ground steps down from the college to the SIMATS side', () => {
     assert.ok(Math.abs(groundRise(p.x, p.z)) < 1e-9, `college wall at ${u}, ${v}`);
   }
   for (const [x, z] of [[0, 0], [238, -114], [SPAWN.ahs.x, SPAWN.ahs.z], ...BANK]) assert.equal(groundRise(x, z), -DROP);
-  // Measured from the February 2023 video: about 0.6 m in the first 20 m, 2.4 m in all.
-  assert.ok(Math.abs(groundRise(246, -182) - groundRise(246, -162) - .6) < .1);
-  assert.ok(Math.abs(groundRise(250, -219) - groundRise(246, -162) - 2.4) < .1);
+  // The February 2023 video shows about 0.6 m in the first 20 m, then a steeper climb.
+  assert.ok(Math.abs(groundRise(246, -182) - groundRise(246, -162) - .55) < .1);
+  assert.ok(Math.abs(groundRise(250, -219) - groundRise(246, -162) - 3.2) < .1);
 });
 
 test('shaders and scripts share one ground height', () => {
@@ -2975,4 +2976,42 @@ test('no seeded plant grows on the hostel road or inside its walls', () => {
       assert.equal(site[name].filter((p) => !p.hidden && besideHostelRoad(p.x, p.z)).length, 0, `${tier} ${name}`);
     }
   }
+});
+
+test('the pylon stands on the grass and wall bushes reach the ground', () => {
+  const { x, z, half } = HOSTEL_ROAD.pylon;
+  for (let turn = 0; turn < 4; turn++) {
+    const a = Math.PI / 4 + turn * Math.PI / 2 - .5, r = half * Math.SQRT2;
+    const foot = [x + r * Math.cos(a), z + r * Math.sin(a)];
+    assert.ok(!onRoad(...foot, .5), `foot at ${foot}`);
+    assert.ok(hostelRoadLocal(...foot).w > HOSTEL_ROAD.wall.side + .5, 'behind the wall');
+  }
+  const bushes = planSite(pickQuality({ override: 'high' })).courtPlants.shrubs.filter((p) => {
+    const { s, w } = hostelRoadLocal(p.x, p.z);
+    return s > 50 && s < 72 && w > 7 && w < 11;
+  });
+  const high = bushes.filter((p) => p.y > 1);
+  assert.ok(high.length >= 6);
+  for (const p of high) assert.ok(bushes.some((q) => !q.y && Math.hypot(q.x - p.x, q.z - p.z) < 1.5), 'a bush hangs in the air');
+});
+
+test('the shadow of a walker on the slope starts at the feet', () => {
+  const sunDir = new THREE.Vector3(-.925, .174, .337).normalize(), feet = hostelRoadPoint(75, 0);
+  const walker = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(.4, 1.7, .4), new THREE.MeshStandardMaterial()));
+  let height;
+  const renderer = {
+    shadowMap: {}, getRenderTarget: () => null, getClearAlpha: () => 1, getClearColor: () => {},
+    setRenderTarget() {}, setClearColor() {}, clear() {}, render(_, eye) { height = eye.position.y; },
+  };
+  createMovingShadow(new THREE.Scene(), new THREE.DirectionalLight(), sunDir).update(renderer, [walker], feet, 0);
+  assert.ok(Math.abs(groundRise(feet.x + sunDir.x * 20, feet.z + sunDir.z * 20) - groundRise(feet.x, feet.z)) > .2, 'the eye must stand on other ground');
+  assert.ok(Math.abs(height - (.9 + 20 * sunDir.y + groundRise(feet.x, feet.z))) < 1e-6);
+});
+
+// Last, because it changes the shared shader text.
+test('the sky light bake keeps its flat box', () => {
+  bendGround();
+  assert.match(THREE.ShaderChunk.project_vertex, /groundRise/);
+  assert.match(THREE.ShaderChunk.cube_vert, /gl_Position = projectionMatrix \* mvPosition/);
+  assert.doesNotMatch(THREE.ShaderChunk.cube_vert, /project_vertex|groundRise/);
 });

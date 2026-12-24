@@ -2,17 +2,19 @@ import * as THREE from 'three';
 import { BANK, BLOCK } from './site.js';
 
 // The college stands higher than the SIMATS side. The road beside the pink hostel
-// climbs about 2.4 m, measured from the vanishing lines of a February 2023 video.
-// Allow 0.8 m. The rest of the step follows a coarse elevation map and is a guess.
+// climbs about 3.2 m, and about 1 in 9 at its steepest. The vanishing lines of a
+// February 2023 video give 1.6 to 3.2 m. A maintainer who walks it calls it steep, so
+// this takes the top of that range. The rest of the step follows a coarse elevation
+// map and is a guess.
 //
 // Walking, collisions, vehicles and saved places all work on level ground, where
 // height counts from the local ground. Only the drawing bends: the shaders below
 // lower each vertex by groundRise() at its own x and z. So nothing here needs to
 // know about the slope, and new objects follow it without extra code.
-export const DROP = 2.4;
+export const DROP = 3.2;
 // The south edge of the high ground runs along the college, and its foot lies this
 // far out. The west edge runs north past the back towers, above the pond.
-const SOUTH = { from: 48, width: 56 }, WEST = { from: 184, width: 14 }, SHORE = { from: 1, width: 10 };
+const SOUTH = { from: 48, width: 50 }, WEST = { from: 184, width: 14 }, SHORE = { from: 1, width: 10 };
 const SIN = Math.sin(BLOCK.a), COS = Math.cos(BLOCK.a);
 
 // Only the three banks nearest the college matter. West of them all is low.
@@ -60,6 +62,9 @@ export function bendGround() {
   bent = true;
   const chunks = THREE.ShaderChunk;
   chunks.common += `\n#ifndef GROUND_RISE\n#define GROUND_RISE\n${RISE_GLSL}#endif\n`;
+  // The sky light bake looks out from the middle of a small box. That box must stay
+  // around the camera, so it keeps the flat version.
+  chunks.cube_vert = chunks.cube_vert.replace('#include <project_vertex>', chunks.project_vertex);
   chunks.project_vertex = `
     vec4 onGround = vec4(transformed, 1.);
     #ifdef USE_BATCHING
@@ -83,10 +88,11 @@ export function bendGround() {
   };
 }
 
-// Draws with the camera standing on the bent ground, then puts it back.
-export function renderOnGround(renderer, scene, camera) {
+// Draws with the camera standing on the bent ground, then puts it back. A camera far
+// from its subject takes the ground under the subject instead, given as `foot`.
+export function renderOnGround(renderer, scene, camera, foot = camera.position) {
   const { y } = camera.position;
-  camera.position.y += groundRise(camera.position.x, camera.position.z);
+  camera.position.y += groundRise(foot.x, foot.z);
   renderer.render(scene, camera);
   camera.position.y = y;
   camera.updateMatrixWorld();
@@ -127,7 +133,7 @@ export function standLevel(positions, corners, from = 0) {
 // The steep bank above the pond needs them closer together.
 const alongSouth = (out) => [-SIN, COS, BLOCK.x * SIN - BLOCK.z * COS - SOUTH.from - out];
 const LINES = [
-  ...Array.from({ length: 10 }, (_, i) => alongSouth(24 + i * 4)),
+  ...Array.from({ length: 15 }, (_, i) => alongSouth(22 + i * 2)),
   ...Array.from({ length: 39 }, (_, i) => alongSouth(i - 18)),
   ...Array.from({ length: 31 }, (_, i) => [1, 0, -(WEST.from - WEST.width + i)]),
 ];

@@ -407,7 +407,7 @@ export const HOSTEL_ROAD = {
   edge: { west: -4, east: 3.3 },
   parapet: [33, 44], box: 45, screen: [49.2, 78], end: 81.5,
   bed: [3.55, 6.35], wall: { side: 6.4, from: 28, to: 77, height: 3.2 },
-  pylon: { x: 260, z: -188.5, half: 2.6, height: 27 },
+  pylon: { x: 257.2, z: -180.5, half: 1.9, height: 20 },
 };
 const climb = Math.hypot(R5B.x - R5A.x, R5B.z - R5A.z), climbX = (R5B.x - R5A.x) / climb, climbZ = (R5B.z - R5A.z) / climb;
 export const hostelRoadPoint = (s, w = 0) => ({ x: R5A.x + climbX * s - climbZ * w, z: R5A.z + climbZ * s + climbX * w });
@@ -415,8 +415,13 @@ export function hostelRoadLocal(x, z) {
   const dx = x - R5A.x, dz = z - R5A.z;
   return { s: dx * climbX + dz * climbZ, w: dz * climbX - dx * climbZ };
 }
-// Creepers and low bushes show above the wall, up to the pylon.
-const WALL_BUSHES = Array.from({ length: 6 }, (_, i) => ({ ...hostelRoadPoint(55 + i * 2.6, 8.6 + .4 * Math.sin(i * 3)), y: 1.9 + .4 * Math.sin(i * 7), s: 2 + .5 * Math.sin(i * 4), rot: i * 2 }));
+// Creepers and low bushes show above the wall, up to the pylon. A second row below
+// stands clear of the wall and reaches the ground, because the college side is open.
+const WALL_BUSHES = Array.from({ length: 6 }, (_, i) => {
+  const s = 55 + i * 2.6, w = 8.6 + .4 * Math.sin(i * 3), size = 2 + .5 * Math.sin(i * 4);
+  return [{ ...hostelRoadPoint(s, w), y: 1.9 + .4 * Math.sin(i * 7), s: size, rot: i * 2 },
+    { ...hostelRoadPoint(s, w + 1.2), s: size, rot: i * 2 + 1 }];
+}).flat();
 // True on the road, its walls and its planted bed, and under the pylon.
 export function besideHostelRoad(x, z, pad = 0) {
   const { s, w } = hostelRoadLocal(x, z), h = HOSTEL_ROAD, t = h.pylon;
