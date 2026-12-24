@@ -927,6 +927,18 @@ test('SEC fountain sits on the entrance lawn, clear of paths, building and trees
   assert.ok(trunks.every(t => Math.hypot(t.x - c.x, t.z - c.z) > f.r + (t.r || 0) + .3));
 });
 
+test('the sprinklers stand on open lawn and throw their water away from the avenue', async () => {
+  const { SPRINKLERS } = await import('../src/site.js');
+  const { trunks } = planSite(pickQuality({ override: 'high' }));
+  const offRoad = (p) => Math.abs((p.x - AVENUE_START.x) * (GATE.z - AVENUE_START.z) - (p.z - AVENUE_START.z) * (GATE.x - AVENUE_START.x)) / AVENUE_LENGTH;
+  assert.ok(SPRINKLERS.length > 24);
+  for (const p of SPRINKLERS) {
+    const lands = { x: p.x + p.aim.x * 6.3, z: p.z + p.aim.z * 6.3 };
+    assert.ok(!blocked(p.x, p.z, .5) && trunks.every((t) => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 0) + .5));
+    assert.ok(offRoad(lands) > offRoad(p) + 6);
+  }
+});
+
 test('the fountain walls and pool stop walkers, and the pool kerb is a seat', async () => {
   const { fountainColliders } = await import('../src/campus-features.js');
   const world = { boxes: [], polygons: [], ...fountainColliders() }, span = { minY: 0, maxY: 1.7 };
