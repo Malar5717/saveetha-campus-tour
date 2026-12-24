@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BUS, BUS_LOT } from './site.js';
 import { makeCanvas, canvasTexture, rng } from './textures.js';
-import { curve, spread, skin, smoothSeams, loft, pipe, turned, Parts, lacquer, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, STEEL } from './loft.js';
+import { curve, spread, skin, smoothSeams, loft, pipe, turned, Parts, lacquer, clearGlass, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, STEEL } from './loft.js';
 
 // The yellow college coach. The yard and road photographs show a rounded shell
 // with a black window band, horn mirrors, roof pods and tall rear lamps. Fine
@@ -268,21 +268,6 @@ function coachPaint() {
   });
 }
 
-// Tinted glass. Reflections stay solid where the glass itself is clear.
-function coachGlass() {
-  const mat = new THREE.MeshStandardMaterial({ color: '#141c1d', roughness: 0.04, transparent: true, opacity: 0.5, depthWrite: false });
-  mat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      vec3 shine = min(totalSpecular, vec3(8.));
-      float sheen = clamp(max(shine.r, max(shine.g, shine.b)), 0., 1.);
-      diffuseColor.a += (1. - diffuseColor.a) * sheen;
-      outgoingLight = (min(outgoingLight - totalSpecular, vec3(8.)) * ${mat.opacity.toFixed(2)} + shine) / diffuseColor.a;
-      #include <opaque_fragment>`);
-  };
-  mat.customProgramCacheKey = () => 'coach-glass';
-  return mat;
-}
-
 function coachWheel(parts, s, z, density) {
   const near = density === DENSITY.near, rear = z < 0;
   const put = (g, colour, o) => parts.add((s < 0 ? g.rotateY(Math.PI) : g).translate(s * (BUS.halfTrack - 0.08), HUB, z), colour, o);
@@ -389,7 +374,7 @@ export function coachMeshes(count, { far = false } = {}) {
   // Unit tests build the shapes without a page to paint on.
   if (typeof document !== 'undefined') paint ??= coachPaint();
   const coat = paint ?? new THREE.MeshStandardMaterial(), shell = coachShell(density);
-  tint ??= coachGlass();
+  tint ??= clearGlass({ color: '#141c1d', opacity: 0.5 });
   coat.userData.parkingReflection = tint.userData.parkingReflection = 1;
   const inner = shell.clone().translate(0, -1.75, 0).scale(0.991, 0.993, 0.997).translate(0, 1.75, 0);
   const glass = new THREE.InstancedMesh(inner, tint, count);

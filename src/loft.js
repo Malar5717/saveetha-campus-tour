@@ -179,3 +179,18 @@ export function lacquer(map, finish, options = {}) {
   mat.customProgramCacheKey = () => (finish ? 'lacquer' : 'lacquer-plain');
   return mat;
 }
+
+// See-through glass. Its reflections stay solid where the glass itself is clear.
+export function clearGlass(options) {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.04, transparent: true, depthWrite: false, ...options });
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 shine = min(totalSpecular, vec3(8.));
+      float sheen = clamp(max(shine.r, max(shine.g, shine.b)), 0., 1.), body = diffuseColor.a;
+      diffuseColor.a += (1. - diffuseColor.a) * sheen;
+      outgoingLight = (min(outgoingLight - totalSpecular, vec3(8.)) * body + shine) / max(diffuseColor.a, .001);
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'clear-glass';
+  return mat;
+}
