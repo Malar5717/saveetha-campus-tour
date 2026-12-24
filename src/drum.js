@@ -107,17 +107,15 @@ export function buildDrum(D, H, tex, roof, quality) {
   const clerestory = new MeshBuilder();
   const stone = new MeshBuilder();
   const soffit = new MeshBuilder();
-  const accents = [new MeshBuilder(), new MeshBuilder(), new MeshBuilder(), new MeshBuilder()];
+  const blinds = new MeshBuilder();
   // The entrance photograph shows two recessed rows of glazing beneath
   // one porch ceiling. The first projecting ledge covers both rows.
   const slab = D.ledge - .25;
   const transom = D.ground - .35;
   const crownTop = H + 0.8;
-  const sp = 0.9;
-  const band = (D.crown - D.ledge - 0.3 - 3 * sp) / 4;
-  const floors = [1, 2, 3].map((k) => D.ledge + 0.3 + k * band + (k - 0.5) * sp);
+  const upperTop = D.upper + .35;
 
-  frontSlab(dry, F.colR + .7, slab, true);
+  frontSlab(dry, F.colR + .3, slab, true);
   ringSolid({ rIn: F.r, rOut: F.colR + 1.2, y0: slab, y1: D.crown, faces: 'se', ...face }, white);
   // Deep white beams fan out from the glass to the columns, crossed by one curved beam
   // (104606, 104623 at 33 to 39 s). Their depth is an estimate.
@@ -131,26 +129,30 @@ export function buildDrum(D, H, tex, roof, quality) {
   }
   const cross = Math.asin(18.4 / (F.colR - 3.2));
   ringSolid({ rIn: F.colR - 3.35, rOut: F.colR - 3.05, y0: slab - deep, y1: slab, faces: 'bio', cx: F.u, cz: F.v, th0: Math.PI / 2 - cross, th1: Math.PI / 2 + cross }, soffit);
-  // The mid-level ledge projects only a little beyond the column faces.
-  ringSolid({ rIn: F.r - 0.1, rOut: F.colR + 0.7, y0: D.ledge - 0.25, y1: D.ledge + 0.3, faces: 'tose', ...face }, white);
+  // Each ledge is a thin white lip over a beige band set back between the columns.
+  ringSolid({ rIn: F.r - .1, rOut: F.colR + .62, y0: D.ledge + .1, y1: D.ledge + .3, faces: 'tbose', ...face }, white);
+  ringSolid({ rIn: F.r - .1, rOut: F.colR + .3, y0: slab, y1: D.ledge + .1, faces: 'ose', ...face }, spandrel);
+  ringSolid({ rIn: F.r - .1, rOut: F.colR + .75, y0: D.upper, y1: upperTop, faces: 'tbose', ...face }, white);
+  ringSolid({ rIn: F.r - .1, rOut: F.colR + .1, y0: D.upper - .65, y1: D.upper, faces: 'bose', ...face }, spandrel);
   ringSolid({ rIn: F.r - 0.5, rOut: F.colR + 1.05, y0: D.crown, y1: crownTop - 0.3, faces: 'tbiose', ...face }, white);
   ringSolid({ rIn: F.r - 0.5, rOut: F.colR + 1.2, y0: crownTop - 0.3, y1: crownTop, faces: 'tbiose', ...face }, white);
-  for (const y of floors) ringSolid({ rIn: F.r - 0.1, rOut: F.r + 0.22, y0: y - sp / 2, y1: y + sp / 2, faces: 'tbo', ...face }, spandrel);
+  for (const [y0, y1] of D.spandrels) ringSolid({ rIn: F.r - 0.1, rOut: F.r + 0.34, y0, y1, faces: 'tbo', ...face }, spandrel);
   // The lowest upper-floor band changes colour across the face, visible in
-  // the official cover and the 2026 aerial. The upper bands stay pale.
-  const accentY = floors[0] - sp / 2;
-  for (let i = 0; i < accents.length; i++) {
-    const th0 = face.th0 + (face.th1 - face.th0) * i / accents.length;
-    const th1 = face.th0 + (face.th1 - face.th0) * (i + 1) / accents.length;
-    ringSolid({ rOut: F.r + 0.23, y0: accentY, y1: accentY + 0.48, faces: 'o', ...face, th0, th1 }, accents[i]);
-  }
+  // the official cover and the 2026 aerial, one colour to a bay from the canteen side.
+  // The upper bands stay pale.
+  const [low] = D.spandrels, accents = [['#8b9455', [2]], ['#4fa38f', [3, 4]], ['#d97a45', [5]]].map(([colour, bays]) => {
+    const builder = new MeshBuilder(), bay = (face.th1 - face.th0) / (F.columns - 1);
+    for (const i of bays) ringSolid({ rOut: F.r + .35, y0: low[0], y1: low[0] + .4, faces: 'o', ...face, th0: face.th0 + i * bay, th1: face.th0 + (i + 1) * bay }, builder);
+    return [colour, builder];
+  });
 
-  const bands = [[D.ledge + 0.3, floors[0] - sp / 2], [floors[0] + sp / 2, floors[1] - sp / 2], [floors[1] + sp / 2, floors[2] - sp / 2], [floors[2] + sp / 2, D.crown]];
-  for (const [floor, [y0, y1]] of bands.entries()) {
-    const first = curtain.uv.length;
-    ringSolid({ rOut: F.r, y0, y1, faces: 'o', su: 12, sv: y1 - y0, vOffset: y0, ...face }, curtain);
+  const edges = [upperTop, ...D.spandrels.flat(), D.crown];
+  const rows = [[D.ledge + .3, D.upper - .65, blinds], ...[0, 2, 4, 6].map((i) => [edges[i], edges[i + 1], i ? blinds : curtain])];
+  for (const [floor, [y0, y1, builder]] of rows.entries()) {
+    const first = builder.uv.length;
+    ringSolid({ rOut: F.r, y0, y1, faces: 'o', su: 12, sv: y1 - y0, vOffset: y0, ...face }, builder);
     // Vary the drawn curtains by whole panes, keeping the mullions aligned.
-    for (let i = first; i < curtain.uv.length; i += 2) curtain.uv[i] += floor * 3 / 8;
+    for (let i = first; i < builder.uv.length; i += 2) builder.uv[i] += floor * 3 / 8;
   }
 
   ringSolid({ rOut: D.entryR, y0: transom, y1: slab, faces: 'o', su: 12, sv: slab - transom, vOffset: transom, ...arc }, clerestory);
@@ -199,18 +201,22 @@ export function buildDrum(D, H, tex, roof, quality) {
     list.push(g);
   };
   for (const spot of frontColumns()) {
-    cylinder(D.ledge - 0.25, 0, spot, maroon);
-    cylinder(D.crown - D.ledge - 0.3, D.ledge + 0.3, spot, grey);
+    cylinder(D.upper, 0, spot, maroon);
+    cylinder(D.crown - .45 - upperTop, upperTop, spot, grey);
+    cylinder(.45, D.crown - .45, spot, maroon);
   }
 
   const paint = (c, o = {}) => concreteMaterial(tex, c, { paint: true, roughness: 0.78, ...o });
   const cg = T.curtainGlass();
   // Lit from inside after dark: the curtains glow warm through the glass.
-  const curtainMat = glowAtNight(groundShade(new THREE.MeshPhysicalMaterial({
-    map: cg.map, normalMap: cg.relief, roughness: .95, clearcoat: 1, clearcoatRoughness: .02,
-    clearcoatNormalMap: cg.tilt, envMapIntensity: .8,
-  })), 1.6);
-  finishAfterDay(curtainMat, { emissiveMap: cg.map, emissive: '#ffc58a' });
+  const [curtainMat, blindMat] = [[{ map: cg.map, normalMap: cg.relief }, 1.6], [{ map: T.blindGlass() }, .55]].map(([cloth, glow]) => {
+    const mat = glowAtNight(groundShade(new THREE.MeshPhysicalMaterial({
+      ...cloth, roughness: .95, clearcoat: 1, clearcoatRoughness: .02,
+      clearcoatNormalMap: cg.tilt, envMapIntensity: .8,
+    })), glow);
+    finishAfterDay(mat, { emissiveMap: cloth.map, emissive: '#ffc58a' });
+    return mat;
+  });
   const glazing = T.porchGlass();
   const shopMat = clearGlass({ color: '#25312e', opacity: .4 });
   const upperGlass = glowAtNight(new THREE.MeshPhysicalMaterial({ map: glazing, roughness: .6, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: .8 }), 1.4);
@@ -229,6 +235,7 @@ export function buildDrum(D, H, tex, roof, quality) {
     porchFloor(quality),
     mesh(spandrel.build(), paint('#ddd0ca'), { name: 'drum-spandrels' }),
     mesh(curtain.build(), curtainMat, { name: 'drum-glass', cast: false }),
+    mesh(blinds.build(), blindMat, { name: 'drum-blinds', cast: false }),
     mesh(clerestory.build(), upperGlass, { name: 'porch-upper-glass', cast: false }),
     lobbyShade(arc, transom),
     mesh(shop.build(), shopMat, { name: 'drum-entrance', cast: false }),
@@ -237,8 +244,7 @@ export function buildDrum(D, H, tex, roof, quality) {
     mesh(mergeGeometries(grey), greyMat, { name: 'drum-columns' }),
     mesh(mergeGeometries(maroon), maroonMat, { name: 'drum-columns-base' }),
   ];
-  const accentColors = ['#c97b53', '#94b8ad', '#a7c1a8', '#c2c6a0'];
-  accents.forEach((builder, i) => meshes.push(mesh(builder.build(), paint(accentColors[i]), { name: 'drum-colour-band', cast: false })));
+  for (const [colour, builder] of accents) meshes.push(mesh(builder.build(), paint(colour), { name: 'drum-colour-band', cast: false }));
   [...grey, ...maroon].forEach((c) => c.dispose());
 
   const panels = [];
