@@ -928,17 +928,16 @@ test('SEC fountain sits on the entrance lawn, clear of paths, building and trees
 test('the fountain wall and pool stop walkers, and the pool kerb is a seat', async () => {
   const { fountainColliders } = await import('../src/campus-features.js');
   const world = { boxes: [], arcs: [], polygons: [], ...fountainColliders() }, span = { minY: 0, maxY: 1.7 };
-  for (const x of [-2.6, -1.3, 0, 1.3, 2.6]) {
+  const dry = (p) => world.circles.every((c) => Math.hypot(c.x - p.x, c.z - p.z) >= c.r);
+  for (const x of [-3.2, -2.4, -1.2, 0, 1.2, 2.4, 3.2]) {
     const front = fountainPoint(x, 3.5), back = fountainPoint(x, -3), p = { ...front }, q = { ...back };
     for (let i = 0; i < 60; i++) {
       move(p, (back.x - front.x) / 60, (back.z - front.z) / 60, .35, world, .25, span);
       move(q, (front.x - back.x) / 60, (front.z - back.z) / 60, .35, world, .25, span);
+      assert.ok(dry(p) && dry(q), `no way into the water at ${x}`);
     }
-    assert.ok(worldToBlock(p.x, p.z).u > SEC_FOUNTAIN.u + 1, `the kerb stops a walker at ${x}`);
-    assert.ok(worldToBlock(q.x, q.z).u < SEC_FOUNTAIN.u + 1, `the wall stops a walker at ${x}`);
   }
-  const wet = fountainPoint(0, .5);
-  assert.ok(world.circles.some((c) => Math.hypot(c.x - wet.x, c.z - wet.z) < c.r));
+  assert.ok(!dry(fountainPoint(0, .5)));
   const by = fountainPoint(0, 2.4), seat = seatAt(by, 1, world);
   assert.equal(seat.y, .36);
   assert.ok(worldToBlock(seat.x, seat.z).u > SEC_FOUNTAIN.u + 1, 'on the road side of the water');

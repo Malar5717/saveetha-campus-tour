@@ -960,7 +960,7 @@ export const BED_SHRUBS = {
 // fountain wall.
 export const BED_BORDER = [
   ...alongOutline(entranceBedOutline(), 1).map(({ u, v, h }) => ({ ...blockToWorld(u - Math.sin(h) * .42, v + Math.cos(h) * .42), h })),
-  ...FOUNTAIN_WALL.filter((_, i) => i % 4 === 1).concat({ x: -.55, z: SEC_FOUNTAIN.back, h: 0 }, { x: .55, z: SEC_FOUNTAIN.back, h: 0 })
+  ...[5, 9, 13, 16, 20, 24].map((i) => FOUNTAIN_WALL[i]).concat({ x: -.55, z: SEC_FOUNTAIN.back, h: 0 }, { x: .55, z: SEC_FOUNTAIN.back, h: 0 })
     .map(({ x, z, h }) => ({ ...fountainPoint(x + Math.sin(h) * .5, z - Math.cos(h) * .5), h: h - Math.PI / 2 })),
 ].map(({ x, z, h }, i) => ({ x, z, s: .95 + .1 * Math.sin(i * 1.9), rot: -BLOCK.a - h }));
 

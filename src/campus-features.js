@@ -86,13 +86,13 @@ function fountainRim() {
   });
 }
 
-// Honed grey-green slate in tall slabs, one metre of wall for each unit of u.
-function slateTexture() {
-  const W = 1024, H = 512, metres = 4, r = rng(93);
+// Honed stone in six slabs for every four metres. UVs are in metres.
+function slabTexture(seed, [red, green, blue]) {
+  const W = 1024, H = 512, metres = 4, r = rng(seed);
   const texture = labelTexture((c) => {
     for (let k = 0; k < 6; k++) {
-      const tone = 92 + r() * 16;
-      c.fillStyle = `rgb(${tone * .93},${tone * 1.02},${tone * 1.03})`;
+      const tone = .92 + r() * .16;
+      c.fillStyle = `rgb(${red * tone},${green * tone},${blue * tone})`;
       c.fillRect(k * W / 6, 0, W / 6 + 1, H);
     }
     for (let i = 0; i < 5200; i++) {
@@ -110,7 +110,7 @@ function slateTexture() {
       c.fillStyle = g;
       c.fillRect(x, y, 2 + r() * 9, h);
     }
-    c.fillStyle = 'rgba(18,24,26,.7)';
+    c.fillStyle = 'rgba(18,24,26,.6)';
     for (let k = 0; k < 6; k++) c.fillRect(k * W / 6, 0, 2.5, H);
   }, W, H);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
@@ -153,7 +153,7 @@ export function fountainColliders() {
   return colliders;
 }
 
-function buildFountain(tex) {
+function buildFountain() {
   const f = SEC_FOUNTAIN, at = fountainPoint(0, 0), wall = FOUNTAIN_WALL, rim = fountainRim();
   const group = new THREE.Group();
   group.name = 'sec-fountain';
@@ -161,18 +161,19 @@ function buildFountain(tex) {
   group.rotation.y = Math.PI / 2 - BLOCK.a;
   const add = (geometry, material, name, cast = true) => group.add(mesh(geometry, material, { name, cast }));
 
-  const slate = new THREE.MeshPhysicalMaterial({ map: slateTexture(), roughness: .42, clearcoat: .3, clearcoatRoughness: .35 });
+  const slate = new THREE.MeshPhysicalMaterial({ map: slabTexture(93, [104, 116, 117]), roughness: .42, clearcoat: .3, clearcoatRoughness: .35 });
+  const buff = new THREE.MeshStandardMaterial({ map: slabTexture(95, [196, 170, 134]), roughness: .82 });
   add(sweep(wall, f.thick, () => 0, (p) => p.y - .05), slate, 'fountain-wall');
   add(mergeGeometries([
     sweep(wall, f.thick + .1, (p) => p.y - .05, (p) => p.y),
     sweep(wall, f.thick + .07, () => 0, () => .06),
     new THREE.BoxGeometry(1.62, .06, .24).translate(0, .82, f.back + .2).toNonIndexed(),
-  ].map((g) => g.index ? g.toNonIndexed() : g)), concreteMaterial(tex, '#aeb4b0', { roughness: .7 }), 'fountain-coping');
+  ].map((g) => g.index ? g.toNonIndexed() : g)), new THREE.MeshStandardMaterial({ map: slabTexture(96, [168, 174, 170]), roughness: .6 }), 'fountain-coping');
   // The kerb is sunk between the wall ends, so the two never share a face.
-  add(sweep(rim, FOUNTAIN_RIM.width, () => 0, () => FOUNTAIN_RIM.height), concreteMaterial(tex, '#c2a47e', { roughness: .82 }), 'fountain-rim');
+  add(sweep(rim, FOUNTAIN_RIM.width, () => 0, () => FOUNTAIN_RIM.height), buff, 'fountain-rim');
   const lawnEdge = new THREE.RingGeometry(f.r - .1, f.r, 72).rotateX(-Math.PI / 2).translate(0, .09, 0);
   const lawnSide = new THREE.CylinderGeometry(f.r, f.r, .09, 72, 1, true).translate(0, .045, 0);
-  add(mergeGeometries([lawnEdge, lawnSide]), concreteMaterial(tex, '#b79c7c', { roughness: .9 }), 'fountain-lawn-edge', false);
+  add(mergeGeometries([lawnEdge, lawnSide]), new THREE.MeshStandardMaterial({ color: '#b9a182', roughness: .9 }), 'fountain-lawn-edge', false);
 
   const niche = new THREE.PlaneGeometry(1.5, .56).translate(0, .52, f.back + f.thick / 2 + .006);
   add(niche, new THREE.MeshPhysicalMaterial({ map: mosaicTexture(), roughness: .2, clearcoat: .8, clearcoatRoughness: .1 }), 'fountain-mosaic', false);
@@ -323,7 +324,7 @@ export function buildCampusFeatures(tex) {
   group.add(clock); colliders.circles.push({ ...CLOCK });
 
   group.add(buildSecSign(colliders));
-  group.add(buildFountain(tex));
+  group.add(buildFountain());
   const fountain = fountainColliders();
   colliders.obbs.push(...fountain.obbs);
   colliders.circles.push(...fountain.circles);
