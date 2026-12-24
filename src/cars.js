@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SEC_CAR_WHEELS } from './site.js';
 import { makeCanvas, canvasTexture } from './textures.js';
-import { curve, skin, loft, pipe, turned, Parts, lacquer, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, ALLOY } from './loft.js';
+import { curve, spread, skin, smoothSeams, loft, pipe, turned, Parts, lacquer, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, ALLOY } from './loft.js';
 
 // Two generic shapes of the kind parked on campus: a hatchback and a small
 // saloon. Local +Z is the front and all sizes are metres.
@@ -38,13 +38,6 @@ function sections(shape) {
   };
 }
 
-function spread(points, cross) {
-  const xs = curve(points.map((p, i) => [i, p[0]])), ys = curve(points.map((p, i) => [i, p[1]])), out = [];
-  cross.forEach((n, i) => { for (let k = 0; k < n; k++) out.push(i + k / n); });
-  out.push(cross.length);
-  return out.map((s) => [xs(s), ys(s), s / cross.length]);
-}
-
 // Texture sheet: the unwrapped side and roof on top, both ends below.
 const SHEET = [2048, 1024];
 const endUv = (x, y, rear) => [((rear ? -x : x) + 1) / 4 + (rear ? 0.5 : 0), Math.min(0.498, Math.max(0.002, (y - 0.12) / 2))];
@@ -77,21 +70,6 @@ function bodyShell(shape, density) {
   const g = mergeGeometries(parts.map((p) => p.toNonIndexed()));
   smoothSeams(g);
   return g;
-}
-
-// Averages normals where the shell, its mirror image and the ends meet.
-function smoothSeams(g) {
-  const p = g.attributes.position, n = g.attributes.normal, sums = new Map();
-  const key = (i) => `${Math.round(p.getX(i) * 2000)},${Math.round(p.getY(i) * 2000)},${Math.round(p.getZ(i) * 2000)}`;
-  for (let i = 0; i < p.count; i++) {
-    const k = key(i), s = sums.get(k) ?? new THREE.Vector3();
-    sums.set(k, s.add(new THREE.Vector3().fromBufferAttribute(n, i)));
-  }
-  for (let i = 0; i < p.count; i++) {
-    const s = sums.get(key(i));
-    const l = s.length() || 1;
-    n.setXYZ(i, s.x / l, s.y / l, s.z / l);
-  }
 }
 
 // Paints glass, shut lines, lamps, grille and plates onto the shell.

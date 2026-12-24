@@ -1,0 +1,427 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BUS, BUS_LOT } from './site.js';
+import { makeCanvas, canvasTexture, rng } from './textures.js';
+import { curve, spread, skin, smoothSeams, loft, pipe, turned, Parts, lacquer, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, STEEL } from './loft.js';
+
+// The yellow college coach. The yard and road photographs show a rounded shell
+// with a black window band, horn mirrors, roof pods and tall rear lamps. Fine
+// fittings are approximate. Local +Z is the front, +X the door side, in metres.
+const HALF = BUS.length / 2, FRONT = 5.22, REAR = -5.35, AXLE = BUS.halfWheelbase, HUB = BUS_LOT.y + 0.5, ARCH = 0.575;
+const SECTION = [[1.2, 0.4], [1.255, 0.58], [1.26, 1], [1.26, 1.62], [1.222, 2.72], [1.15, 2.93], [0.95, 3.07], [0.5, 3.135], [0, 3.16]];
+const SIDE = 5;
+const YELLOW = '#f0c414', BLACK = '#0d1012';
+const DENSITY = {
+  near: { side: [1, 1, 2, 3, 3], roof: [2, 3, 3], along: 26, rings: 10, tyre: 32 },
+  far: { side: [1, 1, 1, 1, 1], roof: [1, 1, 1], along: 5, rings: 5, tyre: 14 },
+};
+
+// Paint sheet in pixels: two sides, the roof, then both ends at a finer scale.
+const SHEET = 2048, SCALE = SHEET / BUS.length, SIDE_H = 484, SIDE_TOP = 2.95, ROOF = [976, 112], ENDS = 1096, END_SCALE = 344, REAR_X = 1000;
+
+// The nose curves in plan and the screen leans back.
+function warp(g) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), w = THREE.MathUtils.clamp((z - FRONT + 1.2) / 1.2, 0, 1) ** 2;
+    p.setZ(i, z + w * (0.09 * (1 - (x / 1.26) ** 2) - 0.11 * Math.max(0, y - 1.45)));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function coachShell(density) {
+  const side = spread(SECTION.slice(0, SIDE + 1), density.side), roof = spread(SECTION.slice(SIDE), density.roof), parts = [], zs = [];
+  // Rows gather towards the front, where the body curves.
+  for (let i = 0; i <= density.along; i++) zs.push(REAR + (FRONT - REAR) * (1 - (1 - i / density.along) ** 1.35));
+  const px = (v) => v / SHEET, down = (v) => 1 - v / SHEET;
+  [1, -1].forEach((s, k) => parts.push(skin(zs.map((z) => side.map(([x, y]) => [s * x, y, z])),
+    (i, j, p) => [px((HALF - s * p[2]) * SCALE), down(k * SIDE_H + (SIDE_TOP - p[1]) * SCALE)], s > 0)));
+  const arch = [...roof.map(([x, y]) => [x, y]), ...roof.slice(0, -1).reverse().map(([x, y]) => [-x, y])];
+  parts.push(skin(zs.map((z) => arch.map(([x, y]) => [x, y, z])), (i, j, p) => [px((HALF - p[2]) * SCALE), down(ROOF[0] + 4 + (p[0] / 2.4 + 0.5) * (ROOF[1] - 8))], true));
+  const half = [...side.slice(0, -1), ...roof], loop = [...half.map(([x, y]) => [x, y]), ...half.slice(0, -1).reverse().map(([x, y]) => [-x, y])];
+  loop.push(loop[0]);
+  for (const rear of [false, true]) {
+    const z = rear ? REAR : FRONT, depth = rear ? 0.1 : 0.14, rows = [];
+    for (let k = 0; k <= density.rings; k++) {
+      const r = Math.sin((1 - k / density.rings) * Math.PI / 2), bulge = depth * (1 - r ** 13) ** 0.5;
+      rows.push(loop.map(([x, y]) => [x * r, 1.75 + (y - 1.75) * r, z + (rear ? -bulge : bulge)]));
+    }
+    parts.push(skin(rows, (i, j, p) => [px((rear ? REAR_X : 0) + ((rear ? -p[0] : p[0]) + 1.28) * END_SCALE), down(ENDS + (3.16 - p[1]) * END_SCALE)], !rear));
+  }
+  const g = warp(mergeGeometries(parts));
+  smoothSeams(g);
+  // Pressed sheet is never flat, so long reflections waver a little.
+  const { position: p, normal: n } = g.attributes, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), z = p.getZ(i);
+    v.fromBufferAttribute(n, i);
+    v.y += 0.018 * Math.sin(z * 5.1 + y * 2.3);
+    v.z += 0.012 * Math.sin(z * 3.3 + y * 4.7);
+    v.normalize().toArray(n.array, i * 3);
+  }
+  return g;
+}
+
+// Finish colours: red lacquer, green roughness, blue the coach's own fade.
+const PAINT = 'rgb(255,105,255)', SATIN = 'rgb(60,110,0)', FILM = 'rgb(255,20,0)', LENS = 'rgb(255,45,0)';
+
+function coachPaint() {
+  const c = makeCanvas(SHEET, SHEET), f = makeCanvas(SHEET / 2, SHEET / 2), ctx = c.getContext('2d'), fin = f.getContext('2d'), r = rng(256);
+  const both = (draw, colour, finish) => {
+    ctx.fillStyle = colour; draw(ctx);
+    if (!finish) return;
+    fin.save(); fin.scale(0.5, 0.5); fin.fillStyle = finish; draw(fin); fin.restore();
+  };
+  both((k) => k.fillRect(0, 0, SHEET, SHEET), YELLOW, PAINT);
+  // A drawing board in metres: `at` maps a place on the body to a pixel.
+  const board = (at, scale) => {
+    const poly = (pts) => (k) => { k.beginPath(); for (const [u, v] of pts) k.lineTo(...at(u, v)); k.closePath(); k.fill(); };
+    const rect = (u0, v0, u1, v1) => poly([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+    const round = (u0, v0, u1, v1, rad) => (k) => {
+      const [x0, y0] = at(u0, v1), [x1, y1] = at(u1, v0);
+      k.beginPath(); k.roundRect(Math.min(x0, x1), y0, Math.abs(x1 - x0), y1 - y0, rad * scale); k.fill();
+    };
+    const disc = (u, v, rad) => (k) => { k.beginPath(); k.arc(...at(u, v), rad * scale, 0, 7); k.fill(); };
+    const clear = (draw) => { ctx.globalCompositeOperation = 'destination-out'; draw(ctx); ctx.globalCompositeOperation = 'source-over'; };
+    // A pane leaves a hole in the paint. The tinted glass shell sits behind it.
+    const pane = (draw) => { both(draw, '#000', FILM); clear(draw); };
+    // A shut line has a dark gap and a lit edge.
+    const seam = (pts, width = 0.012) => {
+      for (const [shift, colour] of [[0.009, 'rgba(255,246,190,.5)'], [0, 'rgba(46,32,6,.85)']]) {
+        ctx.strokeStyle = colour; ctx.lineWidth = Math.max(1.4, width * scale); ctx.beginPath();
+        for (const [u, v] of pts) { const [x, y] = at(u, v); ctx.lineTo(x + shift * scale, y + shift * scale); }
+        ctx.stroke();
+      }
+    };
+    const box = (u0, v0, u1, v1) => seam([[u0, v0], [u1, v0], [u1, v1], [u0, v1], [u0, v0]]);
+    const text = (words, u, v, size, colour, { font = 'bold', gap = 0 } = {}) => {
+      ctx.fillStyle = colour; ctx.font = `${font} ${size * scale}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.letterSpacing = `${gap * scale}px`;
+      ctx.fillText(words, ...at(u, v)); ctx.letterSpacing = '0px';
+    };
+    // A lamp: chrome bowl, bright centre, coloured lens.
+    const lamp = (u, v, rad, colour) => {
+      both(disc(u, v, rad * 1.16), '#7d8386', LENS);
+      const [x, y] = at(u, v), g = ctx.createRadialGradient(x - rad * scale * 0.2, y - rad * scale * 0.25, 0, x, y, rad * scale);
+      const base = new THREE.Color(colour), tone = (k) => '#' + base.clone().lerp(new THREE.Color(k > 0 ? '#fff' : '#000'), Math.abs(k)).getHexString();
+      g.addColorStop(0, tone(0.75)); g.addColorStop(0.35, tone(0.12)); g.addColorStop(0.8, tone(-0.35)); g.addColorStop(1, tone(0.2));
+      ctx.fillStyle = g; disc(u, v, rad)(ctx);
+    };
+    const crest = (u, v, rad) => {
+      both(disc(u, v, rad), '#e9eef2'); both(disc(u, v, rad * 0.9), '#24488f'); both(disc(u, v, rad * 0.62), '#dfe7ee'); both(disc(u, v, rad * 0.5), '#3a7fb4');
+      both(poly([[u - rad * 0.3, v - rad * 0.2], [u, v + rad * 0.32], [u + rad * 0.3, v - rad * 0.2]]), '#f1d26a');
+    };
+    return { at, poly, rect, round, disc, pane, seam, box, text, lamp, crest };
+  };
+
+  for (const [k, s] of [[0, 1], [1, -1]]) {
+    // Board u is the body's z on both sides, so text needs no mirroring.
+    const at = (z, y) => [(HALF - s * z) * SCALE, k * SIDE_H + (SIDE_TOP - y) * SCALE], B = board(at, SCALE), door = s > 0;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, k * SIDE_H, SHEET, SIDE_H); ctx.clip();
+    // Panels below the window band swell slightly and catch the sky.
+    const swell = ctx.createLinearGradient(0, at(0, 1.7)[1], 0, at(0, 0.45)[1]);
+    swell.addColorStop(0, 'rgba(120,76,0,.16)'); swell.addColorStop(0.12, 'rgba(255,240,150,.22)'); swell.addColorStop(0.55, 'rgba(255,240,150,0)'); swell.addColorStop(1, 'rgba(110,64,0,.28)');
+    ctx.fillStyle = swell; ctx.fillRect(0, at(0, 1.72)[1], SHEET, 1.4 * SCALE);
+    both(B.round(-5.16, 1.73, 5.2, 2.8, 0.09), BLACK, FILM);
+    // Eight saloon windows, each with a slider bar.
+    for (let i = 0; i < 8; i++) {
+      const z0 = -5.02 + i * 1.135, z1 = z0 + 1.065;
+      B.pane(B.round(z0, 1.8, z1, 2.72, 0.05));
+      both(B.rect(z0, 2.42, z1, 2.445), BLACK, SATIN);
+      both(B.rect((z0 + z1) / 2 - 0.014, 1.8, (z0 + z1) / 2 + 0.014, 2.43), '#1a1e20', SATIN);
+      ctx.strokeStyle = 'rgba(120,130,135,.35)'; ctx.lineWidth = 1.2;
+      ctx.strokeRect(Math.min(at(z0, 0)[0], at(z1, 0)[0]) + 1.5, at(0, 2.72)[1] + 1.5, 1.065 * SCALE - 3, 0.92 * SCALE - 3);
+    }
+    if (door) {
+      both(B.rect(4.16, 0.5, 5.03, 2.8), BLACK, SATIN);
+      both(B.rect(4.22, 0.53, 4.97, 1.62), YELLOW, PAINT);
+      both(B.poly([[4.25, 1.66], [4.94, 1.66], [4.94, 1.3], [4.72, 1.18], [4.6, 0.72], [4.25, 0.72]]), BLACK, SATIN);
+      B.pane(B.poly([[4.29, 1.62], [4.9, 1.62], [4.9, 1.34], [4.68, 1.22], [4.56, 0.76], [4.29, 0.76]]));
+      B.pane(B.round(4.26, 1.72, 4.93, 2.62, 0.04));
+      both(B.rect(4.26, 2.3, 4.93, 2.325), BLACK, SATIN);
+      both(B.rect(4.3, 2.66, 4.9, 2.74), YELLOW, PAINT);
+      B.seam([[4.15, 0.5], [4.15, 1.72]]); B.seam([[5.04, 0.5], [5.04, 1.72]]);
+    } else {
+      both(B.poly([[4.1, 1.45], [5.02, 1.55], [5.16, 1.75], [4.1, 1.75]]), BLACK, FILM);
+      B.pane(B.poly([[4.18, 1.58], [4.98, 1.64], [5.06, 1.8], [5.02, 2.68], [4.18, 2.68]]));
+      both(B.rect(4.6, 1.6, 4.63, 2.68), BLACK, SATIN);
+      B.seam([[4.1, 0.55], [4.1, 1.45]]); B.seam([[5.04, 0.55], [5.04, 1.5]]);
+    }
+    // A red-orange belt line, the name and the crest.
+    both(B.rect(-5.3, 1.535, 4.1, 1.575), '#d4541a', PAINT);
+    both(B.rect(-5.3, 1.5, 4.1, 1.513), '#d4541a', PAINT);
+    B.text('SAVEETHA UNIVERSITY', 0.25, 1.32, 0.235, '#1d2c50', { gap: 0.045 });
+    B.crest(2.35, 1.31, 0.16);
+    // Luggage flaps, fuel flap, engine grille and the slotted corner panel.
+    const reach = AXLE - ARCH - 0.12;
+    for (let i = 0; i < 4; i++) {
+      const z0 = -reach + i * reach / 2;
+      B.box(z0 + 0.03, 0.56, z0 + reach / 2 - 0.03, 1.12);
+      both(B.round(z0 + reach / 4 - 0.07, 0.99, z0 + reach / 4 + 0.07, 1.045, 0.012), '#26231c', SATIN);
+      both(B.rect(z0 + reach / 4 - 0.055, 1.022, z0 + reach / 4 + 0.055, 1.034), '#b9b6a6');
+    }
+    B.box(-5.12, 0.62, -4.3, 1.4);
+    if (!door) for (let y = 0.72; y < 1.32; y += 0.05) both(B.rect(-5.02, y, -4.4, y + 0.026), '#2a2210', SATIN);
+    B.seam([[-5.3, 1.17], [-AXLE - ARCH, 1.17]], 0.008); B.seam([[-reach, 1.17], [reach, 1.17]], 0.008);
+    for (let row = 0; row < 5; row++) for (const z of [5.1, 5.19]) both(B.rect(z, 0.72 + row * 0.13, z + 0.045, 0.8 + row * 0.13), '#2a2210', SATIN);
+    for (const z of [-4.75, -2.3, -0.6, 1.1, 2.75]) {
+      both(B.round(z - 0.055, 1.185, z + 0.055, 1.225, 0.015), '#d8731c', LENS);
+      both(B.rect(z - 0.03, 1.2, z + 0.02, 1.215), '#ffc071');
+    }
+    // Rivets and grime runs under the window band.
+    ctx.fillStyle = 'rgba(80,52,4,.35)';
+    for (let z = -5.2; z < 4; z += 0.17) for (const y of [1.66, 0.52]) B.disc(z, y, 0.0062)(ctx);
+    for (let i = 0; i < 150; i++) {
+      const z = -5.2 + r() * 10.2, [x, y] = at(z, 1.73), run = (0.06 + r() ** 2 * 0.5) * SCALE, g = ctx.createLinearGradient(0, y, 0, y + run);
+      g.addColorStop(0, `rgba(82,58,22,${0.1 + r() * 0.17})`); g.addColorStop(1, 'rgba(82,58,22,0)');
+      ctx.fillStyle = g; ctx.fillRect(x, y, 1 + r() * 2.4, run);
+    }
+    // Wheel openings.
+    for (const z of [-AXLE, AXLE]) {
+      const opening = (rad) => { const pts = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI; pts.push([z + Math.cos(a) * rad, HUB + Math.sin(a) * rad]); } return B.poly([...pts, [z - rad, 0.3], [z + rad, 0.3]]); };
+      both(opening(ARCH + 0.022), '#17150f', SATIN);
+      ctx.globalCompositeOperation = 'destination-out'; opening(ARCH)(ctx); ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.restore();
+  }
+
+  // Roof: ribs across the sheet, settled dust and rust-brown water marks.
+  ctx.fillStyle = 'rgba(176,146,104,.42)'; ctx.fillRect(0, ROOF[0], SHEET, ROOF[1]);
+  for (let i = 0; i < 900; i++) { ctx.fillStyle = `rgba(${r() < 0.6 ? '112,84,48' : '220,200,160'},${0.05 + r() * 0.1})`; ctx.fillRect(r() * SHEET, ROOF[0] + r() * ROOF[1], 4 + r() * 60, 1 + r() * 5); }
+  for (let z = 0; z < SHEET; z += SCALE * 1.05) { ctx.fillStyle = 'rgba(70,48,10,.5)'; ctx.fillRect(z, ROOF[0], 2.4, ROOF[1]); }
+  fin.fillStyle = 'rgb(70,170,255)'; fin.fillRect(0, ROOF[0] / 2, SHEET / 2, ROOF[1] / 2);
+
+  const face = (rear) => (x, y) => [(rear ? REAR_X : 0) + ((rear ? -x : x) + 1.28) * END_SCALE, ENDS + (3.16 - y) * END_SCALE];
+  const mirror = (pts, s) => pts.map(([x, y]) => [s * x, y]);
+  const both2 = (pts) => [...pts, ...mirror(pts, -1).reverse()];
+  {
+    const B = board(face(false), END_SCALE);
+    const shade = ctx.createLinearGradient(0, B.at(0, 1.4)[1], 0, B.at(0, 0.4)[1]);
+    shade.addColorStop(0, 'rgba(255,244,170,.3)'); shade.addColorStop(0.35, 'rgba(255,244,170,0)'); shade.addColorStop(0.62, 'rgba(120,72,0,.2)'); shade.addColorStop(0.66, 'rgba(255,240,150,.3)'); shade.addColorStop(1, 'rgba(100,60,0,.3)');
+    ctx.fillStyle = shade; ctx.fillRect(0, B.at(0, 1.4)[1], 2.56 * END_SCALE, END_SCALE);
+    // Screen surround, wiper panel and glass.
+    both(B.poly(both2([[1.1, 2.95], [1.17, 2.86], [1.19, 1.62], [1.13, 1.42], [0.8, 1.32], [0.3, 1.28]])), BLACK, FILM);
+    B.pane(B.poly(both2([[1.06, 2.9], [1.11, 2.82], [1.13, 1.7], [1.06, 1.56], [0.7, 1.49], [0.25, 1.47]])));
+    const [bx, by] = B.at(-1.1, 2.9), blue = ctx.createLinearGradient(0, by, 0, by + 0.31 * END_SCALE);
+    blue.addColorStop(0, '#17328c'); blue.addColorStop(1, '#2450c4');
+    both((k) => { if (k === ctx) k.fillStyle = blue; k.fillRect(bx, by, 2.2 * END_SCALE, 0.31 * END_SCALE); }, '#2450c4', FILM);
+    B.text('SAVEETHA', 0.06, 2.745, 0.19, '#f5f7fa', { font: '', gap: 0.028 });
+    B.crest(-0.79, 2.745, 0.09);
+    both(B.round(0.78, 2.67, 0.98, 2.82, 0.01), '#e9edf5'); both(B.rect(0.8, 2.75, 0.96, 2.77), '#2c4da0'); both(B.rect(0.8, 2.71, 0.92, 2.725), '#2c4da0');
+    B.text('COLLEGE BUS', 0, 1.385, 0.062, '#eceff0', { gap: 0.02 });
+    // Bright bow over a pair of slots, then the badge.
+    both(B.poly(both2([[1.13, 1.33], [1.12, 1.28], [0.7, 1.175], [0.25, 1.14], [0.25, 1.175], [0.7, 1.215]])), '#c9ccc9', LENS);
+    both(B.poly(both2([[1.04, 1.235], [0.98, 1.17], [0.66, 1.1], [0.25, 1.07], [0.25, 1.125], [0.68, 1.16]])), '#171510', SATIN);
+    B.seam([[-0.82, 1.06], [-0.6, 0.98], [0.6, 0.98], [0.82, 1.06]]);
+    both(B.disc(0, 1.03, 0.066), '#d5d8d8', LENS); both(B.disc(0, 1.03, 0.049), '#23282b', LENS); both(B.disc(0, 1.03, 0.026), '#c8cccd', LENS);
+    // Plate with marks only, so no real vehicle is shown.
+    both(B.round(-0.27, 0.8, 0.27, 0.92, 0.01), '#ee8a1e', SATIN);
+    for (let i = 0; i < 10; i++) if (i !== 2 && i !== 6) both(B.rect(-0.235 + i * 0.047, 0.83, -0.2 + i * 0.047, 0.89), '#2b2118');
+    both(B.poly(both2([[0.86, 0.72], [0.78, 0.57], [0.3, 0.55]])), '#13140f', SATIN);
+    for (let y = 0.585; y < 0.71; y += 0.03) both(B.rect(-0.8, y, 0.8, y + 0.009), '#3c3b33');
+    B.seam([[-1.2, 0.78], [-0.9, 0.75], [0.9, 0.75], [1.2, 0.78]]);
+    for (const s of [-1, 1]) {
+      both(B.poly(mirror([[0.68, 0.96], [0.82, 1.0], [1.22, 1.08], [1.23, 0.9], [1.1, 0.83], [0.8, 0.82]], s)), '#14181a', FILM);
+      B.lamp(s * 0.81, 0.905, 0.058, '#dfe6e8'); B.lamp(s * 0.95, 0.93, 0.058, '#dfe6e8'); B.lamp(s * 1.08, 0.965, 0.048, '#e58a1f');
+      B.lamp(s * 1.0, 0.62, 0.042, '#e8e4d2');
+      both(B.round(s * 0.52 - 0.05, 0.47, s * 0.52 + 0.05, 0.52, 0.01), '#d8731c', LENS);
+      both((k) => { k.beginPath(); k.ellipse(...B.at(s * 1.215, 2.42), 0.024 * END_SCALE, 0.09 * END_SCALE, 0, 0, 7); k.fill(); }, '#c02a16', LENS);
+    }
+  }
+  {
+    const B = board(face(true), END_SCALE);
+    both(B.round(-0.98, 2.13, 0.98, 2.88, 0.1), BLACK, FILM);
+    B.pane(B.round(-0.9, 2.2, 0.9, 2.82, 0.07));
+    B.text('COLLEGE BUS', 0, 2.27, 0.1, '#eef1f1', { gap: 0.02 });
+    B.box(-0.86, 1.02, 0.86, 2.06);
+    both(B.rect(-0.76, 1.09, 0.76, 1.99), '#d9b01a');
+    for (const s of [-1, 1]) {
+      both(B.poly(mirror([[0.93, 1.94], [1.1, 1.99], [1.2, 1.9], [1.21, 1.06], [1.05, 0.98], [0.95, 1.06]], s)), '#12100f', FILM);
+      B.lamp(s * 1.075, 1.79, 0.075, '#c41414'); B.lamp(s * 1.08, 1.6, 0.075, '#c41414'); B.lamp(s * 1.085, 1.41, 0.07, '#e38215'); B.lamp(s * 1.085, 1.23, 0.066, '#e9e6dd');
+      both(B.round(s * 0.9 - 0.11, 0.6, s * 0.9 + 0.11, 0.655, 0.01), '#b5160f', LENS);
+      both(B.disc(s * 1.1, 2.98, 0.03), '#c02a16', LENS);
+    }
+    B.seam([[-1.24, 0.93], [1.24, 0.93]]);
+    for (let y = 0.71; y < 0.88; y += 0.038) both(B.rect(-0.62, y, 0.62, y + 0.02), '#241d0c', SATIN);
+    both(B.round(-0.26, 0.55, 0.26, 0.67, 0.01), '#ee8a1e', SATIN);
+    for (let i = 0; i < 10; i++) if (i !== 2 && i !== 6) both(B.rect(-0.23 + i * 0.047, 0.58, -0.195 + i * 0.047, 0.64), '#2b2118');
+    for (let x = -1.15; x < 1.15; x += 0.23) both(B.rect(x, 0.455, x + 0.115, 0.495), '#c23413', LENS);
+  }
+
+  // Road dust, heaviest along the skirts. It also dulls the lacquer there.
+  ctx.globalCompositeOperation = 'source-atop';
+  for (const [top, height, x, w] of [[(SIDE_TOP - 1.15) * SCALE, 0.78 * SCALE, 0, SHEET], [SIDE_H + (SIDE_TOP - 1.15) * SCALE, 0.78 * SCALE, 0, SHEET], [ENDS + 2.1 * END_SCALE, 0.68 * END_SCALE, 0, SHEET]]) {
+    const dust = ctx.createLinearGradient(0, top, 0, top + height);
+    dust.addColorStop(0, 'rgba(158,122,80,0)'); dust.addColorStop(0.6, 'rgba(158,122,80,.2)'); dust.addColorStop(1, 'rgba(150,114,74,.62)');
+    ctx.fillStyle = dust; ctx.fillRect(x, top, w, height);
+    for (let i = 0; i < 5200; i++) {
+      ctx.fillStyle = `rgba(118,84,48,${0.08 + r() * 0.24})`;
+      ctx.fillRect(x + r() * w, top + height * (1 - r() ** 1.9 * 0.8), 1 + r() * 2, 1 + r() * 1.6);
+    }
+    const dull = fin.createLinearGradient(0, top / 2, 0, (top + height) / 2);
+    dull.addColorStop(0, 'rgba(40,175,255,0)'); dull.addColorStop(1, 'rgba(40,175,255,.8)');
+    fin.fillStyle = dull; fin.fillRect(x / 2, top / 2, w / 2, height / 2);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  return lacquer(canvasTexture(c, { repeat: false, aniso: 8 }), canvasTexture(f, { repeat: false, srgb: false }), {
+    alphaTest: 0.5, clearcoatRoughness: 0.05, shadowSide: THREE.DoubleSide,
+  });
+}
+
+// Tinted glass. Reflections stay solid where the glass itself is clear.
+function coachGlass() {
+  const mat = new THREE.MeshStandardMaterial({ color: '#141c1d', roughness: 0.04, transparent: true, opacity: 0.5, depthWrite: false });
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 shine = min(totalSpecular, vec3(8.));
+      float sheen = clamp(max(shine.r, max(shine.g, shine.b)), 0., 1.);
+      diffuseColor.a += (1. - diffuseColor.a) * sheen;
+      outgoingLight = (min(outgoingLight - totalSpecular, vec3(8.)) * ${mat.opacity.toFixed(2)} + shine) / diffuseColor.a;
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'coach-glass';
+  return mat;
+}
+
+function coachWheel(parts, s, z, density) {
+  const near = density === DENSITY.near, rear = z < 0;
+  const put = (g, colour, o) => parts.add((s < 0 ? g.rotateY(Math.PI) : g).translate(s * (BUS.halfTrack - 0.08), HUB, z), colour, o);
+  put(turned([[0.29, -0.13], [0.45, -0.135], [0.485, -0.12], [0.5, -0.09], [0.5, 0.09], [0.485, 0.12], [0.455, 0.135], [0.32, 0.128], [0.29, 0.11]], density.tyre), '#1b1b1b', RUBBER);
+  if (near) for (const y of [-0.055, 0, 0.055]) put(turned([[0.5, y - 0.007], [0.5025, y], [0.5, y + 0.007]], density.tyre), '#0c0c0c', RUBBER);
+  // Painted steel rim: a deep dish behind, a raised hub plate in front.
+  const plate = rear ? -0.03 : 0.085;
+  put(turned([[0.302, 0.112], [0.292, 0.118], [0.28, 0.1], [0.272, plate - 0.035], [0.235, plate], [0.15, plate + 0.012], [0, plate + 0.012]], density.tyre), '#d9ab15', { rough: [0.42, 0] });
+  const hub = rear ? [[0.11, plate], [0.105, plate + 0.13], [0.085, plate + 0.15], [0, plate + 0.15]] : [[0.085, plate], [0.08, plate + 0.05], [0.055, plate + 0.062], [0, plate + 0.062]];
+  put(turned(hub, near ? 18 : 8), rear ? '#5a4a26' : '#c39a18', { rough: [0.5, 0.2] });
+  if (!near) return;
+  for (let k = 0; k < 8; k++) {
+    const a = (k + 0.5) / 8 * Math.PI * 2;
+    put(new THREE.CircleGeometry(0.03, 12).rotateY(Math.PI / 2).translate(plate + 0.0075, Math.sin(a) * 0.2, Math.cos(a) * 0.2), '#0b0906', RUBBER);
+  }
+  for (let k = 0; k < 10; k++) {
+    const a = k / 10 * Math.PI * 2;
+    put(new THREE.CylinderGeometry(0.011, 0.012, 0.026, 6).rotateZ(-Math.PI / 2).translate(plate + 0.022, Math.sin(a) * 0.132, Math.cos(a) * 0.132), '#8b8778', STEEL);
+  }
+}
+
+function curtain(s, z, width, height, folds, near) {
+  const g = new THREE.PlaneGeometry(width, height, near ? folds * 4 : 1, 1).rotateY(s * Math.PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setX(i, near ? Math.sin((p.getZ(i) / width + 0.5) * folds * Math.PI * 2) * 0.016 * (p.getY(i) < 0 ? 1.25 : 0.8) : 0);
+  g.computeVertexNormals();
+  return g.translate(s * 1.155, 2.255, z);
+}
+
+function coachFittings(density) {
+  const parts = new Parts(), near = density === DENSITY.near, r = rng(77);
+  const box = (w, h, d, x, y, z, colour, o = PLASTIC, tilt = 0) => parts.add(new THREE.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z), colour, o);
+  box(1.9, 0.26, BUS.length - 0.9, 0, 0.52, 0, '#0d0c0b', RUBBER);
+  // Lining behind the paint, so the cabin has walls, floor and ceiling.
+  box(2.36, 0.06, 10.3, 0, 1.02, 0, '#4b4a46');
+  box(2.2, 0.03, 10, 0, 2.98, -0.1, '#c9c6bb');
+  for (const s of [-1, 1]) {
+    box(0.02, 0.8, s > 0 ? 9.2 : 10, s * 1.215, 1.36, s > 0 ? -0.55 : -0.1, '#8d8a80');
+    box(0.02, 0.2, 10, s * 1.165, 2.84, -0.1, '#b9b5a8');
+    box(0.26, 0.05, 9.2, s * 1.02, 2.7, -0.55, '#6c6b66');
+    for (const z of [-AXLE, AXLE]) {
+      coachWheel(parts, s, z, density);
+      const liner = new THREE.CylinderGeometry(ARCH + 0.02, ARCH + 0.02, 0.44, near ? 20 : 10, 1, true, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2);
+      parts.add(liner.translate(s * 1.03, HUB, z), '#0b0a09', RUBBER);
+      box(0.02, 0.9, 1.2, s * 0.8, 0.62, z, '#0a0908', RUBBER);
+      if (!near) continue;
+      const lip = Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI * 1.06 - 0.03 * Math.PI; return [s * 1.258, HUB + Math.sin(a) * (ARCH + 0.03), z + Math.cos(a) * (ARCH + 0.03)]; });
+      parts.add(pipe(lip, 0.024, 7, 30), YELLOW, { rough: [0.32, 0] });
+      box(0.34, 0.34, 0.015, s * 1.03, 0.4, z - 0.63, '#121110', RUBBER);
+    }
+  }
+  box(2.3, 0.75, 0.04, 0, 1.4, REAR + 0.06, '#77746b');
+  // Roof pods and hatches sit in the photographed order, from rear to front.
+  const pod = (z, length, w, h) => loft([[3.13, z - length / 2, w * 0.86, 0.02, 4], [3.16, z - length / 2 + 0.12, w * 0.97, h * 0.7, 4], [3.17, z - length / 4, w, h, 4], [3.17, z + length / 4, w, h, 4], [3.15, z + length / 2 - 0.2, w * 0.96, h * 0.66, 4], [3.12, z + length / 2, w * 0.84, 0.02, 4]], { sides: near ? 24 : 10, steps: near ? 4 : 1 });
+  parts.add(pod(-1.9, 2.7, 0.93, 0.17), '#dcb21c', { rough: [0.4, 0] });
+  parts.add(pod(-4.1, 1.2, 0.8, 0.12), '#dcb21c', { rough: [0.4, 0] });
+  for (const z of [1.15, 2.95]) box(0.92, 0.07, 0.72, 0, 3.185, z, '#17191a', PLASTIC);
+  // Driver's end.
+  box(2.16, 0.42, 0.5, 0, 1.34, 4.86, '#20272a');
+  box(0.95, 0.12, 0.36, -0.62, 1.6, 4.78, '#171c1f', PLASTIC, 0.35);
+  const seat = (x, z, colour) => {
+    parts.add(loft([[1.42, z - 0.02, 0.2, 0.09, 3.4], [1.44, z + 0.2, 0.215, 0.085, 3.4], [1.42, z + 0.4, 0.2, 0.06, 3]], { sides: near ? 10 : 6, steps: near ? 2 : 1, x }), colour, RUBBER);
+    const back = loft([[0, 1.46, 0.2, 0.05, 3.4], [0, 1.85, 0.215, 0.06, 3.4], [0, 2.2, 0.18, 0.045, 3]], { sides: near ? 10 : 6, steps: near ? 2 : 1 }).rotateX(-Math.PI / 2);
+    parts.add(back.translate(x, 0, z - 0.06), colour, RUBBER);
+    if (near) parts.add(loft([[0, 2.1, 0.185, 0.052, 3], [0, 2.22, 0.18, 0.05, 3]], { sides: 10, steps: 1 }).rotateX(-Math.PI / 2).translate(x, 0, z - 0.055), '#c8d3d8', RUBBER);
+  };
+  for (let row = 0; row < 10; row++) for (const s of [-1, 1]) for (const x of near ? [0.52, 0.95] : [0.74]) seat(s * x, -4.75 + row * 0.86, '#2c4a86');
+  seat(-0.62, 4.05, '#23282c');
+  // Pale blue curtains, gathered between the windows and drawn on some.
+  for (const s of [-1, 1]) for (let i = 0; i < 8; i++) {
+    const z0 = -5.02 + i * 1.135, drawn = r();
+    if (drawn < 0.3) parts.add(curtain(s, z0 + 0.53, 1.04, 0.92, 11, near), '#8fb9d2', RUBBER);
+    else for (const [z, w] of [[z0 + 0.1, 0.24], [z0 + 0.96, 0.18 + r() * 0.24]]) parts.add(curtain(s, z, w, 0.92, 4, near), '#8fb9d2', RUBBER);
+  }
+  // Horn mirrors reach forward from the roof corners.
+  for (const s of [-1, 1]) {
+    const horn = [[s * 1.02, 2.93, 4.72], [s * 1.26, 3.0, 5.02], [s * 1.4, 2.98, 5.42], [s * 1.42, 2.82, 5.62], [s * 1.42, 2.72, 5.63]];
+    parts.add(pipe(horn, 0.066, near ? 12 : 6, near ? 26 : 8), YELLOW, { rough: [0.26, 0] });
+    parts.add(loft([[2.74, 5.6, 0.06, 0.05, 3], [2.68, 5.61, 0.105, 0.075, 3.4], [2.46, 5.62, 0.11, 0.08, 3.4], [2.28, 5.61, 0.1, 0.07, 3.2], [2.24, 5.6, 0.07, 0.04, 3]].map(([y, z, w, d, e]) => [0, -y, w, d, e, z]).map(([a, b, w, d, e]) => [a, b, w, d, e]), { sides: near ? 14 : 8, steps: near ? 3 : 1 }).rotateX(Math.PI / 2).translate(s * 1.42, 0, 5.61), '#141618', GLOSS);
+    parts.add(new THREE.PlaneGeometry(0.17, 0.36).rotateY(Math.PI).translate(s * 1.42, 2.47, 5.525), '#93a6b0', CHROME);
+    if (!near) continue;
+    box(0.03, 0.3, 0.006, s * 1.42 + 0.045, 2.47, 5.693, '#c9cdcc', GLOSS);
+    parts.add(pipe([[s * 1.16, 1.62, 5.12], [s * 1.34, 1.6, 5.3], [s * 1.4, 1.72, 5.4]], 0.014, 6, 10), '#121416', PLASTIC);
+    parts.add(loft([[1.68, 5.4, 0.075, 0.03, 3], [1.76, 5.41, 0.09, 0.035, 3], [1.84, 5.4, 0.07, 0.03, 3]], { sides: 10, steps: 2, x: s * 1.4 }), '#15181a', GLOSS);
+    // Wiper arm and blade, parked low on the screen.
+    const at = (x, y) => [x, y, FRONT + 0.165 + 0.09 * (1 - (x / 1.26) ** 2) - 0.11 * Math.max(0, y - 1.45)];
+    parts.add(pipe([at(s * 0.16, 1.4), at(s * 0.5, 1.56), at(s * 0.72, 1.66)], 0.011, 6, 10), '#0d0f10', PLASTIC);
+    parts.add(pipe([at(s * 0.3, 1.6), at(s * 0.72, 1.665), at(s * 1.02, 1.72)], 0.012, 5, 12), '#0a0b0c', RUBBER);
+    box(0.13, 0.05, 0.09, s * 0.86, 3.135, 4.92, '#c5862a', GLOSS);
+    box(0.13, 0.05, 0.09, s * 0.86, 3.13, REAR + 0.22, '#a3200f', GLOSS);
+    parts.add(pipe([[s * 0.52, 0.66, 5.4], [s * 0.52, 0.645, 5.47], [s * 0.52, 0.615, 5.47], [s * 0.52, 0.6, 5.4]], 0.012, 6, 8), '#2b2924', STEEL);
+  }
+  if (!near) return parts.build();
+  parts.add(new THREE.TorusGeometry(0.23, 0.017, 8, 28).rotateX(-1.05).translate(-0.62, 1.78, 4.6), '#101213', PLASTIC);
+  parts.add(pipe([[-0.62, 1.78, 4.6], [-0.62, 1.5, 4.75]], 0.026, 8), '#15181a', PLASTIC);
+  // Door grab rail, rear ladder rail and the exhaust.
+  parts.add(pipe([[1.268, 1.2, 4.11], [1.295, 1.23, 4.11], [1.295, 1.52, 4.11], [1.268, 1.55, 4.11]], 0.011, 6, 10), '#17191a', PLASTIC);
+  parts.add(turned([[0.036, -0.16], [0.042, 0.05], [0.032, 0.05], [0.032, -0.16]], 14).rotateY(Math.PI / 2).translate(-0.86, 0.43, REAR - 0.03), '#77736c', STEEL);
+  return parts.build();
+}
+
+let paint = null, tint = null;
+export function coachMeshes(count, { far = false } = {}) {
+  const density = far ? DENSITY.far : DENSITY.near;
+  // Unit tests build the shapes without a page to paint on.
+  if (typeof document !== 'undefined') paint ??= coachPaint();
+  const coat = paint ?? new THREE.MeshStandardMaterial(), shell = coachShell(density);
+  tint ??= coachGlass();
+  coat.userData.parkingReflection = tint.userData.parkingReflection = 1;
+  const inner = shell.clone().translate(0, -1.75, 0).scale(0.991, 0.993, 0.997).translate(0, 1.75, 0);
+  const glass = new THREE.InstancedMesh(inner, tint, count);
+  glass.userData.cast = false;
+  return [new THREE.InstancedMesh(shell, coat, count), new THREE.InstancedMesh(coachFittings(density), fittingsMaterial({ side: THREE.DoubleSide }), count), glass];
+}
+
+// Notices on the back panel. The artwork is made up and names only the college.
+export function coachPosters(places) {
+  const W = 512, H = 304, c = makeCanvas(W * 2, H * 2), ctx = c.getContext('2d'), r = rng(913);
+  const looks = [['#f4f6f5', '#1d4f86', '#d8452c', 'ADMISSIONS OPEN'], ['#1c1f4b', '#f4c62c', '#f3f4f8', 'HACKATHON 24H'], ['#eef3ea', '#7a1f2b', '#2d7d62', 'RESEARCH EXPO'], ['#5b1f63', '#f7e7b0', '#f08a24', 'SPORTS MEET']];
+  looks.forEach(([ground, ink, accent, title], i) => {
+    ctx.save(); ctx.translate((i % 2) * W, Math.floor(i / 2) * H); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+    ctx.fillStyle = ground; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = accent; ctx.globalAlpha = 0.85;
+    for (let k = 0; k < 7; k++) { ctx.beginPath(); ctx.arc(W * (0.72 + r() * 0.3), H * (0.35 + r() * 0.6), 14 + r() * 62, 0, 7); ctx.globalAlpha = 0.18 + r() * 0.4; ctx.fill(); }
+    ctx.globalAlpha = 1; ctx.fillStyle = accent; ctx.fillRect(0, H - 34, W, 34);
+    ctx.textAlign = 'left'; ctx.fillStyle = ink; ctx.font = 'bold 23px Arial'; ctx.fillText('SAVEETHA ENGINEERING COLLEGE', 22, 42);
+    ctx.font = 'bold 50px Arial'; ctx.fillText(title.split(' ')[0], 22, 122); ctx.fillText(title.split(' ').slice(1).join(' '), 22, 174);
+    ctx.globalAlpha = 0.7; for (let k = 0; k < 4; k++) ctx.fillRect(22, 196 + k * 16, 150 + r() * 120, 6);
+    ctx.globalAlpha = 1; ctx.fillStyle = ground; ctx.font = 'bold 17px Arial'; ctx.fillText('THANDALAM, CHENNAI', 22, H - 11);
+    ctx.restore();
+  });
+  // Sun fade and dust.
+  ctx.fillStyle = 'rgba(222,196,150,.14)'; ctx.fillRect(0, 0, c.width, c.height);
+  const mat = new THREE.MeshStandardMaterial({ map: canvasTexture(c, { repeat: false }), roughness: 0.42 }), g = new THREE.PlaneGeometry(1.5, 0.89).rotateY(Math.PI).translate(0, 1.54, REAR - 0.103);
+  mat.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute vec2 notice;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vMapUv * .5 + notice;'); };
+  mat.customProgramCacheKey = () => 'coach-posters';
+  g.setAttribute('notice', new THREE.InstancedBufferAttribute(new Float32Array(places.flatMap((_, i) => { const k = (i * 7 + (i >> 2)) % 4; return [(k % 2) / 2, k < 2 ? 0.5 : 0]; })), 2));
+  const mesh = new THREE.InstancedMesh(g, mat, places.length);
+  places.forEach(({ matrix }, i) => mesh.setMatrixAt(i, matrix));
+  mesh.receiveShadow = true;
+  mesh.name = 'coach-posters';
+  return mesh;
+}

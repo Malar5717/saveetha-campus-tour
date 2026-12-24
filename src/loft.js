@@ -18,6 +18,15 @@ export function curve(keys) {
   };
 }
 
+// Samples a smooth line through [x, y] points. `cross` holds the number of
+// steps after each point. The third value runs from 0 to 1 along the line.
+export function spread(points, cross) {
+  const xs = curve(points.map((p, i) => [i, p[0]])), ys = curve(points.map((p, i) => [i, p[1]])), out = [];
+  cross.forEach((n, i) => { for (let k = 0; k < n; k++) out.push(i + k / n); });
+  out.push(cross.length);
+  return out.map((s) => [xs(s), ys(s), s / cross.length]);
+}
+
 // Joins equal-length rows of [x, y, z] points into one smooth surface.
 export function skin(rows, uvAt, flip = false) {
   const across = rows[0].length, position = [], uv = [], index = [];
@@ -62,6 +71,21 @@ function weldSeam(g, rows, across) {
     a.fromBufferAttribute(n, p).add(b.fromBufferAttribute(n, q)).normalize();
     n.setXYZ(p, a.x, a.y, a.z);
     n.setXYZ(q, a.x, a.y, a.z);
+  }
+}
+
+// Averages normals wherever separate skins share a point.
+export function smoothSeams(g) {
+  const p = g.attributes.position, n = g.attributes.normal, sums = new Map();
+  const key = (i) => `${Math.round(p.getX(i) * 2000)},${Math.round(p.getY(i) * 2000)},${Math.round(p.getZ(i) * 2000)}`;
+  for (let i = 0; i < p.count; i++) {
+    const k = key(i), s = sums.get(k) ?? new THREE.Vector3();
+    sums.set(k, s.add(new THREE.Vector3().fromBufferAttribute(n, i)));
+  }
+  for (let i = 0; i < p.count; i++) {
+    const s = sums.get(key(i));
+    const l = s.length() || 1;
+    n.setXYZ(i, s.x / l, s.y / l, s.z / l);
   }
 }
 
