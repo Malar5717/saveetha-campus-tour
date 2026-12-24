@@ -443,8 +443,12 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
   verge.receiveShadow = true;
   scene.add(verge);
   // Bare soil covers the whole garden, from the seats back to the orange wall.
-  const outline = [new THREE.Vector2(CROSS_DRIVE.u1, CROSS_DRIVE.v1), new THREE.Vector2(...BLOCK.head.tip).multiply(new THREE.Vector2(1, -1))];
-  for (let s = WALK.end; s > GARDEN_START; s -= .5) outline.push(new THREE.Vector2(...Object.values(walkPoint(s, bands.soil[1])).slice(0, 2)));
+  const [tipU, tipV] = BLOCK.head.tip;
+  const outline = [new THREE.Vector2(CROSS_DRIVE.u1, CROSS_DRIVE.v1), new THREE.Vector2(tipU, -tipV)];
+  for (let s = WALK.end; s > GARDEN_START; s -= .5) {
+    const p = walkPoint(s, bands.soil[1]);
+    outline.push(new THREE.Vector2(p.u, p.v));
+  }
   const bed = new THREE.ShapeGeometry(new THREE.Shape(outline)), at = bed.attributes.position;
   for (let i = 0; i < at.count; i++) {
     const u = at.getX(i), v = at.getY(i), c = blockToWorld(u, v);
@@ -490,7 +494,7 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
   const pavers = new THREE.Mesh(ribbon(0, WALK.end, bands.ledge[0], TILED, walkLift, CONCRETE_TILE), paving);
   pavers.name = 'roadside-walk-pavers';
   const strip = new THREE.Mesh(ribbon(0, WALK.end, TILED, bands.strip[1], walkLift, STRIP_TILE), tiles);
-  const line = new THREE.Mesh(ribbon(2, WALK.end - 2, 3, 3.13, .05, 6), material(0xffffff, {
+  const line = new THREE.Mesh(ribbon(2, WALK.exit + 5, 3, 3.13, .05, 6), material(0xffffff, {
     map: wornLine(), roughness: .9, transparent: true, depthWrite: false, ...over(9),
   }));
   // The line map runs once across the paint.

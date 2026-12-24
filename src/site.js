@@ -301,7 +301,7 @@ export function onRoadsideWalk(u, v, pad = 0) {
 // The garden behind the seats is bare soil.
 function inBenchGarden(u, v) {
   const { s, w } = walkLocal(u, v);
-  return u > CROSS_DRIVE.u1 && v < BLOCK.head.notch[1] * -1 && s < WALK.end && w < 0;
+  return u > CROSS_DRIVE.u1 && v < -BLOCK.head.notch[1] && s < WALK.end && w < 0;
 }
 
 // Seeded trees stay out of the garden, where the trees are placed by hand, and off the wall.
