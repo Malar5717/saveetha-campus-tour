@@ -1,16 +1,19 @@
 import * as THREE from 'three';
-import { blocked, AVENUE_START, GATE } from './site.js';
+import { blocked, AVENUE_START, GATE, LAWN } from './site.js';
 import { rng } from './rng.js';
 
-// Tropical lawn grass is a dull olive with straw-coloured patches a few metres
-// wide. The ground and the blades share this, so they match.
+// Dry grass is a dull olive with straw-coloured patches a few metres wide. The sprinklers keep
+// the avenue lawn a fresh green, as in 034-lawn-sprinklers and R21. The ground and the blades
+// share this, so they match.
 export const TURF_TONE = `
 // "thirst" rises towards bare soil, so grass turns to straw before it gives out.
-vec3 turfTone(vec3 turf, vec2 xz, float thirst) {
+vec3 turfTone(vec3 turf, vec2 xz, float thirst, float watered) {
   float a = texture2D(uMacro, xz / 23.).g, b = texture2D(uMacro, mat2(.6, .8, -.8, .6) * xz / 7.1).g;
   float straw = clamp(smoothstep(.4, .54, a * .6 + b * .4) * .5 + smoothstep(-.3, .04, thirst) * 1.3, 0., 1.6), light = dot(turf, vec3(.3, .6, .1));
-  turf = mix(turf, light * vec3(1.12, 1.1, .42), .36);
-  return mix(turf, light * vec3(1.62, 1.34, .66), straw * .42) * (.86 + b * .3);
+  vec3 dry = mix(turf, light * vec3(1.12, 1.1, .42), .36);
+  dry = mix(dry, light * vec3(1.62, 1.34, .66), straw * .42);
+  vec3 fresh = mix(turf, light * mix(vec3(.72, 1.2, .2), vec3(.95, 1.22, .28), a), .75);
+  return mix(dry, fresh, watered * .92) * (.86 + b * .3);
 }
 `;
 
@@ -52,7 +55,7 @@ export function buildLawn(scene, grass, macro, macroSize, wind, q) {
       vec3 dry = texture2D(uMacro, spot.xz / ${macroSize.toFixed(1)} + .5).rgb, dry2 = texture2D(uMacro, spot.xz / ${(macroSize / 7).toFixed(1)}).rgb;
       // The same dry patches that the ground shader draws as bare soil.
       float worn = dry.r - dry.g * .84 + (dry2.r - .47) * .5;
-      float cover = 1. - smoothstep(.0, .11, worn - .05 - watered * .22 + .03);
+      float cover = 1. - smoothstep(.0, .11, worn - .02 - watered * .6);
       float edge = 1. - smoothstep(${(size.reach * 0.62).toFixed(1)}, ${size.reach.toFixed(1)}, distance(spot.xz, uEye.xz));
       float grown = cover * edge * (.7 + .6 * watered);
       // Bare patches keep their blades out of sight below the ground.
@@ -60,7 +63,7 @@ export function buildLawn(scene, grass, macro, macroSize, wind, q) {
       transformed.x += blade.x * sin(uTime * 1.7 + spot.x * .9 + spot.z * .6) * .008;
       vec3 turf = textureLod(uGrass, vec2(spot.x, -spot.z) / 5., 5.).rgb * vec3(.565, .93, .565);
       turf *= mix(vec3(1.16, 1.02, .92), vec3(.94, 1.04, .9), watered) * (.72 + dry2.g * .56);
-      turf = turfTone(turf, spot.xz, worn - watered * .3);
+      turf = turfTone(turf, spot.xz, worn - watered * .3, watered);
       vTurf = turf * mix(.62, 1.55, blade.x) * blade.y * mix(vec3(1.), vec3(1.12, 1.04, .72), blade.x * fract(blade.y * 37.));`)}`;
     sh.fragmentShader = `varying vec3 vTurf;\n${sh.fragmentShader
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vTurf;')
@@ -79,7 +82,7 @@ export function buildLawn(scene, grass, macro, macroSize, wind, q) {
 function wateredAt(x, z) {
   const ax = GATE.x - AVENUE_START.x, az = GATE.z - AVENUE_START.z, dx = x - AVENUE_START.x, dz = z - AVENUE_START.z;
   const t = THREE.MathUtils.clamp((dx * ax + dz * az) / (ax * ax + az * az), 0, 1);
-  return 1 - THREE.MathUtils.smoothstep(Math.hypot(dx - ax * t, dz - az * t), 14, 32);
+  return 1 - THREE.MathUtils.smoothstep(Math.hypot(dx - ax * t, dz - az * t), LAWN.full, LAWN.end);
 }
 
 export function updateLawn(eye) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, blockObb, blockToWorld, SEC_SIGN, signPoint, SEC_FOUNTAIN, fountainPoint } from './site.js';
+import { BLOCK, blockObb, blockToWorld, SEC_SIGN, signPoint, SEC_FOUNTAIN, fountainPoint, SPRINKLERS } from './site.js';
 import { windTime } from './wind.js';
 import { rng } from './rng.js';
 import { MeshBuilder, ringSolid } from './geometry.js';
@@ -152,11 +152,12 @@ export function fountainColliders() {
   };
 }
 
-// Every drop is a quad on a ballistic path, stretched along its travel like a video frame
-// blurs it. Drops slow down near the top, so the plume thickens there as it does in
+const G = 9.81;
+
+// Drops slow down near the top, so the plume thickens there as it does in
 // nYcwBdBZhzE at 0:03 to 0:12. Heights are estimates from that clip.
 function fountainDrops(surface) {
-  const G = 9.81, { drum, ledge, pool } = SEC_FOUNTAIN, r = rng(92), start = [], velocity = [], look = [];
+  const { drum, ledge, pool } = SEC_FOUNTAIN, r = rng(92), start = [], velocity = [], look = [];
   const drop = (x, y, z, height, spread, size, alpha) => {
     const up = Math.sqrt(2 * G * height), a = r() * Math.PI * 2, out = spread * Math.sqrt(r());
     start.push(x, y, z, (up + Math.sqrt(up * up + 2 * G * Math.max(0, y - surface))) / G);
@@ -181,6 +182,16 @@ function fountainDrops(surface) {
     const a = r() * Math.PI * 2, d = ledge.r + .04 + r() * r() * (pool.r - pool.kerb - ledge.r - .1);
     drop(Math.cos(a) * d, surface, Math.sin(a) * d, .03 + r() * .16, .3, .004 + r() * .008, .4 + r() * .5);
   }
+  const drops = waterDrops(start, velocity, look);
+  drops.name = 'fountain-jets';
+  drops.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.4, 0), 3.4);
+  return drops;
+}
+
+// Every drop is a quad on a ballistic path, stretched along its travel like a video frame
+// blurs it. start holds the source and the flight time, look the phase, size and opacity.
+// swing turns a source from side to side by that many radians.
+function waterDrops(start, velocity, look, swing = 0) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
@@ -188,17 +199,21 @@ function fountainDrops(surface) {
   g.setAttribute('dropStart', new THREE.InstancedBufferAttribute(new Float32Array(start), 4));
   g.setAttribute('dropVelocity', new THREE.InstancedBufferAttribute(new Float32Array(velocity), 3));
   g.setAttribute('dropLook', new THREE.InstancedBufferAttribute(new Float32Array(look), 3));
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.4, 0), 3.4);
   const material = new THREE.MeshLambertMaterial({ color: '#e9f1ec', transparent: true, depthWrite: false });
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = windTime;
-    sh.vertexShader = `uniform float uTime;
+    sh.uniforms.uSwing = { value: swing };
+    sh.vertexShader = `uniform float uTime, uSwing;
 attribute vec4 dropStart;
 attribute vec3 dropVelocity, dropLook;
 varying vec3 vDrop;
 ` + sh.vertexShader.replace('#include <project_vertex>', `float age = fract(uTime / dropStart.w + dropLook.x) * dropStart.w;
-vec3 speed = dropVelocity - vec3(0., ${G} * age, 0.);
-transformed = dropStart.xyz + dropVelocity * age - vec3(0., ${G / 2} * age * age, 0.);
+// The way the source faced when this drop left it.
+float turn = uSwing * sin((uTime - age) * .35 + dropStart.x);
+vec3 launch = dropVelocity;
+launch.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * launch.xz;
+vec3 speed = launch - vec3(0., ${G} * age, 0.);
+transformed = dropStart.xyz + launch * age - vec3(0., ${G / 2} * age * age, 0.);
 vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.);
 vec2 travel = (modelViewMatrix * vec4(speed, 0.)).xy;
 vec2 along = length(travel) > .001 ? normalize(travel) : vec2(0., 1.);
@@ -210,9 +225,38 @@ gl_Position = projectionMatrix * mvPosition;`);
     sh.fragmentShader = 'varying vec3 vDrop;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.a *= vDrop.z * smoothstep(1., .15, length(vDrop.xy));`);
   };
-  const drops = new THREE.Mesh(g, material);
-  drops.name = 'fountain-jets';
-  return drops;
+  return new THREE.Mesh(g, material);
+}
+
+const DROPS_PER_SPRINKLER = { low: 110, mid: 220, high: 320 };
+
+// Each head throws one thin arc about 2 m high and 6 m long that breaks into drops.
+function buildSprinklers(tier) {
+  const r = rng(134), group = new THREE.Group(), start = [], velocity = [], look = [], parts = [], top = .16;
+  group.name = 'lawn-sprinklers';
+  const part = (geometry, x, y, z, colour) => {
+    const c = new THREE.Color(colour), count = geometry.attributes.position.count;
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [c.r, c.g, c.b]).flat(), 3));
+    parts.push(geometry.translate(x, y, z));
+  };
+  SPRINKLERS.forEach(({ x, z, aim }, i) => {
+    part(new THREE.CylinderGeometry(.022, .028, top, 8), x, top / 2, z, '#17191a');
+    part(new THREE.CylinderGeometry(.034, .03, .045, 8), x, top - .02, z, '#101112');
+    if (i % 4 === 0) part(new THREE.CylinderGeometry(.05, .05, .13, 10), x + aim.z * .4, .065, z - aim.x * .4, '#c4561f');
+    for (let n = 0; n < DROPS_PER_SPRINKLER[tier]; n++) {
+      const loose = r() ** 2, up = Math.sqrt(2 * G * (1.75 - .5 * loose)), out = 5.1 - 1.9 * loose * r(), aside = (r() - .5) * (.12 + .7 * loose);
+      start.push(x, top, z, (up + Math.sqrt(up * up + 2 * G * top)) / G);
+      velocity.push(aim.x * out - aim.z * aside, up, aim.z * out + aim.x * aside);
+      look.push(r(), .005 + r() * r() * .009, .45 + r() * .5);
+    }
+  });
+  group.add(mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55 }), { name: 'sprinkler-heads' }));
+  const drops = waterDrops(start, velocity, look, 1.15);
+  drops.name = 'sprinkler-jets';
+  drops.geometry.boundingSphere = new THREE.Box3().setFromPoints(SPRINKLERS.map((p) => new THREE.Vector3(p.x, 1, p.z))).getBoundingSphere(new THREE.Sphere());
+  drops.geometry.boundingSphere.radius += 8;
+  group.add(drops);
+  return group;
 }
 
 function buildFountain() {
@@ -394,7 +438,7 @@ function buildSecSign(colliders) {
   return sign;
 }
 
-export function buildCampusFeatures(tex) {
+export function buildCampusFeatures(tex, q) {
   const group = new THREE.Group();
   group.name = 'campus-identity-and-inner-amphitheatre';
   const colliders = { circles: [], obbs: [], arcs: [] };
@@ -439,6 +483,7 @@ export function buildCampusFeatures(tex) {
 
   group.add(buildSecSign(colliders));
   group.add(buildFountain());
+  group.add(buildSprinklers(q.tier));
   const fountain = fountainColliders();
   colliders.obbs.push(...fountain.obbs);
   colliders.circles.push(...fountain.circles);
