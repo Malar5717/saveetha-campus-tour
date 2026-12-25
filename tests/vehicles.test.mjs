@@ -4,7 +4,7 @@ import { Color, Scene } from 'three';
 import { newRide, stepRide } from '../src/bicycle.js';
 import { moveAndDetect, moveLongAndDetect } from '../src/collision.js';
 import { rng } from '../src/rng.js';
-import { BIKES, BOUND, busBays, divider, secBikes, secCars, treeBeds } from '../src/site.js';
+import { BOUND, bikeSlots, LOT, busBays, divider, secBikes, secCars, treeBeds } from '../src/site.js';
 import { createGarage, parkVehicle, vehicleBox, VEHICLES } from '../src/vehicles.js';
 
 const EXIT_DISTANCE = 15;
@@ -18,9 +18,9 @@ const DIRECTIONS = [1, -1];
 
 function parkedCarSpots() {
   const random = rng(253);
-  return secCars.map(({ x, z, facing }, index) => {
+  return secCars.map(({ x, z, facing, turn }, index) => {
     const kind = index % 3 === 1 ? 'hatch' : 'saloon';
-    const heading = (facing > 0 ? Math.PI : 0) + (random() - 0.5) * 0.06;
+    const heading = (facing > 0 ? Math.PI : 0) + (random() - 0.5) * 0.06 - turn;
     // parkCars also draws an X offset and a paint colour for each car.
     random();
     random();
@@ -31,13 +31,13 @@ function parkedCarSpots() {
 function parkedBikeSpots() {
   const random = rng(515);
   // The bus-side row uses the same random sequence before the court row.
-  for (let u = BIKES.u0 + 0.7; u < BIKES.u1 - 0.5; u += 0.92) {
+  for (const _ of bikeSlots()) {
     if (random() < 0.24) continue;
     for (let draw = 0; draw < 4; draw++) random();
   }
   return secBikes.map(({ x, z }, index) => {
     const kind = random() < 0.38 ? 'scooter' : 'motorcycle';
-    const heading = (random() - 0.5) * 0.26;
+    const heading = (random() - 0.5) * 0.26 - LOT.turn;
     random();
     return { x, z, heading, kind, label: `two-wheeler ${index + 1}` };
   });

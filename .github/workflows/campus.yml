@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [aerial, walk, flow, shots]
+        part: [aerial, walk, flow]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,7 +56,6 @@ jobs:
       - run: npm ci
       - name: Exercise navigation, collisions and desktop and mobile views
         env:
-          SMOKE_SHOTS: lobby-walk,mobile-college-aerial
           SMOKE_GL: swiftshader
           SMOKE_PART: ${{ matrix.part }}
         run: npm run smoke

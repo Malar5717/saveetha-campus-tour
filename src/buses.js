@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BUS, BUS_LOT, SEC_COURT, treeBeds, SEC_CAR_WHEELS, busBays, secCars, secBikes } from './site.js';
+import { BUS, BUS_LOT, LOT, SEC_COURT, treeBeds, SEC_CAR_WHEELS, busBays, secCars, secBikes, lotLocal, lotPoint } from './site.js';
 import { coachMeshes, coachPosters } from './coach.js';
 import { NearbyDetail, vehicleReach } from './nearby.js';
 import { makeCanvas, canvasTexture, valueNoise, rng } from './textures.js';
@@ -16,8 +16,9 @@ function contact(ctx, x, z, width, depth, opacity) {
   ctx.restore();
 }
 
+// Everything on the ground here is drawn square to the bus rows, then turned with them.
 function vehicleShadows(ctx, bays, wheels) {
-  for (const { x, z, hu, hv } of bays) {
+  for (const { a: x, b: z, hu, hv } of bays) {
     for (const end of [-1, 1]) {
       contact(ctx, x, z + end * hv * 0.43, hu * 1.58, hv * 0.88, 0.9);
       for (const side of [-1, 1]) {
@@ -28,14 +29,14 @@ function vehicleShadows(ctx, bays, wheels) {
 }
 
 function courtShadows() {
-  const { x0, x1, z0, z1 } = SEC_COURT;
+  const { a0: x0, a1: x1, b0: z0, b1: z1 } = SEC_COURT;
   const canvas = makeCanvas(256, 512);
   const ctx = canvas.getContext('2d');
   ctx.scale(canvas.width / (x1 - x0), canvas.height / (z1 - z0));
   ctx.translate(-x0, -z0);
   vehicleShadows(ctx, secCars, SEC_CAR_WHEELS);
-  for (const { x, z } of secBikes) contact(ctx, x, z, 0.58, 1.4, 0.8);
-  for (const { x, z } of treeBeds) contact(ctx, x, z, 5, 4, 0.42);
+  for (const { a: x, b: z } of secBikes) contact(ctx, x, z, 0.58, 1.4, 0.8);
+  for (const { a: x, b: z } of treeBeds) contact(ctx, x, z, 5, 4, 0.42);
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0),
     new THREE.MeshBasicMaterial({ map: canvasTexture(canvas, { repeat: false }), transparent: true, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
@@ -44,7 +45,8 @@ function courtShadows() {
 }
 
 function sand() {
-  const { x0, x1, z0, z1, aisle, outline } = BUS_LOT;
+  const { a1: x1, b0: z0 } = BUS_LOT, outline = BUS_LOT.points.map(([x, z]) => lotLocal(x, z));
+  const x0 = Math.min(...outline.map((p) => p.a)), z1 = Math.max(...outline.map((p) => p.b));
   const w = x1 - x0, d = z1 - z0;
   const canvas = makeCanvas(2048, 512);
   const ctx = canvas.getContext('2d');
@@ -66,8 +68,7 @@ function sand() {
   ctx.scale(canvas.width / w, canvas.height / d);
   ctx.translate(-x0, -z0);
   // Faint paired wheel tracks turn from the aisle into individual bays.
-  for (const { x, z } of busBays) {
-    const dir = z < aisle ? 1 : -1;
+  for (const { a: x, b: z, facing: dir } of busBays) {
     const turn = 9 + random() * 9;
     const run = 12 + random() * 5;
     for (const offset of [-0.95, 0.95]) {
@@ -84,8 +85,8 @@ function sand() {
   }
   // Broken parallel ruts in the centre, with coarser stones on the margins.
   for (let j = 0; j < 44; j++) {
-    const x = 356 + random() * (x1 - 356);
-    const z = aisle + (random() - 0.5) * 9;
+    const x = 10 + random() * (x1 - 10);
+    const z = (random() - 0.5) * 9;
     const span = 4 + random() * 21;
     const bend = random() * 2 - 1;
     for (const offset of [-0.93, 0.93]) {
@@ -106,10 +107,9 @@ function sand() {
     ctx.fill();
   }
   vehicleShadows(ctx, busBays, BUS);
-  // Grass and dust eat into the sand where no paving or wall bounds it.
   ctx.globalCompositeOperation = 'destination-out';
-  for (const [i, j] of [[2, 3], [3, 4], [4, 5], [6, 0]]) {
-    const [ax, az] = outline[i], [bx, bz] = outline[j], steps = Math.hypot(bx - ax, bz - az) / .35;
+  for (const [p, q] of BUS_LOT.worn) {
+    const { a: ax, b: az } = lotLocal(p.x, p.z), { a: bx, b: bz } = lotLocal(q.x, q.z), steps = Math.hypot(bx - ax, bz - az) / .35;
     for (let k = 0; k <= steps; k++) {
       const x = ax + (bx - ax) * k / steps, z = az + (bz - az) * k / steps, r = .35 + random() ** 2 * 1.3 + noise(x * 4, z * 4, 256, 256) * .8;
       const bite = ctx.createRadialGradient(x, z, 0, x, z, r);
@@ -119,7 +119,7 @@ function sand() {
       ctx.fillRect(x - r, z - r, r * 2, r * 2);
     }
   }
-  const geometry = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z))));
+  const geometry = new THREE.ShapeGeometry(new THREE.Shape(outline.map(({ a, b }) => new THREE.Vector2(a, -b))));
   const uv = geometry.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - x0) / w, (uv.getY(i) + z1) / d);
   geometry.rotateX(-Math.PI / 2).translate(0, BUS_LOT.y, 0);
@@ -164,15 +164,18 @@ function sand() {
 }
 
 export function addBusParking(scene, obbs) {
-  scene.add(sand(), courtShadows());
+  const ground = new THREE.Group().add(sand(), courtShadows());
+  ground.position.set(LOT.x, 0, LOT.z);
+  ground.rotation.y = -LOT.turn;
+  scene.add(ground);
   const places = busBays.map(({ x, z, facing }, i) => {
     const fade = 0.9 + 0.1 * Math.sin(i * 2.65);
-    return { matrix: new THREE.Matrix4().makeScale(facing, 1, facing).setPosition(x, 0, z), color: new THREE.Color(fade, fade, fade * 0.95) };
+    return { matrix: new THREE.Matrix4().makeRotationY((facing > 0 ? 0 : Math.PI) - LOT.turn).setPosition(x, 0, z), color: new THREE.Color(fade, fade, fade * 0.95) };
   });
   // Short sections, so the whole fleet is not drawn when only one end shows.
   const sections = new Map();
   places.forEach((place, i) => {
-    const bay = busBays[i], key = Math.floor((bay.x - BUS_LOT.x0) / 42) * 2 + Number(bay.z > BUS_LOT.aisle);
+    const bay = busBays[i], key = Math.floor(bay.a / 42) * 2 + Number(bay.b > 0);
     if (!sections.has(key)) sections.set(key, []);
     sections.get(key).push(place);
   });
@@ -194,7 +197,8 @@ let parking = null;
 export function captureParking(renderer, scene, campus) {
   const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
   const camera = new THREE.CubeCamera(0.3, 4200, target);
-  camera.position.set(secCars[0].x, 2.1, BUS_LOT.aisle);
+  const spot = lotPoint(secCars[0].a, 0);
+  camera.position.set(spot.x, 2.1, spot.z);
   camera.update(renderer, scene);
   for (const { material } of campus.children) {
     const intensity = material?.userData?.parkingReflection;

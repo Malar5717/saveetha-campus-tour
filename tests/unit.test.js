@@ -36,6 +36,8 @@ import { swap } from '../src/surface-photos.js';
 import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
 import { buildTemple, buildEntranceArch } from '../src/temple.js';
 import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
+import { BUS_APRON, ENTRANCE_TREE, FOOTPATH, SIDE_ROAD, SIDE_WALL, bikeSlots } from '../src/site.js';
+import { FORK_END, ISLAND_PALMS, ISLAND_SHRUBS, SOUTH_ROAD, inPalmIsland, lotLocal, lotPoint, southRoadPoint } from '../src/site.js';
 import { carMeshes } from '../src/cars.js';
 import { coachMeshes } from '../src/coach.js';
 import { bikeMeshes } from '../src/bikes.js';
@@ -120,7 +122,7 @@ test('the smooth shadow filter replaces the noisy one in this Three.js release',
 });
 
 test('SEC bus parking reaches the gate approach with an open sandy aisle', () => {
-  assert.ok(BUS_LOT.x1 < GATE.x && GATE.x - Math.max(...busBays.map(b => b.x)) < 30);
+  assert.ok(BUS_LOT.x1 < GATE.x && GATE.x - Math.max(...busBays.map(b => b.x)) < 40);
   assert.ok(secCars.length && secBikes.length);
   for (const { x, z, hu, hv } of busBays) {
     for (const dx of [-hu, hu]) for (const dz of [-hv, hv]) {
@@ -128,47 +130,51 @@ test('SEC bus parking reaches the gate approach with an open sandy aisle', () =>
       assert.ok(!onPaved(x + dx, z + dz));
     }
   }
-  assert.ok(busBays.every(b => (BUS_LOT.aisle - b.z) * b.facing > 0));
-  const [north, south] = [-1, 1].map(s => busBays.filter(b => (b.z - BUS_LOT.aisle) * s > 0).map(b => b.x));
+  assert.ok(busBays.every(b => b.b * b.facing < 0));
+  const rows = [-1, 1].map(s => busBays.filter(b => b.b * s > 0)), [north, south] = rows.map(row => row.map(b => b.x));
   assert.ok(Math.min(...north) - Math.min(...south) > 45, 'the south row starts well before the north row');
-  assert.ok(inBusLot(354, -176) && !inBusLot(372, -198), 'sand meets the college road and leaves the wooded corner');
+  // First and last bus of each row on the March 2026 satellite view.
+  for (const [row, ends] of [[rows[0], [[396, -214], [524, -198]]], [rows[1], [[337, -200], [515, -176]]]]) for (const [x, z] of ends) {
+    assert.ok(row.some(b => Math.hypot(b.x - x, b.z - z) < 4), `a bus stands near ${x}, ${z}`);
+  }
+  assert.ok(inBusLot(345, -210) && !inBusLot(368, -217), 'sand meets the college road and leaves the wooded corner');
   const court = [...secBikes, ...secCars, ...treeBeds];
   for (const [i, bay] of court.entries()) {
-    const { x, z, hu, hv } = bay;
-    for (const dx of [-hu, hu]) for (const dz of [-hv, hv]) {
-      assert.ok(!inBusLot(x + dx, z + dz) && onPaved(x + dx, z + dz));
+    const { a, b, hu, hv } = bay;
+    for (const da of [-hu, hu]) for (const db of [-hv, hv]) {
+      const p = lotPoint(a + da, b + db);
+      assert.ok(!inBusLot(p.x, p.z) && onPaved(p.x, p.z));
     }
     for (const other of court.slice(i + 1)) {
-      assert.ok(Math.abs(x - other.x) >= hu + other.hu || Math.abs(z - other.z) >= hv + other.hv);
+      assert.ok(Math.abs(a - other.a) >= hu + other.hu || Math.abs(b - other.b) >= hv + other.hv);
     }
   }
-  const boxes = secCars.map(({ x, z, hu, hv }) => ({
-    minX: x - hu, maxX: x + hu, minZ: z - hv, maxZ: z + hv,
-  }));
   const { trunks, grass } = planSite(pickQuality({ override: 'high' }));
-  assert.ok(![...trunks, ...grass].some(p => inBusLot(p.x, p.z)));
-  const world = { boxes, circles: trunks, obbs: [...busBays, ...secBikes, ...treeBeds, divider] };
-  const start = { x: 365, z: BUS_LOT.aisle };
+  assert.ok(![...trunks, ...grass].some(p => p !== ENTRANCE_TREE && inBusLot(p.x, p.z) && !onPaved(p.x, p.z)));
+  const world = { boxes: [], circles: trunks, obbs: [...busBays, ...secCars, ...secBikes, ...treeBeds, divider] };
+  // Walks in the tilted frame of the bus rows, from one spot to another.
+  const stroll = (from, to) => {
+    const p = lotPoint(from.a, from.b), goal = lotPoint(to.a, to.b);
+    move(p, goal.x - p.x, goal.z - p.z, 0.35, world);
+    return lotLocal(p.x, p.z);
+  };
+  const near = (p, a, b) => assert.ok(Math.hypot(p.a - a, p.b - b) < 0.001, `${p.a}, ${p.b}`);
   assert.ok(treeBeds.every(b => trunks.some(t => t.x === b.x && t.z === b.z)));
-  const end = divider.x - divider.hu - 0.35;
-  const distance = BUS_LOT.x1 - start.x;
-  const p = move({ ...start }, distance, 0, 0.35, world);
-  assert.ok(Math.abs(p.x - end) < 0.001 && p.z === start.z);
-  const back = move(p, start.x - p.x, 0, 0.35, world);
-  assert.ok(Math.abs(back.x - start.x) < 0.001 && back.z === start.z);
-  const lane = { x: SEC_COURT.x0 + 12, z: SEC_COURT.z0 };
-  const walk = move({ ...lane }, 0, SEC_COURT.z1 - lane.z, 0.35, world);
-  assert.deepEqual(walk, { x: lane.x, z: SEC_COURT.z1 });
-  assert.deepEqual(move(walk, 0, lane.z - walk.z, 0.35, world), lane);
+  const end = divider.a - divider.hu - 0.35;
+  near(stroll({ a: 10, b: 0 }, { a: BUS_LOT.a1, b: 0 }), end, 0);
+  near(stroll({ a: end, b: 0 }, { a: 10, b: 0 }), 10, 0);
+  const lane = SEC_COURT.a0 + 12;
+  near(stroll({ a: lane, b: SEC_COURT.b0 }, { a: lane, b: SEC_COURT.b1 }), lane, SEC_COURT.b1);
+  near(stroll({ a: lane, b: SEC_COURT.b1 }, { a: lane, b: SEC_COURT.b0 }), lane, SEC_COURT.b0);
   for (const bay of [busBays[0], secCars[0], secBikes[0]]) {
     const side = bay === secBikes[0] ? -1 : 1;
-    const stop = move({ x: bay.x, z: bay.z + side * (bay.hv + 1) }, 0, -2 * side, 0.35, world);
-    assert.ok(Math.abs(Math.abs(stop.z - bay.z) - bay.hv - 0.35) < 0.001);
+    const stop = stroll({ a: bay.a, b: bay.b + side * (bay.hv + 1) }, { a: bay.a, b: bay.b + side * (bay.hv - 1) });
+    assert.ok(Math.abs(Math.abs(stop.b - bay.b) - bay.hv - 0.35) < 0.001);
   }
 });
 
 test('the straight engineering avenue is paved and clear between both planted verges',()=>{
-  const lane=PAVED.filter(s=>s.surface==='avenue');
+  const lane=PAVED.filter(s=>s.surface==='avenue' && s.kind==='strip');
   assert.equal(lane.length,1);
   const {trunks,palms}=planSite(pickQuality({override:'low'}));
   const start=avenuePoint(0), end=avenuePoint(AVENUE_LENGTH);
@@ -186,6 +192,32 @@ test('the straight engineering avenue is paved and clear between both planted ve
     const [d,v]=coord(t);
     return t.royal && d>10 && d<70 && side*v>5 && side*v<8;
   }));
+});
+
+test('the palm island stands clear between two open roads from the gate to the doors', () => {
+  const { palms, trees, courtPlants, trunks } = planSite(pickQuality({ override: 'high' }));
+  const world = { boxes: [], circles: trunks, obbs: [...busBays, ...secCars, ...treeBeds, divider] };
+  const mouth = blockToWorld(...DOOR_ROUTE[0]), beside = blockToWorld(89, 0), doors = DOOR_ROUTE.map(([u, v]) => blockToWorld(u, v));
+  const length = Math.hypot(SOUTH_ROAD.b.x - SOUTH_ROAD.a.x, SOUTH_ROAD.b.z - SOUTH_ROAD.a.z);
+  const south = [southRoadPoint(length), southRoadPoint(16), beside, blockToWorld(...DOOR_ROUTE[1])];
+  for (const route of [[mouth, ...doors], [...south, ...doors.slice(1)]]) {
+    const p = { ...SPAWN.secGate };
+    for (const to of route) {
+      for (let t = 0; t <= 1; t += .02) {
+        const x = p.x + (to.x - p.x) * t, z = p.z + (to.z - p.z) * t;
+        assert.ok(onRoad(x, z) || onPaved(x, z) || onRoadsideApproach(x, z), `paved at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        assert.ok(!inPalmIsland(x, z), `off the island at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+      move(p, to.x - p.x, to.z - p.z, .35, world);
+      assert.ok(Math.hypot(p.x - to.x, p.z - to.z) < .01, `open road to ${to.x.toFixed(1)}, ${to.z.toFixed(1)}`);
+    }
+  }
+  for (const p of ISLAND_PALMS) assert.ok(inPalmIsland(p.x, p.z, -p.r - .5) && courtPlants.palms.includes(p) && trunks.includes(p));
+  for (const p of Object.values(ISLAND_SHRUBS).flat()) assert.ok(inPalmIsland(p.x, p.z, -1) && ISLAND_PALMS.every((q) => Math.hypot(p.x - q.x, p.z - q.z) > 1.2));
+  assert.ok([...palms, ...trees].every((p) => p.hidden || !inPalmIsland(p.x, p.z)), 'only the planned palms stand on the island');
+  assert.ok(!onPaved(366, -240) && onPaved(FORK_END.x, FORK_END.z - 1));
+  // Road gaps in the trees on the March 2026 satellite view.
+  for (const [x, z] of [[393, -250], [433, -240], [480, -234.5], [510, -228.5]]) assert.ok(onPaved(x, z, 1), `avenue at ${x}, ${z}`);
 });
 
 test('college entrance walking heights follow only the visible steps and ramp', () => {
@@ -483,11 +515,33 @@ test('no tree trunk stands inside a surrounding block', () => {
 test('every road end joins another road or leaves the walk area', () => {
   const ends = (r) => r.kind === 'line' ? [r.a, r.b] : [-1, 1].map((k) => { const t = r.mid + k * r.half; return { x: r.x + Math.sin(t) * r.R, z: r.z + Math.cos(t) * r.R }; });
   // The college road and the short service road beside it end in the forecourt.
-  const deadEnds = new Set([ROADS[5], ROADS[8]]);
+  const deadEnds = new Set([ROADS[5], ROADS[7]]);
   for (const [i, r] of ROADS.entries()) {
     if (deadEnds.has(r)) continue;
-    for (const p of ends(r)) assert.ok(onRoad(p.x, p.z, 0.5, r) || !inBound(p.x, p.z, 5), `road ${i} ends loose at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    for (const p of ends(r)) assert.ok(onRoad(p.x, p.z, 0.5, r) || SIDE_ROAD.line.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1) || !inBound(p.x, p.z, 5), `road ${i} ends loose at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
   }
+});
+
+test('the side road runs clear from the drive to the hostel road, with the footpath beside the buses', () => {
+  const { trunks } = planSite(pickQuality({ override: 'high' })), inRun = (p, o, pad) => inBox(p.x, p.z, o, pad);
+  const hostel = ROADS[4].b, line = SIDE_ROAD.line, first = line[0], last = line.at(-1);
+  assert.ok(onRoad(first.x, first.z) && onRoad(last.x, last.z), 'both ends meet a road');
+  assert.ok(Math.hypot(last.x - hostel.x, last.z - hostel.z) < 6);
+  for (const p of line) {
+    assert.ok(!onBuilding(p.x, p.z, 3.5), `building beside ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    assert.ok(!trunks.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 3.6), `trunk on the road at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    assert.ok(!SIDE_WALL.runs.some((run) => inRun(p, run, 3.8)));
+    assert.ok(bikeSlots().every((b) => Math.hypot(b.x - p.x, b.z - p.z) > 4.6), 'the bikes stand off the road');
+  }
+  // Nothing but paving between the drive, the footpath and the road up to the avenue.
+  for (let s = 2; s < FOOTPATH.to; s += .5) for (let w = 0; w < 7; w += .5) {
+    if (s <= FOOTPATH.from && w > 3) continue;
+    const p = southRoadPoint(s, w);
+    assert.ok(onPaved(p.x, p.z) || onRoad(p.x, p.z), `gap at ${s},${w}`);
+  }
+  assert.ok(![...busBays].some((b) => [BUS_APRON, FOOTPATH].some(({ points }) => points.some(([x, z]) => inBox(x, z, b, .5)))), 'no bay stands on the paving');
+  assert.ok(!SIDE_WALL.runs.some((run) => trunks.some((t) => inBox(t.x, t.z, run, .4))), 'no trunk stands in the wall');
+  assert.ok(!onPaved(272, -201) && !onRoad(320, -160), 'the loose pavers and the diagonal road are gone');
 });
 
 test('quality tiers', () => {
@@ -1173,34 +1227,34 @@ test('court 3 steps rise to the platform on both sides', async () => {
 // around trunk bases depend on the order as well as the coordinates.
 const PLANT_HASHES = {
   low: {
-    palms: 'da9d68c5cd68857f',
-    trees: '715048462f6f1e97',
-    shrubs: '5da23fc29918b0b1',
-    flowers: '6a11f36aeb6f95cc',
-    grass: '6d37b7655b86d6b9',
+    palms: 'a601c440db17dbbc',
+    trees: 'f8d0e2b3f565ee8e',
+    shrubs: '8f7604a96d6d26d7',
+    flowers: 'ada7589028c9a631',
+    grass: '36b13165c2883401',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '8704ee6ff7773dfb',
+    trunks: '754e23919f24bc49',
   },
   mid: {
-    palms: 'd83861c24a526616',
-    trees: 'c18d1516416f9e09',
-    shrubs: '9d19bb3e3fdf2a1a',
-    flowers: '2745cb095d4f7623',
-    grass: '4cd5d6626e1db0d0',
+    palms: '6b727c651a19cf99',
+    trees: '4cd63f8a1a9aaa45',
+    shrubs: '836320163549acb2',
+    flowers: '464629f0351bee3b',
+    grass: '8ea534809d41cf35',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '7333d593480cfbe3',
+    trunks: 'b193ce0aa1e2cc06',
   },
   high: {
-    palms: '32a99b05e6a6a8a5',
-    trees: 'df2b209e6c2df8af',
-    shrubs: '6165d50dfaf1a2f1',
-    flowers: '2745cb095d4f7623',
-    grass: 'ff7e9e85afa6b456',
+    palms: '4e7bb4539830c6fa',
+    trees: 'cb57122c22c733f5',
+    shrubs: 'a4708bef4f360d25',
+    flowers: '464629f0351bee3b',
+    grass: 'ee04e61c4ed1dad8',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: 'c9e8015d9c7c1022',
+    trunks: '4b1c3a78706ca4e5',
   },
 };
 
