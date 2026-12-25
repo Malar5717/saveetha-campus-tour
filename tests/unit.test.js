@@ -2128,6 +2128,23 @@ test('a visitor takes each parked vehicle and leaves it where the ride ends', ()
   }
 });
 
+test('the driver sits in the right-hand seat and shows only from outside', () => {
+  const { walker, vehicle } = parkedVehicle('hatch');
+  walker.avatar = createWalkerAvatar();
+  walker.toggleRide();
+  const { group } = walker.avatar, right = VEHICLES.hatch.eye.x;
+  walker.setThirdPerson(true);
+  steps(walker, 1);
+  assert.equal(group.visible, true);
+  const { heading } = walker.ride, dx = group.position.x - walker.pos.x, dz = group.position.z - walker.pos.z;
+  assert.ok(Math.abs(dx * Math.cos(heading) - dz * Math.sin(heading) - right) < 0.05);
+  walker.setThirdPerson(false);
+  steps(walker, 1);
+  assert.equal(group.visible, false);
+  walker.getOff();
+  vehicle.taken = true;
+});
+
 test('a car keeps its whole length out of walls', () => {
   const { world, walker, vehicle } = parkedVehicle('saloon');
   world.boxes.push({ minX: 430, maxX: 450, minZ: -241, maxZ: -240 });

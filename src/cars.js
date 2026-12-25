@@ -21,7 +21,7 @@ const SHAPES = {
     lift: curve([[-1.87, 0.13], [-1, 0.105], [0, 0.075], [1, 0.06], [1.5, 0.012], [1.9, -0.035]]),
     upper: [
       [0.84, 1.2, -1.735, 0.785, 6], [0.95, 1.04, -1.715, 0.765, 6], [1.15, 0.735, -1.655, 0.712, 6], [1.33, 0.45, -1.565, 0.655, 6], [1.425, 0.27, -1.5, 0.618, 6],
-      [1.468, 0.16, -1.455, 0.585, 6], [1.49, 0.02, -1.4, 0.53, 5.5], [1.503, 0.02, -1.4, 0.53, 5.5, 0.8], [1.514, 0.02, -1.4, 0.53, 5.5, 0.45], [1.516, 0.02, -1.4, 0.53, 5.5, 0.02],
+      [1.468, 0.16, -1.455, 0.585, 6], [1.49, 0.02, -1.4, 0.53, 5.5], [1.503, 0.02, -1.4, 0.53, 5.5, 0.8], [1.514, 0.02, -1.4, 0.53, 5.5, 0.45], [1.516, 0.02, -1.4, 0.53, 5.5, 0],
     ],
     windscreen: [[0.69, 0.975], [0.545, 1.425]],
     rearGlass: [[0.6, 1.08], [0.52, 1.4]],
@@ -45,7 +45,7 @@ const SHAPES = {
     lift: curve([[-1.97, 0.125], [-1.4, 0.13], [0, 0.075], [1, 0.06], [1.5, 0.012], [1.94, -0.035]]),
     upper: [
       [0.84, 1.2, -1.69, 0.785, 6], [0.95, 1.04, -1.61, 0.765, 6], [1.15, 0.735, -1.38, 0.712, 6], [1.33, 0.42, -1.12, 0.655, 6], [1.405, 0.26, -0.98, 0.622, 6],
-      [1.448, 0.14, -0.86, 0.587, 6], [1.47, 0.0, -0.74, 0.53, 5.5], [1.48, 0.0, -0.74, 0.53, 5.5, 0.8], [1.488, 0.0, -0.74, 0.53, 5.5, 0.45], [1.49, 0.0, -0.74, 0.53, 5.5, 0.02],
+      [1.448, 0.14, -0.86, 0.587, 6], [1.47, 0.0, -0.74, 0.53, 5.5], [1.48, 0.0, -0.74, 0.53, 5.5, 0.8], [1.488, 0.0, -0.74, 0.53, 5.5, 0.45], [1.49, 0.0, -0.74, 0.53, 5.5, 0],
     ],
     windscreen: [[0.69, 0.975], [0.545, 1.405]],
     rearGlass: [[0.66, 1.075], [0.53, 1.39]],
@@ -64,6 +64,8 @@ const SHAPES = {
 };
 const NEAR = { around: 36, lower: 2, upper: 2, tyre: 22, fine: 0.045 }, FAR = { around: 22, lower: 1, upper: 1, tyre: 12, fine: 0.22 };
 const BLACK = '#0c0d0e', TRIM = '#17191b';
+// Lays the sections of an upright loft level.
+const FLAT = Math.PI / 2;
 
 // Adds the crease along the doors and the swell round the wheels.
 function sculpt({ lift }) {
@@ -232,7 +234,7 @@ function fittings(shape, density, cutUp, { wheels, seats }) {
     parts.add(turned([[0.031, -0.01], [0.034, 0.004], [0.028, 0.006], [0.02, -0.004], [0, -0.008]], 18).rotateY(-Math.PI / 2).translate(s * 0.615, 0.395, fog - 0.008), '#cfd6da', CHROME);
     // Door mirror: a black foot, a body-coloured shell and glass for the driver.
     parts.add(pipe([[s * 0.77, 0.985, 0.69], [s * 0.84, 0.995, 0.68], [s * 0.89, 1.02, 0.665]], 0.019, 8), TRIM, PLASTIC);
-    parts.add(new THREE.CircleGeometry(1, 28).scale(0.068, 0.042, 1).rotateY(Math.PI).rotateY(s * 0.06).translate(s * 0.915, 1.047, 0.619), '#b9c6cd', { rough: [0.03, 1] });
+    parts.add(new THREE.CircleGeometry(1, 28).scale(0.068, 0.042, 1).rotateY(Math.PI).rotateY(s * 0.06).translate(s * 0.922, 1.047, 0.613), '#b9c6cd', { rough: [0.03, 1] });
     for (const z of shape.handles) {
       const x = flank(z, 0.822);
       parts.add(new THREE.SphereGeometry(1, 16, 8).scale(0.004, 0.02, 0.062).translate(s * (x + 0.001), 0.822, z), BLACK, PLASTIC);
@@ -252,7 +254,7 @@ function fittings(shape, density, cutUp, { wheels, seats }) {
   box(0.52, 0.02, 0.03, 0, shape.bootLid ? 0.915 : 0.795, tail(0.2, shape.bootLid ? 0.915 : 0.795) - 0.008, '#b9bdc0', CHROME);
   for (const s of [-1, 1]) box(0.13, 0.026, 0.008, s * 0.56, 0.47, tail(0.56, 0.47) + 0.001, '#8d0a10', GLOSS);
   const top = shape.upper.at(-1)[0], fin = shape.bootLid ? -0.82 : -1.18;
-  parts.add(loft([[top - 0.03, fin, 0.03, 0.08, 2.4], [top + 0.01, fin - 0.02, 0.02, 0.055, 2.2], [top + 0.045, fin - 0.05, 0.006, 0.018, 2]], { sides: 12, steps: 3 }), TRIM, GLOSS);
+  parts.add(loft([[top - 0.03, fin, 0.03, 0.08, 2.4, FLAT], [top + 0.01, fin - 0.02, 0.02, 0.055, 2.2, FLAT], [top + 0.045, fin - 0.05, 0.006, 0.018, 2, FLAT]], { sides: 12, steps: 3 }), TRIM, GLOSS);
   parts.add(turned([[0.024, -0.09], [0.027, 0.02], [0.021, 0.02], [0.02, -0.09]], 14).rotateY(Math.PI / 2).translate(-0.5, 0.235, shape.lower[2][2] + 0.04), '#8f9294', CHROME);
   if (seats) seatShapes(parts);
   if (seats) for (const s of [-1, 1]) box(0.05, 0.58, 1.95, s * 0.7, 0.62, -0.2, '#2b2c2e', PLASTIC);
@@ -265,7 +267,7 @@ function painted(shape, density, { lower, upper, shell }) {
   add(whole([...lower, ...upper]));
   if (density === NEAR) {
     for (const s of [-1, 1]) {
-      add(loft([[0.985, 0.665, 0.004, 0.004, 2.4], [0.99, 0.665, 0.05, 0.03, 3.4], [1.01, 0.668, 0.088, 0.045, 4.4], [1.05, 0.668, 0.094, 0.047, 4.6], [1.09, 0.66, 0.078, 0.036, 3.6], [1.104, 0.655, 0.03, 0.012, 2.2], [1.106, 0.655, 0.002, 0.002, 2.2]], { sides: 18, steps: 3, x: s * 0.925 }));
+      add(loft([[0.985, 0.665, 0.004, 0.004, 2.4, FLAT], [0.99, 0.665, 0.05, 0.03, 3.4, FLAT], [1.01, 0.668, 0.088, 0.045, 4.4, FLAT], [1.05, 0.668, 0.094, 0.047, 4.6, FLAT], [1.09, 0.66, 0.078, 0.036, 3.6, FLAT], [1.104, 0.655, 0.03, 0.012, 2.2, FLAT], [1.106, 0.655, 0.002, 0.002, 2.2, FLAT]], { sides: 18, steps: 3, x: s * 0.925 }));
       for (const z of shape.handles) {
         const x = hitAlong(shell, 'x', z, 0.822, 1);
         add(pipe([[s * (x - 0.004), 0.826, z - 0.085], [s * (x + 0.024), 0.828, z - 0.06], [s * (x + 0.026), 0.828, z + 0.05], [s * (x - 0.004), 0.826, z + 0.08]], 0.0105, 8, 12));

@@ -78,6 +78,9 @@ function lining(parts, { frame, door }) {
   const [roof, pillars] = cut(sink(frame, -0.03), (x, y) => 1.4 - y);
   parts.add(whole(roof), LINING, CLOTH);
   parts.add(whole(pillars), '#8d897f', VINYL);
+  // Paint is drawn from outside only, so this dark layer closes the slit that
+  // would show between the lining and the glass.
+  parts.add(whole(sink(frame, -0.008)), BLACK, PLASTIC);
   const doors = cut(cut(door, (x, y, z, nx) => 0.55 - nx)[0], (x, y, z) => Math.max(z - 1.0, -1.28 - z))[0], inner = sink(doors, -0.085);
   const [top, rest] = cut(inner, (x, y) => 0.83 - y), [cloth, base] = cut(rest, (x, y) => 0.6 - y);
   parts.add(whole(top), DARK, VINYL);
@@ -181,7 +184,7 @@ export function cockpit(shape, body, one) {
   seatShapes(parts, true);
   parts.add(new THREE.BoxGeometry(1.36, 0.02, 0.44).translate(0, 0.9, shape.rearShelf), GREY, CLOTH);
   // Rear-view mirror, turned towards the driver, and sun visors.
-  const roof = 1.42, front = 0.3;
+  const roof = shape.upper.at(-1)[0] - 0.108, front = 0.3;
   parts.add(pipe([[0, roof - 0.02, front + 0.06], [0, roof - 0.09, front + 0.05]], 0.009, 7), BLACK, PLASTIC);
   const mirror = (g, colour, finish) => parts.add(g.rotateY(0.32).rotateX(0.12).translate(0, roof - 0.105, front + 0.03), colour, finish);
   mirror(loft([[0, 0.012, 0.09, 0.02, 3], [0, 0, 0.115, 0.03, 3.5], [0, -0.01, 0.11, 0.028, 3.5]], { sides: 24, steps: 2 }), BLACK, PLASTIC);
