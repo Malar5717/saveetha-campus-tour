@@ -281,6 +281,7 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
       stumbleFrac = 0,
       stumbleStrength = 0,
       stumbleSide = 1,
+      bushBend = 0,
       turnstilePush = 0,
       sitBlend = 0,
       sitPose = 'lap',
@@ -400,6 +401,29 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
         rThigh -= arc * 0.75;
         rShin -= arc * 1.05;
         lThigh += arc * 0.65;
+      }
+    }
+
+    if (Math.abs(bushBend) > 0.01 && !flight && !rolling && sitBlend < 0.05) {
+      // Smoothly lean sideways away from an ornamental plant while brushing leaves aside.
+      const absBend = Math.abs(bushBend);
+      stumbleRoll -= bushBend * 0.38;
+      hipX += bushBend * 0.08;
+      hipY -= absBend * 0.06;
+      torsoTilt -= absBend * 0.14;
+      torsoYaw += bushBend * 0.28;
+      if (bushBend > 0) {
+        // Bending right (plant on left): left arm shields/brushes leaves, right arm balances.
+        lShPitch += absBend * 0.72;
+        lElbow += absBend * 0.65;
+        lShRoll -= absBend * 0.25;
+        rShRoll += absBend * 0.35;
+      } else {
+        // Bending left (plant on right): right arm shields/brushes leaves, left arm balances.
+        rShPitch += absBend * 0.72;
+        rElbow += absBend * 0.65;
+        rShRoll += absBend * 0.25;
+        lShRoll -= absBend * 0.35;
       }
     }
 
