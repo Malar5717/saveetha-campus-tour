@@ -37,14 +37,16 @@ export function buildFoodCourts(scene, tex) {
     glass:0x36443f, maroon:0x8d4d45, green:0x477b4a, blue:0x527b8e,
     red:0xb86651, yellow:0xb7a654, shutter:0x65615a, counter:0xb6aaa0, awning:0x765546,
     orange:0xb83821, window:0x63716e, lamp:0xffedd2,
-    frame:0xdedcd3, block:0x8f8b82, sunny:0xf0b81c, milk:0xf1eee4
+    frame:0xdedcd3, block:0x8f8b82, sunny:0xffc000, milk:0xf1eee4
   };
   const mats=Object.fromEntries(Object.entries(materials).map(([k,color])=>[k,new THREE.MeshStandardMaterial({color,roughness:.85,side:THREE.DoubleSide})]));
   mats.paving.map=tex.paving.map;
   // Warm daylight transmitted by the canopy fabric, visible from below.
   mats.fabric.emissive.setHex(0x97866b);
   mats.lamp.emissive.setHex(0x433932);
-  mats.sunny.roughness=mats.milk.roughness=.5;
+  mats.milk.roughness=.5;
+  // Blue sky light turns yellow plastic mustard under the trees. A little warmth keeps it yellow.
+  mats.sunny.emissive.setHex(0x482800);
   Object.assign(mats.window,{transparent:true,opacity:.45,depthWrite:false,roughness:.32});
   const all={};
   const add=(key,g)=>{(all[key] ||= []).push(g);};
