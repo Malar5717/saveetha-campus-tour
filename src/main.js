@@ -33,6 +33,7 @@ import { createBicycle } from './bicycle.js';
 import { createGarage } from './vehicles.js';
 import { createMovingShadow } from './moving-shadow.js';
 import { buildAnimals } from './animals.js';
+import { createStudents } from './students.js';
 import { createSounds } from './sounds.js';
 import { createCampusMap, nearestStand } from './map.js';
 import { createOrders } from './canteen-orders.js';
@@ -513,6 +514,7 @@ function boot() {
     scene, camera, walk, avatar, sounds, dialog: $('menu-dialog'), button: $('order'), stage: $('canteen-scene'), soundButton: $('sound'), hint: showHint, reduceMotion,
   });
   $('menu-dialog').addEventListener('close', () => canvas.focus({ preventScroll: true }));
+  const students = createStudents({ scene, q, world, camera, canvas, button: $('greet'), bubble: $('student-bubble') });
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'KeyM' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || mode !== 'walk' || view === 'solai') return;
     if (e.target.closest?.('input,select,textarea,dialog')) return;
@@ -1054,6 +1056,7 @@ function boot() {
     if (walk.gesture && walk.gesture.kind !== 'dance') animals.greet();
     const visitor = mode === 'walk' ? walk.pos : mode === 'tour' ? camera.position : null;
     if (view !== 'solai' && animals.update(dt, camera, visitor)) sounds.flap();
+    students.update(dt, { visitor, ride: mode === 'walk' ? walk.ride : null, canTalk: mode === 'walk' && !orders.filming, outdoors: view !== 'solai' });
     if (visitor) {
       const indoors = view === 'solai' || Boolean(interiorAtWorld(visitor));
       sounds.update(visitor.x, visitor.z, indoors, windTime.value);

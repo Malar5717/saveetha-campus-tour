@@ -1,7 +1,8 @@
 import { rng } from './rng.js';
 
 // Distances in metres, speeds in m/s, times in seconds.
-const LANE = 0.4;            // Each direction walks this far left of the route.
+const LANE = 0.4;            // Each direction walks this far left of the route, unless a point sets its own `lane`.
+const PASSING = 0.3;         // Where lanes are narrower than this, the two directions take turns.
 const GAP = 0.8;             // Closest one walker follows another.
 const CYCLE = 1.4;           // Ground covered by one stride cycle.
 const PERSON = 0.65;         // Sideways room left when passing the visitor.
@@ -30,6 +31,13 @@ export function createMinds({ count, route, seed }) {
     ends.push(ends[i - 1] + Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z));
   }
   const length = ends[ends.length - 1];
+  // Stretches of route, in metres from its start, too narrow for two to pass.
+  const narrows = [];
+  route.forEach((point, i) => {
+    if ((point.lane ?? LANE) >= PASSING) return;
+    if (i && (route[i - 1].lane ?? LANE) < PASSING) narrows[narrows.length - 1].to = ends[i];
+    else narrows.push({ from: ends[i], to: ends[i] });
+  });
 
   // Both lanes and the two half turns form one loop, so nobody meets head on
   // and keeping order round the loop stops anyone walking through another.
@@ -41,11 +49,11 @@ export function createMinds({ count, route, seed }) {
 
   const low = { x: 0, y: 0, z: 0 }, high = { x: 0, y: 0, z: 0 };
   // Point on the loop: position, forward (fx, fz) and left (fz, -fx).
-  const lane = { x: 0, y: 0, z: 0, fx: 0, fz: -1 };
+  const lane = { x: 0, y: 0, z: 0, half: LANE, fx: 0, fz: -1 };
   // Vehicle for this step: forward (fx, fz), right (-fz, fx), swept from back to front.
   const car = { on: false, moving: false, x: 0, z: 0, fx: 0, fz: -1, speed: 0, hu: 0, hv: 0, back: 0, front: 0 };
   const goal = { x: 0, z: 0 };
-  let visitor = null, canStand = ANY;
+  let visitor = null, canStand = ANY, groundAt = null;
 
   function onRoute(s, out) {
     let i = 1;
@@ -55,6 +63,28 @@ export function createMinds({ count, route, seed }) {
     out.x = a.x + (b.x - a.x) * k;
     out.y = a.y + (b.y - a.y) * k;
     out.z = a.z + (b.z - a.z) * k;
+    const wide = a.lane ?? LANE;
+    out.half = wide + ((b.lane ?? LANE) - wide) * k;
+  }
+
+  // Metres along the route at loop position p, and whether that leg heads back.
+  const goesBack = (p) => p >= leg + cap;
+  const routeAt = (p) => {
+    const q = goesBack(p) ? p - leg - cap : p, s = Math.min(length - radius, radius + q);
+    return goesBack(p) ? length - s : s;
+  };
+
+  // Whether a step from p to next would meet someone inside a narrow stretch.
+  function mustWait(p, next) {
+    const s = routeAt(p), to = routeAt(next), back = goesBack(next);
+    for (const { from, to: end } of narrows) {
+      if (to < from || to > end || (s >= from && s <= end)) continue;
+      for (const other of minds) {
+        const at = routeAt(other.p);
+        if (goesBack(other.p) !== back && at >= from && at <= end) return true;
+      }
+    }
+    return false;
   }
 
   function onLoop(p) {
@@ -70,7 +100,7 @@ export function createMinds({ count, route, seed }) {
     onRoute(s, lane);
     const angle = turning ? (q - leg) / radius : 0;
     const way = back ? -1 : 1;
-    const left = way * radius * Math.cos(angle), on = way * radius * Math.sin(angle);
+    const left = way * (turning ? radius * Math.cos(angle) : Math.min(radius, lane.half)), on = way * radius * Math.sin(angle);
     lane.x += tz * left + tx * on;
     lane.z += -tx * left + tz * on;
     lane.fx = way * (tx * Math.cos(angle) - tz * Math.sin(angle));
@@ -191,19 +221,26 @@ export function createMinds({ count, route, seed }) {
           mind.oz += dz * k;
         }
       }
-      let room = loop;
-      if (leader !== mind) room = (leader.p - mind.p + loop) % loop - gap;
-      const step = Math.max(0, Math.min(mind.pace * dt, room));
+      let room = loop, hurry = 1;
+      if (leader !== mind) {
+        const ahead = (leader.p - mind.p + loop) % loop;
+        room = ahead - gap;
+        // Nobody overtakes, so an even spread keeps a queue from forming behind the slowest.
+        hurry = Math.min(1.15, 0.5 + 0.5 * ahead * count / loop);
+      }
+      const step = Math.max(0, Math.min(mind.pace * hurry * dt, room));
       const x = lane.x + mind.ox, z = lane.z + mind.oz;
       const p = (mind.p + step) % loop;
       onLoop(p);
-      if (!blocked(x, z, lane.x + mind.ox, lane.z + mind.oz)) mind.p = p;
+      if (!mustWait(mind.p, p) && !blocked(x, z, lane.x + mind.ox, lane.z + mind.oz)) mind.p = p;
       else onLoop(mind.p);
     }
 
     student.x = lane.x + mind.ox;
-    student.y = lane.y;
     student.z = lane.z + mind.oz;
+    // A student who leaves the route steps down to the ground there.
+    if (groundAt) student.y += (groundAt(student.x, student.z) - student.y) * ease(12, dt);
+    else student.y = lane.y;
     student.state = state;
 
     mind.jump = Math.min(JUMP_TIME, mind.jump + dt);
@@ -243,6 +280,7 @@ export function createMinds({ count, route, seed }) {
       if (!(dt > 0)) return;
       visitor = around.visitor;
       canStand = around.canStand ?? ANY;
+      groundAt = around.groundAt ?? null;
       readVehicle(around.vehicle);
       for (let i = 0; i < count; i++) think(students[i], minds[i], minds[(i + 1) % count], dt);
     },
