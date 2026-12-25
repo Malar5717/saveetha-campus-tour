@@ -6,12 +6,12 @@ import * as THREE from 'three';
 const STEP = 3, GONE = 255;
 // Weaker devices swap vehicles to their simple shape sooner. Set before building.
 export const vehicleReach = { value: 1 };
-const sets = [];
+export const sets = [];
 
 export class NearbyDetail {
   // `levels` runs from finest to coarsest as { meshes, within }. The last level
   // takes everything further away. Colours go to the first mesh of each level,
-  // or to all of them when `tintAll` is set.
+  // or to all of them when `tintAll` is set. Without a scene the meshes stay where they are.
   constructor(scene, levels, places, { tintAll = false, name } = {}) {
     this.levels = levels;
     this.places = places;
@@ -21,7 +21,7 @@ export class NearbyDetail {
     this.seen = new THREE.Vector3(1e9, 0, 0);
     for (const { meshes } of levels) for (const m of meshes) {
       if (name) m.name = name;
-      scene.add(m);
+      scene?.add(m);
     }
     this.fill();
     sets.push(this);

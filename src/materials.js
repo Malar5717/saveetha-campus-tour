@@ -13,7 +13,7 @@ export function glowAtNight(mat, intensity, day = 0) {
 }
 
 // Finishes that only golden hour and night use. Day keeps its own values.
-const finishes = [];
+export const finishes = [];
 export function finishAfterDay(mat, props) {
   finishes.push({ mat, props, day: Object.fromEntries(Object.keys(props).map((k) => [k, mat[k]?.isColor ? mat[k].clone() : mat[k]])) });
 }
@@ -35,7 +35,7 @@ export function shadeAfterDay(mat, change) {
 
 // Some finishes carry a small constant emissive as stand-in bounce light.
 // It reads as a glow after dark, so those fade as night falls.
-const bounce = [];
+export const bounce = [];
 export function findBounceGlow(root) {
   const lit = new Set(nightGlow.map((g) => g.mat));
   const seen = new Set();

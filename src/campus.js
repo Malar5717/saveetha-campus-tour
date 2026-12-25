@@ -95,5 +95,7 @@ export function buildCampus(scene, q, aniso) {
     trees: layout.trees,
     bark: vegetation.meshes.filter((m) => m.material.map === tex.treeBark),
     leafBurst: vegetation.leafBurst,
+    // Animals and vehicles join the group later and are not part of it.
+    fixed: [...group.children],
   };
 }

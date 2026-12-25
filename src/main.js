@@ -3,12 +3,15 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { campusRenderer } from './contact-shadows.js';
 import { setupDaylight, capturePorch } from './daylight.js';
 import { loadSurfacePhotos, applySurfacePhotos, photoSky } from './surface-photos.js';
-import { LOOKS, LOOK_KEYS, applyLook, photographDay } from './looks.js';
+import { LOOKS, LOOK_KEYS, applyLook, photographDay, restoreDay } from './looks.js';
 import { buildNightSky, interiorBulbs, createLightPool, createHeadlight } from './night.js';
 import { buildSolai } from './solai.js';
 import { captureParking } from './buses.js';
 import { diningPoint } from './food-sites.js';
 import { buildCampus } from './campus.js';
+import { fetchCampus, openCampus } from './campus-open.js';
+import { captureCampus } from './campus-capture.js';
+import { breathe, compileAhead, revealInSteps } from './warm-up.js';
 import { foliageDisturb } from './vegetation.js';
 import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
@@ -58,9 +61,14 @@ const q = pickQuality({
 });
 status.quality = q.tier;
 
+// The build sets both. A page opened from disk builds its own campus.
+const stamp = CAMPUS_STAMPS[q.tier], saving = params.has('save');
+const saved = (SAVE_CAMPUS && saving) || location.protocol === 'file:' || params.get('saved') === '0' || params.get('photos') === '0' ? null : fetchCampus(q.tier, stamp);
+
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
-function boot() {
+async function boot() {
+  const pack = await saved;
   vehicleReach.value = q.vehicles;
   windowDepth.value = q.tier !== 'low';
   const canvas = $('scene');
@@ -77,7 +85,7 @@ function boot() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 4200);
-  const { sun, sunDir, sky, fill } = setupDaylight(renderer, scene);
+  const { sun, sunDir, sky, fill } = setupDaylight(renderer, scene, { probe: !pack });
   const nightSky = buildNightSky();
   scene.add(nightSky);
   sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
@@ -113,7 +121,8 @@ function boot() {
 
   const detail = q.tier === 'high' && !mobile && renderer.extensions.has('EXT_color_buffer_float');
   const renderCampus = campusRenderer(renderer, scene, camera, detail);
-  const { group: campus, world, interior, leafBurst, ...built } = buildCampus(scene, q, aniso);
+  const opened = pack && openCampus(pack, { scene, renderer, q, aniso });
+  const { group: campus, world, interior, leafBurst, ...built } = opened ?? buildCampus(scene, q, aniso);
   // The indoor food hall has photo references but no verified map position.
   let indoorHall;
   let relight = null;
@@ -144,7 +153,14 @@ function boot() {
   let savedLook = null;
   try { savedLook = localStorage.getItem('campus-look'); } catch { /* storage blocked */ }
   let look = LOOKS[params.get('look')] ? params.get('look') : LOOKS[savedLook] ? savedLook : 'day';
-  if (look !== 'day' && params.get('focus') !== 'solai') applyLook(look, lookCtx);
+  if (opened) {
+    lookCtx.dome = photoSky(opened.sky);
+    scene.add(lookCtx.dome);
+    restoreDay(opened.day, lookCtx);
+  }
+  if (params.get('focus') === 'solai') {
+    if (opened) applyLook('day', lookCtx);
+  } else if (opened || look !== 'day') applyLook(look, lookCtx);
   status.colliders = world.circles.length + world.boxes.length + world.obbs.length + world.arcs.length + world.polygons.length;
   status.beams = built.beams;
 
@@ -768,7 +784,7 @@ function boot() {
     if (params.get('tour') === '1') { flight = null; if (mode === 'aerial') startTour(); }
   };
   const home = aerialPose(view);
-  if (VIEWS[view].walkFirst || view==='solai' || reduceMotion || params.get('report') === '1' || params.get('intro') === '0' || params.get('mode') === 'walk') {
+  if (VIEWS[view].walkFirst || view==='solai' || opened || reduceMotion || params.get('report') === '1' || params.get('intro') === '0' || params.get('mode') === 'walk') {
     camera.position.copy(home.pos);
     camera.quaternion.copy(lookQuat(home.pos, home.target));
     introDone();
@@ -789,16 +805,19 @@ function boot() {
     campus.visible = visible;
     renderer.shadowMap.needsUpdate = true;
   };
-  reflect();
+  // Saved files hold the reflections of the day.
+  if (!opened) reflect();
 
   // Queue every shader before the first draw so the browser compiles them
   // together instead of stalling on each program in turn. The detail path
   // draws into a render target, which needs the linear, untonemapped variants.
-  const warm = detail ? new THREE.WebGLRenderTarget(1, 1) : null;
-  renderer.setRenderTarget(warm);
-  renderer.compile(scene, camera);
-  renderer.setRenderTarget(null);
-  warm?.dispose();
+  if (!opened) {
+    const warm = detail ? new THREE.WebGLRenderTarget(1, 1) : null;
+    renderer.setRenderTarget(warm);
+    renderer.compile(scene, camera);
+    renderer.setRenderTarget(null);
+    warm?.dispose();
+  }
 
   // Day, golden hour and night. A short fade hides the light rebake.
   const fade = $('fade');
@@ -995,6 +1014,7 @@ function boot() {
     if (updateNearby(camera.position)) renderer.shadowMap.needsUpdate = true;
     followShadow();
     placeAnchor();
+    if (settled()) return;
     // Resizing the canvas clears it, so change the resolution before drawing.
     // Otherwise the browser shows one blank frame and the page flashes.
     const next = governor.sample(dt);
@@ -1247,8 +1267,45 @@ function boot() {
   const walkBack = Number(params.get('back')) || 0;
   const captureAt = params.has('capture') ? Number(params.get('capture')) || 8 : -1;
   const stopAt = Number(params.get('frames')) || (captureAt > 0 ? captureAt : -1);
+  // While the rest arrives, an unchanged picture is left alone. That frees the
+  // graphics card for the work.
+  let arriving = Boolean(opened), redraw = 0;
+  const drawn = { at: new THREE.Vector3(), turn: new THREE.Quaternion() };
+  const settled = () => {
+    if (!arriving || (status.frames || 0) < 4 || mode !== 'aerial' || flight) return false;
+    if (!redraw && !renderer.shadowMap.needsUpdate && !document.querySelector('dialog[open]') && camera.position.distanceToSquared(drawn.at) < 1e-6 && camera.quaternion.angleTo(drawn.turn) < 1e-5) return true;
+    redraw = 0;
+    drawn.at.copy(camera.position);
+    drawn.turn.copy(camera.quaternion);
+    return false;
+  };
+  const nextDraw = () => new Promise((done) => {
+    redraw = 1;
+    requestAnimationFrame(() => setTimeout(done));
+  });
+  async function openingView() {
+    const first = [];
+    scene.traverseVisible((o) => { if (o.material && o.layers.mask) first.push(o); });
+    await Promise.all([opened.painted(), compileAhead(renderer, scene, camera, detail, first)]);
+    status.photos = true;
+    renderer.shadowMap.needsUpdate = true;
+  }
+  async function restOfCampus() {
+    await opened.whole(async (meshes) => {
+      // Shaders depend on what a mesh carries, so they wait for the shapes.
+      await compileAhead(renderer, scene, camera, detail, meshes);
+      await revealInSteps(renderer, meshes, nextDraw);
+    }, breathe);
+    if (look !== 'day' && view !== 'solai') reflect();
+    renderer.shadowMap.needsUpdate = true;
+    await nextDraw();
+    await opened.sharpen(nextDraw);
+    arriving = false;
+    status.whole = true;
+    document.body.dataset.whole = '1';
+  }
   // Photographed surfaces arrive after the first view. The generated ones stay if they cannot load.
-  const photographed = params.get('photos') === '0' ? Promise.resolve() : loadSurfacePhotos(q.tier).then((photos) => {
+  const photographed = opened || params.get('photos') === '0' ? Promise.resolve() : loadSurfacePhotos(q.tier).then((photos) => {
     if (!photos) return;
     applySurfacePhotos(photos, built.tex, scene);
     lookCtx.dome = photoSky(photos.sky);
@@ -1257,8 +1314,19 @@ function boot() {
     reflect();
     status.photos = true;
   }).catch((error) => console.warn('Surface photos unavailable', error));
-  if (captureAt > 0) photographed.then(() => renderer.setAnimationLoop(frame));
-  else renderer.setAnimationLoop(frame);
+  if (opened) await openingView();
+  else if (captureAt > 0) await photographed;
+  renderer.setAnimationLoop(frame);
+  if (opened) restOfCampus().catch((error) => console.error('The rest of the campus did not load', error));
+  if (SAVE_CAMPUS && saving) window.__saveCampus = async () => {
+    await photographed;
+    if (!status.photos || look !== 'day') throw new Error('Save the campus by day and with its photographs');
+    renderer.setAnimationLoop(null);
+    return captureCampus({ campus: { group: campus, world, interior, ...built }, scene, renderer, sky: lookCtx.dome.material.uniforms.map.value, stamp, send: async (name, body) => {
+      const { ok } = await fetch(`/save/${name}`, { method: 'POST', body });
+      if (!ok) throw new Error(`Could not store ${name}`);
+    } });
+  };
 
   const fit = () => {
     controlBoxes = null;
@@ -1266,6 +1334,7 @@ function boot() {
     camera.fov = viewFov(camera.aspect);
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    redraw = 1;
   };
   fit();
   window.addEventListener('resize', fit);
@@ -1297,14 +1366,12 @@ function boot() {
 
 requestAnimationFrame(() =>
   setTimeout(() => {
-    try {
-      boot();
-    } catch (err) {
+    boot().catch((err) => {
       status.errors.push(String(err && err.stack ? err.stack : err));
       document.body.dataset.errors = String(status.errors.length);
       document.body.dataset.firstError = String(err && err.message).slice(0, 300);
       $('loader').querySelector('p').textContent = 'This browser could not start the 3D view. Try a recent Chrome, Edge, Safari or Firefox.';
       throw err;
-    }
+    });
   }, 30),
 );
