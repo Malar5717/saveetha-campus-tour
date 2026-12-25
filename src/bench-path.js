@@ -53,13 +53,17 @@ export function shadeNetGeometry() {
   return mergeGeometries(panels);
 }
 
-// Both boards stand just behind the seats, parallel to the walk, with the print
-// towards the path (frames 6 and 7). Placement given by the contributor on
-// 20 December 2026. Offsets from the seats are estimates.
-// Red 36 LPA board: behind the second seat before the right turn.
+// Every board stands just behind the seats, parallel to the walk, with the print
+// towards the path. Offsets from the seats are estimates.
+// Red 36 LPA board: behind the second seat before the right turn. Placement
+// (20 December 2026) and the female graduate (23 December 2026) come from the contributor.
 export const PLACEMENT_BANNER = { s: BENCH_S.filter(s => s + BENCH.length / 2 < WALK.turn).at(-2), w: -1.15, width: 2.8, bottom: 1, height: 2.4 };
 // 44 LPA highlights board: behind the first seats after the turn, towards the doors.
 export const ENTRANCE_BANNER = { s: WALK.exit + 3.4, w: -1.15, width: 3.45, bottom: .88, height: 2.6 };
+// Past it stand the white workshop board, in front of the two palms, and a dark
+// board against the orange wall (15 December 2026, clip 111523 at 0 and 4.7 s).
+export const WORKSHOP_BANNER = { s: WALK.exit + 7.7, w: -1.15, width: 2.3, bottom: 1, height: 2.3, pixels: [1024, 1024] };
+export const FAR_BANNER = { s: WALK.exit + 11.2, w: -1.15, width: 2.6, bottom: 1, height: 2.4 };
 
 // Pill shapes by hand: CanvasRenderingContext2D.roundRect is missing in Safari 15.
 function pill(c, left, top, width, height, fill, r = height / 2) {
@@ -74,19 +78,28 @@ function pill(c, left, top, width, height, fill, r = height / 2) {
   c.fill();
 }
 
-// A drawn graduate in a dark suit with folded arms, where the printed banner
+// A drawn graduate with long hair and folded arms, where the printed banner
 // carries the student's photograph. No real likeness or name is used.
-function achiever(c, x, base) {
+function achiever(c, x, base, { glow: tint = '120,160,255', jacket = '#1c1f27', lapel = '#30343f', sleeves = ['#272b35', '#2f3440'] } = {}) {
   const glow = c.createRadialGradient(x, base - 260, 40, x, base - 260, 300);
-  glow.addColorStop(0, 'rgba(120,160,255,.35)');
-  glow.addColorStop(1, 'rgba(120,160,255,0)');
+  glow.addColorStop(0, `rgba(${tint},.35)`);
+  glow.addColorStop(1, `rgba(${tint},0)`);
   c.fillStyle = glow;
   c.fillRect(x - 320, base - 560, 640, 560);
   const skin = '#b27b57';
+  // Long hair falls behind the shoulders, so it goes in before the jacket.
+  c.fillStyle = '#17120f';
+  c.beginPath();
+  c.moveTo(x - 78, base - 400);
+  c.bezierCurveTo(x - 100, base - 330, x - 112, base - 250, x - 96, base - 205);
+  c.lineTo(x + 96, base - 205);
+  c.bezierCurveTo(x + 112, base - 250, x + 100, base - 330, x + 78, base - 400);
+  c.closePath();
+  c.fill();
   c.fillStyle = skin;
   c.fillRect(x - 30, base - 330, 60, 60);
   // Jacket: broad shoulders tapering to the bottom edge of the board.
-  c.fillStyle = '#1c1f27';
+  c.fillStyle = jacket;
   c.beginPath();
   c.moveTo(x - 175, base);
   c.lineTo(x - 165, base - 230);
@@ -104,7 +117,7 @@ function achiever(c, x, base) {
   c.lineTo(x, base - 170);
   c.closePath();
   c.fill();
-  c.strokeStyle = '#30343f';
+  c.strokeStyle = lapel;
   c.lineWidth = 5;
   c.beginPath();
   c.moveTo(x - 46, base - 292);
@@ -113,15 +126,15 @@ function achiever(c, x, base) {
   c.lineTo(x + 8, base - 175);
   c.stroke();
   // Folded forearms across the chest, with the hands at the elbows.
-  pill(c, x - 165, base - 165, 330, 70, '#272b35');
-  pill(c, x - 150, base - 140, 300, 58, '#2f3440');
+  pill(c, x - 165, base - 165, 330, 70, sleeves[0]);
+  pill(c, x - 150, base - 140, 300, 58, sleeves[1]);
   c.fillStyle = skin;
   for (const s of [-1, 1]) {
     c.beginPath();
     c.ellipse(x + s * 118, base - 132, 26, 20, 0, 0, Math.PI * 2);
     c.fill();
   }
-  // Head with short dark hair and a trimmed beard, without facial detail.
+  // Head with long parted hair, without facial detail.
   c.fillStyle = skin;
   c.beginPath();
   c.ellipse(x, base - 380, 66, 82, 0, 0, Math.PI * 2);
@@ -135,12 +148,15 @@ function achiever(c, x, base) {
   c.beginPath();
   c.ellipse(x, base - 432, 70, 40, 0, Math.PI, Math.PI * 2);
   c.fill();
-  c.fillRect(x - 70, base - 434, 140, 18);
-  c.globalAlpha = .55;
-  c.beginPath();
-  c.ellipse(x, base - 334, 50, 34, 0, 0, Math.PI);
-  c.fill();
-  c.globalAlpha = 1;
+  for (const s of [-1, 1]) {
+    c.beginPath();
+    c.moveTo(x + s * 4, base - 470);
+    c.bezierCurveTo(x + s * 96, base - 470, x + s * 92, base - 370, x + s * 104, base - 222);
+    c.quadraticCurveTo(x + s * 80, base - 196, x + s * 62, base - 222);
+    c.bezierCurveTo(x + s * 74, base - 330, x + s * 66, base - 400, x + s * 4, base - 446);
+    c.closePath();
+    c.fill();
+  }
 }
 
 // Red placement board and offer amount confirmed by the contributor.
@@ -280,6 +296,175 @@ function highlightsBoard(c) {
   });
 }
 
+// Workshop poster supplied by the contributor on 23 December 2026. A plain
+// figure and simple emblems stand in for the portrait and the official seals.
+function workshopBoard(c) {
+  const ink = '#1d2350', pink = '#d81b60';
+  c.fillStyle = '#fdfdfe';
+  c.fillRect(0, 0, 1024, 1024);
+  const band = c.createLinearGradient(0, 0, 1024, 0);
+  band.addColorStop(0, '#ef5a4c');
+  band.addColorStop(1, '#b3205f');
+  c.fillStyle = band;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.lineTo(620, 0);
+  c.bezierCurveTo(430, 10, 330, 62, 190, 50);
+  c.quadraticCurveTo(70, 42, 0, 96);
+  c.closePath();
+  c.fill();
+  c.fillRect(0, 1008, 1024, 16);
+
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  const line = (text, x, y, font, fill, width) => {
+    c.font = font;
+    c.fillStyle = fill;
+    c.fillText(text, x, y, width);
+  };
+  // Head and shoulders without a face.
+  c.fillStyle = '#2a2d36';
+  c.beginPath();
+  c.ellipse(352, 192, 62, 52, 0, Math.PI, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#b98a6c';
+  c.beginPath();
+  c.ellipse(352, 116, 28, 36, 0, 0, Math.PI * 2);
+  c.fill();
+  // Round state emblem and red institute badge.
+  for (const [radius, fill] of [[56, '#2e8b57'], [47, '#fbf3dc'], [30, '#c98f2b']]) {
+    c.fillStyle = fill;
+    c.beginPath();
+    c.arc(528, 138, radius, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.fillStyle = '#c4c7d0';
+  c.fillRect(606, 82, 2, 112);
+  c.fillStyle = '#c62828';
+  c.beginPath();
+  c.ellipse(698, 122, 54, 40, 0, 0, Math.PI * 2);
+  c.fill();
+  line('EDII-TN', 698, 132, 'bold 26px Arial', '#ffffff', 92);
+  line('Entrepreneurship', 698, 184, 'bold 17px Arial', '#c62828', 130);
+
+  line('Entrepreneurship Development and Innovation Institute Tamil Nadu (EDII-TN)', 512, 242, 'bold 25px Arial', ink, 920);
+  line('& Saveetha Engineering College (Autonomous)', 512, 274, 'bold 25px Arial', ink, 920);
+  line('Under', 512, 314, 'italic 28px Georgia', '#222222');
+  line('TAMILNADU YOUTH INNOVATION AND ENTREPRENEURSHIP', 512, 356, 'bold 24px Arial', ink, 860);
+  line('DEVELOPMENT PROGRAMME (TNYIEDP)', 512, 386, 'bold 24px Arial', ink, 860);
+  line('Organizes', 512, 426, 'italic 28px Georgia', '#222222');
+  line('Two Days Innovation & Entrepreneurship Development Cell', 512, 470, 'bold 28px Arial', pink, 840);
+  line('Leaders Development', 512, 568, 'bold 72px Arial', ink, 740);
+  c.fillStyle = pink;
+  c.beginPath();
+  c.moveTo(318, 596);
+  c.lineTo(736, 596);
+  c.lineTo(712, 678);
+  c.lineTo(294, 678);
+  c.closePath();
+  c.fill();
+  line('Workshop', 515, 660, 'italic bold 66px Arial', '#ffffff', 370);
+  // Bursts at both ends of the title.
+  c.strokeStyle = pink;
+  c.lineWidth = 9;
+  for (const side of [-1, 1]) {
+    for (const [dx, dy] of [[34, -4], [20, -30]]) {
+      c.beginPath();
+      c.moveTo(512 + side * 380, 512);
+      c.lineTo(512 + side * (380 + dx), 512 + dy);
+      c.stroke();
+    }
+  }
+  line('Strengthen Leadership I Foster Innovation I Build Entrepreneurial Skills', 512, 724, 'bold 22px Arial', ink, 780);
+  c.fillStyle = '#7c86a8';
+  c.fillRect(212, 740, 600, 2);
+
+  ['Day 1', 'Day 2', 'Venue'].forEach((text, i) => line(text, [330, 528, 740][i], 780, 'bold 21px Arial', '#222222'));
+  pill(c, 158, 792, 708, 72, pink, 8);
+  c.fillStyle = '#ffffff';
+  c.fillRect(432, 798, 2, 60);
+  c.fillRect(632, 798, 2, 60);
+  pill(c, 194, 808, 44, 40, '#ffffff', 6);
+  c.fillStyle = pink;
+  c.fillRect(200, 820, 32, 22);
+  c.fillStyle = '#ffffff';
+  c.beginPath();
+  c.arc(666, 820, 14, 0, Math.PI * 2);
+  c.moveTo(653, 826);
+  c.lineTo(666, 852);
+  c.lineTo(679, 826);
+  c.fill();
+  line('17.12.2026', 330, 824, 'bold 24px Arial', '#ffffff');
+  line('Virtual Mode', 330, 850, 'bold 19px Arial', '#ffffff');
+  line('18.12.2026', 528, 824, 'bold 24px Arial', '#ffffff');
+  line('Physical Mode', 528, 850, 'bold 19px Arial', '#ffffff');
+  line('Lines Hall,', 760, 824, 'bold 24px Arial', '#ffffff');
+  line('SEC', 760, 850, 'bold 24px Arial', '#ffffff');
+
+  pill(c, 40, 894, 140, 78, '#22a63a', 14);
+  line('Host', 110, 928, 'bold 21px Arial', '#ffffff');
+  line('Institute', 110, 954, 'bold 21px Arial', '#ffffff');
+  c.fillStyle = '#1976b8';
+  c.beginPath();
+  c.arc(250, 918, 24, 0, Math.PI * 2);
+  c.fill();
+  c.textAlign = 'left';
+  line('SAVEETHA', 284, 916, 'bold 31px Arial', ink, 180);
+  line('ENGINEERING COLLEGE', 284, 944, 'bold 27px Arial', ink, 326);
+  c.fillStyle = '#d3262e';
+  c.fillRect(474, 892, 136, 24);
+  c.fillStyle = '#f5d90a';
+  c.fillRect(228, 953, 382, 26);
+  c.textAlign = 'center';
+  line('AUTONOMOUS', 542, 911, 'bold 17px Arial', '#ffffff', 124);
+  line('AFFILIATED TO ANNA UNIVERSITY', 419, 973, 'bold 19px Arial', ink, 360);
+  line('25', 698, 934, 'bold 50px Arial', '#c62828');
+  line('YEARS', 698, 956, 'bold 19px Arial', ink);
+  line('spark', 872, 948, 'bold 62px Arial', '#26308f', 200);
+  c.fillStyle = '#26308f';
+  c.fillRect(800, 962, 146, 14);
+}
+
+// The dark board by the orange wall. The frame shows the college name over a yellow
+// strip, pale blocks of text on the left and a long-haired woman in a pink top on the
+// right. The words cannot be read. The contributor named it as the 36 LPA board
+// on 23 December 2026, so it repeats the red board's offer. Layout is estimated.
+function farBoard(c) {
+  const { width: w, height: h } = c.canvas;
+  const shade = c.createLinearGradient(0, 0, w, h);
+  shade.addColorStop(0, '#14181b');
+  shade.addColorStop(.55, '#252d30');
+  shade.addColorStop(1, '#1a1f22');
+  c.fillStyle = shade;
+  c.fillRect(0, 0, w, h);
+  achiever(c, 772, h, { glow: '150,178,176', jacket: '#b0637c', lapel: '#8d4a62', sleeves: ['#a0566f', '#aa5e77'] });
+
+  c.textAlign = 'left';
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = '#dfe4e6';
+  c.font = 'bold 52px Arial, sans-serif';
+  c.fillText('SAVEETHA', 48, 86);
+  c.font = 'bold 36px Arial, sans-serif';
+  c.fillText('ENGINEERING COLLEGE', 48, 130, 430);
+  c.fillStyle = '#e3bd3c';
+  c.fillRect(48, 146, 430, 36);
+  c.fillStyle = '#1a1f22';
+  c.font = 'bold 23px Arial, sans-serif';
+  c.fillText('AFFILIATED TO ANNA UNIVERSITY', 58, 172, 410);
+
+  c.fillStyle = '#c9d0d3';
+  c.font = '32px Arial, sans-serif';
+  c.fillText('Congratulations on securing a', 48, 286, 430);
+  pill(c, 48, 322, 430, 76, '#d5dbdd', 6);
+  c.fillStyle = '#1a1f22';
+  c.font = 'bold 48px Arial, sans-serif';
+  c.fillText('MARQUEE OFFER', 66, 377, 394);
+  pill(c, 48, 424, 430, 152, '#dccfa4', 6);
+  c.fillStyle = '#1a1f22';
+  c.font = 'bold 116px Arial, sans-serif';
+  c.fillText('₹36 LPA', 62, 542, 402);
+}
+
 // The print faces the walk, outward across it. The board, posts and
 // brace share one group so the banner stays a few draw calls.
 function buildPlacementBanner(scene, obbs, b, draw) {
@@ -293,7 +478,7 @@ function buildPlacementBanner(scene, obbs, b, draw) {
 
   const steel = new THREE.MeshStandardMaterial({ color: 0x5f6466, metalness: .55, roughness: .45 });
   const back = new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: .9 });
-  const front = new THREE.MeshStandardMaterial({ map: canvasMap(1024, 683, draw), roughness: .62 });
+  const front = new THREE.MeshStandardMaterial({ map: canvasMap(...(b.pixels || [1024, 683]), draw), roughness: .62 });
   if (front.map) front.map.wrapS = front.map.wrapT = THREE.ClampToEdgeWrapping;
   const top = b.bottom + b.height;
   const board = new THREE.Mesh(new THREE.BoxGeometry(b.width, b.height, .03), [back, back, back, back, front, back]);
@@ -604,5 +789,7 @@ export function buildBenchPath(scene, obbs, kerbs = []) {
   mesh.receiveShadow = true;
   scene.add(mesh);
   buildPlacementBanner(scene, obbs, ENTRANCE_BANNER, highlightsBoard);
+  buildPlacementBanner(scene, obbs, WORKSHOP_BANNER, workshopBoard);
+  buildPlacementBanner(scene, obbs, FAR_BANNER, farBoard);
   buildPlacementBanner(scene, obbs, PLACEMENT_BANNER, placementBoard);
 }
