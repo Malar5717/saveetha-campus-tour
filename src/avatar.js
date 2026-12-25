@@ -285,6 +285,7 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
       stumbleFrac = 0,
       stumbleStrength = 0,
       stumbleSide = 1,
+      stumbleDir = 1,
       turnstilePush = 0,
       sitBlend = 0,
       sitPose = 'lap',
@@ -383,27 +384,51 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
 
     let stumbleRoll = 0;
     if (stumbleFrac > 0 && !flight && !rolling && sitBlend < 0.05) {
-      // Expressive toe-catch forward lurch, arm balance-flare and recovery step readable from behind.
       const arc = Math.sin(stumbleFrac * Math.PI) * stumbleStrength;
       stumbleRoll = Math.sin(stumbleFrac * Math.PI * 3) * 0.24 * stumbleStrength * stumbleSide;
-      hipY -= arc * 0.16;
       hipX += arc * 0.09 * stumbleSide;
-      torsoTilt -= arc * 0.52;
-      torsoYaw += arc * 0.3 * stumbleSide;
-      lShPitch += arc * 0.85;
-      rShPitch += arc * 0.65;
-      lShRoll -= arc * 0.68;
-      rShRoll += arc * 0.68;
-      lElbow += arc * 0.45;
-      rElbow += arc * 0.45;
-      if (stumbleSide > 0) {
-        lThigh -= arc * 0.75;
-        lShin -= arc * 1.05;
-        rThigh += arc * 0.65;
+      if (stumbleDir < 0) {
+        // Backward heel-catch: rock torso back, throw arms forward/up for balance, catch leg steps back.
+        hipY -= arc * 0.19;
+        torsoTilt += arc * 0.44;
+        torsoYaw -= arc * 0.26 * stumbleSide;
+        lShPitch += arc * 1.15;
+        rShPitch += arc * 0.95;
+        lShRoll -= arc * 0.52;
+        rShRoll += arc * 0.52;
+        lElbow += arc * 0.3;
+        rElbow += arc * 0.3;
+        if (stumbleSide > 0) {
+          lThigh += arc * 0.58;
+          lShin -= arc * 0.78;
+          rThigh -= arc * 0.55;
+          rShin -= arc * 0.35;
+        } else {
+          rThigh += arc * 0.58;
+          rShin -= arc * 0.78;
+          lThigh -= arc * 0.55;
+          lShin -= arc * 0.35;
+        }
       } else {
-        rThigh -= arc * 0.75;
-        rShin -= arc * 1.05;
-        lThigh += arc * 0.65;
+        // Expressive toe-catch forward lurch, arm balance-flare and recovery step readable from behind.
+        hipY -= arc * 0.16;
+        torsoTilt -= arc * 0.52;
+        torsoYaw += arc * 0.3 * stumbleSide;
+        lShPitch += arc * 0.85;
+        rShPitch += arc * 0.65;
+        lShRoll -= arc * 0.68;
+        rShRoll += arc * 0.68;
+        lElbow += arc * 0.45;
+        rElbow += arc * 0.45;
+        if (stumbleSide > 0) {
+          lThigh -= arc * 0.75;
+          lShin -= arc * 1.05;
+          rThigh += arc * 0.65;
+        } else {
+          rThigh -= arc * 0.75;
+          rShin -= arc * 1.05;
+          lThigh += arc * 0.65;
+        }
       }
     }
 
