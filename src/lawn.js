@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { blocked, AVENUE_START, GATE, LAWN } from './site.js';
+import { blocked, LAWNS } from './site.js';
 import { gardenHeight } from './garden-site.js';
 import { rng } from './rng.js';
 
@@ -16,6 +16,28 @@ vec3 turfTone(vec3 turf, vec2 xz, float thirst, float watered) {
   return mix(dry, fresh, watered * .92) * (.86 + b * .3);
 }
 `;
+
+// How well watered the lawn is at a spot, from 0 to 1. The ground shader and the blades each need it.
+const metres = (n) => n.toFixed(3);
+export const WATERED_AT = `
+float wateredAt(vec2 p) {
+  float wet = 0., t;
+  vec2 d, l;
+  ${LAWNS.map(({ a, b, full, end }) => `
+  d = p - vec2(${metres(a.x)}, ${metres(a.z)}); l = vec2(${metres(b.x - a.x)}, ${metres(b.z - a.z)});
+  t = clamp(dot(d, l) / dot(l, l), 0., 1.);
+  wet = max(wet, 1. - smoothstep(${metres(full)}, ${metres(end)}, length(d - l * t)));`).join('')}
+  return wet;
+}
+`;
+export function wateredAt(x, z) {
+  if (gardenHeight(x, z)) return .7;
+  return Math.max(...LAWNS.map(({ a, b, full, end }) => {
+    const lx = b.x - a.x, lz = b.z - a.z, dx = x - a.x, dz = z - a.z;
+    const t = THREE.MathUtils.clamp((dx * lx + dz * lz) / (lx * lx + lz * lz), 0, 1);
+    return 1 - THREE.MathUtils.smoothstep(Math.hypot(dx - lx * t, dz - lz * t), full, end);
+  }));
+}
 
 // Grass blades around the walker. Square patches of blades recycle on a fixed
 // grid, and each patch keeps its own turn, so walking never makes grass jump.
@@ -77,13 +99,6 @@ export function buildLawn(scene, grass, macro, macroSize, wind, q) {
   Object.assign(mesh, { name: 'lawn-blades', receiveShadow: true, frustumCulled: false, visible: false, count: 0 });
   scene.add(mesh);
   lawn = { mesh, cells, reach: size.reach, eye, watered, seen: new Map(), at: null };
-}
-
-function wateredAt(x, z) {
-  if (gardenHeight(x, z)) return .7;
-  const ax = GATE.x - AVENUE_START.x, az = GATE.z - AVENUE_START.z, dx = x - AVENUE_START.x, dz = z - AVENUE_START.z;
-  const t = THREE.MathUtils.clamp((dx * ax + dz * az) / (ax * ax + az * az), 0, 1);
-  return 1 - THREE.MathUtils.smoothstep(Math.hypot(dx - ax * t, dz - az * t), LAWN.full, LAWN.end);
 }
 
 export function updateLawn(eye) {

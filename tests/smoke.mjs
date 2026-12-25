@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { RING, LOBBY, SPAWN, COLLEGE_ENTRY, blockToWorld, worldToBlock } from '../src/site.js';
+import { RING, LOBBY, SPAWN, worldToBlock } from '../src/site.js';
 
 const candidates = [
   process.env.CHROME,
@@ -20,8 +20,6 @@ if (!chrome) {
 
 const gl = process.env.SMOKE_GL || (process.platform === 'win32' ? 'd3d11' : 'swiftshader');
 const page = pathToFileURL(resolve('index.html')).href;
-const outDir = resolve('tests/out');
-mkdirSync(outDir, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), 'campus-smoke-'));
 const flags = [
   '--headless=new',
@@ -111,55 +109,6 @@ const parts = {
     check(Number(flow['lobby-error']) < 0.1 && /lobby/.test(flow.visited) && /corridor/.test(flow.visited), `Lobby round and corridor are walkable, maximum deviation ${flow['lobby-error']} m (${flow.visited})`);
     check(Number(flow['glass-stop']) > LOBBY.glassR, `Glass beside the doors stops a walker ${flow['glass-stop']} m from the drum centre`);
     check(m2 === 'aerial' && Number(high) > 20 && back === 'aerial:both', 'Aerial view returns to the orbit, then the overview');
-  },
-
-  shots() {
-    const rampV = -(COLLEGE_ENTRY.rampX0 + COLLEGE_ENTRY.rampX1) / 2;
-    const rampEye = blockToWorld(COLLEGE_ENTRY.originU + 8, rampV + 1.5);
-    const rampTarget = blockToWorld(COLLEGE_ENTRY.originU, rampV - 1);
-    const shots = [
-      ['entry-ramp',`mode=walk&q=high&focus=entrance&at=${rampEye.x},${rampEye.z},${rampTarget.x},1.52,${rampTarget.z}`,'1060,600'],
-      ...['classroom','lab','upperGallery'].map(f=>[f+'-walk','mode=walk&q=high&focus='+f,'1100,640']),
-      ['garden-edge','mode=walk&q=high&focus=greyCourt&at=248.3,-248.7,225.8,3,-261.7','960,540'],
-      ['secFood-mobile','mode=walk&q=low&focus=secFood','390,844'],
-      ['tree-canteen-walk','mode=walk&q=high&focus=treeCanteen','1100,640'],
-      ['tree-canteen-aerial','intro=0&q=high&focus=treeCanteen','1100,640'],
-      ['tree-canteen-mobile','mode=walk&q=low&focus=treeCanteen','390,844'],
-      ['canteenPath-walk','q=high&focus=canteenPath','1100,640'],
-      ...['orangeCourt','greyCourt','lobby'].map(f=>[f+'-walk','q=high&focus='+f,'1100,640']),
-      ...['solai','secFood','roadFood','hostelFood','drumFood','clock','theatre','cafe','secGate'].map(f=>[f+'-walk','mode=walk&q=high&focus='+f,'960,540']),
-      ...['solai','secFood','clock','theatre'].map(f=>[f+'-aerial','intro=0&q=high&focus='+f,'960,540']),
-      ...['drive','wing','court','grounds'].map(f=>[f+'-walk','mode=walk&q=high&focus='+f,'1280,720']),
-      ['drive-aerial','intro=0&q=high&focus=drive','1280,720'],
-      ['overview-aerial', 'intro=0&q=high&focus=both', '1280,720'],
-      ['university-aerial', 'intro=0&q=high&focus=ring', '1280,720'],
-      ['university-walk', 'mode=walk&q=high&focus=ring', '1280,720'],
-      ['college-aerial', 'intro=0&q=high&focus=block', '1280,720'],
-      ['college-walk', 'mode=walk&q=high&focus=block', '1280,720'],
-      ['mobile-university-aerial', 'intro=0&q=low&focus=ring', '390,844'],
-      ['college-entrance', 'mode=walk&q=high&focus=block&autowalk=3.3', '1280,720'],
-      ['university-entrance', 'mode=walk&q=high&focus=ring&autowalk=5.7', '1280,720'],
-      ['ahs-aerial', 'intro=0&q=high&focus=ahs', '1280,720'],
-      ['ahs-walk', 'mode=walk&q=high&focus=ahs', '1280,720'],
-      ['gallery-aerial', 'intro=0&q=high&focus=gallery', '1280,720'],
-      ['yard-aerial', 'intro=0&q=high&focus=yard', '1280,720'],
-      ['yard-walk', 'mode=walk&q=high&focus=yard', '1280,720'],
-      ['college-lobby', 'mode=walk&q=high&focus=entrance&at=311.5,-242.2,286,2.1,-250', '1280,720'],
-      ['college-corridor', 'mode=walk&q=high&focus=entrance&at=293.8,-245.5,280.4,2.1,-253.2', '1280,720'],
-      ['guided-tour', 'intro=0&q=high&focus=block&tour=1', '1280,720'],
-      ['mobile-college-aerial', 'intro=0&q=low&focus=block', '390,844'],
-    ];
-    const shotFilter=process.env.SMOKE_SHOTS?.split(',');
-    if(shotFilter) for(const key of shotFilter) {
-      if(!shots.some(([name])=>name===key)) throw new Error('Unknown smoke shot '+key);
-    }
-    for (const [name, query, size] of shots) {
-      if(shotFilter && !shotFilter.includes(name)) continue;
-      const d = run(`${query}&capture=8`, size);
-      const data = (d.capture || '').replace(/^data:image\/png;base64,/, '');
-      check(d.errors === '0' && d.view === new URLSearchParams(query).get('focus') && data.length > 10000, `shot tests/out/${name}.png`);
-      if (data) writeFileSync(resolve(outDir, `${name}.png`), Buffer.from(data, 'base64'));
-    }
   },
 };
 

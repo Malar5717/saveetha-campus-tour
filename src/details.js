@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, ROADS, BIKES, COURT_PATH, blockToWorld, avenuePoint, secBikes } from './site.js';
+import { ROADS, BIKES, COURT_PATH, GATE, AVENUE_START, LOT, avenuePoint, bikeSlots, lotPoint, secBikes } from './site.js';
 import { rng } from './rng.js';
 import { mesh } from './materials.js';
 import { bikeMeshes } from './bikes.js';
@@ -8,21 +8,22 @@ import { NearbyDetail, vehicleReach } from './nearby.js';
 import { parkVehicle, standMatrix, vehicleBox } from './vehicles.js';
 
 // R09 and R10 show two-wheelers parked in the shade beside the bus rows.
-// One row sits under the tree belt off the college road. The rest park in the SEC court.
+// One row stands against the wall by the side road. The rest park in the SEC court.
 function twoWheelers(scene, obbs) {
   const r = rng(515);
   const colours = ['#1b1c1e', '#1b1c1e', '#8f1d1f', '#24406e', '#c7c8c6', '#5b5f63', '#efefec', '#1b1c1e', '#6a2732'];
   const row = { motorcycle: [], scooter: [] };
   const court = { motorcycle: [], scooter: [] };
-  for (let u = BIKES.u0 + 0.7; u < BIKES.u1 - 0.5; u += 0.92) {
+  const rowYaw = -Math.atan2(BIKES.b.z - BIKES.a.z, BIKES.b.x - BIKES.a.x);
+  for (const slot of bikeSlots()) {
     if (r() < 0.24) continue;
     const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
-    const p = blockToWorld(u, BIKES.v + (r() - 0.5) * 0.25);
-    row[kind].push({ ...p, yaw: -BLOCK.a + 0.35 + (r() - 0.5) * 0.12, colour: colours[Math.floor(r() * colours.length)] });
+    const out = (r() - 0.5) * 0.25;
+    row[kind].push({ x: slot.x, z: slot.z + out, yaw: rowYaw + 0.35 + (r() - 0.5) * 0.12, colour: colours[Math.floor(r() * colours.length)] });
   }
   for (const bay of secBikes) {
     const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
-    court[kind].push({ ...bay, yaw: Math.PI + (r() - 0.5) * 0.26, colour: colours[Math.floor(r() * colours.length)] });
+    court[kind].push({ ...bay, yaw: Math.PI + (r() - 0.5) * 0.26 - LOT.turn, colour: colours[Math.floor(r() * colours.length)] });
   }
   // Separate batches keep each site's bounding sphere small enough to cull.
   for (const bays of [row, court]) for (const kind of ['motorcycle', 'scooter']) {
@@ -84,13 +85,14 @@ const along = (road, t, side) => {
 function wayfinding(scene, piece, obbs) {
   const link = ROADS[4];
   const dirYaw = Math.atan2(link.b.x - link.a.x, link.b.z - link.a.z);
-  const college = blockToWorld(85, 0);
+  const bikes = { x: (BIKES.a.x + BIKES.b.x) / 2, z: (BIKES.a.z + BIKES.b.z) / 2 }, avenue = Math.atan2(GATE.z - AVENUE_START.z, GATE.x - AVENUE_START.x);
   const signs = [
     { ...along(link, 0.08, 6.6), yaw: dirYaw + Math.PI, lines: [['Saveetha Engineering College', link.b], ['Bus parking', link.b]] },
     { ...along(link, 0.85, -5), yaw: dirYaw, lines: [['SIMATS Engineering', link.a], ['Seating court', link.a]] },
     { x: COURT_PATH.a.x, z: COURT_PATH.a.z + 3, yaw: Math.atan2(COURT_PATH.b.x - COURT_PATH.a.x, COURT_PATH.b.z - COURT_PATH.a.z) + Math.PI, lines: [['Seating court', COURT_PATH.b]], offset: 2.6 },
-    { ...blockToWorld(127, -6.5), yaw: Math.PI / 2 - BLOCK.a, lines: [['Main entrance', college], ['Two-wheeler parking', blockToWorld(120, 70)]] },
-    { ...blockToWorld(112, 6.5), yaw: -Math.PI / 2 - BLOCK.a, lines: [['Bus parking', blockToWorld(150, 0)], ['Two-wheeler parking', blockToWorld(120, 70)]] },
+    // One faces visitors from the gate just before the road splits, the other faces the college.
+    { ...avenuePoint(66, -8), yaw: Math.PI / 2 - avenue, lines: [['Main entrance', AVENUE_START], ['Two-wheeler parking', bikes]] },
+    { x: 358, z: -214.5, yaw: -Math.PI / 2 - LOT.turn, lines: [['Bus parking', lotPoint(60, 0)]] },
   ];
   const cellW = 512, cellH = 256;
   const canvas = document.createElement('canvas');
@@ -143,26 +145,6 @@ function wayfinding(scene, piece, obbs) {
   return signs.length;
 }
 
-// Painted crossings where walkways meet the forecourt drive and the college road.
-function crossings(scene) {
-  const bars = [];
-  const add = (u, v, du, dv) => {
-    const p = blockToWorld(u, v);
-    bars.push(new THREE.PlaneGeometry(du, dv).rotateX(-Math.PI / 2).rotateY(-BLOCK.a).translate(p.x, 0.06, p.z));
-  };
-  // The avenue crossing runs square to the avenue, across the drive at the avenue mouth.
-  const start = avenuePoint(0), ahead = avenuePoint(1);
-  const heading = Math.atan2(ahead.z - start.z, ahead.x - start.x);
-  for (let i = 0; i < 8; i++) {
-    const p = avenuePoint(1 + i * 0.9);
-    bars.push(new THREE.PlaneGeometry(0.45, 6.4).rotateX(-Math.PI / 2).rotateY(-heading).translate(p.x, 0.065, p.z));
-  }
-  for (let v = 58.5; v < 65.8; v += 0.9) add(120, v, 6, 0.45);
-  const mat = new THREE.MeshStandardMaterial({ color: '#e9e6dc', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 });
-  const m = mesh(mergeGeometries(bars), mat, { name: 'crossings', cast: false });
-  scene.add(m);
-}
-
 export function campusFurniture(scene, obbs) {
   const blocks = [];
   const round = [];
@@ -174,7 +156,7 @@ export function campusFurniture(scene, obbs) {
   const cylinder = (x, y, z, r, h, c) => round.push([new THREE.Matrix4().makeScale(r, h, r).setPosition(x, y, z), c]);
 
   // Twin bins for dry and wet waste beside seating and entrances.
-  const bins = [blockToWorld(125, 5.4), { x: 161.6, z: -88 }, { x: 126.6, z: -79 }, { x: 15.5, z: 91.5 }, { x: -15.5, z: 91.5 }];
+  const bins = [{ x: 361, z: -211.6 }, { x: 161.6, z: -88 }, { x: 126.6, z: -79 }, { x: 15.5, z: 91.5 }, { x: -15.5, z: 91.5 }];
   for (const b of bins) {
     for (const [k, c] of [[-0.27, '#2f7d3c'], [0.27, '#2c5d9c']]) {
       cylinder(b.x + k, 0.36, b.z, 0.22, 0.72, c);
@@ -196,7 +178,6 @@ export function campusFurniture(scene, obbs) {
 
   const signs = wayfinding(scene, piece, obbs);
   const bikes = twoWheelers(scene, obbs);
-  crossings(scene);
 
   for (const [geo, list] of [[new THREE.BoxGeometry(), blocks], [new THREE.CylinderGeometry(1, 1, 1, 20), round]]) {
     const batch = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.6 }), list.length);
