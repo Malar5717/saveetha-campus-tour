@@ -12,7 +12,15 @@ const html = await buildPage();
 mkdirSync(OUT, { recursive: true });
 
 const script = (saved) => `
-  const wait = (ready) => new Promise((done) => { const t = setInterval(() => { if (window.__campus?.errors.length || ready()) { clearInterval(t); done(); } }, 50); });
+  const wait = (ready) => new Promise((done, fail) => {
+    const late = performance.now() + 480000, t = setInterval(() => {
+      const over = performance.now() > late;
+      if (!over && !window.__campus?.errors.length && !ready()) return;
+      clearInterval(t);
+      if (over) fail(Error('Stuck at ' + JSON.stringify({ ...document.body.dataset, frames: window.__campus?.frames, seconds: Math.round(performance.now() / 1000) })));
+      else done();
+    }, 50);
+  });
   await wait(() => document.body.dataset.ready === '1');
   const first = performance.now();
   await wait(() => ${saved ? "document.body.dataset.sharp === '1'" : 'window.__campus.photos'});

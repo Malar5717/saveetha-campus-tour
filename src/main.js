@@ -1327,6 +1327,8 @@ async function boot() {
   // graphics card for the work.
   const drawn = { at: new THREE.Vector3(), turn: new THREE.Quaternion() };
   const settled = () => {
+    // A capture wants only the finished picture. Drawing each step in software takes over 20 minutes.
+    if (captureAt > 0 && opened && status.frames > 3 && document.body.dataset.sharp !== '1') return true;
     if (!arriving || (status.frames || 0) < 4 || mode !== 'aerial' || flight) return false;
     if (!redraw && !renderer.shadowMap.needsUpdate && !document.querySelector('dialog[open]') && camera.position.distanceToSquared(drawn.at) < 1e-6 && camera.quaternion.angleTo(drawn.turn) < 1e-5) return true;
     redraw = 0;
