@@ -20,6 +20,7 @@ const { buildCampus } = await import('../src/campus.js');
 const { freezeCampus, packShape } = await import('../src/campus-save.js');
 const { openCampus, readHead } = await import('../src/campus-open.js');
 const { pickQuality } = await import('../src/quality.js');
+const { photoSky } = await import('../src/surface-photos.js');
 const { sets, vehicleReach } = await import('../src/nearby.js');
 const { parked } = await import('../src/vehicles.js');
 const { nightGlow, finishes, bounce, setNight } = await import('../src/materials.js');
@@ -146,6 +147,7 @@ test('a saved campus opens with the same shapes, places, finishes and obstacles'
 
   // Night reaches the saved finishes, and day comes back.
   assert.ok(nightGlow.length > 0 && nightGlow.length <= before.glow.length && bounce.length > 0 && finishes.length > 0);
+  assert.equal(photoSky(opened.sky).material.uniforms.map.value, opened.sky);
   const glow = nightGlow.map((g) => g.mat.emissiveIntensity), keys = finishes.map((f) => f.mat.customProgramCacheKey());
   setNight(1);
   assert.ok(nightGlow.every((g) => g.mat.emissiveIntensity === g.intensity));

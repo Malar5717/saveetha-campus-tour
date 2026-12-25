@@ -28,7 +28,7 @@ for (const tier of tiers) for (const [name, query] of Object.entries(VIEWS)) {
   const pictures = [], results = [];
   for (const saved of [false, true]) {
     let png;
-    results.push(await runPage({ html, query: `q=${tier}&intro=0&capture=100000000&${query}${saved ? '' : '&saved=0'}`, script: script(saved), store: (_, body) => { png = body; } }));
+    results.push(await runPage({ html, query: `q=${tier}&intro=0&capture=100000000&${query}${saved ? '' : '&saved=0'}`, script: script(saved), store: (_, body) => { png = body; } }).catch((error) => { throw new Error(`${tier} ${name}, ${saved ? 'saved' : 'built'}: ${error.message}`); }));
     writeFileSync(`${OUT}/${tier}-${name}-${saved ? 'saved' : 'built'}.png`, png);
     pictures.push(await sharp(png).removeAlpha().raw().toBuffer());
   }
