@@ -17,7 +17,8 @@ import { buildCourtyards } from '../src/courtyard.js';
 import * as THREE from 'three';
 import { LOOKS } from '../src/looks.js';
 import { createLightPool, createHeadlight } from '../src/night.js';
-import { NIGHT, glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
+import { NIGHT, glowAtNight, finishAfterDay, shadeAfterDay, setNight, groundShade } from '../src/materials.js';
+import { weather } from '../src/weather.js';
 import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
@@ -62,6 +63,27 @@ import { DROP, RISE_GLSL, bendGround, drape, groundRise, hitOnGround, projectOnG
 import { createMovingShadow } from '../src/moving-shadow.js';
 import { buildHostelRoad } from '../src/hostel-road.js';
 import { HOSTEL_ROAD, hostelRoadLocal, hostelRoadPoint, besideHostelRoad } from '../src/site.js';
+
+test('shared finish programs keep their own rounded material values', () => {
+  const compile = (material) => {
+    const shader = { uniforms: {}, vertexShader: '#include <project_vertex>', fragmentShader: 'vec4 diffuseColor = vec4( diffuse, opacity );\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>' };
+    material.onBeforeCompile(shader);
+    return shader;
+  };
+  const ground = [groundShade(new THREE.MeshStandardMaterial()), groundShade(new THREE.MeshStandardMaterial(), { reach: 1.4, floor: .72 })];
+  const groundShaders = ground.map(compile);
+  assert.equal(ground[0].customProgramCacheKey(), ground[1].customProgramCacheKey());
+  assert.equal(groundShaders[0].fragmentShader, groundShaders[1].fragmentShader);
+  assert.deepEqual(groundShaders.map((s) => [s.uniforms.uGroundReach.value, s.uniforms.uGroundFloor.value]), [[2.6, .6], [1.4, .72]]);
+
+  const finishes = [weather(new THREE.MeshStandardMaterial(), { boxes: [.4, .19, .2], dust: .5 }), weather(new THREE.MeshStandardMaterial(), { boxes: [.24, .46, .492], dust: 1 })];
+  const shaders = finishes.map(compile);
+  assert.equal(finishes[0].customProgramCacheKey(), finishes[1].customProgramCacheKey());
+  assert.equal(shaders[0].vertexShader, shaders[1].vertexShader);
+  assert.equal(shaders[0].fragmentShader, shaders[1].fragmentShader);
+  assert.deepEqual(shaders.map((s) => [s.uniforms.uBox.value.toArray(), s.uniforms.uDust.value]), [[[.4, .19, .2], .5], [[.24, .46, .492], 1]]);
+  assert.notEqual(finishes[0].customProgramCacheKey(), weather(new THREE.MeshStandardMaterial()).customProgramCacheKey());
+});
 
 test('SEC car mirrors and bumpers fit their collision boxes at both parking angles', () => {
   for (const hatch of [false, true]) {
@@ -3080,6 +3102,15 @@ test('picking and labels follow the bent ground', () => {
 test('the hostel road is clear to walk and its walls stop the walker', () => {
   const scene = new THREE.Scene(), obbs = [], kerbs = [];
   buildHostelRoad(scene, { paint: {}, concrete: {} }, pickQuality({ override: 'low' }), obbs, kerbs);
+  const grainMaterials = ['hostel-road', 'hostel-road-screen'].map((name) => scene.getObjectByName(name).material);
+  const grainShaders = grainMaterials.map((material) => {
+    const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <map_fragment>' };
+    material.onBeforeCompile(shader);
+    return shader;
+  });
+  assert.equal(grainMaterials[0].customProgramCacheKey(), grainMaterials[1].customProgramCacheKey());
+  assert.equal(grainShaders[0].fragmentShader, grainShaders[1].fragmentShader);
+  assert.deepEqual(grainShaders.map((s) => s.uniforms.uGrainContrast.value), [2, 2.4]);
   const world = { circles: [], boxes: [], obbs: [...obbs, ...CONTEXT.map(contextObb)], arcs: [], kerbs };
   const { from, to } = HOSTEL_ROAD, walker = hostelRoadPoint(from, 0), top = hostelRoadPoint(to, 0);
   move(walker, top.x - walker.x, top.z - walker.z, .35, world);
