@@ -426,8 +426,15 @@ function boot() {
       if (event.detail) canvas.focus({ preventScroll: true });
     });
   }
+  const toggleGender = () => syncGenderUi(avatar.setGender(avatar.gender === 'female' ? 'male' : 'female'));
   maleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('male')));
   femaleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('female')));
+  $('switch-avatar').addEventListener('click', toggleGender);
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyP' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || mode !== 'walk' ||
+      document.querySelector('dialog[open]') || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+    toggleGender();
+  });
 
   const walkBtn = $('walk');
   const aerialBtn = $('aerial');
@@ -1111,6 +1118,13 @@ function boot() {
           const cameraKey = perspective.querySelector('kbd');
           document.body.dataset.cameraKey = String(switched && !walk.thirdPerson &&
             cam1stBtn.getAttribute('aria-pressed') === 'true' && cameraKey.textContent === 'V' && cameraKey.offsetWidth > 0);
+          femaleBtn.click();
+          const switchedFemale = femaleBtn.getAttribute('aria-pressed') === 'true' && maleBtn.getAttribute('aria-pressed') === 'false';
+          canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', bubbles: true }));
+          const avatarKey = walkToggles.querySelector('kbd');
+          document.body.dataset.avatarToggle = String(walkToggles.getClientRects().length > 0 && switchedFemale &&
+            maleBtn.getAttribute('aria-pressed') === 'true' && femaleBtn.getAttribute('aria-pressed') === 'false' &&
+            avatarKey?.textContent === 'P' && avatarKey.offsetWidth > 0);
           // Synthetic clicks have no user activation for native pointer lock.
           const yaw = walk.yaw;
           canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
