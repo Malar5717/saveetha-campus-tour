@@ -1,4 +1,5 @@
 import { rng } from './rng.js';
+import { JUMP_TIME, MARGIN, createDodger } from './student-dodge.js';
 
 // Distances in metres, speeds in m/s, times in seconds.
 const LANE = 0.4;            // Each direction walks this far left of the route, unless a point sets its own `lane`.
@@ -12,19 +13,14 @@ const HEAD_LIMIT = 1.1;
 const SIDESTEP = 1.2;
 const SIDE_LIMIT = 2;
 const LOOK_AHEAD = 1.8;
-const WARNING = 1.2;         // How far ahead in time a vehicle's path is swept.
-const MARGIN = 0.45;
-const MOVING = 0.5;          // A slower vehicle is walked round, not jumped from.
-const JUMP_SPEED = 4.5;
-const JUMP_TIME = 0.45;
-const JUMP_HEIGHT = 0.3;
 const ANY = () => true;
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 
-export function createMinds({ count, route, seed }) {
+// `firstId` keeps ids apart when several groups of students share the campus.
+export function createMinds({ count, route, seed, firstId = 0 }) {
   const random = rng(seed);
   const ends = [0];
   for (let i = 1; i < route.length; i++) {
@@ -50,8 +46,7 @@ export function createMinds({ count, route, seed }) {
   const low = { x: 0, y: 0, z: 0 }, high = { x: 0, y: 0, z: 0 };
   // Point on the loop: position, forward (fx, fz) and left (fz, -fx).
   const lane = { x: 0, y: 0, z: 0, half: LANE, fx: 0, fz: -1 };
-  // Vehicle for this step: forward (fx, fz), right (-fz, fx), swept from back to front.
-  const car = { on: false, moving: false, x: 0, z: 0, fx: 0, fz: -1, speed: 0, hu: 0, hv: 0, back: 0, front: 0 };
+  const dodger = createDodger(), { car, swept } = dodger;
   const goal = { x: 0, z: 0 };
   let visitor = null, canStand = ANY, groundAt = null;
 
@@ -107,29 +102,6 @@ export function createMinds({ count, route, seed }) {
     lane.fz = way * (tz * Math.cos(angle) + tx * Math.sin(angle));
   }
 
-  function readVehicle(vehicle) {
-    car.on = !!vehicle;
-    if (!vehicle) return;
-    const { x, z, heading, speed, hu, hv } = vehicle;
-    car.x = x;
-    car.z = z;
-    car.fx = -Math.sin(heading);
-    car.fz = -Math.cos(heading);
-    car.speed = speed;
-    car.moving = Math.abs(speed) >= MOVING;
-    car.hu = hu;
-    car.hv = hv;
-    car.back = Math.min(0, speed * WARNING) - hv - MARGIN;
-    car.front = Math.max(0, speed * WARNING) + hv + MARGIN;
-  }
-
-  function swept(x, z) {
-    if (!car.on) return false;
-    const dx = x - car.x, dz = z - car.z;
-    const along = dx * car.fx + dz * car.fz;
-    return Math.abs(dz * car.fx - dx * car.fz) < car.hu + MARGIN && along > car.back && along < car.front;
-  }
-
   // Whether moving from (ax, az) to (bx, bz) would enter the vehicle's path or crowd the visitor.
   function blocked(ax, az, bx, bz) {
     if (swept(bx, bz) && !swept(ax, az)) return true;
@@ -173,28 +145,6 @@ export function createMinds({ count, route, seed }) {
     return !visitor || passBy(visitor.x, visitor.z, PERSON, PERSON);
   }
 
-  // Jumps out of the vehicle's path by the nearer free side.
-  function dodge(student, mind, dt) {
-    const dx = student.x - car.x, dz = student.z - car.z;
-    const along = dx * car.fx + dz * car.fz;
-    const across = dz * car.fx - dx * car.fz;
-    const near = across < 0 ? -1 : 1;
-    for (let i = 0; i < 2; i++) {
-      const move = (i ? -near : near) * (car.hu + MARGIN + 0.05) - across;
-      const mx = -car.fz * move, mz = car.fx * move;
-      if (!canStand(student.x + mx, student.z + mz) || !canStand(student.x + mx / 2, student.z + mz / 2)) continue;
-      // Quick enough to be clear before the bumper arrives. No hurry once it has gone by.
-      const ahead = along * Math.sign(car.speed);
-      const time = car.moving && ahead > -car.hv ? Math.max(0, ahead - car.hv - MARGIN) / Math.abs(car.speed) : Infinity;
-      const pace = Math.max(JUMP_SPEED, Math.abs(move) / Math.max(time, dt));
-      const k = Math.min(1, pace * dt / (Math.abs(move) || 1));
-      mind.ox += mx * k;
-      mind.oz += mz * k;
-      if (car.moving && mind.jump >= JUMP_TIME) mind.jump = 0;
-      return;
-    }
-  }
-
   function think(student, mind, leader, dt) {
     onLoop(mind.p);
     const fromX = student.x, fromZ = student.z;
@@ -204,7 +154,7 @@ export function createMinds({ count, route, seed }) {
 
     if (threatened) {
       state = 'dodge';
-      dodge(student, mind, dt);
+      dodger.dodge(student, mind, dt, canStand);
     } else if (mind.talk > 0) {
       state = 'talk';
       if (visitor) face = yawTo(visitor.x - fromX, visitor.z - fromZ);
@@ -243,8 +193,7 @@ export function createMinds({ count, route, seed }) {
     else student.y = lane.y;
     student.state = state;
 
-    mind.jump = Math.min(JUMP_TIME, mind.jump + dt);
-    student.lift = mind.jump < JUMP_TIME ? JUMP_HEIGHT * Math.sin(Math.PI * mind.jump / JUMP_TIME) : 0;
+    dodger.leap(student, mind, dt);
 
     const dx = student.x - fromX, dz = student.z - fromZ;
     const moved = state === 'dodge' || student.lift > 0 ? 0 : Math.hypot(dx, dz);
@@ -268,7 +217,7 @@ export function createMinds({ count, route, seed }) {
     onLoop(p);
     minds.push({ p, pace: 1.1 + random() * 0.4, ox: 0, oz: 0, talk: 0, jump: JUMP_TIME });
     students.push({
-      id: i, gender: i % 2 ? 'female' : 'male', look: Math.floor(random() * 6),
+      id: firstId + i, gender: i % 2 ? 'female' : 'male', look: Math.floor(random() * 6),
       x: lane.x, y: lane.y, z: lane.z, yaw: yawTo(lane.fx, lane.fz),
       speed: 0, phase: random() * 2 * Math.PI, lift: 0, headYaw: 0, state: 'walk',
     });
@@ -281,11 +230,12 @@ export function createMinds({ count, route, seed }) {
       visitor = around.visitor;
       canStand = around.canStand ?? ANY;
       groundAt = around.groundAt ?? null;
-      readVehicle(around.vehicle);
+      dodger.read(around.vehicle);
       for (let i = 0; i < count; i++) think(students[i], minds[i], minds[(i + 1) % count], dt);
     },
     talkTo(id, seconds) {
-      if (minds[id]) minds[id].talk = seconds;
+      const mind = minds[id - firstId];
+      if (mind) mind.talk = seconds;
     },
   };
 }

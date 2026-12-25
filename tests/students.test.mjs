@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBenchPath } from '../src/bench-path.js';
+import { moveAndDetect } from '../src/collision.js';
 import { canStand } from '../src/stand.js';
 import { createMinds } from '../src/student-minds.js';
 import { floorAt } from '../src/walk.js';
@@ -51,4 +52,15 @@ test('a student pushed off the walk stands on the lower ground', () => {
   let gap = 0;
   run(minds, 60, { visitor: { x: s.x, z: s.z } }, (t) => { if (t > 1) gap = Math.max(gap, s.speed < 0.01 ? Math.abs(s.y - floorAt(s.x, s.z)) : 0); });
   assert.ok(gap < 0.05, `feet ${gap.toFixed(2)} m off the ground`);
+});
+
+test('the visitor cannot walk through a student', () => {
+  const p = { x: 0, z: 0 }, person = { x: 0.05, z: 3, r: 0.15 };
+  let closest = Infinity;
+  for (let i = 0; i < 60; i++) {
+    const { hit } = moveAndDetect(p, 0, 0.1, 0.35, { boxes: [], circles: [], people: [person] });
+    assert.equal(hit, false, 'no stumble');
+    closest = Math.min(closest, Math.hypot(p.x - person.x, p.z - person.z));
+  }
+  assert.ok(closest > 0.499);
 });

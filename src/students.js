@@ -11,6 +11,8 @@ import { floorAt } from './walk.js';
 const COUNT = 5;
 // Metres. Shoulders need less room than the visitor's walking radius.
 const RADIUS = 0.25;
+// The visitor stops this far from the middle of a student, plus their own radius.
+const SOLID = 0.15;
 // Footprint of a ridden two-wheeler, which has no box of its own.
 const TWO_WHEELER = { hu: 0.35, hv: 0.95 };
 
@@ -52,12 +54,16 @@ export function createStudents({ scene, q, world, camera, canvas, button, bubble
     canStand: (x, z) => canStand(x, z, floorAt(x, z), world, RADIUS),
   };
 
+  for (const student of minds.students) student.r = SOLID;
+  const nobody = [];
+
   return {
     students: minds.students,
     // `visitor` is where the viewer stands or drives, or null from the air.
     // `ride` is the vehicle in use. `canTalk` is false while something else has the screen.
     update(dt, { visitor, ride, canTalk, outdoors }) {
       bodies.group.visible = outdoors;
+      world.people = outdoors ? minds.students : nobody;
       if (!outdoors) {
         talk.update(dt, minds.students, null);
         return;
