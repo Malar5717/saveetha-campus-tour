@@ -151,6 +151,8 @@ async function boot() {
     renderer.shadowMap.needsUpdate = true;
   }
 
+  // The dog blocks its own spot. A saved campus must leave that spot free for it.
+  const fixedCircles = [...world.circles];
   const animals = buildAnimals(world, built.trees, q, built.bark);
   const bicycle = createBicycle();
   campus.add(animals.group, bicycle.group);
@@ -1400,7 +1402,7 @@ async function boot() {
     await photographed;
     if (!status.photos || look !== 'day') throw new Error('Save the campus by day and with its photographs');
     renderer.setAnimationLoop(null);
-    return captureCampus({ campus: { group: campus, world, interior, ...built }, scene, renderer, sky: lookCtx.dome.material.uniforms.map.value, stamp, send: async (name, body) => {
+    return captureCampus({ campus: { group: campus, world: { ...world, circles: fixedCircles }, interior, ...built }, scene, renderer, sky: lookCtx.dome.material.uniforms.map.value, stamp, send: async (name, body) => {
       const { ok } = await fetch(`/save/${name}`, { method: 'POST', body });
       if (!ok) throw new Error(`Could not store ${name}`);
     } });
