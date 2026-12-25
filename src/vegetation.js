@@ -455,6 +455,7 @@ export function buildVegetation(scene, tex, layout, q) {
     ...[...bedShrubs, ...bright].map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.8 * p.s, maxY: (p.y || 0) + 1.35 * p.s, kind: 'leaf', tall: true })),
     ...hedge.map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.55, maxY: 0.95, kind: 'leaf', tall: false })),
     ...lilies.map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.6 * p.s, maxY: 0.6 * p.s, kind: 'leaf', tall: false })),
+    ...balls.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.98 * p.s, coreR: 0.52 * p.s, maxY: (p.y || 0) + 3.65 * p.s, kind: 'leaf', tall: true, bend: true })),
     ...tallShrubs.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.6 * p.s, maxY: (p.y || 0) + 1.63 * p.s, kind: 'leaf', tall: true })),
     ...flowerList.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.72 * p.s, maxY: (p.y || 0) + 1.05 * p.s, kind: 'flower', tall: false })),
   ];

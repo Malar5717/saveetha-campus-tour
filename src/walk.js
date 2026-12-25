@@ -134,6 +134,7 @@ export class WalkControls {
     this.stumbleTimer = 0;
     this.stumbleStrength = 0;
     this.stumbleSide = 1;
+    this.stumbleDir = 1;
     this.stumbleCooldown = 0;
     this.onKerb = false;
     this.turnstilePush = 0;
@@ -149,6 +150,9 @@ export class WalkControls {
     this.bushBurstCooldown = 0;
     this.leafHaloTimer = 0;
     this.bushRustle = 0;
+    this.bushBend = 0;
+    this.bushBendSide = 1;
+    this.bushBendPlant = null;
     this.inSpray = false;
     this.sprayExposure = 0;
     this.sprayFlinch = 0;
@@ -343,6 +347,7 @@ export class WalkControls {
     this.strideBlend = 0;
     this.stumbleTimer = 0;
     this.stumbleStrength = 0;
+    this.stumbleDir = 1;
     this.stumbleCooldown = 0;
     this.onKerb = false;
     this.turnstilePush = 0;
@@ -357,6 +362,9 @@ export class WalkControls {
     this.bushBurstCooldown = 0;
     this.leafHaloTimer = 0;
     this.bushRustle = 0;
+    this.bushBend = 0;
+    this.bushBendSide = 1;
+    this.bushBendPlant = null;
     this.inSpray = false;
     this.sprayExposure = 0;
     this.sprayFlinch = 0;
@@ -662,6 +670,7 @@ export class WalkControls {
     this.strideBlend = 0;
     this.stumbleTimer = 0;
     this.stumbleStrength = 0;
+    this.stumbleDir = 1;
     this.stumbleCooldown = 0;
     this.onKerb = false;
     this.turnstilePush = 0;
@@ -676,6 +685,9 @@ export class WalkControls {
     this.bushBurstCooldown = 0;
     this.leafHaloTimer = 0;
     this.bushRustle = 0;
+    this.bushBend = 0;
+    this.bushBendSide = 1;
+    this.bushBendPlant = null;
     this.inSpray = false;
     this.sprayExposure = 0;
     this.sprayFlinch = 0;
@@ -737,8 +749,11 @@ export class WalkControls {
     const baseSpeed = sprint || this.rolling ? 6.5 : 3.2;
     const strideBoost = this.striding ? 1.28 : 1;
     const stumbleFracNow = this.stumbleTimer > 0 ? this.stumbleTimer / STUMBLE_DURATION : 0;
+    const backwardStumble = this.stumbleDir < 0;
     const stumbleDrag = stumbleFracNow > 0
-      ? (stumbleFracNow > 0.65 ? 1 - 0.55 * this.stumbleStrength : 1 - (stumbleFracNow / 0.65) * 0.25 * this.stumbleStrength)
+      ? (stumbleFracNow > 0.65
+        ? 1 - (backwardStumble ? 0.68 : 0.55) * this.stumbleStrength
+        : 1 - (stumbleFracNow / 0.65) * (backwardStumble ? 0.34 : 0.25) * this.stumbleStrength)
       : 1;
     const speed = this.ride ? Math.abs(this.ride.speed) : baseSpeed * strideBoost * stumbleDrag;
     const sin = Math.sin(this.yaw);
@@ -797,6 +812,42 @@ export class WalkControls {
     const paused = this.hitPauseTimer > 0 || Boolean(this.seated);
     let dx = paused ? 0 : moveDirX * speed * bushDrag * dt;
     let dz = paused ? 0 : moveDirZ * speed * bushDrag * dt;
+    const corePlant = bushHit?.bush.bend && !this.ride && !this.seated ? bushHit : null;
+    const bendPlant = corePlant && !this.flight ? corePlant : null;
+    let targetBushBend = 0;
+    if (bendPlant) {
+      const bush = bendPlant.bush;
+      const mLen = Math.hypot(moveDirX, moveDirZ);
+      const px = mLen > 1e-4 ? -moveDirZ / mLen : cos;
+      const pz = mLen > 1e-4 ? moveDirX / mLen : -sin;
+      if (this.bushBendPlant !== bush) {
+        this.bushBendPlant = bush;
+        this.bushBendSide = (bendPlant.nx * px + bendPlant.nz * pz) >= 0 ? 1 : -1;
+      }
+      // Steer smoothly sideways around the clipped plant while pushing through its outer leaves.
+      if (dx || dz) {
+        const moveLen = Math.hypot(dx, dz);
+        const inward = -(dx * bendPlant.nx + dz * bendPlant.nz);
+        if (inward > 0 || bendPlant.depth > 0.12) {
+          const steer = Math.min(1.15, 0.45 + bendPlant.depth * 1.1);
+          const sx = dx + px * this.bushBendSide * moveLen * steer;
+          const sz = dz + pz * this.bushBendSide * moveLen * steer;
+          const sLen = Math.hypot(sx, sz);
+          if (sLen > 1e-5) {
+            dx = (sx / sLen) * moveLen;
+            dz = (sz / sLen) * moveLen;
+          }
+        }
+      }
+      const plantOnRight = (bush.x - this.pos.x) * cos - (bush.z - this.pos.z) * sin;
+      const leanSign = Math.abs(plantOnRight) > 0.05 ? (plantOnRight > 0 ? -1 : 1) : this.bushBendSide;
+      targetBushBend = Math.min(1, 0.35 + bendPlant.depth * 1.15) * leanSign;
+    } else {
+      this.bushBendPlant = null;
+    }
+    this.bushBend = dt > 0
+      ? this.bushBend + (targetBushBend - this.bushBend) * (1 - Math.exp(-(targetBushBend ? 9 : 6.5) * dt))
+      : targetBushBend;
 
     // Lawn sprinkler splash: brief contact triggers an instinct step/lean away and light
     // localized dampness (dries in ~2-3 s); staying in or chasing the spray settles the
@@ -885,6 +936,23 @@ export class WalkControls {
         ? moveLongAndDetect(this.pos, dx, dz, { ux: -Math.sin(this.ride.heading), uz: -Math.cos(this.ride.heading), reach, radius }, this.world, 0.25, span)
         : moveAndDetect(this.pos, dx, dz, radius, this.world, 0.25, span);
       pushedRotor = rotorTurned;
+      if (!this.ride && !this.seated) {
+        // Keep the solid inner core active on the ground and during jumps while vertically overlapping.
+        const hitAfter = foliageAt(this.pos, this.radius, this.world, span);
+        const solidPlant = hitAfter?.bush.bend ? hitAfter.bush : corePlant?.bush;
+        if (solidPlant) {
+          const coreReach = (solidPlant.coreR || 0) + this.radius;
+          const rx = this.pos.x - solidPlant.x;
+          const rz = this.pos.z - solidPlant.z;
+          const dist = Math.hypot(rx, rz);
+          if (dist < coreReach) {
+            const nx = dist > 1e-5 ? rx / dist : cos * this.bushBendSide;
+            const nz = dist > 1e-5 ? rz / dist : -sin * this.bushBendSide;
+            this.pos.x = solidPlant.x + nx * coreReach;
+            this.pos.z = solidPlant.z + nz * coreReach;
+          }
+        }
+      }
       if (this.ride) this.holdBicycle(prevX, prevZ);
       const intended = Math.hypot(dx, dz);
       const actual = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
@@ -906,8 +974,10 @@ export class WalkControls {
       const kerbRadius = this.ride?.spec.kerb ?? 0.22;
       const kerbHit = kerbAt(this.pos, kerbRadius, this.world, onFoot ? span : null);
       if (onFoot && kerbHit && !this.onKerb && this.stumbleCooldown <= 0) {
+        const backward = f < -0.1;
         this.stumbleTimer = STUMBLE_DURATION;
-        this.stumbleStrength = baseSpeed > 4 ? 1 : 0.72;
+        this.stumbleDir = backward ? -1 : 1;
+        this.stumbleStrength = baseSpeed > 4 ? 1 : (backward ? 0.78 : 0.72);
         this.stumbleSide = -this.stumbleSide;
         this.stumbleCooldown = STUMBLE_COOLDOWN;
       } else if (this.ride && kerbHit && !this.onKerb) {
@@ -1073,7 +1143,7 @@ export class WalkControls {
       this.camDist = dt > 0 && targetDist > this.camDist
         ? this.camDist + (targetDist - this.camDist) * (1 - Math.exp(-outRate * dt))
         : targetDist;
-      const targetCamY = Math.max(rise + 0.55, currentFeet + height - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * 0.08 + bikeLift * 0.4 - Math.sin(this.pitch) * this.camDist * 0.45);
+      const targetCamY = Math.max(rise + 0.55, currentFeet + height - this.rollBlend * 0.42 - this.sitBlend * 0.48 - stumbleDip * (this.stumbleDir < 0 ? 0.1 : 0.08) + bikeLift * 0.4 - Math.sin(this.pitch) * this.camDist * 0.45);
       this.camY = this.camY === null || dt <= 0
         ? targetCamY
         : this.camY + (targetCamY - this.camY) * (1 - Math.exp(-12 * dt));
@@ -1087,7 +1157,8 @@ export class WalkControls {
       const eyeH = baseEye + (ROLL_EYE - baseEye) * this.rollBlend;
       const wobbleFrac = this.wobbleTimer / STUN_DURATION;
       const headRoll = (wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 5) * 0.045 * wobbleFrac : 0)
-        + (stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI * 2) * 0.032 * this.stumbleStrength * this.stumbleSide : 0)
+        + (stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI * 2) * (this.stumbleDir < 0 ? 0.038 : 0.032) * this.stumbleStrength * this.stumbleSide : 0)
+        - this.bushBend * 0.075
         - this.sprayFlinch * 0.065
         + (this.ride?.lean ?? 0) * 0.35 + bikeRoll * 0.4;
       // The seat is off the centre of a car and behind the bars of a bike.
@@ -1095,8 +1166,10 @@ export class WalkControls {
       const eyeX = Math.cos(turned) * right + Math.sin(turned) * back, eyeZ = Math.cos(turned) * back - Math.sin(turned) * right;
       const nod = spec ? (spec.look ?? 0) + (deck ? 0 : this.ride.tilt * Math.cos(this.yaw - turned)) : 0;
       const sway = this.flight ? 0 : bobY * (1 - this.rollBlend) * (1 - this.sitBlend);
-      this.camera.position.set(seenX + eyeX, eyeH + currentFeet + sway - stumbleDip * 0.09 + bikeLift * 0.85, seenZ + eyeZ);
-      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod - stumbleDip * 0.065 + Math.abs(this.sprayFlinch) * 0.04 + bikePitch * 0.5, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
+      // Forward toe-catch pitches the view down; backward heel-catch tilts it up.
+      const stumblePitch = -stumbleDip * this.stumbleDir * (this.stumbleDir < 0 ? 0.075 : 0.065);
+      this.camera.position.set(seenX + eyeX, eyeH + currentFeet + sway - stumbleDip * (this.stumbleDir < 0 ? 0.11 : 0.09) - Math.abs(this.bushBend) * 0.04 + bikeLift * 0.85, seenZ + eyeZ);
+      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod + stumblePitch + Math.abs(this.sprayFlinch) * 0.04 + bikePitch * 0.5, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
     }
 
     if (this.ride) {
@@ -1136,6 +1209,8 @@ export class WalkControls {
           stumbleFrac,
           stumbleStrength: this.stumbleStrength,
           stumbleSide: this.stumbleSide,
+          stumbleDir: this.stumbleDir,
+          bushBend: this.bushBend,
           sprayFlinch: this.sprayFlinch,
           wetness: this.wetness,
           wetLegs: this.wetLegs,

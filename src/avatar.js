@@ -317,6 +317,8 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
       stumbleFrac = 0,
       stumbleStrength = 0,
       stumbleSide = 1,
+      stumbleDir = 1,
+      bushBend = 0,
       sprayFlinch = 0,
       wetness = 0,
       wetLegs = 0,
@@ -421,27 +423,74 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
 
     let stumbleRoll = 0;
     if (stumbleFrac > 0 && !flight && !rolling && sitBlend < 0.05) {
-      // Expressive toe-catch forward lurch, arm balance-flare and recovery step readable from behind.
       const arc = Math.sin(stumbleFrac * Math.PI) * stumbleStrength;
       stumbleRoll = Math.sin(stumbleFrac * Math.PI * 3) * 0.24 * stumbleStrength * stumbleSide;
-      hipY -= arc * 0.16;
       hipX += arc * 0.09 * stumbleSide;
-      torsoTilt -= arc * 0.52;
-      torsoYaw += arc * 0.3 * stumbleSide;
-      lShPitch += arc * 0.85;
-      rShPitch += arc * 0.65;
-      lShRoll -= arc * 0.68;
-      rShRoll += arc * 0.68;
-      lElbow += arc * 0.45;
-      rElbow += arc * 0.45;
-      if (stumbleSide > 0) {
-        lThigh -= arc * 0.75;
-        lShin -= arc * 1.05;
-        rThigh += arc * 0.65;
+      if (stumbleDir < 0) {
+        // Backward heel-catch: rock torso back, throw arms forward/up for balance, catch leg steps back.
+        hipY -= arc * 0.19;
+        torsoTilt += arc * 0.44;
+        torsoYaw -= arc * 0.26 * stumbleSide;
+        lShPitch += arc * 1.15;
+        rShPitch += arc * 0.95;
+        lShRoll -= arc * 0.52;
+        rShRoll += arc * 0.52;
+        lElbow += arc * 0.3;
+        rElbow += arc * 0.3;
+        if (stumbleSide > 0) {
+          lThigh += arc * 0.58;
+          lShin -= arc * 0.78;
+          rThigh -= arc * 0.55;
+          rShin -= arc * 0.35;
+        } else {
+          rThigh += arc * 0.58;
+          rShin -= arc * 0.78;
+          lThigh -= arc * 0.55;
+          lShin -= arc * 0.35;
+        }
       } else {
-        rThigh -= arc * 0.75;
-        rShin -= arc * 1.05;
-        lThigh += arc * 0.65;
+        // Expressive toe-catch forward lurch, arm balance-flare and recovery step readable from behind.
+        hipY -= arc * 0.16;
+        torsoTilt -= arc * 0.52;
+        torsoYaw += arc * 0.3 * stumbleSide;
+        lShPitch += arc * 0.85;
+        rShPitch += arc * 0.65;
+        lShRoll -= arc * 0.68;
+        rShRoll += arc * 0.68;
+        lElbow += arc * 0.45;
+        rElbow += arc * 0.45;
+        if (stumbleSide > 0) {
+          lThigh -= arc * 0.75;
+          lShin -= arc * 1.05;
+          rThigh += arc * 0.65;
+        } else {
+          rThigh -= arc * 0.75;
+          rShin -= arc * 1.05;
+          lThigh += arc * 0.65;
+        }
+      }
+    }
+
+    if (Math.abs(bushBend) > 0.01 && !flight && !rolling && sitBlend < 0.05) {
+      // Smoothly lean sideways away from an ornamental plant while brushing leaves aside.
+      const absBend = Math.abs(bushBend);
+      stumbleRoll -= bushBend * 0.38;
+      hipX += bushBend * 0.08;
+      hipY -= absBend * 0.06;
+      torsoTilt -= absBend * 0.14;
+      torsoYaw += bushBend * 0.28;
+      if (bushBend > 0) {
+        // Bending right (plant on left): left arm shields/brushes leaves, right arm balances.
+        lShPitch += absBend * 0.72;
+        lElbow += absBend * 0.65;
+        lShRoll -= absBend * 0.25;
+        rShRoll += absBend * 0.35;
+      } else {
+        // Bending left (plant on right): right arm shields/brushes leaves, left arm balances.
+        rShPitch += absBend * 0.72;
+        rElbow += absBend * 0.65;
+        rShRoll += absBend * 0.25;
+        lShRoll -= absBend * 0.35;
       }
     }
 
