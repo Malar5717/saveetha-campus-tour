@@ -3,12 +3,15 @@ import { CONCRETE_RING, RING_STACKS } from './bench-works.js';
 import { WALK, blockToWorld, walkPoint } from './site.js';
 import { canStand } from './stand.js';
 import { createStudentBodies } from './student-bodies.js';
+import { createCanteenMinds } from './student-canteen.js';
 import { createMinds } from './student-minds.js';
+import { createGroupMinds, gateRoute } from './student-places.js';
 import { createStudentTalk } from './student-talk.js';
 import { groundRise } from './terrain.js';
 import { floorAt } from './walk.js';
 
-const COUNT = 5;
+// How many students each place has. Phones get fewer.
+const FULL = { walk: 5, gate: 5, groups: 5, canteen: 10 }, FEW = { walk: 2, gate: 2, groups: 2, canteen: 4 };
 // Metres. Shoulders need less room than the visitor's walking radius.
 const RADIUS = 0.25;
 // The visitor stops this far from the middle of a student, plus their own radius.
@@ -34,13 +37,30 @@ export function benchRoute() {
   return route;
 }
 
-// Invented students on the canteen walk. They are not a count of real people.
+// Every place with its students, each knowing only its own.
+export function createCrowd(tier, rotors) {
+  const { walk, gate, groups, canteen } = tier === 'low' ? FEW : FULL;
+  const places = [
+    createMinds({ count: walk, route: benchRoute(), seed: 134 }),
+    createMinds({ count: gate, route: gateRoute(), seed: 135, firstId: walk, bags: true }),
+    createGroupMinds({ count: groups, seed: 136, firstId: walk + gate }),
+    createCanteenMinds({ count: canteen, seed: 137, firstId: walk + gate + groups, rotors }),
+  ];
+  // Friends in one place never dress alike.
+  places.forEach(({ students }, place) => students.forEach((student, i) => { student.look = ((i >> 1) + place) % 6; }));
+  return places;
+}
+
+// Invented students. They are not a count of real people.
 export function createStudents({ scene, q, world, camera, canvas, button, bubble }) {
-  const minds = createMinds({ count: COUNT, route: benchRoute(), seed: 134 });
-  const bodies = createStudentBodies(scene, q);
+  const places = createCrowd(q.tier, world.rotors), students = places.flatMap((place) => place.students);
+  // Built when first shown, so the first view of the campus does not wait for them.
+  let bodies = null;
   const talk = createStudentTalk({
     button, bubble, camera, canvas,
-    onTalk: (id, seconds) => minds.talkTo(id, seconds),
+    onTalk(id, seconds) {
+      for (const place of places) place.talkTo(id, seconds);
+    },
     // Bodies stand on level ground, and the drawing bends to the slope.
     headAt(id, out) {
       bodies.headAt(id, out);
@@ -54,18 +74,18 @@ export function createStudents({ scene, q, world, camera, canvas, button, bubble
     canStand: (x, z) => canStand(x, z, floorAt(x, z), world, RADIUS),
   };
 
-  for (const student of minds.students) student.r = SOLID;
+  for (const student of students) student.r = SOLID;
   const nobody = [];
 
   return {
-    students: minds.students,
+    students,
     // `visitor` is where the viewer stands or drives, or null from the air.
     // `ride` is the vehicle in use. `canTalk` is false while something else has the screen.
     update(dt, { visitor, ride, canTalk, outdoors }) {
-      bodies.group.visible = outdoors;
-      world.people = outdoors ? minds.students : nobody;
+      if (bodies) bodies.group.visible = outdoors;
+      world.people = outdoors ? students : nobody;
       if (!outdoors) {
-        talk.update(dt, minds.students, null);
+        talk.update(dt, students, null);
         return;
       }
       around.visitor = ride ? null : visitor;
@@ -79,9 +99,10 @@ export function createStudents({ scene, q, world, camera, canvas, button, bubble
         car.hu = hu;
         car.hv = hv;
       }
-      minds.step(dt, around);
-      bodies.update(dt, minds.students, camera);
-      talk.update(dt, minds.students, canTalk ? around.visitor : null);
+      for (const place of places) place.step(dt, around);
+      bodies ??= createStudentBodies(scene, q);
+      bodies.update(dt, students, camera);
+      talk.update(dt, students, canTalk ? around.visitor : null);
     },
   };
 }

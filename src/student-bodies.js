@@ -296,14 +296,33 @@ function poseFigure({ pelvis, torso, legs, arms }, j) {
   });
 }
 
-// Merges a posed figure into one geometry with painted corners, seen from `from`.
-function bake(from, colors) {
+// Merges a posed figure into one geometry, seen from `from`. `keys` names the
+// colour of each run of corners as [key, count], so one shape serves every outfit.
+function bake(from) {
   from.updateMatrixWorld(true);
-  const back = from.matrixWorld.clone().invert(), local = new THREE.Matrix4(), parts = [];
+  const back = from.matrixWorld.clone().invert(), local = new THREE.Matrix4(), keys = [], parts = [];
   from.traverse((o) => {
-    if (o.isMesh) parts.push(painted(o.geometry.clone().applyMatrix4(local.multiplyMatrices(back, o.matrixWorld)), colors[o.userData.key]));
+    if (!o.isMesh) return;
+    const g = o.geometry.clone().applyMatrix4(local.multiplyMatrices(back, o.matrixWorld));
+    g.deleteAttribute('uv');
+    keys.push([o.userData.key, g.attributes.position.count]);
+    parts.push(g);
   });
-  return merge(parts);
+  const shape = mergeGeometries(parts);
+  parts.forEach((g) => g.dispose());
+  shape.setAttribute('color', new THREE.BufferAttribute(new Float32Array(shape.attributes.position.count * 3), 3));
+  return { shape, keys };
+}
+
+const tint = new THREE.Color();
+function dress({ shape, keys }, colors) {
+  const { array } = shape.attributes.color;
+  let at = 0;
+  for (const [key, count] of keys) {
+    tint.setHex(colors[key]);
+    for (let k = 0; k < count; k++, at += 3) tint.toArray(array, at);
+  }
+  return shape;
 }
 
 // Paints every corner of a geometry one colour, ready to merge.
@@ -345,35 +364,31 @@ function bagShape() {
 
 // One batch holding a body for every variant and pose, and a head for every variant.
 function createCrowd() {
-  const bodies = [], heads = [], joints = {};
-  for (const gender of GENDERS) {
+  const joints = {}, baked = GENDERS.map((gender) => {
     const figure = lowFigure(gender);
     // The head is placed by itself, so it can turn.
     figure.root.remove(figure.head);
-    for (let look = 0; look < LOOKS.length; look++) {
-      const colors = palette(look, gender);
-      const poses = [];
-      for (const pose of FAR) {
-        poseFigure(figure, posture({ ...pose, female: gender === 'female' }, joints));
-        poses.push(bake(figure.root, colors));
-      }
-      bodies.push(poses);
-      heads.push(bake(figure.head, colors));
-    }
-  }
-  const all = [...bodies.flat(), ...heads];
-  const total = (count) => all.reduce((n, g) => n + count(g), 0);
+    const poses = FAR.map((pose) => {
+      poseFigure(figure, posture({ ...pose, female: gender === 'female' }, joints));
+      return bake(figure.root);
+    });
+    return { poses, head: bake(figure.head) };
+  });
+  const total = (count) => LOOKS.length * baked.reduce((n, { poses, head }) => n + [...poses, head].reduce((m, { shape }) => m + count(shape), 0), 0);
   const batch = new THREE.BatchedMesh(CAPACITY * 2, total((g) => g.attributes.position.count), total((g) => g.index.count), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   batch.name = 'student-crowd';
   batch.sortObjects = false;
   // Students roam, so a bounding sphere measured once would be wrong.
   batch.frustumCulled = false;
-  const add = (g) => {
-    const id = batch.addGeometry(g);
-    g.dispose();
-    return id;
-  };
-  const bodyIds = bodies.map((poses) => poses.map(add)), headIds = heads.map(add);
+  const bodyIds = [], headIds = [];
+  baked.forEach(({ poses, head }, g) => {
+    for (let look = 0; look < LOOKS.length; look++) {
+      const colors = palette(look, GENDERS[g]);
+      bodyIds.push(poses.map((pose) => batch.addGeometry(dress(pose, colors))));
+      headIds.push(batch.addGeometry(dress(head, colors)));
+    }
+    for (const { shape } of [...poses, head]) shape.dispose();
+  });
   // Two instances per student: the body, then the head.
   for (let i = 0; i < CAPACITY * 2; i++) batch.setVisibleAt(batch.addInstance(headIds[0]), false);
   return { batch, bodyIds, headIds };

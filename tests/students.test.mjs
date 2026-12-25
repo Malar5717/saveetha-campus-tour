@@ -8,7 +8,7 @@ import { floorAt } from '../src/walk.js';
 
 const context = new Proxy({}, { get: (o, key) => o[key] ?? ((...a) => (key === 'measureText' ? { width: 10 } : key === 'getImageData' || key === 'createImageData' ? { data: new Uint8ClampedArray(a.at(-2) * a.at(-1) * 4) } : { addColorStop() {} })), set: (o, key, value) => { o[key] = value; return true; } });
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => context }) };
-const { benchRoute } = await import('../src/students.js');
+const { benchRoute, createCrowd } = await import('../src/students.js');
 
 const world = { boxes: [], circles: [], arcs: [], obbs: [] };
 buildBenchPath({ add() {}, environment: null }, world.obbs);
@@ -63,4 +63,13 @@ test('the visitor cannot walk through a student', () => {
     closest = Math.min(closest, Math.hypot(p.x - person.x, p.z - person.z));
   }
   assert.ok(closest > 0.499);
+});
+
+test('each device gets its number of students, each with their own id and no twins in one place', () => {
+  for (const [tier, count] of [['low', 10], ['mid', 25], ['high', 25]]) {
+    const places = createCrowd(tier, []), all = places.flatMap((place) => place.students);
+    assert.equal(all.length, count);
+    assert.equal(new Set(all.map((s) => s.id)).size, count);
+    for (const { students } of places) assert.equal(new Set(students.map((s) => s.gender + s.look)).size, students.length);
+  }
 });
