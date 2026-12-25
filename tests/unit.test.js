@@ -2139,6 +2139,23 @@ test('a visitor takes each parked vehicle and leaves it where the ride ends', ()
   }
 });
 
+test('the driver sits in the right-hand seat and shows only from outside', () => {
+  const { walker, vehicle } = parkedVehicle('hatch');
+  walker.avatar = createWalkerAvatar();
+  walker.toggleRide();
+  const { group } = walker.avatar, right = VEHICLES.hatch.eye.x;
+  walker.setThirdPerson(true);
+  steps(walker, 1);
+  assert.equal(group.visible, true);
+  const { heading } = walker.ride, dx = group.position.x - walker.pos.x, dz = group.position.z - walker.pos.z;
+  assert.ok(Math.abs(dx * Math.cos(heading) - dz * Math.sin(heading) - right) < 0.05);
+  walker.setThirdPerson(false);
+  steps(walker, 1);
+  assert.equal(group.visible, false);
+  walker.getOff();
+  vehicle.taken = true;
+});
+
 test('a car keeps its whole length out of walls', () => {
   const { world, walker, vehicle } = parkedVehicle('saloon');
   world.boxes.push({ minX: 430, maxX: 450, minZ: -241, maxZ: -240 });
@@ -2247,6 +2264,24 @@ test('riders of motorcycles and scooters reach the grips', () => {
       const hand = avatar.hand(side, new Vector3());
       assert.ok(Math.hypot(hand.y - seat.grip.y, hand.z - seat.grip.z) < 0.09, `${kind} hand at ${hand.y}, ${hand.z}`);
     }
+  }
+});
+
+test('two-wheeler speedometers follow road speed and reset at rest', () => {
+  const garage = createGarage(new THREE.Scene());
+  for (const kind of ['motorcycle', 'scooter']) {
+    const spec = VEHICLES[kind], ride = newRide(0, spec);
+    const mount = garage.take({ kind, spec, set: { take() {} }, box: {}, color: new THREE.Color() });
+    const needle = mount.group.getObjectByName('speedometer');
+    const angle = (speed) => {
+      ride.speed = speed;
+      mount.update(0, 0, 0, ride);
+      return needle.rotation.z;
+    };
+    const rest = angle(0), moving = angle(6);
+    assert.notEqual(rest, moving);
+    assert.equal(moving, angle(-6));
+    assert.equal(rest, angle(0));
   }
 });
 
