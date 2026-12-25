@@ -16,11 +16,33 @@ const LOOK_AHEAD = 1.8;
 const ANY = () => true;
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
-const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
+export const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+export const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
+
+// Speed, stride and body turn after a step from (fromX, fromZ). A walking student
+// faces the way they go, and one standing faces `face`, unless it is null.
+export function settle(student, fromX, fromZ, still, face, dt) {
+  const dx = student.x - fromX, dz = student.z - fromZ;
+  const moved = still ? 0 : Math.hypot(dx, dz);
+  student.speed = moved / dt;
+  student.phase = (student.phase + moved / CYCLE * 2 * Math.PI) % (2 * Math.PI);
+  if (moved > 0.2 * dt) face = yawTo(dx, dz);
+  if (face !== null) student.yaw = wrap(student.yaw + wrap(face - student.yaw) * ease(8, dt));
+}
+
+// Eases the head towards `target`, or back to the front when it is null.
+export function turnHead(student, target, dt) {
+  let head = 0;
+  if (target) {
+    const to = wrap(yawTo(target.x - student.x, target.z - student.z) - student.yaw);
+    // Someone behind the shoulder is out of sight.
+    if (Math.abs(to) < 2.2) head = Math.max(-HEAD_LIMIT, Math.min(HEAD_LIMIT, to));
+  }
+  student.headYaw += (head - student.headYaw) * ease(5, dt);
+}
 
 // `firstId` keeps ids apart when several groups of students share the campus.
-export function createMinds({ count, route, seed, firstId = 0 }) {
+export function createMinds({ count, route, seed, firstId = 0, bags = false }) {
   const random = rng(seed);
   const ends = [0];
   for (let i = 1; i < route.length; i++) {
@@ -195,20 +217,9 @@ export function createMinds({ count, route, seed, firstId = 0 }) {
 
     dodger.leap(student, mind, dt);
 
-    const dx = student.x - fromX, dz = student.z - fromZ;
-    const moved = state === 'dodge' || student.lift > 0 ? 0 : Math.hypot(dx, dz);
-    student.speed = moved / dt;
-    student.phase = (student.phase + moved / CYCLE * 2 * Math.PI) % (2 * Math.PI);
-    if (moved > 0.2 * dt) face = yawTo(dx, dz);
-    if (face !== null) student.yaw = wrap(student.yaw + wrap(face - student.yaw) * ease(8, dt));
-
-    let head = 0;
-    if (visitor && Math.hypot(visitor.x - student.x, visitor.z - student.z) < NOTICE) {
-      const to = wrap(yawTo(visitor.x - student.x, visitor.z - student.z) - student.yaw);
-      // Someone behind the shoulder is out of sight.
-      if (Math.abs(to) < 2.2) head = Math.max(-HEAD_LIMIT, Math.min(HEAD_LIMIT, to));
-    }
-    student.headYaw += (head - student.headYaw) * ease(5, dt);
+    settle(student, fromX, fromZ, state === 'dodge' || student.lift > 0, face, dt);
+    const near = visitor && Math.hypot(visitor.x - student.x, visitor.z - student.z) < NOTICE;
+    turnHead(student, near ? visitor : null, dt);
   }
 
   const students = [], minds = [];
@@ -221,6 +232,8 @@ export function createMinds({ count, route, seed, firstId = 0 }) {
       x: lane.x, y: lane.y, z: lane.z, yaw: yawTo(lane.fx, lane.fz),
       speed: 0, phase: random() * 2 * Math.PI, lift: 0, headYaw: 0, state: 'walk',
     });
+    // Three in four carry a bag. No random draw, so nothing else about them changes.
+    if (bags) students[i].bag = i % 4 !== 3;
   }
 
   return {
