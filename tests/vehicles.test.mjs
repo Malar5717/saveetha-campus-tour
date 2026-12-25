@@ -4,7 +4,7 @@ import { Color, Scene } from 'three';
 import { newRide, stepRide } from '../src/bicycle.js';
 import { moveAndDetect, moveLongAndDetect } from '../src/collision.js';
 import { rng } from '../src/rng.js';
-import { BIKES, BOUND, LOT, busBays, divider, secBikes, secCars, treeBeds } from '../src/site.js';
+import { BOUND, bikeSlots, LOT, busBays, divider, secBikes, secCars, treeBeds } from '../src/site.js';
 import { createGarage, parkVehicle, vehicleBox, VEHICLES } from '../src/vehicles.js';
 
 const EXIT_DISTANCE = 15;
@@ -31,7 +31,7 @@ function parkedCarSpots() {
 function parkedBikeSpots() {
   const random = rng(515);
   // The bus-side row uses the same random sequence before the court row.
-  for (let u = BIKES.u0 + 0.7; u < BIKES.u1 - 0.5; u += 0.92) {
+  for (const _ of bikeSlots()) {
     if (random() < 0.24) continue;
     for (let draw = 0; draw < 4; draw++) random();
   }
