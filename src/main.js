@@ -153,7 +153,7 @@ async function boot() {
 
   // The dog blocks its own spot. A saved campus must leave that spot free for it.
   const fixedCircles = [...world.circles];
-  const animals = buildAnimals(world, built.trees, q, built.bark);
+  const animals = buildAnimals(world, q, built.squirrels);
   const bicycle = createBicycle();
   campus.add(animals.group, bicycle.group);
   const garage = createGarage(campus, { onChange: () => { renderer.shadowMap.needsUpdate = true; } });

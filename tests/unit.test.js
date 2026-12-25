@@ -57,7 +57,7 @@ import { GREETINGS, clipsFor, lineSeconds, prepFor } from '../src/canteen-talk.j
 import { CLIP_SECONDS } from '../src/canteen-clips.js';
 import '../canteen-audio.js';
 import { POSTER, posterPlace, trunkSection } from '../src/tree-posters.js';
-import { alarmDistance, buildAnimals } from '../src/animals.js';
+import { alarmDistance, buildAnimals, placeSquirrels } from '../src/animals.js';
 import { ambienceAt, revsAt } from '../src/sounds.js';
 import { VEHICLES, createGarage, parkVehicle, vehicleBox, vehicleNear } from '../src/vehicles.js';
 import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
@@ -2380,7 +2380,7 @@ test('pigeons ignore a stroll, scatter from a run or a horn, and land on open gr
   const layout = planSite(pickQuality({ override: 'low' })), camera = new PerspectiveCamera();
   assert.ok(alarmDistance(6.5) > alarmDistance(3.2));
   for (const horn of [false, true]) {
-    const world = openWorld(), animals = buildAnimals(world, layout.trees, pickQuality({ override: 'low' }));
+    const q = pickQuality({ override: 'low' }), world = openWorld(), animals = buildAnimals(world, q, placeSquirrels(world, layout.trees, q));
     assert.ok(animals.flocks.length >= 5 && animals.squirrels.length === 4 && animals.dogSpot);
     const flock = animals.flocks[0], { x, z } = flock.centre, visitor = { x: x + 14, z };
     camera.position.set(x, 2, z);
@@ -2401,7 +2401,7 @@ test('pigeons ignore a stroll, scatter from a run or a horn, and land on open gr
 });
 
 test('squirrels climb when someone comes near and return once it is quiet', () => {
-  const q = pickQuality({ override: 'low' }), animals = buildAnimals(openWorld(), planSite(q).trees, q), camera = new PerspectiveCamera();
+  const q = pickQuality({ override: 'low' }), world = openWorld(), animals = buildAnimals(world, q, placeSquirrels(world, planSite(q).trees, q)), camera = new PerspectiveCamera();
   const squirrel = animals.squirrels[0], visitor = { x: squirrel.feed.x + 9, z: squirrel.feed.z };
   camera.position.set(squirrel.feed.x, 2, squirrel.feed.z);
   for (let i = 0; i < 120; i++) { visitor.x -= 3 / 60; animals.update(1 / 60, camera, visitor); }

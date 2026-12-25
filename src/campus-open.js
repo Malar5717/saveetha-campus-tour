@@ -266,7 +266,7 @@ export function openCampus({ head, bytes, paint, area, fine }, { scene, renderer
   return {
     group, world,
     porch: objects[head.porch], interior: objects[head.interior],
-    lamps: head.lamps, beams: head.beams, trees: head.trees, bark: head.bark.map((i) => objects[i]),
+    lamps: head.lamps, beams: head.beams, squirrels: head.squirrels,
     leafBurst: createLeafBurst(group),
     day: read(head.day), sky: textures[head.sky],
     // Resolves once the surfaces of the opening view are in place.

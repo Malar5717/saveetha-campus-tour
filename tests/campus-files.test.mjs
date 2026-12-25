@@ -137,7 +137,9 @@ test('a saved campus opens with the same shapes, places, finishes and obstacles'
   const text = (x) => JSON.stringify(x, (_, v) => (Math.abs(v) === Infinity ? String(v) : v));
   assert.equal(text(world), text(was));
   assert.deepEqual(rotors.map((r) => r.cage), turned.map((r) => r.cage));
-  assert.deepEqual([opened.lamps, opened.beams, opened.bark.length], [built.lamps, built.beams, built.bark.length]);
+  assert.deepEqual([opened.lamps, opened.beams], [built.lamps, built.beams]);
+  assert.equal(built.squirrels.length, 4);
+  assert.deepEqual(opened.squirrels, built.squirrels.map((s) => ({ ...s, tree: { x: s.tree.x, z: s.tree.z } })));
   for (const name of ['porch-floor', 'porch-upper-glass', 'drum-entrance']) assert.ok(opened.porch.getObjectByName(name), name);
 
   // Vehicles keep one box with the obstacles, so taking one clears its place.

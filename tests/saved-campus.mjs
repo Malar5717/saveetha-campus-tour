@@ -55,7 +55,7 @@ for (const tier of tiers) for (const [name, query] of Object.entries(VIEWS).slic
   let sum = 0;
   for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
   const off = a.length === b.length ? sum / a.length : Infinity, seconds = results.map(({ first, whole }) => `${(first / 1000).toFixed(1)} s, whole ${(whole / 1000).toFixed(1)} s`);
-  const ok = off < LIMIT && results[0].colliders === results[1].colliders;
+  const ok = off < LIMIT && results[0].colliders === results[1].colliders && results[0].calls === results[1].calls;
   failed ||= !ok;
   console.log(`${ok ? 'ok' : 'NOT OK'} ${tier} ${name}: difference ${off.toFixed(2)} of 255; built ${seconds[0]}; saved ${seconds[1]}; colliders ${results.map((r) => r.colliders).join(' and ')}; draws ${results.map((r) => r.calls).join(' and ')}; triangles ${results.map((r) => r.triangles).join(' and ')}`);
 }

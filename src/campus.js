@@ -13,6 +13,7 @@ import { settleFinishes, findBounceGlow } from './materials.js';
 import { weatherAll } from './weather.js';
 import { BOUND, planSite, onRoadsideApproach } from './site.js';
 import { drapeScene } from './terrain.js';
+import { placeSquirrels } from './animals.js';
 
 function campusTextures(size, aniso) {
   const tex = {
@@ -76,26 +77,26 @@ export function buildCampus(scene, q, aniso) {
   const group = new THREE.Group();
   group.add(...scene.children.slice(start));
   scene.add(group);
+  const world = {
+    rotors: food.turnstiles,
+    circles: [...ring.colliders.circles, ...block.colliders.circles, ...ahs.circles, ...layout.trunks, ...food.circles, ...features.colliders.circles],
+    boxes: [...land.colliders.boxes, ...food.boxes],
+    obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
+    arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
+    polygons: [...(land.colliders.polygons || [])],
+    kerbs: [...(land.colliders.kerbs || [])],
+    foliage: vegetation.foliage,
+    bound: BOUND,
+  };
   return {
     group,
     porch: block.group,
     interior: block.interior,
     tex,
-    world: {
-      rotors: food.turnstiles,
-      circles: [...ring.colliders.circles, ...block.colliders.circles, ...ahs.circles, ...layout.trunks, ...food.circles, ...features.colliders.circles],
-      boxes: [...land.colliders.boxes, ...food.boxes],
-      obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
-      arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
-      polygons: [...(land.colliders.polygons || [])],
-      kerbs: [...(land.colliders.kerbs || [])],
-      foliage: vegetation.foliage,
-      bound: BOUND,
-    },
+    world,
     lamps: land.lamps,
     beams: ring.beams,
-    trees: layout.trees,
-    bark: vegetation.meshes.filter((m) => m.material.map === tex.treeBark),
+    squirrels: placeSquirrels(world, layout.trees, q, vegetation.meshes.filter((m) => m.material.map === tex.treeBark)),
     leafBurst: vegetation.leafBurst,
     // Animals and vehicles join the group later and are not part of it.
     fixed: [...group.children],

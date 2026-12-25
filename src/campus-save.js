@@ -283,8 +283,8 @@ export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stam
   const { rotors, ...world } = campus.world;
   Object.assign(head, {
     world: plain(world, 'world'), lamps: plain(campus.lamps, 'lamps'), beams: campus.beams,
-    trees: campus.trees.map(({ x, z, hidden }) => ({ x, z, ...(hidden && { hidden }) })),
-    bark: campus.bark.map(id), porch: id(campus.porch), interior: id(campus.interior),
+    squirrels: plain(campus.squirrels.map((s) => ({ ...s, tree: { x: s.tree.x, z: s.tree.z } })), 'squirrels'),
+    porch: id(campus.porch), interior: id(campus.interior),
     turnstiles: rotors.map(({ cage, angle, view }) => ({ x: cage.x, z: cage.z, angle, view: id(view) })),
     nearby: sets.map(({ levels, places, tintAll }) => ({
       tintAll, levels: levels.map(({ meshes, within }) => ({ within: within === Infinity ? '+inf' : within, meshes: meshes.map(id) })),
