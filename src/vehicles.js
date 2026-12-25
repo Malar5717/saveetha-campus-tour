@@ -20,6 +20,8 @@ const CAR = {
   grip: 6, wheelbase: SEC_CAR_WHEELS.halfWheelbase * 2, lock: 1, turn: 4.5, lean: -0.1, wheel: 0.312,
   radius: 0.85, reach: 1.2, kerb: 1.4, bounce: 0.4, side: 1.4, look: -0.09, follow: { distance: 6.4, height: 2.6 },
   eye: { x: 0.36, y: 1.23, z: 0.13 }, lamps: { x: 0.62, r: 0.05, front: [0.6, 2], rear: [0.76, 2.06] }, box: { hu: 0.95, hv: 2.1, maxY: 1.55, noHeadHit: true }, stand: 0,
+  // Seen from the driver's own seat, which `eye.x` moves to the right.
+  seat: { pivots: { steer: [0, 0.86, 0.44], rake: 1.15 }, hip: { y: 0.6, z: 0.13 }, grip: { x: 0.17, y: 0.91, z: -0.42 }, foot: { y: 0.36, z: -0.55 }, tilt: 0.2, nod: -0.16, knees: 0.1 },
   motor: { idle: 26, top: 105, gears: [5, 9, 14, 22], volume: 0.11 },
 };
 export const VEHICLES = {
@@ -115,7 +117,7 @@ function bikeRig(kind) {
 }
 
 function carRig(kind) {
-  const spec = VEHICLES[kind], { hull, wheels, cabin, drive } = carPieces(kind), group = new THREE.Group();
+  const spec = VEHICLES[kind], { hull, wheels, cabin, arms, drive } = carPieces(kind), group = new THREE.Group();
   const chassis = new THREE.Group(), body = new THREE.Group();
   chassis.rotation.y = Math.PI;
   group.add(chassis);
@@ -137,8 +139,7 @@ function carRig(kind) {
       for (const { mesh, steers } of wheels) mesh.rotation.set(ride.roll, steers ? THREE.MathUtils.clamp(ride.steer, -0.62, 0.62) : 0, 0);
       drive(ride.steer, ride.speed);
     },
-    // From outside, the painted glass hides the cabin.
-    inside(on) { for (const part of cabin) part.visible = on; },
+    inside(on) { arms.visible = on; },
     spec,
   };
 }

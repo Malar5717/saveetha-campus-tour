@@ -44,16 +44,16 @@ const SHAPES = {
     ],
     lift: curve([[-1.97, 0.125], [-1.4, 0.13], [0, 0.075], [1, 0.06], [1.5, 0.012], [1.94, -0.035]]),
     upper: [
-      [0.84, 1.2, -1.62, 0.785, 6], [0.95, 1.04, -1.52, 0.765, 6], [1.15, 0.735, -1.24, 0.712, 6], [1.33, 0.42, -0.97, 0.655, 6], [1.405, 0.26, -0.83, 0.622, 6],
-      [1.448, 0.14, -0.72, 0.587, 6], [1.47, 0.0, -0.6, 0.53, 5.5], [1.48, 0.0, -0.6, 0.53, 5.5, 0.8], [1.488, 0.0, -0.6, 0.53, 5.5, 0.45], [1.49, 0.0, -0.6, 0.53, 5.5, 0.02],
+      [0.84, 1.2, -1.69, 0.785, 6], [0.95, 1.04, -1.61, 0.765, 6], [1.15, 0.735, -1.38, 0.712, 6], [1.33, 0.42, -1.12, 0.655, 6], [1.405, 0.26, -0.98, 0.622, 6],
+      [1.448, 0.14, -0.86, 0.587, 6], [1.47, 0.0, -0.74, 0.53, 5.5], [1.48, 0.0, -0.74, 0.53, 5.5, 0.8], [1.488, 0.0, -0.74, 0.53, 5.5, 0.45], [1.49, 0.0, -0.74, 0.53, 5.5, 0.02],
     ],
     windscreen: [[0.69, 0.975], [0.545, 1.405]],
     rearGlass: [[0.66, 1.075], [0.53, 1.39]],
-    side: [[0.8, 0.985], [0.36, 1.31], [0.17, 1.38], [-0.62, 1.38], [-0.84, 1.29], [-1.13, 1.07], [-1.1, 1.035]],
-    pillars: [[-0.2, 0.05], [-0.86, 0.024]],
+    side: [[0.8, 0.985], [0.36, 1.31], [0.17, 1.38], [-0.74, 1.38], [-0.96, 1.29], [-1.25, 1.07], [-1.2, 1.035]],
+    pillars: [[-0.2, 0.05], [-0.97, 0.024]],
     doors: [
       [[0.9, 0.9], [0.92, 0.6], [0.86, 0.33], [-0.16, 0.31], [-0.16, 1.42], [0.14, 1.42], [0.85, 0.985]],
-      [[-0.16, 0.31], [-0.8, 0.32], [-0.94, 0.6], [-1.1, 0.8], [-1.14, 1.0], [-0.72, 1.42], [-0.16, 1.42]],
+      [[-0.16, 0.31], [-0.8, 0.32], [-0.94, 0.6], [-1.1, 0.8], [-1.12, 1.1], [-0.88, 1.42], [-0.16, 1.42]],
     ],
     bootLid: -1.5,
     boot: [[0.62, 0.62], [0.66, 1.2]],
@@ -62,7 +62,7 @@ const SHAPES = {
     rearShelf: -1.25,
   },
 };
-const NEAR = { around: 36, lower: 2, upper: 2, tyre: 22, fine: 0.045 }, FAR = { around: 22, lower: 1, upper: 1, tyre: 12, fine: 1 };
+const NEAR = { around: 36, lower: 2, upper: 2, tyre: 22, fine: 0.045 }, FAR = { around: 22, lower: 1, upper: 1, tyre: 12, fine: 0.22 };
 const BLACK = '#0c0d0e', TRIM = '#17191b';
 
 // Adds the crease along the doors and the swell round the wheels.
@@ -120,7 +120,7 @@ function panels(shape, density) {
   // Shut lines are thin grooves with a black floor.
   const groove = (soup, field, width = 0.0032) => {
     const [near, away] = take(soup, (...p) => field(...p) - width), [panel, line] = take(near, (...p) => field(...p) + width);
-    out.black.push(...sink(line, -0.007));
+    out.black.push(...sink(line, -0.0025));
     return [...away, ...panel];
   };
   for (const door of density === FAR ? [] : shape.doors) {
@@ -232,7 +232,7 @@ function fittings(shape, density, cutUp, { wheels, seats }) {
     parts.add(turned([[0.031, -0.01], [0.034, 0.004], [0.028, 0.006], [0.02, -0.004], [0, -0.008]], 18).rotateY(-Math.PI / 2).translate(s * 0.615, 0.395, fog - 0.008), '#cfd6da', CHROME);
     // Door mirror: a black foot, a body-coloured shell and glass for the driver.
     parts.add(pipe([[s * 0.77, 0.985, 0.69], [s * 0.84, 0.995, 0.68], [s * 0.89, 1.02, 0.665]], 0.019, 8), TRIM, PLASTIC);
-    parts.add(new THREE.CircleGeometry(1, 28).scale(0.08, 0.042, 1).rotateY(Math.PI).rotateY(s * 0.06).translate(s * 0.925, 1.047, 0.617), '#b9c6cd', { rough: [0.03, 1] });
+    parts.add(new THREE.CircleGeometry(1, 28).scale(0.068, 0.042, 1).rotateY(Math.PI).rotateY(s * 0.06).translate(s * 0.915, 1.047, 0.619), '#b9c6cd', { rough: [0.03, 1] });
     for (const z of shape.handles) {
       const x = flank(z, 0.822);
       parts.add(new THREE.SphereGeometry(1, 16, 8).scale(0.004, 0.02, 0.062).translate(s * (x + 0.001), 0.822, z), BLACK, PLASTIC);
@@ -250,8 +250,8 @@ function fittings(shape, density, cutUp, { wheels, seats }) {
     for (let i = 0; i < 9; i++) if (i !== 2 && i !== 6) box(0.028, 0.046, 0.002, -0.2 + i * 0.05, y, z + sign * 0.009, '#2a2c2e');
   }
   box(0.52, 0.02, 0.03, 0, shape.bootLid ? 0.915 : 0.795, tail(0.2, shape.bootLid ? 0.915 : 0.795) - 0.008, '#b9bdc0', CHROME);
-  for (const s of [-1, 1]) box(0.13, 0.026, 0.008, s * 0.62, 0.44, tail(0.62, 0.44) - 0.002, '#8d0a10', GLOSS);
-  const top = shape.upper.at(-1)[0], fin = shape.bootLid ? -0.72 : -1.18;
+  for (const s of [-1, 1]) box(0.13, 0.026, 0.008, s * 0.56, 0.47, tail(0.56, 0.47) + 0.001, '#8d0a10', GLOSS);
+  const top = shape.upper.at(-1)[0], fin = shape.bootLid ? -0.82 : -1.18;
   parts.add(loft([[top - 0.03, fin, 0.03, 0.08, 2.4], [top + 0.01, fin - 0.02, 0.02, 0.055, 2.2], [top + 0.045, fin - 0.05, 0.006, 0.018, 2]], { sides: 12, steps: 3 }), TRIM, GLOSS);
   parts.add(turned([[0.024, -0.09], [0.027, 0.02], [0.021, 0.02], [0.02, -0.09]], 14).rotateY(Math.PI / 2).translate(-0.5, 0.235, shape.lower[2][2] + 0.04), '#8f9294', CHROME);
   if (seats) seatShapes(parts);
@@ -265,13 +265,13 @@ function painted(shape, density, { lower, upper, shell }) {
   add(whole([...lower, ...upper]));
   if (density === NEAR) {
     for (const s of [-1, 1]) {
-      add(loft([[0.985, 0.665, 0.004, 0.004, 2.4], [0.99, 0.665, 0.05, 0.03, 2.6], [1.01, 0.668, 0.088, 0.045, 2.8], [1.05, 0.668, 0.094, 0.047, 2.8], [1.09, 0.66, 0.078, 0.036, 2.6], [1.104, 0.655, 0.03, 0.012, 2.2], [1.106, 0.655, 0.002, 0.002, 2.2]], { sides: 18, steps: 3, x: s * 0.925 }));
+      add(loft([[0.985, 0.665, 0.004, 0.004, 2.4], [0.99, 0.665, 0.05, 0.03, 3.4], [1.01, 0.668, 0.088, 0.045, 4.4], [1.05, 0.668, 0.094, 0.047, 4.6], [1.09, 0.66, 0.078, 0.036, 3.6], [1.104, 0.655, 0.03, 0.012, 2.2], [1.106, 0.655, 0.002, 0.002, 2.2]], { sides: 18, steps: 3, x: s * 0.925 }));
       for (const z of shape.handles) {
         const x = hitAlong(shell, 'x', z, 0.822, 1);
         add(pipe([[s * (x - 0.004), 0.826, z - 0.085], [s * (x + 0.024), 0.828, z - 0.06], [s * (x + 0.026), 0.828, z + 0.05], [s * (x - 0.004), 0.826, z + 0.08]], 0.0105, 8, 12));
       }
     }
-    if (!shape.bootLid) add(loft([[1.496, -1.3, 0.5, 0.01, 5], [1.484, -1.44, 0.54, 0.018, 5], [1.458, -1.585, 0.52, 0.007, 5]].map(([y, z, w, h, e]) => [y, z, w, h, e, 0]), { sides: 20, steps: 3 }));
+    if (!shape.bootLid) add(loft([[1.496, -1.3, 0.44, 0.01, 4], [1.482, -1.44, 0.5, 0.018, 4], [1.458, -1.55, 0.47, 0.008, 4]].map(([y, z, w, h, e]) => [y, z, w, h, e, 0]), { sides: 20, steps: 3 }));
   }
   const g = parts.build();
   g.deleteAttribute('color');

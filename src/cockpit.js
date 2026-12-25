@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { gripArm } from './hands.js';
 import { cut, sink, whole } from './shell.js';
 import { makeCanvas, canvasTexture } from './textures.js';
 import { skin, loft, pipe, turned, Parts, RUBBER, PLASTIC, GLOSS, CHROME } from './loft.js';
@@ -84,7 +85,7 @@ function lining(parts, { frame, door }) {
   parts.add(whole(base), GREY, VINYL);
   for (const s of [-1, 1]) {
     // A ledge closes the gap between the door top and the glass.
-    parts.add(skin(span(-1.3, 0.95, 12).map((z) => [[s * 0.8, 0.935 - z * 0.012, z], [s * 0.745, 0.94 - z * 0.012, z], [s * 0.722, 0.9 - z * 0.012, z], [s * 0.738, 0.8, z]])), DARK, VINYL);
+    parts.add(skin(span(-1.3, 0.7, 12).map((z) => [[s * 0.74, 0.972 - z * 0.012, z], [s * 0.73, 0.962 - z * 0.012, z], [s * 0.715, 0.915 - z * 0.012, z], [s * 0.738, 0.8, z]])), DARK, VINYL);
     for (const [z, reach] of [[0.18, 0.3], [-0.72, 0.24]]) {
       parts.add(loft([[0.645, z - reach, 0.02, 0.012, 3], [0.65, z - reach + 0.06, 0.05, 0.028, 3.4], [0.655, z + reach - 0.1, 0.05, 0.03, 3.4], [0.675, z + reach, 0.02, 0.012, 3]], { x: s * 0.705, sides: 14, steps: 3 }), DARK, VINYL);
       parts.add(pipe([[s * 0.728, 0.765, z + 0.12], [s * 0.705, 0.77, z + 0.16], [s * 0.703, 0.77, z + 0.23], [s * 0.725, 0.765, z + 0.26]], 0.0085, 7), '#c3c7ca', CHROME);
@@ -96,9 +97,9 @@ function lining(parts, { frame, door }) {
 
 function dashboard(parts) {
   const across = (profile, colour, finish, half = 0.745, n = 16) => parts.add(skin(span(-half, half, n).map((x) => {
-    // The dashboard wraps round towards the doors.
+    // The dashboard wraps round towards the doors and follows the windscreen.
     const wrap = 0.05 * (Math.abs(x) / half) ** 4;
-    return profile.map(([z, y]) => [x * (1 - 0.16 * THREE.MathUtils.smoothstep(z, 0.72, 1.06)), y, z - wrap]);
+    return profile.map(([z, y]) => { const deep = THREE.MathUtils.smoothstep(z, 0.72, 1.06); return [x * (1 - 0.16 * deep), y, z - wrap * (1 + 3 * deep)]; });
   })), colour, finish);
   across([[1.06, 0.935], [0.92, 0.95], [0.74, 0.955], [0.65, 0.948], [0.61, 0.934], [0.592, 0.912], [0.59, 0.88]], DARK, VINYL);
   across([[0.59, 0.88], [0.584, 0.874], [0.584, 0.866], [0.59, 0.86]], '#b4b8bb', CHROME);
@@ -144,7 +145,7 @@ function dashboard(parts) {
   for (const [x, w] of [[-0.44, 0.045], [-0.35, 0.05], [-0.26, 0.05]]) box(w, 0.07, 0.012, x, 0.4, 0.78, '#1b1d1f', RUBBER, -0.5);
   // Floor, footwell and rear shelf.
   box(1.36, 0.02, 2.4, 0, 0.27, -0.25, '#1b1a19', CLOTH);
-  box(1.4, 0.66, 0.02, 0, 0.6, 1.0, '#101112', CLOTH);
+  box(1.14, 0.62, 0.02, 0, 0.58, 0.98, '#101112', CLOTH);
 }
 
 // Two front seats and a bench, light enough for every parked car.
@@ -218,11 +219,24 @@ export function cockpit(shape, body, one) {
   steering.position.set(SEAT_X, WHEEL.y, WHEEL.z);
   steering.rotation.x = WHEEL.tilt;
   steering.add(wheel);
+
+  // The driver's arms, seen from the driver's own eyes only.
+  const held = new Parts();
+  for (const side of [-1, 1]) {
+    const a = 0.3, elbow = new THREE.Vector3(side * 0.27, -0.1, -0.32).applyAxisAngle(new THREE.Vector3(1, 0, 0), -WHEEL.tilt);
+    gripArm(held, { hand: [side * Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, 0], along: [-side * Math.sin(a), Math.cos(a), 0], elbow: elbow.toArray(), side, skin: '#b8835c', sleeve: '#f8fafc' });
+  }
+  const arms = one(held.build());
+  arms.visible = false;
+  steering.add(arms);
   return {
     cabin: [one(parts.build()), lit, steering],
+    arms,
     // Turns the wheel with the front tyres and the needle with the speed in m/s.
     drive(steer, speed) {
       wheel.rotation.z = -steer * 7;
+      // The hands follow a little and let the rim slide through.
+      arms.rotation.z = THREE.MathUtils.clamp(-steer * 1.2, -0.4, 0.4);
       needle.rotation.z = SWEEP - Math.min(1, Math.abs(speed) * 3.6 / TOP_KMH) * SWEEP * 2;
     },
   };
