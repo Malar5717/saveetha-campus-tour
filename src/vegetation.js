@@ -382,13 +382,13 @@ export function buildVegetation(scene, tex, layout, q) {
 
   // Photographs show clipped balls around the lattice building and loose bushes elsewhere.
   const clippedAt = (p) => p.clipped || Math.hypot(p.x, p.z) < 135;
-  const plantBushes = (spec, list) => {
+  const plantBushes = (spec, list, mat = shrubLeafMat) => {
     const seed = Math.floor(shape() * 1e6), { tint = [1, 1, 1], thin = 1 } = spec;
     forest.addLevels(levels((k) => {
       const g = bushGeometry(rng(seed), spec, k), color = g.canopy.attributes.color;
       for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * tint[0], color.getY(i) * tint[1], color.getZ(i) * tint[2]);
       g.canopy.scale(1, 1, thin);
-      const parts = [[g.canopy, shrubLeafMat, { depth: leafDepth, shadow: k < 2 }]];
+      const parts = [[g.canopy, mat, { depth: leafDepth, shadow: k < 2 }]];
       if (g.wood) parts.push([g.wood, barkMat, { shadow: false }]);
       return parts;
     }, 16, 48), list);
@@ -432,7 +432,7 @@ export function buildVegetation(scene, tex, layout, q) {
   [SPRAY.ixora, SPRAY.bougainvillea, SPRAY.allamanda].forEach((kind, v) => plantBushes({ radii: 0.8, height: 1.05, kind }, flowerList.filter((_, i) => i % 3 === v)));
   // The entrance island: dark shrubs, bright green ones, a clipped hedge, a purple border
   // and spider lilies.
-  const { loose: bedShrubs = [], bright = [], hedge = [], hedgerow = [], border = [], lilies = [], balls = [], vines = [] } = layout.courtPlants ?? {};
+  const { loose: bedShrubs = [], bright = [], hedge = [], hedgerow = [], border = [], lilies = [], balls = [], vines = [], blossom = [] } = layout.courtPlants ?? {};
   plantBushes({ radii: 0.9, height: 1.35, kind: SPRAY.pongam, warm: 1.02 }, bedShrubs);
   plantBushes({ radii: 0.8, height: 1.3, kind: SPRAY.pongam, warm: 1.1, tint: [1.9, 1.75, 0.9] }, bright);
   plantBushes({ radii: 0.78, height: 0.95, kind: SPRAY.shrub, clipped: true, thin: 0.62, fine: 2.3, tint: [2, 1.65, 2.9] }, hedge);
@@ -446,6 +446,8 @@ export function buildVegetation(scene, tex, layout, q) {
   // The long hedges round the star garden come last, so the plants above keep their shapes.
   plantBushes({ radii: 0.74, height: 1.02, kind: SPRAY.shrub, clipped: true, thin: 0.66, fine: 2.2, tint: [2.5, 2.3, 1] }, hedgerow);
   forest.add(core(new THREE.Vector3(0, 0.46, 0), new THREE.Vector3(0.62, 0.46, 0.38)), coreMat, hedgerow);
+  // Yellow-orange flower heads high in a few crowns. They sway as crowns do, not as bushes.
+  plantBushes({ radii: 3, height: 2.4, kind: SPRAY.allamanda, tint: [2.3, 1.35, 0.5] }, blossom, leafMat);
 
   // Soft foliage zones for bush resistance, rustling and leaf bursts (no RNG draws).
   forest.foliage = [

@@ -1,5 +1,5 @@
 import { BEDS, STAR } from './garden-site.js';
-import { AHS, BANK, BLOCK, BOUND, CONTEXT, PARKING, PAVED, porchDriveOutline, entranceBedOutline, RING, ROADS, ROAD_W, SPAWN, headOutline, blockObb, blockToWorld, contextObb, ringWingObb } from './site.js';
+import { AHS, BANK, BLOCK, BOUND, CONTEXT, LAKE_ROAD, PARKING, PAVED, porchDriveOutline, entranceBedOutline, RING, ROADS, ROAD_W, SPAWN, headOutline, blockObb, blockToWorld, contextObb, ringWingObb } from './site.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
 
 export const MAP_WIDTH = BOUND.maxX - BOUND.minX;
@@ -135,6 +135,11 @@ function drawCampus() {
       g.stroke();
     }
   }
+  g.lineWidth = LAKE_ROAD.half * 1.5;
+  g.lineJoin = 'round';
+  g.beginPath();
+  for (const [x, z] of LAKE_ROAD.line) g.lineTo(x, z);
+  g.stroke();
   g.fillStyle = '#b9b3a4';
   for (const b of CONTEXT) obb(contextObb(b));
   g.fillStyle = '#d99a63';
