@@ -105,6 +105,6 @@ Open a pull request using the [review template](.github/pull_request_template.md
 
 ### Maintainer checks
 
-The Campus checks workflow runs on branch pushes and pull requests to the default branch. It repeats the local checks and exercises browser navigation with two screenshot checks. It does not publish screenshots or deploy. A missing Chrome executable fails the automated run. Review accessibility, campus evidence, style and actual device performance separately.
+The Campus checks workflow runs on branch pushes and pull requests to the default branch. It repeats the local checks and exercises browser navigation. It takes no screenshots and does not deploy. A missing Chrome executable fails the automated run. Review accessibility, campus evidence, style and actual device performance separately.
 
 Review changes to the workflow, dependency scripts, build and tests before trusting a green result. The owner entry requests a reviewer on pull requests. Only repository rules can require approval or block direct pushes. Review the exact commit before merging.

@@ -24,7 +24,7 @@ export const VIEWS = {
   yard: {title:'Petrol bunk',sub:'University bus yard  /  Based on 2023 footage',target:[85,1,-96],pos:[105,25,-136],min:14,max:130,fog:[115,430],shadow:[85,-96,52]},
   grounds: {title:'Shaded seating court',sub:'Campus paths',target:[144,1,-84],pos:[171,22,-71],min:18,max:125,fog:[115,430],shadow:[144,-84,55]},
   secGate: {title:'College entrance gate',walkFirst:true,sub:'Eastern approach · Distance estimated',target:[gate.x,2,gate.z],pos:[gate.x+27,13,gate.z+6],min:10,max:125,fog:[110,480],shadow:[gate.x,gate.z,65]},
-  drive: {title:'Palm avenue',sub:'College forecourt and bus parking',target:[342,5,-201],pos:[441,62,-147],min:48,max:285,fog:[165,630],shadow:[350,-195,114]},
+  drive: {title:'Palm avenue',sub:'Palm island and bus parking',target:[366,4,-232],pos:[462,64,-164],min:48,max:285,fog:[165,630],shadow:[372,-222,114]},
   court: {title:'University courtyard',sub:'Inside the lattice',target:[0,4,0],pos:[0,47,-54],min:35,max:240,fog:[140,470],shadow:[0,0,88]},
   entrance: {title:'College entrance',sub:'Walk in to the lobby and corridor',target:[313,2,-234],pos:[352,24,-212],min:22,max:160,fog:[130,520],walkFog:[90,500],shadow:[313,-234,70]},
   wing: {title:'Rectangular wing',sub:'Saveetha Engineering College',target:[238,12,-238],pos:[246,42,-149],min:50,max:285,fog:[125,515],shadow:[244,-230,108]},

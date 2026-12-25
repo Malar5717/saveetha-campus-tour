@@ -1,5 +1,5 @@
 import { addBusParking } from './buses.js';
-import { GATE, AVENUE_START, SEC_COURT, treeBeds, divider } from './site.js';
+import { AVENUE_W, FORK, FORK_END, GATE, AVENUE_START, LOT, SEC_COURT, lotPoint, treeBeds, divider } from './site.js';
 import {buildForecourt} from './route-landmarks.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -12,9 +12,9 @@ import { driveGrain } from './textures.js';
 function dividerWall(tex) {
   const length = divider.hv * 2;
   const body = new THREE.BoxGeometry(divider.hu * 2, divider.height, length, 1, 4, 1);
-  body.translate(divider.x, divider.height / 2, divider.z);
+  body.translate(0, divider.height / 2, 0);
   const cap = new THREE.CylinderGeometry(divider.hu + 0.025, divider.hu + 0.025, length, 8, 1);
-  cap.scale(1, 1, 0.35).rotateX(Math.PI / 2).translate(divider.x, divider.height, divider.z);
+  cap.scale(1, 1, 0.35).rotateX(Math.PI / 2).translate(0, divider.height, 0);
   const geo = mergeGeometries([body.toNonIndexed(), cap.toNonIndexed()]);
   const p = geo.attributes.position, n = geo.attributes.normal;
   const uv = new Float32Array(p.count * 2), colour = new Float32Array(p.count * 3);
@@ -29,7 +29,7 @@ function dividerWall(tex) {
   geo.setAttribute('color', new THREE.BufferAttribute(colour, 3));
   const mat = concreteMaterial({ concrete: tex.weathered }, '#ffffff', { roughness: 0.95, bumpScale: 0.2 });
   mat.vertexColors = true;
-  return mesh(geo, mat, { name: 'bus-court-divider' });
+  return mesh(geo.rotateY(-LOT.turn).translate(divider.x, 0, divider.z), mat, { name: 'bus-court-divider' });
 }
 
 // Shared batches keep the park furniture and bus rows at a few draw calls.
@@ -112,19 +112,24 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
     for(const y of [.65,2.05,2.3]) gatePart(0,side*8.5,y,.07,.07,7.45,'#202525');
   }
   scene.add(mesh(mergeGeometries(lamps),glowAtNight(new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#fff6dc'}),9,1.4),{name:'gate-lamps',cast:false}));
+  const along=(p)=>(p.x-GATE.x)*dx+(p.z-GATE.z)*dz, across=(p)=>(p.z-GATE.z)*dx-(p.x-GATE.x)*dz;
   for(const side of [-1,1]) {
-    for(let s=-roadLength+5;s<11.5;s+=1) {
+    // The palm island has its own kerb, so the south one starts where the two roads part.
+    const startS = side < 0 ? -roadLength + 5 : along(FORK_END);
+    for(let s=startS;s<11.5;s+=1) {
       const len=Math.min(1,11.5-s);
-      gatePart(s+len/2,side*4.08,.12,len,.22,.2,Math.floor(s+roadLength)%2?'#d9a634':'#292923');
+      gatePart(s+len/2,side*4.08,.12,len,.22,.2,Math.round(s-startS)%2?'#d9a634':'#292923');
     }
-    const startS = -roadLength + 5;
     kerbs.push({ ...at((startS + 11.5) / 2, side * 4.08), hu: (11.5 - startS) / 2, hv: 0.1, ux: dx, uz: dz, maxY: 0.23 });
   }
-  for(let i=0;i<20;i++) {
-    const v=(i-9.5)*.38, color=i%2?'#d5aa36':'#292928';
-    gatePart(-10,v,.085,.55,.09,.38,color);
+  // Painted speed humps, inside the gate and beside the palm island (R25).
+  for(const s of [-10,22-roadLength]) {
+    for(let i=0;i<20;i++) {
+      const v=(i-9.5)*.38, color=i%2?'#d5aa36':'#292928';
+      gatePart(s,v,.085,.55,.09,.38,color);
+    }
+    kerbs.push({ ...at(s, 0), hu: 0.275, hv: 3.8, ux: dx, uz: dz, maxY: 0.14 });
   }
-  kerbs.push({ ...at(-10, 0), hu: 0.275, hv: 3.8, ux: dx, uz: dz, maxY: 0.14 });
   // Glazed guard booth on the right as visitors enter from outside.
   const salmon='#cc6f5b', trim='#a9493b', frame='#d9d8d0', glass='#2f464b';
   gatePart(-2,-7.7,1.3,4.2,2.6,3.6,salmon,true);
@@ -191,17 +196,21 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(7,3.5),new THREE.MeshStandardMaterial({map:signMap,side:THREE.DoubleSide}));
   sign.position.set(signAt.x,3.1,signAt.z); sign.rotation.y=Math.atan2(dx,dz); scene.add(sign);
   for(const v of [-12.8,-8]) gatePart(5.88,v,1.45,.12,2.9,.12,'#303a3d',true);
-  // The gate and palm avenue share a continuous fine-grained surface.
-  const span=roadLength+25;
-  const apron=new THREE.PlaneGeometry(span,8).rotateX(-Math.PI/2);
-  // Mottled grey, without the rain streaks of the wall concrete texture.
-  const grainMap=tex.avenue=new THREE.CanvasTexture(driveGrain(27,['#74726e','#7e7c77','#6a6864','#605e5a','#797670']));
+  // The gate, the palm avenue and the roads round the palm island share one fine-grained
+  // surface. It starts at the edge of the drive.
+  const from=3.6-roadLength;
+  const outline=(line)=>line.points.map(([x,z])=>new THREE.Vector2(along({x,z}),-across({x,z})));
+  const fork=new THREE.Shape(outline(FORK));
+  fork.holes.push(new THREE.Path(outline(FORK.hole)));
+  const apron=mergeGeometries([new THREE.PlaneGeometry(25-from,AVENUE_W).translate((25+from)/2,0,0),new THREE.ShapeGeometry(fork)]).rotateX(-Math.PI/2);
+  // Pale worn concrete, as in R21, R22 and R25. The road gaps on the March 2026 satellite view
+  // are just as light.
+  const grainMap=tex.avenue=new THREE.CanvasTexture(driveGrain(27,['#a8a498','#b3aea1','#9c988c','#918d82','#ada89b']));
   grainMap.colorSpace=THREE.SRGBColorSpace; grainMap.anisotropy=8;
   grainMap.wrapS=grainMap.wrapT=THREE.RepeatWrapping;
-  const uv=apron.attributes.uv;
-  for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*span/4,uv.getY(i)*2);
-  const apronAt=at(25-span/2,0);
-  apron.rotateY(angle).translate(apronAt.x,.058,apronAt.z);
+  const uv=apron.attributes.uv, flat=apron.attributes.position;
+  for(let i=0;i<uv.count;i++) uv.setXY(i,flat.getX(i)/4,-flat.getZ(i)/4);
+  apron.rotateY(angle).translate(GATE.x,.058,GATE.z);
   scene.add(mesh(apron,weather(new THREE.MeshStandardMaterial({map:grainMap,color:'#ffefda',roughness:.96,
     polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-12})),{name:'gate-apron',cast:false}));
   function bench(x,z,facing) {
@@ -282,19 +291,20 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   // Low bus-stand divider (0.95 m) is jump-overable and sittable on top (both sides).
   obbs.push({ ...divider, maxY: divider.height, seat: { canTurn: true } });
   scene.add(dividerWall(tex));
-  for (const { x, z, hu, hv } of treeBeds) {
-    piece(x, 0.14, z, hu * 2, 0.2, hv * 2, '#725a42');
+  for (const { a, b, x, z, hu, hv, ux, uz } of treeBeds) {
+    piece(x, 0.14, z, hu * 2, 0.2, hv * 2, '#725a42', -LOT.turn);
     // Inner soil bed (0.24 m) and 4 perimeter curbs (0.46 m) are walkable around the center tree trunk.
-    obbs.push({ x, z, hu: hu - 0.16, hv: hv - 0.16, ux: 1, uz: 0, maxY: 0.24, surface: true });
+    obbs.push({ x, z, hu: hu - 0.16, hv: hv - 0.16, ux, uz, maxY: 0.24, surface: true });
     for (const side of [-1, 1]) {
-      piece(x + side * (hu - 0.08), 0.25, z, 0.16, 0.42, hv * 2, '#afa899');
-      piece(x, 0.25, z + side * (hv - 0.08), hu * 2 - 0.32, 0.42, 0.16, '#afa899');
-      obbs.push({ x: x + side * (hu - 0.08), z, hu: 0.08, hv, ux: 1, uz: 0, maxY: 0.46, surface: true });
-      obbs.push({ x, z: z + side * (hv - 0.08), hu: hu - 0.16, hv: 0.08, ux: 1, uz: 0, maxY: 0.46, surface: true });
+      const end = lotPoint(a + side * (hu - 0.08), b), edge = lotPoint(a, b + side * (hv - 0.08));
+      piece(end.x, 0.25, end.z, 0.16, 0.42, hv * 2, '#afa899', -LOT.turn);
+      piece(edge.x, 0.25, edge.z, hu * 2 - 0.32, 0.42, 0.16, '#afa899', -LOT.turn);
+      obbs.push({ ...end, hu: 0.08, hv, ux, uz, maxY: 0.46, surface: true });
+      obbs.push({ ...edge, hu: hu - 0.16, hv: 0.08, ux, uz, maxY: 0.46, surface: true });
     }
   }
   // The compound wall starts where the gate railing ends, at 8.5 + 7.45 / 2 m.
-  const wallStart = 12.2, wallEnd = SEC_COURT.z1 - GATE.z;
+  const wallStart = 12.2, wallEnd = across(lotPoint(SEC_COURT.a1, SEC_COURT.b1));
   const wallV = (wallStart + wallEnd) / 2, wallLength = wallEnd - wallStart;
   gatePart(0, wallV, 1.05, 0.3, 2.1, wallLength, '#a34937', true);
   for (const y of [0.34, 1.86, 2.12]) gatePart(0, wallV, y, 0.36, 0.14, wallLength, '#d4cbbb');
