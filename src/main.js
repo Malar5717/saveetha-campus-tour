@@ -29,6 +29,7 @@ import { buildAnimals } from './animals.js';
 import { createSounds } from './sounds.js';
 import { createCampusMap, nearestStand } from './map.js';
 import { createOrders } from './canteen-orders.js';
+import { createWashing } from './wash-area.js';
 import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { benchLane } from './bench-works.js';
 import { canStand } from './stand.js';
@@ -515,6 +516,7 @@ async function boot() {
   const orders = createOrders({
     scene, camera, walk, avatar, sounds, dialog: $('menu-dialog'), button: $('order'), stage: $('canteen-scene'), soundButton: $('sound'), hint: showHint, reduceMotion,
   });
+  const washing = createWashing({ scene, walk, avatar, sounds, button: $('wash'), hint: showHint, busy: () => Boolean(orders.filming) });
   $('menu-dialog').addEventListener('close', () => canvas.focus({ preventScroll: true }));
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'KeyM' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || mode !== 'walk' || view === 'solai') return;
@@ -1066,6 +1068,7 @@ async function boot() {
     // Nobody drives on behind the open map.
     if (!waits && !$('map-dialog').open) walk.update(dt);
     orders.update(dt, mode === 'walk' && view !== 'solai');
+    washing.update(dt, mode === 'walk' && view !== 'solai');
     if (walk.gesture && walk.gesture.kind !== 'dance') animals.greet();
     const visitor = mode === 'walk' ? walk.pos : mode === 'tour' ? camera.position : null;
     if (view !== 'solai' && animals.update(dt, camera, visitor)) sounds.flap();

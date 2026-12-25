@@ -6,6 +6,7 @@ import { buildAhs } from './ahs.js';
 import { buildLandscape } from './landscape.js';
 import { plantLakeRoad } from './lake-road.js';
 import { buildFoodCourts } from './food-courts.js';
+import { buildWashArea, washColliders } from './wash-area.js';
 import { buildCampusFeatures } from './campus-features.js';
 import { buildTemple, buildEntranceArch } from './temple.js';
 import { buildVegetation } from './vegetation.js';
@@ -53,6 +54,7 @@ export function buildCampus(scene, q, aniso) {
   const ahs = buildAhs(scene, tex);
   const land = buildLandscape(scene, tex, q);
   const food = buildFoodCourts(scene, tex);
+  scene.add(buildWashArea());
   const features = buildCampusFeatures(tex, q);
   scene.add(features.group);
   const temple = buildTemple(tex), arch = buildEntranceArch(tex);
@@ -81,7 +83,7 @@ export function buildCampus(scene, q, aniso) {
     rotors: food.turnstiles,
     circles: [...ring.colliders.circles, ...block.colliders.circles, ...ahs.circles, ...layout.trunks, ...food.circles, ...features.colliders.circles],
     boxes: [...land.colliders.boxes, ...food.boxes],
-    obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
+    obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...washColliders(), ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
     arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
     polygons: [...(land.colliders.polygons || [])],
     kerbs: [...(land.colliders.kerbs || [])],
