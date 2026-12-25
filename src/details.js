@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLOCK, ROADS, BIKES, COURT_PATH, GATE, AVENUE_START, LOT, blockToWorld, avenuePoint, lotPoint, secBikes } from './site.js';
+import { ROADS, BIKES, COURT_PATH, GATE, AVENUE_START, LOT, avenuePoint, bikeSlots, lotPoint, secBikes } from './site.js';
 import { rng } from './rng.js';
 import { mesh } from './materials.js';
 import { bikeMeshes } from './bikes.js';
@@ -11,13 +11,35 @@ export const BIKE_COLOURS = ['#1b1c1e', '#1b1c1e', '#8f1d1f', '#24406e', '#c7c8c
 // Post, foot, lamp and cap, as [height, radius, depth, colour].
 export const LAMP_PARTS = [[2.6, 0.07, 5.2, '#3b4140'], [0.25, 0.15, 0.5, '#3b4140'], [5.22, 0.36, 0.14, '#f4ecd4'], [5.34, 0.41, 0.12, '#3b4140']];
 
-// Parks each listed two-wheeler on its side stand. `bays` holds a list for each kind, and
-// each entry a place, a height, the turn of its nose from +Z and a colour.
-export function parkTwoWheelers(scene, obbs, bays) {
+// R09 and R10 show two-wheelers parked in the shade beside the bus rows.
+// One row stands against the wall by the side road. The rest park in the SEC court.
+function twoWheelers(scene, obbs) {
+  const r = rng(515);
+  const row = { motorcycle: [], scooter: [] };
+  const court = { motorcycle: [], scooter: [] };
+  const rowYaw = -Math.atan2(BIKES.b.z - BIKES.a.z, BIKES.b.x - BIKES.a.x);
+  for (const slot of bikeSlots()) {
+    if (r() < 0.24) continue;
+    const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
+    const out = (r() - 0.5) * 0.25;
+    row[kind].push({ x: slot.x, z: slot.z + out, yaw: rowYaw + 0.35 + (r() - 0.5) * 0.12, colour: BIKE_COLOURS[Math.floor(r() * BIKE_COLOURS.length)] });
+  }
+  for (const bay of secBikes) {
+    const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
+    court[kind].push({ ...bay, yaw: Math.PI + (r() - 0.5) * 0.26 - LOT.turn, colour: BIKE_COLOURS[Math.floor(r() * BIKE_COLOURS.length)] });
+  }
+  // Separate batches keep each site's bounding sphere small enough to cull.
+  for (const bays of [row, court]) standBikes(scene, bays, obbs);
+  return row.motorcycle.length + row.scooter.length + court.motorcycle.length + court.scooter.length;
+}
+
+// Draws one site's parked two-wheelers, `bays` being { motorcycle, scooter } lists of
+// { x, z, yaw, colour } with an own height y where the ground is uneven, and adds their colliders.
+export function standBikes(scene, bays, obbs, y = 0.05) {
   for (const kind of ['motorcycle', 'scooter']) {
     const list = bays[kind];
     if (!list.length) continue;
-    const spots = list.map(({ x, y = 0.05, z, yaw }) => ({ x, y, z, heading: yaw - Math.PI }));
+    const spots = list.map(({ x, z, yaw, y: own = y }) => ({ x, y: own, z, heading: yaw - Math.PI }));
     const places = list.map((b, i) => ({
       // Parked on the side stand, each bike leans a little to its left.
       matrix: standMatrix(kind, spots[i], -0.095 - 0.038 * Math.sin(i * 3.7)).clone(),
@@ -32,27 +54,6 @@ export function parkTwoWheelers(scene, obbs, bays) {
       parkVehicle(kind, set, i, { ...spot, box });
     });
   }
-}
-
-// R09 and R10 show two-wheelers parked in the shade beside the bus rows.
-// One row sits under the tree belt off the college road. The rest park in the SEC court.
-function twoWheelers(scene, obbs) {
-  const r = rng(515);
-  const row = { motorcycle: [], scooter: [] };
-  const court = { motorcycle: [], scooter: [] };
-  for (let u = BIKES.u0 + 0.7; u < BIKES.u1 - 0.5; u += 0.92) {
-    if (r() < 0.24) continue;
-    const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
-    const p = blockToWorld(u, BIKES.v + (r() - 0.5) * 0.25);
-    row[kind].push({ ...p, yaw: -BLOCK.a + 0.35 + (r() - 0.5) * 0.12, colour: BIKE_COLOURS[Math.floor(r() * BIKE_COLOURS.length)] });
-  }
-  for (const bay of secBikes) {
-    const kind = r() < 0.38 ? 'scooter' : 'motorcycle';
-    court[kind].push({ ...bay, yaw: Math.PI + (r() - 0.5) * 0.26 - LOT.turn, colour: BIKE_COLOURS[Math.floor(r() * BIKE_COLOURS.length)] });
-  }
-  // Separate batches keep each site's bounding sphere small enough to cull.
-  for (const bays of [row, court]) parkTwoWheelers(scene, obbs, bays);
-  return row.motorcycle.length + row.scooter.length + court.motorcycle.length + court.scooter.length;
 }
 
 function drawArrow(ctx, x, y, s, angle) {
@@ -93,7 +94,7 @@ const along = (road, t, side) => {
 function wayfinding(scene, piece, obbs) {
   const link = ROADS[4];
   const dirYaw = Math.atan2(link.b.x - link.a.x, link.b.z - link.a.z);
-  const bikes = blockToWorld((BIKES.u0 + BIKES.u1) / 2, BIKES.v), avenue = Math.atan2(GATE.z - AVENUE_START.z, GATE.x - AVENUE_START.x);
+  const bikes = { x: (BIKES.a.x + BIKES.b.x) / 2, z: (BIKES.a.z + BIKES.b.z) / 2 }, avenue = Math.atan2(GATE.z - AVENUE_START.z, GATE.x - AVENUE_START.x);
   const signs = [
     { ...along(link, 0.08, 6.6), yaw: dirYaw + Math.PI, lines: [['Saveetha Engineering College', link.b], ['Bus parking', link.b]] },
     { ...along(link, 0.85, -5), yaw: dirYaw, lines: [['SIMATS Engineering', link.a], ['Seating court', link.a]] },

@@ -4,7 +4,7 @@ import { rng } from './rng.js';
 import { concreteMaterial, mesh } from './materials.js';
 import { canvasMap, speckle } from './roadside-textures.js';
 import { chippedPaint, compoundPlaster, dryLeaf, grained, LEAF_TONES, roadSurface, soft, strew } from './hostel-road.js';
-import { BIKE_COLOURS, LAMP_PARTS, parkTwoWheelers } from './details.js';
+import { BIKE_COLOURS, LAMP_PARTS, standBikes } from './details.js';
 import { deckHeight } from './terrain.js';
 import { LAKE_ROAD, LAKE_ROAD_LENGTH, lakeRoadPoint, onLakeRoad, inPond } from './site.js';
 
@@ -210,7 +210,7 @@ function bikes(scene, q, obbs) {
     if (q.tier === 'low' && n++ % 3 === 2) continue;
     bays[kind].push({ ...p, y: deckHeight(p.x, p.z) + LIFT, yaw, colour });
   }
-  parkTwoWheelers(scene, obbs, bays);
+  standBikes(scene, bays, obbs);
 }
 
 // Dry leaves and scraps of paper, mostly along the two edges.
