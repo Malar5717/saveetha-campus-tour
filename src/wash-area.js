@@ -345,7 +345,7 @@ export function createWashing({ scene, walk, avatar, sounds, button, hint, busy 
   });
   button.addEventListener('click', (e) => { if (e.detail === 0) use(); });
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyG' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || !active) return;
+    if (e.code !== 'KeyJ' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || !active) return;
     if (e.target.closest?.('input,select,textarea,dialog')) return;
     if (!wash && !near) return;
     e.preventDefault();
@@ -378,7 +378,7 @@ export function createWashing({ scene, walk, avatar, sounds, button, hint, busy 
       button.setAttribute('aria-pressed', String(Boolean(wash)));
       if (near && !told && !wash) {
         told = true;
-        hint('Press G or tap Wash to wash your hands.', 4500);
+        hint('Press J or tap Wash to wash your hands.', 4500);
       }
     },
   };
