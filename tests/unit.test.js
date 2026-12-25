@@ -2542,6 +2542,20 @@ function seatedWalker(obbs, at, { thirdPerson = false, circles = [] } = {}) {
   w.update(0);
   return { w, camera, avatar };
 }
+test('a walker stops where the campus has not arrived, turns back, and goes on once it has', () => {
+  const { w } = seatedWalker([], { x: 0, z: 0 });
+  w.yaw = 0;
+  w.world.closed = (to, from) => to.z < -2 && to.z < from.z;
+  const walk = (key, seconds) => { w.held.add(key); for (let t = 0; t < seconds; t += 1 / 60) w.update(1 / 60); w.held.delete(key); };
+  walk('f', 120);
+  assert.ok(w.pos.z >= -2 && w.pos.z < -1.9, `stopped at ${w.pos.z}`);
+  assert.equal(w.wobbleTimer, 0);
+  walk('b', 1);
+  assert.ok(w.pos.z > 0, 'walks back');
+  delete w.world.closed;
+  walk('f', 3);
+  assert.ok(w.pos.z < -4, 'walks on');
+});
 test('a bench at a table is sat on facing the table, and T still turns outward', () => {
   const bench = { ...testBench, seat: { ...testBench.seat, table: true } };
   for (const thirdPerson of [false, true]) {

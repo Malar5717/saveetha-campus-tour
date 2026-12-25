@@ -9,7 +9,7 @@ import { buildSolai } from './solai.js';
 import { captureParking } from './buses.js';
 import { diningPoint } from './food-sites.js';
 import { buildCampus } from './campus.js';
-import { fetchCampus, liveFiles, openCampus } from './campus-open.js';
+import { EDGE, fetchCampus, liveFiles, openCampus } from './campus-open.js';
 import { captureCampus } from './campus-capture.js';
 import { breathe, compileAhead, revealInSteps } from './warm-up.js';
 import { foliageDisturb } from './vegetation.js';
@@ -433,8 +433,22 @@ async function boot() {
   };
 
   // Parts of a saved campus can still be on their way. A move to such a place waits
-  // for them, and so does a walker who gets there first. Returns true when it waits.
-  let goal = null, afterwards = null;
+  // for them. A walker who gets there first stops at the edge. Returns true when it waits.
+  let goal = null, afterwards = null, told = -Infinity;
+  const offline = () => navigator.onLine === false;
+  const tellWaiting = (ms = 60000) => showHint(offline() ? 'No internet. This place loads when you are back online.' : 'Loading this place. One moment.', ms);
+  for (const change of ['online', 'offline']) window.addEventListener(change, () => { if (goal) tellWaiting(); });
+  // Starting over needs a network, so without one the loaded parts stay.
+  const giveUp = (spot, reach) => { if (opened.lost(spot, reach) && !offline()) buildInstead(); };
+  if (opened) world.closed = (to, from) => {
+    if (!opened.closed(to, from)) return false;
+    giveUp(to, EDGE);
+    if (performance.now() - told > 2000) {
+      told = performance.now();
+      tellWaiting(3000);
+    }
+    return true;
+  };
   function letGo() {
     if (goal) hint.classList.remove('show');
     goal = afterwards = null;
@@ -442,10 +456,10 @@ async function boot() {
   function hold(spot, go) {
     letGo();
     if (!opened || opened.has(spot, 45)) return false;
-    if (opened.lost(spot, 45)) buildInstead();
+    giveUp(spot, 45);
     goal = { x: spot.x, z: spot.z };
     afterwards = go;
-    showHint('Loading this place. One moment.', 60000);
+    tellWaiting();
     return true;
   }
   function stillArriving() {
@@ -456,14 +470,16 @@ async function boot() {
       go();
     }
     const afoot = (mode === 'walk' || mode === 'tour') && view !== 'solai';
-    if (!afoot || opened.has(camera.position, 22)) {
+    // The edge keeps walkers out, so only one who starts inside such a place waits.
+    const [spot, reach] = mode === 'walk' ? [walk.pos, EDGE - 7] : [camera.position, EDGE];
+    if (!afoot || opened.has(spot, reach)) {
       if (!afterwards) letGo();
-      else if (opened.lost(goal, 45)) buildInstead();
+      else giveUp(goal, 45);
       return false;
     }
-    if (opened.lost(camera.position, 22)) buildInstead();
-    if (!goal) showHint('Loading this place. One moment.', 60000);
-    if (!afterwards) goal = { x: camera.position.x, z: camera.position.z };
+    giveUp(spot, reach);
+    if (!goal) tellWaiting();
+    if (!afterwards) goal = { x: spot.x, z: spot.z };
     return true;
   }
 
@@ -1363,7 +1379,7 @@ async function boot() {
         await revealInSteps(renderer, meshes, nextDraw);
       },
       pause: breathe,
-      trouble: () => { if (goal && !startingOver) showHint('The connection is slow. Still trying to load this place.', 60000); },
+      trouble: () => { if (goal && !startingOver && !offline()) showHint('The connection is slow. Still trying to load this place.', 60000); },
     });
     if (relit) reflect();
     arriving = false;

@@ -18,7 +18,7 @@ globalThis.Path2D ??= function () { return nothing(); };
 
 const { buildCampus } = await import('../src/campus.js');
 const { freezeCampus, packShape } = await import('../src/campus-save.js');
-const { openCampus, readHead } = await import('../src/campus-open.js');
+const { EDGE, openCampus, readHead } = await import('../src/campus-open.js');
 const { pickQuality } = await import('../src/quality.js');
 const { photoSky } = await import('../src/surface-photos.js');
 const { sets, vehicleReach } = await import('../src/nearby.js');
@@ -80,6 +80,14 @@ test('a saved campus opens with the same shapes, places, finishes and obstacles'
   const middle = (i) => { const [x0, z0, x1, z1] = head.areas[i]; return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }; };
   assert.ok(partly.lost(middle(3), 0) && partly.lost(middle(4), 0) && !partly.has(middle(3), 0));
   assert.ok(head.areas.some((box, i) => box && partly.has(middle(i), 0)));
+
+  // A place that has not arrived lets nobody closer and everybody away.
+  const inside = middle(3), far = { x: inside.x + 2000, z: inside.z }, at = (k) => ({ x: far.x + (inside.x - far.x) * k, z: far.z });
+  let k = 0;
+  while (!partly.closed(at(k + .0005), at(k))) k += .0005;
+  assert.ok(partly.has(at(k), EDGE) && !partly.has(at(k + .0005), EDGE));
+  assert.ok(!partly.closed(at(k), at(k + .0005)) && !partly.closed(at(k + .0005), at(k + .001)));
+  assert.ok(!opened.closed(inside, far));
 
   const rebuilt = ['foliage-leaf-burst', 'lawn-blades'], flat = (group) => {
     const out = [];

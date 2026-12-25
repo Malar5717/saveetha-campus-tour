@@ -24,6 +24,9 @@ const VALUES = { Vector2: THREE.Vector2, Vector3: THREE.Vector3, Vector4: THREE.
 
 const gunzip = (blob) => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 
+// Walkers stop this many metres before an area that has not arrived.
+export const EDGE = 22;
+
 const STALLED = 10000, TRIES = 4, wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // The start of a file's SHA-256, or an empty text where the browser has none.
@@ -263,6 +266,14 @@ export function openCampus({ head, bytes, paint, area, fine }, { scene, renderer
     return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
   };
 
+  // Metres to the nearest area still on its way. Without the shared one no place is complete.
+  const gap = (spot) => {
+    if (missing.has(0)) return -1;
+    let least = Infinity;
+    for (const i of missing) least = Math.min(least, away(i, spot));
+    return least;
+  };
+
   return {
     group, world,
     porch: objects[head.porch], interior: objects[head.interior],
@@ -272,7 +283,9 @@ export function openCampus({ head, bytes, paint, area, fine }, { scene, renderer
     // Resolves once the surfaces of the opening view are in place.
     painted: () => paint.then((blob) => paintAll(blob)),
     // Tells whether everything within `reach` metres of a spot stands.
-    has: (spot, reach) => !missing.size || (!missing.has(0) && [...missing].every((i) => away(i, spot) > reach)),
+    has: (spot, reach) => !missing.size || gap(spot) > reach,
+    // Tells whether a step leads towards an area that is on its way. Steps back stay free.
+    closed: (to, from) => missing.size > 0 && gap(to) < EDGE && gap(to) < gap(from),
     // Tells whether something there could not be had, however often it was tried.
     lost: (spot, reach) => [...lost].some((i) => !i || away(i, spot) <= reach),
     // Brings the rest, nearest to `focus()` first. `ready(meshes)` lets the meshes appear,

@@ -794,6 +794,12 @@ export class WalkControls {
         ? moveLongAndDetect(this.pos, dx, dz, { ux: -Math.sin(this.ride.heading), uz: -Math.cos(this.ride.heading), reach, radius }, this.world, 0.25, span)
         : moveAndDetect(this.pos, dx, dz, radius, this.world, 0.25, span);
       pushedRotor = rotorTurned;
+      // Ground that is still loading stops a walker without a knock.
+      if (this.world.closed?.(this.pos, from)) {
+        this.pos.x = prevX;
+        this.pos.z = prevZ;
+        if (this.ride) this.ride.speed = 0;
+      }
       if (this.ride) this.holdBicycle(prevX, prevZ);
       const intended = Math.hypot(dx, dz);
       const actual = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
