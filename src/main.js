@@ -13,6 +13,7 @@ import { buildBlock } from './block.js';
 import { buildAhs } from './ahs.js';
 import { captureParking } from './buses.js';
 import { buildLandscape } from './landscape.js';
+import { plantLakeRoad } from './lake-road.js';
 import { diningPoint } from './food-sites.js';
 import { buildFoodCourts } from './food-courts.js';
 import { buildCampusFeatures } from './campus-features.js';
@@ -39,7 +40,7 @@ import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { benchLane } from './bench-works.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
-import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint, pavingRise } from './site.js';
+import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, SIDE_ROAD, onRoadsideApproach, WALK, walkPoint, pavingRise } from './site.js';
 import { move, resolve } from './collision.js';
 import { bendGround, drapeScene, hitOnGround, projectOnGround } from './terrain.js';
 import { VIEWS, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
@@ -166,6 +167,7 @@ function boot() {
   }
   layout.trunks = layout.trunks.filter(p => !onRoadsideApproach(p.x, p.z));
   layout.trees.push(...food.trees);
+  plantLakeRoad(layout);
   const vegetation = buildVegetation(scene, tex, layout, q);
   drapeScene(scene);
   settleFinishes(scene);
@@ -1180,9 +1182,9 @@ function boot() {
           const a=i*Math.PI/72;
           path.push({x:102*Math.cos(a),z:-102*Math.sin(a)});
         }
-        path.push(...YARD_LINK.slice(1),ROADS[4].b,blockToWorld(37,62));
-        for(let i=0;i<=30;i++) {
-          const a=i*Math.PI/60;
+        path.push(...YARD_LINK.slice(1),...[...SIDE_ROAD.line].reverse());
+        for(let i=0;i<=10;i++) {
+          const a=Math.PI/3+i*Math.PI/60;
           path.push(blockToWorld(37+48*Math.sin(a),48*Math.cos(a)));
         }
         path.push(SPAWN.block);

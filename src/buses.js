@@ -45,8 +45,8 @@ function courtShadows() {
 }
 
 function sand() {
-  const { a1: x1, b0: z0, b1: z1 } = BUS_LOT, outline = BUS_LOT.points.map(([x, z]) => lotLocal(x, z));
-  const x0 = Math.min(...outline.map((p) => p.a));
+  const { a1: x1, b0: z0 } = BUS_LOT, outline = BUS_LOT.points.map(([x, z]) => lotLocal(x, z));
+  const x0 = Math.min(...outline.map((p) => p.a)), z1 = Math.max(...outline.map((p) => p.b));
   const w = x1 - x0, d = z1 - z0;
   const canvas = makeCanvas(2048, 512);
   const ctx = canvas.getContext('2d');
