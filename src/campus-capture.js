@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { freezeCampus, packShape } from './campus-save.js';
+import { fingerprint } from './campus-open.js';
 import { renderOnGround } from './terrain.js';
 import { VIEWS, viewFov } from './views.js';
 
@@ -197,8 +198,8 @@ export async function captureCampus({ campus, scene, renderer, sky, stamp, send 
     files[`area${i}.shape`] = await gzip(new Blob(bytes.areas[i].parts));
     files[`area${i}.paint`] = new Blob(areas[i].blobs);
   }
-  // The page checks every file against these sizes, so parts of two releases never mix.
-  head.files = Object.fromEntries(Object.entries(files).map(([name, { size }]) => [name, size]));
+  head.files = {};
+  for (const [name, blob] of Object.entries(files)) head.files[name] = [blob.size, await fingerprint(blob)];
   files['near.shape'] = await gzip(packShape(head, bytes.near));
   for (const [name, blob] of Object.entries(files)) await send(name, blob);
   return JSON.stringify({

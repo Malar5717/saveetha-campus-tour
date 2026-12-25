@@ -24,10 +24,24 @@ const VALUES = { Vector2: THREE.Vector2, Vector3: THREE.Vector3, Vector4: THREE.
 
 const gunzip = (blob) => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 
-const STALLED = 10000, wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const STALLED = 10000, TRIES = 4, wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// The start of a file's SHA-256, or an empty text where the browser has none.
+export async function fingerprint(blob) {
+  if (!globalThis.crypto?.subtle) return '';
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+  return [...sum.subarray(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Every file must be the one its description names, so parts of two releases never mix.
+async function verify(blob, name, [size, print]) {
+  const own = blob.size === size ? await fingerprint(blob) : null;
+  if (own !== '' && own !== print) throw new Error(`${name} belongs to another campus`);
+  return blob;
+}
 
 // Downloads one file. A connection that goes quiet is dropped and tried again.
-async function download(url, size, tries = 3) {
+async function download(url, named, tries = 3) {
   for (let left = tries; ; left--) {
     const stop = new AbortController();
     let quiet;
@@ -47,8 +61,7 @@ async function download(url, size, tries = 3) {
         alive();
       }
       const blob = new Blob(parts);
-      if (size !== undefined && blob.size !== size) throw new Error(`${url}: ${blob.size} bytes, not ${size}`);
-      return blob;
+      return named ? await verify(blob, url, named) : blob;
     } catch (error) {
       if (left <= 1) throw error;
       await wait(500);
@@ -61,7 +74,7 @@ async function download(url, size, tries = 3) {
 // Fetches the saved campus for `tier`, or gives null when the page has to build its own.
 export async function fetchCampus(tier, stamp, base = 'campus') {
   if (!stamp || typeof DecompressionStream === 'undefined' || typeof OffscreenCanvas === 'undefined') return null;
-  const get = (name, size) => download(`${base}/${tier}/${name}?${stamp}`, size);
+  const get = (name, named) => download(`${base}/${tier}/${name}?${stamp}`, named);
   try {
     const paint = get('near.paint');
     paint.catch(() => {});
@@ -70,10 +83,7 @@ export async function fetchCampus(tier, stamp, base = 'campus') {
     const { files } = pack.head;
     return {
       ...pack,
-      paint: paint.then((blob) => {
-        if (blob.size !== files['near.paint']) throw new Error('The opening surfaces belong to another campus');
-        return blob;
-      }),
+      paint: paint.then((blob) => verify(blob, 'near.paint', files['near.paint'])),
       area: async (i) => {
         const [shape, blob] = await Promise.all(['shape', 'paint'].map((kind) => get(`area${i}.${kind}`, files[`area${i}.${kind}`])));
         return { bytes: new Uint8Array(await gunzip(shape)), blob };
@@ -111,6 +121,7 @@ function fillGeometry(geometry, bytes, d) {
   for (const [name, a] of Object.entries(d.attrs)) geometry.setAttribute(name, new THREE.BufferAttribute(readNumbers(bytes, a), a[3]));
   for (const [name, a] of Object.entries(d.each || {})) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(readNumbers(bytes, a), a[3]));
   const index = readNumbers(bytes, d.index, true);
+  geometry.clearGroups();
   geometry.setIndex(new THREE.BufferAttribute(geometry.attributes.position.count < 65536 ? new Uint16Array(index) : index, 1));
   for (const g of d.groups || []) geometry.addGroup(...g);
   if (d.range) geometry.setDrawRange(...d.range);
@@ -242,21 +253,10 @@ export function openCampus({ head, bytes, paint, area, fine }, { scene, renderer
     if (home === undefined) await Promise.all(mine.map((e) => paintImage(blob, e, e.small)));
     else for (const e of mine) await paintImage(blob, e, e.small);
   };
-  const missing = new Set(head.areas.keys());
+  const missing = new Set(head.areas.keys()), lost = new Set();
   const away = (i, { x, z }) => {
     const [x0, z0, x1, z1] = head.areas[i];
     return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
-  };
-  // Nobody can go on without a missing part, so it is asked for until it comes.
-  const insist = async (i, trouble) => {
-    for (let pause = 2000; ; pause = Math.min(pause * 2, 30000)) {
-      try {
-        return await area(i);
-      } catch {
-        trouble();
-        await wait(pause);
-      }
-    }
   };
 
   return {
@@ -269,20 +269,12 @@ export function openCampus({ head, bytes, paint, area, fine }, { scene, renderer
     painted: () => paint.then((blob) => paintAll(blob)),
     // Tells whether everything within `reach` metres of a spot stands.
     has: (spot, reach) => !missing.size || (!missing.has(0) && [...missing].every((i) => away(i, spot) > reach)),
-    // Brings the rest, always the area nearest to `focus()` next. `ready(meshes)` lets
-    // the meshes appear, and `trouble()` hears about failed downloads.
+    // Tells whether something there could not be had, however often it was tried.
+    lost: (spot, reach) => [...lost].some((i) => !i || away(i, spot) <= reach),
+    // Brings the rest, nearest to `focus()` first. `ready(meshes)` lets the meshes appear,
+    // and `trouble()` hears about failed tries. An area that fails holds up no other.
     async whole({ focus, ready, pause, trouble }) {
-      const asked = new Set();
-      const ask = () => {
-        const spot = focus(), [i] = [...missing].filter((k) => !asked.has(k)).sort((a, b) => (a && b ? away(a, spot) - away(b, spot) : a - b));
-        if (i === undefined) return null;
-        asked.add(i);
-        return { i, parts: insist(i, trouble) };
-      };
-      // One area downloads while the one before it is put in place.
-      for (let now = ask(), next; now; now = next) {
-        next = ask();
-        const { i } = now, { bytes: rest, blob } = await now.parts;
+      const install = async (i, { bytes: rest, blob }) => {
         for (const [k, d] of head.geometries.entries()) if (d.area === i) {
           fillGeometry(geometries[k], rest, d);
           await pause();
@@ -292,7 +284,36 @@ export function openCampus({ head, bytes, paint, area, fine }, { scene, renderer
         await ready(waiting[i].map(([o]) => o));
         missing.delete(i);
         recheckNearby();
-      }
+      };
+      // Areas are put in place one at a time, and area 0 holds what others share.
+      let turn = Promise.resolve(), shared;
+      const bring = async (i) => {
+        for (let tried = 1; tried <= TRIES; tried++) {
+          try {
+            const parts = await area(i);
+            if (i) await shared;
+            if (lost.has(0)) break;
+            const mine = turn.then(() => install(i, parts));
+            turn = mine.catch(() => {});
+            return await mine;
+          } catch {
+            trouble();
+            // Time without a network does not count as a try.
+            do await wait(tried * 2000); while (globalThis.navigator?.onLine === false);
+          }
+        }
+        lost.add(i);
+      };
+      const left = new Set([...missing].filter((i) => i));
+      const worker = async () => {
+        while (left.size) {
+          const spot = focus(), [i] = [...left].sort((a, b) => away(a, spot) - away(b, spot));
+          left.delete(i);
+          await bring(i);
+        }
+      };
+      shared = bring(0);
+      await Promise.all([shared, worker(), worker()]);
     },
     // Swaps in the full-size surfaces, one a pause.
     async sharpen(pause) {

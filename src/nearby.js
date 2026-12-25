@@ -61,6 +61,14 @@ export class NearbyDetail {
     this.fill();
   }
 
+  // The nearest level to `level` that is not still on its way, simpler ones first.
+  arrived(level) {
+    const here = (k) => this.levels[k]?.meshes.every((m) => m.layers.mask), { length } = this.levels;
+    for (let k = level; k < length; k++) if (here(k)) return k;
+    for (let k = level - 1; k >= 0; k--) if (here(k)) return k;
+    return undefined;
+  }
+
   // Returns true when any copy changed level.
   update(eye) {
     if (this.seen.distanceToSquared(eye) < STEP * STEP) return false;
@@ -73,9 +81,8 @@ export class NearbyDetail {
       if (away < this.levels[last - 1]?.within) {
         const d = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z);
         level = this.levels.findIndex((l, k) => k === last || d < l.within);
-        // A level that is still on its way leaves the simpler one in place.
-        while (level < last && this.levels[level].meshes.some((m) => !m.layers.mask)) level++;
       }
+      level = this.arrived(level) ?? this.at[i];
       if (this.at[i] === level) return;
       this.at[i] = level;
       changed = true;

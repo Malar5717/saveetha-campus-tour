@@ -58,7 +58,11 @@ async function idle(gl) {
 export async function revealInSteps(renderer, meshes, draw) {
   for (let i = 0, some = 8; i < meshes.length;) {
     const start = performance.now();
-    for (const o of meshes.slice(i, i + some)) o.layers.mask = 1;
+    for (const o of meshes.slice(i, i + some)) {
+      o.layers.mask = 1;
+      // A shadow comes with its mesh, not after it.
+      if (o.castShadow) renderer.shadowMap.needsUpdate = true;
+    }
     i += some;
     await draw();
     // A hidden tab gets one timer a second, and nobody sees it stop.

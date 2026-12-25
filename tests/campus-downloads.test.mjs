@@ -2,14 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { fetchCampus } from '../src/campus-open.js';
+import { fetchCampus, fingerprint } from '../src/campus-open.js';
 import { packShape } from '../src/campus-save.js';
 import { NearbyDetail, recheckNearby, sets } from '../src/nearby.js';
 
 const originalFetch = globalThis.fetch, originalCanvas = globalThis.OffscreenCanvas, originalTimeout = globalThis.setTimeout;
 globalThis.OffscreenCanvas = class {};
 const compressed = async (head) => gzipSync(Buffer.from(await packShape(head, { parts: [] }).arrayBuffer()));
-const shape = await compressed({ stamp: 'one', files: { 'near.paint': 3, 'area0.shape': 2, 'area0.paint': 3 } });
+const named = async (body) => [body.length, await fingerprint(new Blob([body]))];
+const shape = await compressed({ stamp: 'one', files: { 'near.paint': await named('abc'), 'area0.shape': await named('ok'), 'area0.paint': await named('abc') } });
 const reply = (body) => new Response(body);
 const setup = (fetch) => {
   globalThis.fetch = fetch;
@@ -73,20 +74,33 @@ test('a shape with another stamp is refused', async () => {
   try { assert.equal(await fetchCampus('low', 'other'), null); } finally { reset(); }
 });
 
-test('wrong paint and area sizes are refused', async () => {
+test('files of another campus are refused, even at the same size', async () => {
   const calls = [];
   setup(async (url) => {
     const file = name(url);
     calls.push(file);
-    return reply(file === 'near.shape' ? shape : file === 'area0.shape' ? new Uint8Array([1, 2]) : 'bad!');
+    return reply(file === 'near.shape' ? shape : file === 'area0.shape' ? 'ok' : file === 'near.paint' ? 'abd' : 'bad!');
   });
   try {
     const campus = await fetchCampus('low', 'one');
     assert.ok(campus);
     await assert.rejects(campus.paint, /another campus/);
-    await assert.rejects(campus.area(0), /bytes, not 3/);
+    await assert.rejects(campus.area(0), /another campus/);
     assert.equal(calls.filter((n) => n === 'area0.paint').length, 3);
   } finally { reset(); }
+});
+
+test('nearby detail keeps the fine level while the simple one is on its way', () => {
+  const mesh = () => new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1), fine = mesh(), simple = mesh();
+  simple.layers.mask = 0;
+  const detail = new NearbyDetail(null, [{ meshes: [fine], within: 20 }, { meshes: [simple], within: Infinity }], [{ matrix: new THREE.Matrix4() }]);
+  detail.update(new THREE.Vector3(50, 0, 0));
+  assert.deepEqual([fine.count, simple.count], [1, 0]);
+  simple.layers.mask = 1;
+  recheckNearby();
+  detail.update(new THREE.Vector3(50, 0, 0));
+  assert.deepEqual([fine.count, simple.count], [0, 1]);
+  sets.splice(sets.indexOf(detail), 1);
 });
 
 test('nearby detail waits for a finer level and rechecks it', () => {

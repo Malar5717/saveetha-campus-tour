@@ -60,7 +60,25 @@ test('a saved campus opens with the same shapes, places, finishes and obstacles'
   assert.equal(order[0], 0);
   assert.equal(away(order[1]), Math.min(...head.areas.keys().filter((i) => i).map(away)));
   assert.deepEqual([troubles, order.filter((i) => i === 2).length, new Set(order).size], [1, 2, head.areas.length]);
-  assert.ok(opened.has(spot, 1000));
+  assert.ok(opened.has(spot, 1000) && !opened.lost(spot, 1000));
+
+  // An area that never comes, or that breaks on opening, holds up no other.
+  const { setTimeout: later } = globalThis, partly = openCampus({ ...near, area: async (i) => {
+    if (i === 3) throw new Error('gone');
+    return { bytes: i === 4 ? null : rest[i].bytes, blob: new Blob([]) };
+  } }, { scene: new THREE.Scene(), renderer: null, q, aniso: 2 });
+  sets.splice(before.sets.length);
+  parked.splice(before.parked.length);
+  for (const list of [nightGlow, finishes, bounce]) list.splice(list.length / 2);
+  globalThis.setTimeout = (go, ms, ...rest) => later(go, 0, ...rest);
+  try {
+    await partly.whole({ focus: () => spot, ready: async (meshes) => { for (const m of meshes) m.layers.mask = 1; }, pause: () => {}, trouble: () => {} });
+  } finally {
+    globalThis.setTimeout = later;
+  }
+  const middle = (i) => { const [x0, z0, x1, z1] = head.areas[i]; return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }; };
+  assert.ok(partly.lost(middle(3), 0) && partly.lost(middle(4), 0) && !partly.has(middle(3), 0));
+  assert.ok(head.areas.some((box, i) => box && partly.has(middle(i), 0)));
 
   const rebuilt = ['foliage-leaf-burst', 'lawn-blades'], flat = (group) => {
     const out = [];

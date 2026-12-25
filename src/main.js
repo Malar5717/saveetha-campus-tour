@@ -33,7 +33,7 @@ import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { benchLane } from './bench-works.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
-import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, blockToWorld, worldToBlock, interiorAt, ROADS, WALK, walkPoint, pavingRise } from './site.js';
+import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, blockToWorld, worldToBlock, interiorAt, ROADS, SIDE_ROAD, WALK, walkPoint, pavingRise } from './site.js';
 import { move, resolve } from './collision.js';
 import { bendGround, hitOnGround, projectOnGround } from './terrain.js';
 import { VIEWS, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
@@ -66,6 +66,16 @@ const stamp = CAMPUS_STAMPS[q.tier], saving = params.has('save');
 const saved = (SAVE_CAMPUS && saving) || location.protocol === 'file:' || params.get('saved') === '0' || params.get('photos') === '0' ? null : fetchCampus(q.tier, stamp);
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+
+// Starts over without the saved files. The page then builds its own campus.
+let startingOver = false;
+function buildInstead() {
+  if (startingOver) return;
+  startingOver = true;
+  const again = new URL(location.href);
+  again.searchParams.set('saved', '0');
+  location.replace(again);
+}
 
 async function boot() {
   const pack = await saved;
@@ -423,12 +433,14 @@ async function boot() {
   // Parts of a saved campus can still be on their way. A move to such a place waits
   // for them, and so does a walker who gets there first. Returns true when it waits.
   let goal = null, afterwards = null;
+  function letGo() {
+    if (goal) hint.classList.remove('show');
+    goal = afterwards = null;
+  }
   function hold(spot, go) {
-    afterwards = null;
-    if (!opened || opened.has(spot, 45)) {
-      goal = null;
-      return false;
-    }
+    letGo();
+    if (!opened || opened.has(spot, 45)) return false;
+    if (opened.lost(spot, 45)) buildInstead();
     goal = { x: spot.x, z: spot.z };
     afterwards = go;
     showHint('Loading this place. One moment.', 60000);
@@ -438,18 +450,16 @@ async function boot() {
     if (!opened) return false;
     if (afterwards && opened.has(goal, 45)) {
       const go = afterwards;
-      hint.classList.remove('show');
-      afterwards = goal = null;
+      letGo();
       go();
     }
     const afoot = (mode === 'walk' || mode === 'tour') && view !== 'solai';
     if (!afoot || opened.has(camera.position, 22)) {
-      if (goal && !afterwards) {
-        goal = null;
-        hint.classList.remove('show');
-      }
+      if (!afterwards) letGo();
+      else if (opened.lost(goal, 45)) buildInstead();
       return false;
     }
+    if (opened.lost(camera.position, 22)) buildInstead();
     if (!goal) showHint('Loading this place. One moment.', 60000);
     if (!afterwards) goal = { x: camera.position.x, z: camera.position.z };
     return true;
@@ -458,20 +468,22 @@ async function boot() {
   const dropWalker = createDropWalker({ canvas, camera, scene, world, badge: $('drop-walker'), orbit, hint: showHint, onDrop: dropAt, onKeyboard: dropByKeyboard,
     onStart: () => { glide = null; tap = null; lastTap = null; } });
 
+  function jumpTo(spot) {
+    const { yaw } = walk, eye = floorAt(spot.x, spot.z) + 1.65;
+    walk.disable();
+    dropped = true;
+    placeWalker({ pos: new THREE.Vector3(spot.x, eye, spot.z), look: new THREE.Vector3(spot.x - Math.sin(yaw), eye, spot.z - Math.cos(yaw)) });
+    dropped = false;
+    return true;
+  }
+
   const campusMap = createCampusMap({
     button: $('map-near'),
     dialog: $('map-dialog'),
     onJump: ({ x, z }) => {
       const spot = nearestStand(x, z, (px, pz) => canStand(px, pz, floorAt(px, pz), world));
       if (!spot || mode !== 'walk') return false;
-      const yaw = walk.yaw;
-      walk.disable();
-      const eye = floorAt(spot.x, spot.z) + 1.65;
-      const pos = new THREE.Vector3(spot.x, eye, spot.z);
-      dropped = true;
-      placeWalker({ pos, look: new THREE.Vector3(spot.x - Math.sin(yaw), eye, spot.z - Math.cos(yaw)) });
-      dropped = false;
-      return true;
+      return hold(spot, () => jumpTo(spot)) || jumpTo(spot);
     },
     onMiss: () => showHint('No open ground near there. Tap a road, path or lawn.', 3500),
   });
@@ -512,6 +524,8 @@ async function boot() {
   $('tour-start').addEventListener('click', startTour);
 
   const setMode = (m) => {
+    // Any other move replaces the one that was waiting.
+    letGo();
     mode = m;
     tour.inert = m !== 'aerial' && m !== 'walk';
     if (view==='solai') {
@@ -1153,9 +1167,9 @@ async function boot() {
           const a=i*Math.PI/72;
           path.push({x:102*Math.cos(a),z:-102*Math.sin(a)});
         }
-        path.push(...YARD_LINK.slice(1),ROADS[4].b,blockToWorld(37,62));
-        for(let i=0;i<=30;i++) {
-          const a=i*Math.PI/60;
+        path.push(...YARD_LINK.slice(1),...[...SIDE_ROAD.line].reverse());
+        for(let i=0;i<=10;i++) {
+          const a=Math.PI/3+i*Math.PI/60;
           path.push(blockToWorld(37+48*Math.sin(a),48*Math.cos(a)));
         }
         path.push(SPAWN.block);
@@ -1343,13 +1357,13 @@ async function boot() {
         // Shaders depend on what a mesh carries, so they wait for the shapes.
         await compileAhead(renderer, scene, camera, detail, meshes);
         await revealInSteps(renderer, meshes, nextDraw);
-        renderer.shadowMap.needsUpdate = true;
       },
       pause: breathe,
-      trouble: () => { if (goal) showHint('The connection is slow. Still trying to load this place.', 60000); },
+      trouble: () => { if (goal && !startingOver) showHint('The connection is slow. Still trying to load this place.', 60000); },
     });
     if (relit) reflect();
     arriving = false;
+    if (!opened.has(orbit.target, Infinity)) console.error('Parts of the saved campus could not be loaded');
     document.body.dataset.whole = '1';
     // Full-size surfaces are the largest download, so phones and saved data go without.
     if (!mobile && !navigator.connection?.saveData) {
@@ -1373,9 +1387,7 @@ async function boot() {
     } catch (error) {
       // Nothing is on screen yet, so the page starts again and builds its own campus.
       console.warn('The saved campus did not open', error);
-      const again = new URL(location.href);
-      again.searchParams.set('saved', '0');
-      location.replace(again);
+      buildInstead();
       return;
     }
   }

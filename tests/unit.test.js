@@ -37,6 +37,7 @@ import { swap } from '../src/surface-photos.js';
 import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
 import { buildTemple, buildEntranceArch } from '../src/temple.js';
 import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
+import { BUS_APRON, ENTRANCE_TREE, FOOTPATH, SIDE_ROAD, SIDE_WALL, bikeSlots } from '../src/site.js';
 import { FORK_END, ISLAND_PALMS, ISLAND_SHRUBS, SOUTH_ROAD, inPalmIsland, lotLocal, lotPoint, southRoadPoint } from '../src/site.js';
 import { carMeshes } from '../src/cars.js';
 import { coachMeshes } from '../src/coach.js';
@@ -170,7 +171,7 @@ test('SEC bus parking reaches the gate approach with an open sandy aisle', () =>
     }
   }
   const { trunks, grass } = planSite(pickQuality({ override: 'high' }));
-  assert.ok(![...trunks, ...grass].some(p => inBusLot(p.x, p.z)));
+  assert.ok(![...trunks, ...grass].some(p => p !== ENTRANCE_TREE && inBusLot(p.x, p.z) && !onPaved(p.x, p.z)));
   const world = { boxes: [], circles: trunks, obbs: [...busBays, ...secCars, ...secBikes, ...treeBeds, divider] };
   // Walks in the tilted frame of the bus rows, from one spot to another.
   const stroll = (from, to) => {
@@ -535,11 +536,33 @@ test('no tree trunk stands inside a surrounding block', () => {
 test('every road end joins another road or leaves the walk area', () => {
   const ends = (r) => r.kind === 'line' ? [r.a, r.b] : [-1, 1].map((k) => { const t = r.mid + k * r.half; return { x: r.x + Math.sin(t) * r.R, z: r.z + Math.cos(t) * r.R }; });
   // The college road and the short service road beside it end in the forecourt.
-  const deadEnds = new Set([ROADS[5], ROADS[8]]);
+  const deadEnds = new Set([ROADS[5], ROADS[7]]);
   for (const [i, r] of ROADS.entries()) {
     if (deadEnds.has(r)) continue;
-    for (const p of ends(r)) assert.ok(onRoad(p.x, p.z, 0.5, r) || !inBound(p.x, p.z, 5), `road ${i} ends loose at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    for (const p of ends(r)) assert.ok(onRoad(p.x, p.z, 0.5, r) || SIDE_ROAD.line.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1) || !inBound(p.x, p.z, 5), `road ${i} ends loose at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
   }
+});
+
+test('the side road runs clear from the drive to the hostel road, with the footpath beside the buses', () => {
+  const { trunks } = planSite(pickQuality({ override: 'high' })), inRun = (p, o, pad) => inBox(p.x, p.z, o, pad);
+  const hostel = ROADS[4].b, line = SIDE_ROAD.line, first = line[0], last = line.at(-1);
+  assert.ok(onRoad(first.x, first.z) && onRoad(last.x, last.z), 'both ends meet a road');
+  assert.ok(Math.hypot(last.x - hostel.x, last.z - hostel.z) < 6);
+  for (const p of line) {
+    assert.ok(!onBuilding(p.x, p.z, 3.5), `building beside ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    assert.ok(!trunks.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 3.6), `trunk on the road at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    assert.ok(!SIDE_WALL.runs.some((run) => inRun(p, run, 3.8)));
+    assert.ok(bikeSlots().every((b) => Math.hypot(b.x - p.x, b.z - p.z) > 4.6), 'the bikes stand off the road');
+  }
+  // Nothing but paving between the drive, the footpath and the road up to the avenue.
+  for (let s = 2; s < FOOTPATH.to; s += .5) for (let w = 0; w < 7; w += .5) {
+    if (s <= FOOTPATH.from && w > 3) continue;
+    const p = southRoadPoint(s, w);
+    assert.ok(onPaved(p.x, p.z) || onRoad(p.x, p.z), `gap at ${s},${w}`);
+  }
+  assert.ok(![...busBays].some((b) => [BUS_APRON, FOOTPATH].some(({ points }) => points.some(([x, z]) => inBox(x, z, b, .5)))), 'no bay stands on the paving');
+  assert.ok(!SIDE_WALL.runs.some((run) => trunks.some((t) => inBox(t.x, t.z, run, .4))), 'no trunk stands in the wall');
+  assert.ok(!onPaved(272, -201) && !onRoad(320, -160), 'the loose pavers and the diagonal road are gone');
 });
 
 test('quality tiers', () => {
@@ -1225,34 +1248,34 @@ test('court 3 steps rise to the platform on both sides', async () => {
 // around trunk bases depend on the order as well as the coordinates.
 const PLANT_HASHES = {
   low: {
-    palms: '80c39971fbcb5e06',
-    trees: '87397c20cd47ca6b',
+    palms: 'a601c440db17dbbc',
+    trees: 'f8d0e2b3f565ee8e',
     shrubs: '8f7604a96d6d26d7',
     flowers: 'ada7589028c9a631',
-    grass: 'a06206571cbaf5c2',
+    grass: '36b13165c2883401',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: 'ef2710c36345e512',
+    trunks: '754e23919f24bc49',
   },
   mid: {
-    palms: 'f84aa038c3b859ea',
-    trees: '11ea3ea70afcfb12',
+    palms: '6b727c651a19cf99',
+    trees: '4cd63f8a1a9aaa45',
     shrubs: '836320163549acb2',
     flowers: '464629f0351bee3b',
-    grass: '9c11c5f009a9bbd1',
+    grass: '8ea534809d41cf35',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '1faaefe016f964e9',
+    trunks: 'b193ce0aa1e2cc06',
   },
   high: {
-    palms: '8632de2618349731',
-    trees: '41786c94f2098d92',
+    palms: '4e7bb4539830c6fa',
+    trees: 'cb57122c22c733f5',
     shrubs: 'a4708bef4f360d25',
     flowers: '464629f0351bee3b',
-    grass: '97cbb363b7b09152',
+    grass: 'ee04e61c4ed1dad8',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: '684eb0753ebd2593',
+    trunks: '4b1c3a78706ca4e5',
   },
 };
 

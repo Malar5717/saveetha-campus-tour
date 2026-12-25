@@ -446,15 +446,16 @@ export function avenuePoint(distance,side=0) {
   return {x:AVENUE_START.x+dx*distance-dz*side,z:AVENUE_START.z+dz*distance+dx*side};
 }
 const drive = blockToWorld(DRIVE.u, DRIVE.v);
+const DRIVE_END = Math.PI / 6;
 export const ROADS = [
   { kind: 'arc', x: 0, z: 0, R: 102, mid: Math.PI, half: Math.PI / 2 },
   { kind: 'line', a: { x: -102, z: 0 }, b: { x: -102, z: 102 } },
   { kind: 'line', a: { x: 102, z: 0 }, b: { x: 102, z: 102 } },
   { kind: 'line', a: { x: -235, z: 102 }, b: { x: -21, z: 102 } },
   { kind: 'line', a: R5A, b: R5B },
-  { kind: 'line', a: R6A, b: R6B },
-  { kind: 'arc', ...drive, R: DRIVE.R, mid: Math.PI/4-BLOCK.a, half: Math.PI/4, campus: true },
-  { kind: 'line', a: blockToWorld(37,48), b: blockToWorld(37,62), campus: true },
+  { kind: 'line', a: R6A, b: R5B },
+  // The drive runs to the porch exit, where the side road takes over.
+  { kind: 'arc', ...drive, R: DRIVE.R, mid: Math.PI/2-BLOCK.a-DRIVE_END/2, half: DRIVE_END/2, campus: true },
   // Keep the back lane north of the tensile roof and its service apron.
   // These lengths keep the number of roadside trees, so planting keeps its random sequence.
   ...[[31.5,-62.5,6,-62.5],[6,-62.5,-17.9,-70],[-17.9,-70,-88,-70],[-88,-70,-88,-54]].reverse()
@@ -506,6 +507,23 @@ function crossing([a, b], [c, d]) {
   const dx = b.x - a.x, dz = b.z - a.z, ex = d.x - c.x, ez = d.z - c.z;
   const t = ((c.x - a.x) * ez - (c.z - a.z) * ex) / (dx * ez - dz * ex);
   return { x: a.x + dx * t, z: a.z + dz * t };
+}
+
+// Points about 1 m apart on a smooth curve through the given ones, with the direction of travel.
+function smoothLine(knots) {
+  const out = [];
+  for (let i = 0; i < knots.length - 1; i++) {
+    const [p, a, b, q] = [knots[Math.max(0, i - 1)], knots[i], knots[i + 1], knots[Math.min(knots.length - 1, i + 2)]];
+    const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)), last = i === knots.length - 2;
+    for (let k = 0; k < steps + last; k++) {
+      const t = k / steps, at = (n) => a[n] + .5 * t * (b[n] - p[n] + t * (2 * p[n] - 5 * a[n] + 4 * b[n] - q[n] + t * (3 * (a[n] - b[n]) + q[n] - p[n])));
+      out.push({ x: at('x'), z: at('z') });
+    }
+  }
+  return out.map((point, i) => {
+    const from = out[Math.max(0, i - 1)], to = out[Math.min(out.length - 1, i + 1)], length = Math.hypot(to.x - from.x, to.z - from.z);
+    return { ...point, dx: (to.x - from.x) / length, dz: (to.z - from.z) / length };
+  });
 }
 
 // Closed line through the corners, each cut by an arc of radius r.
@@ -561,6 +579,61 @@ const SOUTH_MOUTH = 24;
 const flat = (p) => [p.x, p.z];
 // Where the south road's far kerb meets the avenue.
 export const FORK_END = crossing(avenueLine(AVENUE_W / 2), southLine(SOUTH_ROAD.w / 2));
+// The road along the south side of the college, from the end of the drive to the road beside the
+// pink hostel. R04 and the 2024 and 2026 satellite views show it bend away from the drive and
+// follow the wall. Traced by eye, then moved up to 6 m to clear the porch exit and the corner of
+// the last wing where the model stands. It starts on the drive, as wide as the drive, so no lawn
+// shows between them, and ends at the junction patch.
+export const SIDE_ROAD = (() => {
+  const onDrive = (a) => blockToWorld(DRIVE.u + DRIVE.R * Math.cos(a), DRIVE.v + DRIVE.R * Math.sin(a));
+  const line = smoothLine([onDrive(DRIVE_END - .3), onDrive(DRIVE_END - .15), onDrive(DRIVE_END), { x: 309, z: -202.4 }, { x: 301, z: -202.4 }, { x: 291, z: -205 }, { x: 279, z: -208.2 }, { x: 267, z: -209.6 }, { x: 257.5, z: -207 }, R5B]).filter((p) => Math.hypot(p.x - R5B.x, p.z - R5B.z) > 2);
+  const sides = [-1, 1].map((side) => line.map(({ x, z, dx, dz }, i) => {
+    const half = side * (7 + Math.min(1, Math.max(0, 2.2 - i / 12))) / 2;
+    return { x: x + dz * half, z: z - dx * half, dx, dz };
+  }));
+  // The first side faces the college, the second one the wall.
+  return { kind: 'area', surface: 'avenue', line, sides, ...closedLine([...sides[0], ...[...sides[1]].reverse()].map(flat)) };
+})();
+
+// The grey concrete footpath on the bus side of the south road (R24). Its painted kerb stops where
+// the buses drive in, and the concrete opens out there. Its width and far end are read by eye.
+export const FOOTPATH = { kind: 'area', surface: 'footpath', from: 14, to: 46, side: SOUTH_ROAD.w / 2 - .1, w: 3.5 };
+Object.assign(FOOTPATH, closedLine([[FOOTPATH.from, 0], [FOOTPATH.to, 0], [FOOTPATH.to, FOOTPATH.w], [FOOTPATH.from, FOOTPATH.w]]
+  .map(([s, w]) => flat(southRoadPoint(s, FOOTPATH.side + w)))));
+export const BUS_APRON = { kind: 'area', surface: 'avenue', ...closedLine([
+  // It runs under the road and the footpath, so no sand shows between them.
+  ...driveEdge(26, SOUTH_MOUTH, .35), ...[southRoadPoint(FOOTPATH.to, FOOTPATH.side - 1.5), southRoadPoint(FOOTPATH.to, FOOTPATH.side + .3), southRoadPoint(FOOTPATH.from, FOOTPATH.side + .3), southRoadPoint(FOOTPATH.from, FOOTPATH.side + FOOTPATH.w),
+    southRoadPoint(FOOTPATH.from + 5, FOOTPATH.side + FOOTPATH.w), { x: 340, z: -207.8 }, { x: 331, z: -203.6 }].map(flat),
+]) };
+
+// The plain wall between the college ground and the plots outside. Its shadow on the March 2026
+// satellite view gives its line and a height of about 1.7 m. It stands about 2 m further out here,
+// because the side road does. Trees hide it past the first buses, so it ends there. The short
+// return to the hostel wall is a guess.
+export const SIDE_WALL = { height: 1.7, half: .11, runs: [[254.2, -189.4], [257.2, -196.4], [303, -194.3], [318, -192.7], [336, -190.6]]
+  .map(([x, z]) => ({ x, z })).flatMap((a, i, all) => {
+    const b = all[i + 1];
+    if (!b) return [];
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    return [{ a, b, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, hu: length / 2, hv: .11, ux: (b.x - a.x) / length, uz: (b.z - a.z) / length }];
+  }) };
+const besideWall = (x, z, pad) => SIDE_WALL.runs.some(({ a, b }) => segDist(x, z, a, b) < SIDE_WALL.half + pad);
+
+// Large trees between the side road and the college. The satellite views show one closed canopy,
+// so the trunks are estimates.
+const SIDE_TREES = [[271, -218.5, 1.2], [280, -216.5, 1.35], [289, -213.5, 1.3], [298, -211, 1.15], [265, -221.5, 1.05],
+  // Behind the wall.
+  [264, -191.5, 1.2], [275, -190, 1.35], [287, -189, 1.25], [299, -188.5, 1.3], [310, -187.2, 1.2], [321, -186, 1.15]]
+  .map(([x, z, s], i) => ({ x, z, s, r: .42, rot: i * 2.4 }));
+// One tree stands alone by the bus entrance in all three satellite views.
+export const ENTRANCE_TREE = { x: 324, z: -200.2, s: .8, r: .42, rot: 2 };
+// A coconut palm grows through the footpath (R24).
+const FOOTPATH_PALM = { ...southRoadPoint(20, 6), s: .8, r: .3, rot: 1.2 };
+// Low scrub in the soil under the trees and along the back of the footpath.
+const SIDE_SHRUBS = [...[[284, -219], [276, -221], [293, -216.5], [285, -211.8], [303, -209.8], [272, -214.6], [294, -209.6], [267, -215.6]]
+  .map(([x, z]) => ({ x, z })), ...[24, 26.2, 29, 31.5, 38, 42].map((s) => southRoadPoint(s, FOOTPATH.side + FOOTPATH.w + .5))]
+  .map((p, i) => ({ ...p, s: .75 + .2 * Math.sin(i * 2.7), rot: i * 1.9 }));
+
 // Everything paved round the island apart from the avenue.
 const forkMouth = avenuePoint(3.6, AVENUE_W / 2);
 export const FORK = { kind: 'area', surface: 'avenue', hole: PALM_ISLAND, ...closedLine([
@@ -616,8 +689,13 @@ export const JUNCTIONS = [
   { ...S2, dir: 0 },
 ];
 
-// Two-wheeler row under the trees off the college road, block coordinates.
-export const BIKES = { u0: 44, u1: 80, v: 69.6 };
+// Two-wheeler row against the wall, where the July 2024 satellite view shows a dark line of them.
+export const BIKES = { a: { x: 289, z: -196.4 }, b: { x: 317, z: -194.3 }, step: .92 };
+export const bikeSlots = () => {
+  const { a, b, step } = BIKES, length = Math.hypot(b.x - a.x, b.z - a.z), out = [];
+  for (let d = .7; d < length - .5; d += step) out.push({ x: a.x + (b.x - a.x) * d / length, z: a.z + (b.z - a.z) * d / length });
+  return out;
+};
 
 // The bus rows and the car court share one tilted frame: `a` runs along the middle of the sand
 // from the college end to the gate end, and `b` across it to the south. Both rows on the March
@@ -631,15 +709,18 @@ const onLot = (a, b) => ({ ...lotPoint(a, b), a, b, ux: lotX, uz: lotZ });
 
 // SEC report #25 places sand almost to the gate. The satellite view shows the rows ending 50 m
 // before that, so the far bays, the setbacks and the split between vehicle types are estimates.
-// The sand runs up to the college road, past a wooded corner before the north row.
+// The sand runs up to the side road, past a wooded corner before the north row, and carries on
+// as a strip between that road and the wall.
 export const BUS_LOT = { a1: 234, b0: -18, b1: 18, row: 11.4, y: 0.055 };
 const WOODED = [[357, -212], [370, -207.5], [379, -211.5]].map(([x, z]) => ({ x, z }));
-const lotEnds = [[55, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b1], [-7, BUS_LOT.b1]].map(([a, b]) => lotPoint(a, b));
+const lotEnds = [[55, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b1], [2, BUS_LOT.b1]].map(([a, b]) => lotPoint(a, b));
 // Runs a little under the south road, so no lawn shows between them.
 const roadside = southRoadPoint(26, SOUTH_ROAD.w / 2 - 1);
-Object.assign(BUS_LOT, closedLine([...driveEdge(27, SOUTH_MOUTH, .3), ...[roadside, ...WOODED, ...lotEnds].map(flat)]));
+const strip = SIDE_ROAD.sides[1].filter((p) => p.x > 282).map(({ x, z }) => ({ x, z: z - .3 }));
+const wallFoot = [{ x: 331, z: -191.5 }, { x: 318, z: -192.8 }, { x: 303, z: -194.4 }, { x: 282, z: -195.4 }];
+Object.assign(BUS_LOT, closedLine([...[...strip].reverse(), ...driveEdge(26, SOUTH_MOUTH, .3).map(([x, z]) => ({ x, z })), roadside, ...WOODED, ...lotEnds, ...wallFoot].map(flat)));
 // Edges that no paving or wall bounds. Grass and dust eat into them.
-BUS_LOT.worn = [[roadside, WOODED[0]], [WOODED[0], WOODED[1]], [WOODED[1], WOODED[2]], [WOODED[2], lotEnds[0]], [lotEnds[2], lotEnds[3]]];
+BUS_LOT.worn = [[roadside, WOODED[0]], [WOODED[0], WOODED[1]], [WOODED[1], WOODED[2]], [WOODED[2], lotEnds[0]], [lotEnds[2], lotEnds[3]], [lotEnds[3], wallFoot[0]], [wallFoot[3], strip.at(-1)]];
 export const inBusLot = (x, z, pad = 0) => depthIn(BUS_LOT, x, z) >= -pad;
 
 export const BUS = { width: 2.52, length: 10.9, height: 2.72, clearance: 0.44, halfTrack: 1.18, halfWheelbase: 3.54 };
@@ -723,6 +804,9 @@ export const PAVED = [
   SEC_COURT,
   {kind:'strip',a:AVENUE_START,b:avenuePoint(AVENUE_LENGTH+25),w:AVENUE_W,surface:'avenue'},
   FORK,
+  SIDE_ROAD,
+  BUS_APRON,
+  FOOTPATH,
   {kind:'strip',a:avenuePoint(AVENUE_LENGTH+16,-68),b:avenuePoint(AVENUE_LENGTH+16,88),w:9},
   {kind:'block',u0:-20,u1:CROSS_DRIVE.u0,v0:-54,v1:-47.9},
   {kind:'block',u0:-26,u1:-19.5,v0:-66,v1:-47.9},
@@ -742,8 +826,9 @@ export const PAVED = [
   { kind: 'rect', x0: -3, x1: 3, z0: -98.5, z1: -14 },
   { kind: 'rect', x0:-16,x1:16,z0:-2.4,z1:2.4 },
   { kind: 'rect', x0:-2.5,x1:2.5,z0:-15,z1:15 },
-  { kind: 'block', u0: -74, u1: 45, v0: -48.2, v1: 48.2 },
-  { kind: 'block', u0: BIKES.u0 - 1, u1: BIKES.u1 + 1, v0: 67, v1: 72.4 },
+  { kind: 'block', u0: -74, u1: 21, v0: -48.2, v1: 48.2 },
+  // Trees and bare soil fill the corner past the last wing on the south side.
+  { kind: 'block', u0: 21, u1: 45, v0: -48.2, v1: 29 },
   { kind: 'strip', ...COURT_PATH },
   { kind: 'disc', x: GALLERY.x, z: GALLERY.z, r: GALLERY.r, tint: 'red' },
   // Path from the temple steps to the approach road.
@@ -1276,11 +1361,11 @@ export function planSite(q) {
     }
   };
   lineTrees(ROADS[4].a, ROADS[4].b, 14, 9);
-  lineTrees(ROADS[5].a, ROADS[5].b, 12, 9);
+  lineTrees(R6A, R6B, 12, 9);
   lineTrees(ROADS[1].a, ROADS[1].b, 12, 8.5);
   lineTrees(ROADS[2].a, ROADS[2].b, 12, 8.5);
-  for(const road of ROADS.slice(9,13)) lineTrees(road.a,road.b,9,8);
-  for(const road of ROADS.slice(17)) if (road.kind === 'line' && !road.gate) lineTrees(road.a,road.b,12,8);
+  for(const road of ROADS.slice(8,12)) lineTrees(road.a,road.b,9,8);
+  for(const road of ROADS.slice(16)) if (road.kind === 'line' && !road.gate) lineTrees(road.a,road.b,12,8);
   for (const side of [-1,1]) {
     for(let z=133;z<181;z+=7) {
       plant(palms,side*8,z,.36,{s:.95},{gap:2});
@@ -1542,6 +1627,16 @@ export function planSite(q) {
   for (const list of [palms, trees, shrubs, grass, flowers, trunks]) for (const p of list) if (inPalmIsland(p.x, p.z, .5)) p.hidden = true;
   courtPlants.palms.push(...ISLAND_PALMS);
   courtPlants.trunks.push(...ISLAND_PALMS);
+  // So is the ground along the side road. The hedge of the drive stops at the porch exit.
+  const byHand = [...SIDE_TREES, ENTRANCE_TREE, FOOTPATH_PALM];
+  for (const list of [palms, trees, shrubs, grass, flowers, trunks]) for (const p of list) {
+    const near = list === palms || list === trees || list === trunks ? 3.5 : .6;
+    if (besideWall(p.x, p.z, .9) || onLaidPaving(p.x, p.z, .2) && !p.y && p.z > -222 && p.z < -190 && p.x > 246 && p.x < 380 || byHand.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < near)) p.hidden = true;
+  }
+  courtPlants.trees.push(...SIDE_TREES, ENTRANCE_TREE);
+  courtPlants.palms.push(FOOTPATH_PALM);
+  courtPlants.shrubs.push(...SIDE_SHRUBS);
+  courtPlants.trunks.push(...byHand);
   Object.assign(courtPlants, { ...BED_SHRUBS, border: BED_BORDER });
   for (const [name, list] of Object.entries(ISLAND_SHRUBS)) courtPlants[name] = [...courtPlants[name], ...list];
   courtPlants.shrubs.push(...WALL_BUSHES);
