@@ -63,11 +63,13 @@ jobs:
   saved:
     name: Saved campus (${{ matrix.tier }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 10 }}
     strategy:
       fail-fast: false
       matrix:
-        tier: [low, high]
+        # Building a campus without a graphics card is slow. A push checks the opening view
+        # on low, and a run started by hand checks every view on both.
+        tier: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["low", "high"]' || '["low"]') }}
     env:
       SMOKE_GL: swiftshader
     steps:
@@ -78,10 +80,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Save the finished campus
-        run: npm run save-campus -- ${{ matrix.tier }}
-      - name: Compare the saved campus with a built one
-        run: npm run smoke:saved -- ${{ matrix.tier }}
+      - name: Save the campus and compare it with the built one
+        run: npm run smoke:saved -- ${{ matrix.tier }} ${{ github.event_name == 'workflow_dispatch' && '--every' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

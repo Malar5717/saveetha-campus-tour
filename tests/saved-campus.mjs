@@ -2,12 +2,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { buildPage } from '../tools/page.mjs';
 import { runPage } from '../tools/run-page.mjs';
+import { saveTier } from '../tools/save-campus.mjs';
 
-// Opens the saved campus beside a freshly built one and compares the pictures.
-// Run `npm run save-campus` first.
+// Saves the campus, opens it and compares the picture with the one of the page that
+// saved it. `--every` goes on to the other views, which each build a campus of their own.
 const VIEWS = { opening: 'look=day', night: 'look=night', walk: 'look=day&mode=walk', gate: 'look=day&focus=ring' };
 const OUT = 'tests/out/saved', LIMIT = 6;
-const tiers = process.argv.slice(2).length ? process.argv.slice(2) : ['high'];
+const every = process.argv.includes('--every'), named = process.argv.slice(2).filter((arg) => arg !== '--every');
+const tiers = named.length ? named : ['high'];
 const html = await buildPage();
 mkdirSync(OUT, { recursive: true });
 
@@ -32,11 +34,20 @@ const script = (saved) => `
   return { first, whole, colliders, calls, triangles };`;
 
 let failed = false;
-for (const tier of tiers) for (const [name, query] of Object.entries(VIEWS)) {
+for (const tier of tiers) for (const [name, query] of Object.entries(VIEWS).slice(0, every ? undefined : 1)) {
   const pictures = [], results = [];
   for (const saved of [false, true]) {
     let png;
-    results.push(await runPage({ html, query: `q=${tier}&intro=0&capture=100000000&${query}${saved ? '' : '&saved=0'}`, script: script(saved), store: (_, body) => { png = body; } }).catch((error) => { throw new Error(`${tier} ${name}, ${saved ? 'saved' : 'built'}: ${error.message}`); }));
+    if (name === 'opening' && !saved) await saveTier(tier, {
+      before: `await fetch('/save/result', { method: 'POST', body: JSON.stringify(await (async () => { ${script(false)} })()) });`,
+      keep: (file, body) => {
+        if (file === 'picture') png = body;
+        else if (file === 'result') results.push(JSON.parse(body));
+        else return false;
+        return true;
+      },
+    });
+    else results.push(await runPage({ html, query: `q=${tier}&intro=0&capture=100000000&${query}${saved ? '' : '&saved=0'}`, script: script(saved), store: (_, body) => { png = body; } }).catch((error) => { throw new Error(`${tier} ${name}, ${saved ? 'saved' : 'built'}: ${error.message}`); }));
     writeFileSync(`${OUT}/${tier}-${name}-${saved ? 'saved' : 'built'}.png`, png);
     pictures.push(await sharp(png).removeAlpha().raw().toBuffer());
   }
