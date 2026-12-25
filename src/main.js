@@ -37,6 +37,7 @@ import { createStudents } from './students.js';
 import { createSounds } from './sounds.js';
 import { createCampusMap, nearestStand } from './map.js';
 import { createOrders } from './canteen-orders.js';
+import { buildWashArea, washColliders, createWashing } from './wash-area.js';
 import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { benchLane } from './bench-works.js';
 import { canStand } from './stand.js';
@@ -157,6 +158,7 @@ function boot() {
   const ahs = buildAhs(scene, tex);
   const land = buildLandscape(scene, tex, q);
   const food = buildFoodCourts(scene, tex);
+  scene.add(buildWashArea());
   const features = buildCampusFeatures(tex, q);
   scene.add(features.group);
   const temple = buildTemple(tex), arch = buildEntranceArch(tex);
@@ -203,7 +205,7 @@ function boot() {
     rotors: food.turnstiles,
     circles: [...ring.colliders.circles, ...block.colliders.circles, ...ahs.circles, ...layout.trunks, ...food.circles, ...features.colliders.circles],
     boxes: [...land.colliders.boxes, ...food.boxes],
-    obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
+    obbs: [...ring.colliders.obbs, ...block.colliders.obbs, ...land.colliders.obbs, ...food.obbs, ...washColliders(), ...features.colliders.obbs, ...temple.obbs, ...arch.obbs],
     arcs: [...ring.colliders.arcs, ...block.colliders.arcs, ...features.colliders.arcs, ...ahs.arcs],
     polygons: [...(land.colliders.polygons || [])],
     kerbs: [...(land.colliders.kerbs || [])],
@@ -513,6 +515,7 @@ function boot() {
   const orders = createOrders({
     scene, camera, walk, avatar, sounds, dialog: $('menu-dialog'), button: $('order'), stage: $('canteen-scene'), soundButton: $('sound'), hint: showHint, reduceMotion,
   });
+  const washing = createWashing({ scene, walk, avatar, sounds, button: $('wash'), hint: showHint, busy: () => Boolean(orders.filming) });
   $('menu-dialog').addEventListener('close', () => canvas.focus({ preventScroll: true }));
   const students = createStudents({ scene, q, world, camera, canvas, button: $('greet'), bubble: $('student-bubble') });
   window.addEventListener('keydown', (e) => {
@@ -1053,6 +1056,7 @@ function boot() {
     // Nobody drives on behind the open map.
     if (!$('map-dialog').open) walk.update(dt);
     orders.update(dt, mode === 'walk' && view !== 'solai');
+    washing.update(dt, mode === 'walk' && view !== 'solai');
     if (walk.gesture && walk.gesture.kind !== 'dance') animals.greet();
     const visitor = mode === 'walk' ? walk.pos : mode === 'tour' ? camera.position : null;
     if (view !== 'solai' && animals.update(dt, camera, visitor)) sounds.flap();

@@ -53,6 +53,7 @@ import { SHOPS, SECTIONS, shopAt } from '../src/menus.js';
 import { buildMeal } from '../src/meals.js';
 import { BITES, BITE_TIME, eatStep, tableAhead } from '../src/canteen-orders.js';
 import { SHOTS, SEAT_Z, scenePlan, shotAt } from '../src/canteen-scene.js';
+import { WASH, WASH_REACH, WASH_SECONDS, tapNear, washColliders, washPoint, washPose } from '../src/wash-area.js';
 import { GREETINGS, clipsFor, lineSeconds, prepFor } from '../src/canteen-talk.js';
 import { CLIP_SECONDS } from '../src/canteen-clips.js';
 import '../canteen-audio.js';
@@ -3729,4 +3730,30 @@ test('the hedges of the star garden stop a walker', () => {
   const [a, b] = HEDGES[2], x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
   const stop = move({ x: x - 4, z }, 8, 0, .35, { circles: [], boxes: [], obbs });
   assert.ok(stop.x < x - HEDGE.half);
+});
+
+test('every tap of the wash trough can be used, standing clear of the steel', () => {
+  const world = { circles: [], boxes: [], obbs: washColliders(), arcs: [], polygons: [] };
+  for (const tap of WASH.taps) {
+    const near = tapNear(washPoint(tap + .1, 1));
+    assert.equal(near.tap, tap);
+    const p = { ...near.stand };
+    resolve(p, .35, world);
+    assert.ok(Math.hypot(p.x - near.stand.x, p.z - near.stand.z) < 1e-6, 'the wash spot is free');
+    // The walker faces -sin(yaw), -cos(yaw), which must point at the spout.
+    const dx = near.spout.x - near.stand.x, dz = near.spout.z - near.stand.z, far = Math.hypot(dx, dz);
+    assert.ok(Math.abs(-Math.sin(near.yaw) - dx / far) < 1e-6 && Math.abs(-Math.cos(near.yaw) - dz / far) < 1e-6);
+    // The spout pours inside the trough, over its flat base.
+    assert.ok(WASH.spout.out < WASH.trough.flat - .05 && Math.abs(tap) < WASH.trough.length / 2);
+  }
+  assert.equal(tapNear(washPoint(0, WASH.trough.depth + WASH_REACH + .1)), null);
+  assert.equal(tapNear(washPoint(0, -.6)), null, 'nobody washes from behind the wall');
+  assert.equal(tapNear(SPAWN.secFood), null);
+});
+
+test('the tap runs only while the hands are under it', () => {
+  assert.deepEqual([washPose(0).flow, washPose(0).reach], [0, 0]);
+  assert.deepEqual([washPose(WASH_SECONDS).flow, washPose(WASH_SECONDS).reach], [0, 0]);
+  assert.deepEqual([washPose(2).flow, washPose(2).reach], [1, 1]);
+  for (let t = 0; t <= WASH_SECONDS; t += .05) if (washPose(t).flow > 0) assert.ok(washPose(t).reach > .5, `t ${t}`);
 });
