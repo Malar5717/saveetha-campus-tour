@@ -68,8 +68,8 @@ jobs:
       fail-fast: false
       matrix:
         # Building a campus without a graphics card is slow. A push checks the opening view
-        # on low, and a run started by hand checks every view on both.
-        tier: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["low", "high"]' || '["low"]') }}
+        # on low, and a run started by hand checks every view on all three.
+        tier: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["low", "mid", "high"]' || '["low"]') }}
     env:
       SMOKE_GL: swiftshader
     steps:

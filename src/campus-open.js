@@ -71,10 +71,14 @@ async function download(url, named, tries = 3) {
   }
 }
 
+// The live tour keeps its files on the project's GitHub page, in a folder for each stamp.
+// A page that is newer than the files finds none and builds its own campus.
+export const liveFiles = (tier, stamp) => `https://visalan-h.github.io/saveetha-campus-tour/campus/${tier}/${stamp}`;
+
 // Fetches the saved campus for `tier`, or gives null when the page has to build its own.
-export async function fetchCampus(tier, stamp, base = 'campus') {
+export async function fetchCampus(tier, stamp, base = `campus/${tier}`) {
   if (!stamp || typeof DecompressionStream === 'undefined' || typeof OffscreenCanvas === 'undefined') return null;
-  const get = (name, named) => download(`${base}/${tier}/${name}?${stamp}`, named);
+  const get = (name, named) => download(`${base}/${name}?${stamp}`, named);
   try {
     const paint = get('near.paint');
     paint.catch(() => {});

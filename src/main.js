@@ -9,7 +9,7 @@ import { buildSolai } from './solai.js';
 import { captureParking } from './buses.js';
 import { diningPoint } from './food-sites.js';
 import { buildCampus } from './campus.js';
-import { fetchCampus, openCampus } from './campus-open.js';
+import { fetchCampus, liveFiles, openCampus } from './campus-open.js';
 import { captureCampus } from './campus-capture.js';
 import { breathe, compileAhead, revealInSteps } from './warm-up.js';
 import { foliageDisturb } from './vegetation.js';
@@ -63,7 +63,7 @@ status.quality = q.tier;
 
 // The build sets both. A page opened from disk builds its own campus.
 const stamp = CAMPUS_STAMPS[q.tier], saving = params.has('save');
-const saved = (SAVE_CAMPUS && saving) || location.protocol === 'file:' || params.get('saved') === '0' || params.get('photos') === '0' ? null : fetchCampus(q.tier, stamp);
+const saved = (SAVE_CAMPUS && saving) || location.protocol === 'file:' || params.get('saved') === '0' || params.get('photos') === '0' ? null : fetchCampus(q.tier, stamp, ['localhost', '127.0.0.1'].includes(location.hostname) ? undefined : liveFiles(q.tier, stamp));
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 

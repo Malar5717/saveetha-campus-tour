@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { fetchCampus, fingerprint } from '../src/campus-open.js';
+import { fetchCampus, fingerprint, liveFiles } from '../src/campus-open.js';
 import { packShape } from '../src/campus-save.js';
 import { NearbyDetail, recheckNearby, sets } from '../src/nearby.js';
 
@@ -25,6 +25,15 @@ test('a missing shape does not retry', async () => {
   try {
     assert.equal(await fetchCampus('low', 'one'), null);
     assert.equal(calls.filter((n) => n === 'near.shape').length, 1);
+  } finally { reset(); }
+});
+
+test('the live tour asks only for the folder of its own stamp', async () => {
+  const calls = [];
+  setup(async (url) => { calls.push(url); return new Response(null, { status: 404 }); });
+  try {
+    assert.equal(await fetchCampus('low', 'one', liveFiles('low', 'one')), null);
+    assert.deepEqual([...new Set(calls)].sort(), ['near.paint', 'near.shape'].map((file) => `https://visalan-h.github.io/saveetha-campus-tour/campus/low/one/${file}?one`));
   } finally { reset(); }
 });
 
