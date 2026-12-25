@@ -8,6 +8,8 @@ import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
 import { buildBenchPath } from './bench-path.js';
 import { buildHostelRoad } from './hostel-road.js';
+import { buildStarGarden } from './star-garden.js';
+import { onStar } from './garden-site.js';
 import { campusFurniture } from './details.js';
 import { buildContext } from './context.js';
 import * as THREE from 'three';
@@ -251,7 +253,7 @@ function roadMeshes(scene, tex, kerbZones) {
     const l = worldToBlock(x, z);
     if (inEntranceBed(l.u, l.v, .5)) return; // The island has its own closed kerb.
     if (x>70 && x<82 && Math.abs(z+112)<1) return;
-    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z) || besideHostelRoad(x, z)) return;
+    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z) || besideHostelRoad(x, z) || onStar(x, z, .4)) return;
     kerbs.push({ x, z, rot, c: i % 2 ? (road.campus || road===ROADS[3] ? '#f8bf30' : '#efede6') : '#1c1d1e' });
   };
   for (const road of ROADS) {
@@ -514,6 +516,7 @@ export function buildLandscape(scene, tex, q) {
   const lamps = [...entranceLights(scene,obbs), ...campusDetails(scene,obbs,tex,kerbZones)];
   buildBenchPath(scene,obbs,kerbZones);
   buildHostelRoad(scene, tex, q, obbs, kerbZones);
+  buildStarGarden(scene, tex, q, obbs, kerbZones);
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 

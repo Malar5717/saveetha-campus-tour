@@ -1,5 +1,6 @@
 import { FOOD_SPAWNS, inFoodSite } from './food-sites.js';
 import { rng } from './rng.js';
+import { GARDEN_BALLS, GARDEN_SHRUBS, GARDEN_WOOD, HEDGES, ISLAND_TREES, alongLine, gardenBare, gardenHeight, inStarGarden } from './garden-site.js';
 import { GREY_COURT, REAR_COURT, rearTreeSpot } from './court-rear.js';
 
 const DEG = Math.PI / 180;
@@ -1053,7 +1054,7 @@ function onEntranceFeature(u, v, pad) {
 
 export function blocked(x, z, pad = 0) {
   const { u, v } = worldToBlock(x, z);
-  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || unavailable(x, z, pad);
+  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || gardenBare(x, z, pad) || unavailable(x, z, pad);
 }
 
 function unavailable(x, z, pad, seeding = false) {
@@ -1426,6 +1427,16 @@ export function planSite(q) {
   for (const t of trunks) if (byDoors(t)) t.hidden = true;
   Object.assign(courtPlants, { ...BED_SHRUBS, border: BED_BORDER });
   courtPlants.shrubs.push(...WALL_BUSHES);
+  // The star garden brings its own planting, and only that stands there.
+  for (const list of [palms, trees, shrubs, flowers, grass, trunks]) for (const p of list) if (inStarGarden(p.x, p.z)) p.hidden = true;
+  const inBed = ([x, z, s], i) => ({ x, z, y: gardenHeight(x, z) - .05, s, rot: i * 2.4 });
+  courtPlants.shrubs.push(...GARDEN_BALLS.map(inBed).map((p) => ({ ...p, clipped: true })));
+  courtPlants.loose = [...courtPlants.loose, ...GARDEN_SHRUBS.map(inBed)];
+  courtPlants.hedgerow = HEDGES.flatMap((line) => alongLine(line, .85));
+  const wood = GARDEN_WOOD.map(([x, z, s, i]) => ({ x, z, s, r: .3 * s, rot: i * 2.1 }));
+  wood.push(...ISLAND_TREES.map(inBed).map((p) => ({ ...p, r: .15 })));
+  courtPlants.trees.push(...wood);
+  courtPlants.trunks.push(...wood);
   for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
     const p = walkPoint(s, w);
     courtPlants.shrubs.push({ ...blockToWorld(p.u, p.v), s: scale, rot: s });

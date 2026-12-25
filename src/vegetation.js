@@ -377,7 +377,7 @@ export function buildVegetation(scene, tex, layout, q) {
   forest.addLevels(backdrop, low ? [] : skyline());
 
   // Photographs show clipped balls around the lattice building and loose bushes elsewhere.
-  const clippedAt = (p) => Math.hypot(p.x, p.z) < 135;
+  const clippedAt = (p) => p.clipped || Math.hypot(p.x, p.z) < 135;
   const plantBushes = (spec, list) => {
     const seed = Math.floor(shape() * 1e6), { tint = [1, 1, 1], thin = 1 } = spec;
     forest.addLevels(levels((k) => {
@@ -428,7 +428,7 @@ export function buildVegetation(scene, tex, layout, q) {
   [SPRAY.ixora, SPRAY.bougainvillea, SPRAY.allamanda].forEach((kind, v) => plantBushes({ radii: 0.8, height: 1.05, kind }, flowerList.filter((_, i) => i % 3 === v)));
   // The entrance island: dark shrubs, bright green ones, a clipped hedge, a purple border
   // and spider lilies.
-  const { loose: bedShrubs = [], bright = [], hedge = [], border = [], lilies = [], balls = [], vines = [] } = layout.courtPlants ?? {};
+  const { loose: bedShrubs = [], bright = [], hedge = [], hedgerow = [], border = [], lilies = [], balls = [], vines = [] } = layout.courtPlants ?? {};
   plantBushes({ radii: 0.9, height: 1.35, kind: SPRAY.pongam, warm: 1.02 }, bedShrubs);
   plantBushes({ radii: 0.8, height: 1.3, kind: SPRAY.pongam, warm: 1.1, tint: [1.9, 1.75, 0.9] }, bright);
   plantBushes({ radii: 0.78, height: 0.95, kind: SPRAY.shrub, clipped: true, thin: 0.62, fine: 2.3, tint: [2, 1.65, 2.9] }, hedge);
@@ -439,11 +439,14 @@ export function buildVegetation(scene, tex, layout, q) {
   plantBushes({ radii: 1.05, height: 1.9, kind: SPRAY.pongam, clipped: true, fine: 1.9, lift: 1.75, tint: [1.9, 1.75, 0.9] }, balls);
   forest.add(core(new THREE.Vector3(0, 2.66, 0), new THREE.Vector3(0.9, 0.84, 0.9)), coreMat, balls);
   forest.add(vineGeometry(rng(98)), addSway(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.42 }), 0.0006), vines);
+  // The long hedges round the star garden come last, so the plants above keep their shapes.
+  plantBushes({ radii: 0.74, height: 1.02, kind: SPRAY.shrub, clipped: true, thin: 0.66, fine: 2.2, tint: [2.5, 2.3, 1] }, hedgerow);
+  forest.add(core(new THREE.Vector3(0, 0.46, 0), new THREE.Vector3(0.62, 0.46, 0.38)), coreMat, hedgerow);
 
   // Soft foliage zones for bush resistance, rustling and leaf bursts (no RNG draws).
   forest.foliage = [
     ...lowShrubs.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.75 * p.s, maxY: (p.y || 0) + 1.05 * p.s, kind: 'leaf', tall: false })),
-    ...[...bedShrubs, ...bright].map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.8 * p.s, maxY: 1.35 * p.s, kind: 'leaf', tall: true })),
+    ...[...bedShrubs, ...bright].map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.8 * p.s, maxY: (p.y || 0) + 1.35 * p.s, kind: 'leaf', tall: true })),
     ...hedge.map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.55, maxY: 0.95, kind: 'leaf', tall: false })),
     ...lilies.map((p) => ({ x: p.x, z: p.z, y: 0, r: 0.6 * p.s, maxY: 0.6 * p.s, kind: 'leaf', tall: false })),
     ...tallShrubs.map((p) => ({ x: p.x, z: p.z, y: p.y || 0, r: 0.6 * p.s, maxY: (p.y || 0) + 1.63 * p.s, kind: 'leaf', tall: true })),
@@ -456,10 +459,10 @@ export function buildVegetation(scene, tex, layout, q) {
   const blobMat = new THREE.MeshBasicMaterial({ color: '#141a0c', alphaMap: tex.blob, transparent: true, opacity: 0.38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -20 });
   const blobs = [
     ...layout.shrubs.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2.1 * (p.s || 1), sy: 1 })),
-    ...layout.flowers.map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * (p.s || 1), sy: 1 })),
+    ...layout.flowers.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * (p.s || 1), sy: 1 })),
     ...layout.palms.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 1.5 * (p.s || 1), sy: 1 })),
     ...layout.trees.filter((p) => !p.hidden).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * (p.s || 1), sy: 1 })),
-    ...[...bedShrubs, ...bright, ...hedge, ...lilies, ...balls].map((p) => ({ x: p.x, z: p.z, y: 0.09, s: 2 * p.s, sy: 1 })),
+    ...[...bedShrubs, ...bright, ...hedge, ...lilies, ...balls].map((p) => ({ x: p.x, z: p.z, y: (p.y || 0) + 0.09, s: 2 * p.s, sy: 1 })),
     ...layout.columns.map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.4 * (p.s || 1), sy: 1 })),
     ...(layout.courtPlants?.trees ?? []).map((p) => ({ x: p.x, z: p.z, y: 0.1, s: 2.6 * p.s, sy: 1 })),
   ];
