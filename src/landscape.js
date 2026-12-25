@@ -1,7 +1,13 @@
 import { carMeshes } from './cars.js';
+import { windTime } from './wind.js';
+import { NearbyDetail, vehicleReach } from './nearby.js';
+import { weather } from './weather.js';
+import { parkVehicle, standMatrix, vehicleBox } from './vehicles.js';
+import { buildLawn, TURF_TONE, WATERED_AT } from './lawn.js';
 import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
 import { buildBenchPath } from './bench-path.js';
+import { buildHostelRoad } from './hostel-road.js';
 import { campusFurniture } from './details.js';
 import { buildContext } from './context.js';
 import * as THREE from 'three';
@@ -12,9 +18,10 @@ import * as T from './textures.js';
 import { MeshBuilder, ringSolid, prism, cap } from './geometry.js';
 import { facadeMaterial, concreteMaterial, mesh, glowAtNight, finishAfterDay } from './materials.js';
 import {
-  RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE,
+  RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, LOT, PALM_ISLAND, SOUTH_ROAD, SIDE_ROAD, FOOTPATH, FORK_END, southRoadPoint, inBusLot,
   blockToWorld, worldToBlock, onRoadsideWalk, contextObb, onRoad, onPaved, ringWingObb, secCars,
-  WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach,
+  WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach, besideHostelRoad,
+  PORCH_EXIT, roadEdgeAt, alongOutline, entranceBedOutline, inEntranceBed, onPorchDrive, porchDriveOutline,
 } from './site.js';
 
 function overlay(mat, units) {
@@ -43,27 +50,39 @@ function flatQuad(cx, cz, w, d, rot, y) {
   return g;
 }
 
+// Filled when the surface photographs arrive.
+export const groundPhotos = { soil: { value: null } };
+
 function macroGround(mat, macro, size) {
   mat.onBeforeCompile = (sh) => {
-    const axis=new THREE.Vector2(GATE.x-AVENUE_START.x,GATE.z-AVENUE_START.z);
-    sh.uniforms.uDrive={value:new THREE.Vector4(AVENUE_START.x,AVENUE_START.z,axis.x,axis.y)};
     sh.uniforms.uMacro = { value: macro };
+    sh.uniforms.uSoil = groundPhotos.soil;
     sh.vertexShader = 'varying vec2 vWorldXZ;\n' + sh.vertexShader.replace(
       '#include <project_vertex>',
       '#include <project_vertex>\nvWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
     );
-    sh.fragmentShader = 'uniform sampler2D uMacro;\nuniform vec4 uDrive;\nvarying vec2 vWorldXZ;\n' + sh.fragmentShader.replace(
+    sh.fragmentShader = 'uniform sampler2D uMacro, uSoil;\nvarying vec2 vWorldXZ;\n' + TURF_TONE + WATERED_AT + sh.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       vec3 macro = texture2D(uMacro, vWorldXZ / ${size.toFixed(1)} + 0.5).rgb;
       vec3 macro2 = texture2D(uMacro, vWorldXZ / ${(size / 7).toFixed(1)}).rgb;
       vec3 second = texture2D(map, mat2(.47,.63,-.63,.47)*vMapUv).rgb;
+      #ifndef PHOTO_GROUND
       diffuseColor.rgb = mix(diffuseColor.rgb,second,0.48) * mix(vec3(1.),macro*2.,.65) * mix(vec3(1.0), macro2 * 2.0, 0.28);
+      #endif
       // The maintained palm lawns are greener than the dry perimeter plots.
-      vec2 delta=vWorldXZ-uDrive.xy;
-      float along=clamp(dot(delta,uDrive.zw)/dot(uDrive.zw,uDrive.zw),0.,1.);
-      float lawn=1.-smoothstep(14.,32.,length(delta-uDrive.zw*along));
-      diffuseColor.rgb *= mix(vec3(1.),vec3(.51,1.16,.44),lawn);`,
+      float lawn=wateredAt(vWorldXZ);
+      #ifdef PHOTO_GROUND
+        // Watered lawn along the avenue and on the palm island. Elsewhere the grass dries out and bare soil shows through.
+        float worn = macro.r - macro.g * .84 + (macro2.r - .47) * .5;
+        float height = dot(second, vec3(.33));
+        float bare = smoothstep(.02, .16, worn - height * .25 - lawn * .6 + .03);
+        vec3 soil = mix(texture2D(uSoil, vWorldXZ / 3.1).rgb, texture2D(uSoil, mat2(.8,.6,-.6,.8) * vWorldXZ / 7.3).rgb, .45);
+        vec3 turf = mix(diffuseColor.rgb, second, .4) * mix(vec3(1.16, 1.02, .92), vec3(.94, 1.04, .9), lawn) * (.72 + macro2.g * .56);
+        diffuseColor.rgb = mix(turfTone(turf, vWorldXZ, worn - lawn * .3, lawn), soil, bare);
+      #else
+        diffuseColor.rgb *= mix(vec3(1.),vec3(.51,1.16,.44),lawn);
+      #endif`,
     );
   };
   mat.customProgramCacheKey = () => 'macroGround';
@@ -106,6 +125,12 @@ function aoDecal(scene, q) {
     }
     poly(pts, blur);
   };
+  const { drum, head } = BLOCK, groundFloor = [head.root, head.tip, head.notch];
+  for (let i = 0; i <= 24; i++) {
+    const a = (1 - i / 12) * 1.2;
+    groundFloor.push([drum.u + drum.entryR * Math.cos(a), drum.v + drum.entryR * Math.sin(a)]);
+  }
+  groundFloor.push(...[head.notch, head.tip, head.root].map(([u, v]) => [u, -v]));
   for (let pass = 0; pass < 2; pass++) {
     const blur = pass ? 1.2 : 4;
     sector(RING.rIn - 0.3, RING.rWall + 0.4, -RING.half, RING.half, blur);
@@ -116,7 +141,8 @@ function aoDecal(scene, q) {
       poly([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [o.x + o.ux * o.hu * a + vx * o.hv * b, o.z + o.uz * o.hu * a + vz * o.hv * b]), blur);
     }
     for (const w of BLOCK.wings) poly([[w.u0, w.v0], [w.u1, w.v0], [w.u1, w.v1], [w.u0, w.v1]].map(([u, v]) => { const p = blockToWorld(u, v); return [p.x, p.z]; }), blur);
-    poly(headOutline(BLOCK.face.r).map(([u, v]) => { const p = blockToWorld(u, v); return [p.x, p.z]; }), blur);
+    // The porch stands open, so only the recessed ground floor darkens the drive.
+    poly(groundFloor.map(([u, v]) => { const p = blockToWorld(u, v); return [p.x, p.z]; }), blur);
     for (const b of CONTEXT) {
       const o = contextObb(b);
       poly([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, bb]) => [o.x + o.ux * o.hu * a - o.uz * o.hv * bb, o.z + o.uz * o.hu * a + o.ux * o.hv * bb]), blur);
@@ -137,7 +163,7 @@ function aoDecal(scene, q) {
 }
 
 function roadMeshes(scene, tex, kerbZones) {
-  const roadMat = overlay(new THREE.MeshStandardMaterial({ map: tex.road, roughness: 0.92 }), 3);
+  const roadMat = weather(overlay(new THREE.MeshStandardMaterial({ map: tex.road, roughness: 0.92 }), 3));
   const geos = [];
   const drives = [];
   for (const road of ROADS) {
@@ -177,23 +203,34 @@ function roadMeshes(scene, tex, kerbZones) {
   roads.receiveShadow = true;
   roads.name = 'roads';
   scene.add(roads);
-  const driveSurface = concreteMaterial(tex,'#c6b79c');
-  driveSurface.roughness = .94;
+  tex.drive = tex.grass.clone();
+  tex.drive.source = new THREE.TextureSource(T.driveGrain());
+  tex.drive.needsUpdate = true;
+  const driveSurface = new THREE.MeshStandardMaterial({ map: tex.drive, roughness: 0.94 });
   const driveGeometry = mergeGeometries(drives.map(g=>worldUV(g.index?g.toNonIndexed():g,6)));
-  const driveway = new THREE.Mesh(driveGeometry, overlay(driveSurface,3.5));
+  const driveway = new THREE.Mesh(driveGeometry, weather(overlay(driveSurface,3.5)));
   driveway.receiveShadow = true;
   scene.add(driveway);
 
   // The December walk frames show a lighter surface beside these benches.
-  const benchRoad = concreteMaterial(tex, '#e8e0cf');
-  benchRoad.emissive.set('#8d8678');
-  benchRoad.emissiveIntensity = .7;
-  const approach = new THREE.Mesh(worldUV(roadsideApproachGeometry().toNonIndexed(), 6), overlay(benchRoad, 4));
+  const paleConcrete = () => {
+    const mat = concreteMaterial(tex, '#e8e0cf');
+    mat.emissive.set('#8d8678');
+    mat.emissiveIntensity = .7;
+    return mat;
+  };
+  const approach = new THREE.Mesh(worldUV(roadsideApproachGeometry().toNonIndexed(), 6), overlay(paleConcrete(), 4));
   approach.receiveShadow = true;
   approach.name = 'bench-road-concrete';
   scene.add(approach);
+  // The same light floor runs on under the porch roof (104623, 18 to 42 s). It has no slope
+  // bias, which would lift it through the entrance steps.
+  const porch = new THREE.Mesh(worldUV(porchDriveGeometry(), 6), paleConcrete());
+  porch.receiveShadow = true;
+  porch.name = 'porch-drive';
+  scene.add(porch);
 
-  const plain = tex.road.clone();
+  const plain = tex.junction = tex.road.clone();
   plain.repeat.set(0.07, 0.2);
   plain.offset.set(0.1, 0);
   plain.needsUpdate = true;
@@ -207,8 +244,10 @@ function roadMeshes(scene, tex, kerbZones) {
   const near = (x, z) => JUNCTIONS.some((j) => Math.hypot(x - j.x, z - j.z) < ROAD_W);
   const walkKerb = (x, z) => { const l = worldToBlock(x, z); return onRoadsideWalk(l.u, l.v, .4); };
   const addKerb = (x, z, rot, road, i) => {
+    const l = worldToBlock(x, z);
+    if (inEntranceBed(l.u, l.v, .5)) return; // The island has its own closed kerb.
     if (x>70 && x<82 && Math.abs(z+112)<1) return;
-    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z)) return;
+    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || inBusLot(x, z, .5) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z) || besideHostelRoad(x, z)) return;
     kerbs.push({ x, z, rot, c: i % 2 ? (road.campus || road===ROADS[3] ? '#f8bf30' : '#efede6') : '#1c1d1e' });
   };
   for (const road of ROADS) {
@@ -229,6 +268,24 @@ function roadMeshes(scene, tex, kerbZones) {
         }
       }
     }
+  }
+  const exitFrom = BLOCK.head.end[0] + 1.3;
+  const exitKerb = Array.from({ length: Math.floor(roadEdgeAt(PORCH_EXIT) - exitFrom + .5) }, (_, i) => ({ u: exitFrom + i, v: PORCH_EXIT + .12, h: 0 }));
+  for (const line of [alongOutline(entranceBedOutline(), 1), exitKerb]) line.forEach(({ u, v, h }, i) => {
+    kerbs.push({ ...blockToWorld(u, v), rot: -BLOCK.a - h, c: i % 2 ? '#f8bf30' : '#1c1d1e' });
+  });
+  alongOutline(PALM_ISLAND.points, 1).forEach(({ u, v, h }, i) => kerbs.push({ x: u, z: v, rot: -h, c: i % 2 ? '#f8bf30' : '#1c1d1e' }));
+  // Far side of the south road, from the avenue to where the buses drive in.
+  const { a, b, w } = SOUTH_ROAD, length = Math.hypot(b.x - a.x, b.z - a.z), side = w / 2 + .12;
+  for (let s = Math.hypot(FORK_END.x - southRoadPoint(0, w / 2).x, FORK_END.z - southRoadPoint(0, w / 2).z) - .5, i = 0; s > FOOTPATH.from; s--, i++) {
+    const p = southRoadPoint(s, side);
+    kerbs.push({ ...p, rot: -Math.atan2(b.z - a.z, b.x - a.x), c: i % 2 ? '#f8bf30' : '#1c1d1e' });
+  }
+  // The side road has plain pale kerbs (R04). The wall side is open along the sand.
+  for (const [k, line] of SIDE_ROAD.sides.entries()) for (const { x: px, z: pz, dx, dz } of line) {
+    const out = k ? -.12 : .12, x = px - dz * out, z = pz + dx * out, l = worldToBlock(x, z);
+    if (onPorchDrive(l.u, l.v, .6) || onRoad(x, z, .4) || inBusLot(x, z, .8)) continue;
+    kerbs.push({ x, z, rot: -Math.atan2(dz, dx), c: '#b9b3a3' });
   }
   const km = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.2, 0.24), new THREE.MeshStandardMaterial({ roughness: 0.8 }), kerbs.length);
   const m4 = new THREE.Matrix4();
@@ -253,7 +310,8 @@ export function roadsideApproachGeometry() {
   const count = Math.ceil(WALK.end / .5);
   for (let i = 0; i <= count; i++) {
     const s = WALK.end * i / count;
-    for (const w of [WALK_BANDS.kerb[1] - .02, roadsideRoadEdge(s)]) {
+    // Runs a little under the road, so no lawn shows between them.
+    for (const w of [WALK_BANDS.kerb[1] - .02, roadsideRoadEdge(s) + .35]) {
       const p = walkPoint(s, w), c = blockToWorld(p.u, p.v);
       positions.push(c.x, .031, c.z);
       uv.push(w / 8, s / 16);
@@ -271,6 +329,13 @@ export function roadsideApproachGeometry() {
   return g;
 }
 
+export function porchDriveGeometry() {
+  const world = (points) => points.map(([u, v]) => { const p = blockToWorld(u, v); return new THREE.Vector2(p.x, -p.z); });
+  const shape = new THREE.Shape(world(porchDriveOutline()));
+  shape.holes.push(new THREE.Path(world(entranceBedOutline())));
+  return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, .05, 0);
+}
+
 function stripToBasics(g) {
   const n = new THREE.BufferGeometry();
   for (const a of ['position', 'normal', 'uv']) n.setAttribute(a, g.attributes[a]);
@@ -285,7 +350,7 @@ function pavedMeshes(scene, tex) {
   const red = overlay(new THREE.MeshStandardMaterial({ ...base, color: '#d79c86' }), 6);
   const sets = { grey: [], red: [], block: [] };
   for (const s of PAVED) {
-    if(s.surface==='avenue')continue; // The gate mesh supplies its smooth surface.
+    if(s.surface)continue; // The grounds supply these smooth surfaces.
     let g;
     if (s.kind === 'rect') g = flatQuad((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, s.x1 - s.x0, s.z1 - s.z0, 0, 0.05);
     else if (s.kind === 'disc') g = new THREE.CircleGeometry(s.r, 48).rotateX(-Math.PI / 2).translate(s.x, 0.05, s.z);
@@ -298,6 +363,8 @@ function pavedMeshes(scene, tex) {
     } else if (s.kind === 'block') {
       const c = blockToWorld((s.u0 + s.u1) / 2, (s.v0 + s.v1) / 2);
       g = flatQuad(c.x, c.z, s.u1 - s.u0, s.v1 - s.v0, -BLOCK.a, 0.05);
+    } else if (s.kind === 'area') {
+      g = new THREE.ShapeGeometry(new THREE.Shape(s.points.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2).translate(0, 0.05, 0);
     }
     worldUV(g, 2.9);
     if (g.index) g = g.toNonIndexed();
@@ -353,57 +420,31 @@ function parking(scene, tex) {
   // The road south from the ring road crosses the lot as a clear aisle.
   const parked = stalls.filter(() => r() < 0.62).filter((s) => !onRoad(s.x, s.z, 1.5));
 
-  const body = new THREE.BoxGeometry(1.78, 0.78, 4.3);
-  body.translate(0, 0.62, 0);
-  const cabin = new THREE.BoxGeometry(1.6, 0.6, 2.3);
-  cabin.translate(0, 1.3, -0.25);
-  const wheels = [];
-  for (const [x, z] of [[-0.8, 1.35], [0.8, 1.35], [-0.8, -1.35], [0.8, -1.35]]) {
-    const wgeo = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 12);
-    wgeo.rotateZ(Math.PI / 2);
-    wgeo.translate(x, 0.33, z);
-    wheels.push(wgeo);
-  }
-  const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.55, envMapIntensity: 1.2 });
-  const cabinMat = new THREE.MeshStandardMaterial({ color: '#1a2026', roughness: 0.08, metalness: 0.9 });
-  const tyreMat = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.9 });
-  const meshes = [
-    new THREE.InstancedMesh(body, bodyMat, parked.length),
-    new THREE.InstancedMesh(cabin, cabinMat, parked.length),
-    new THREE.InstancedMesh(mergeGeometries(wheels), tyreMat, parked.length),
-  ];
-  const boxes = parkCars(scene, parked, r, meshes, { jitter: 0.2 });
   const random = rng(253);
-  for (const hatch of [false, true]) {
-    const row = secCars.filter((_, i) => (i % 3 === 1) === hatch);
+  return [
+    ...parkCars(scene, parked, r, { jitter: 0.2 }),
     // The court cars stand on the paving, which sits at 0.05 m like every PAVED surface.
-    boxes.push(...parkCars(scene, row, random, carMeshes(row.length, hatch), { y: 0.05 }));
-  }
-  return boxes;
+    ...parkCars(scene, secCars, random, { y: 0.05 }),
+  ];
 }
 
-function parkCars(scene, parked, r, meshes, { y = 0, jitter = 0 }) {
+function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
   const palette = ['#f2f2ef', '#d9dadb', '#a8acb0', '#3a3d42', '#8c1f22', '#1f3a66', '#f2f2ef', '#c7c9cb', '#5c6168', '#efe9dc'];
-  const m4 = new THREE.Matrix4();
-  const qq = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const one = new THREE.Vector3(1, 1, 1);
-  const col = new THREE.Color();
-  const boxes = [];
+  const boxes = [], places = { hatch: [], saloon: [] };
   parked.forEach((s, i) => {
-    qq.setFromAxisAngle(up, (s.facing > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.06);
-    const x = s.x + (r() - 0.5) * jitter;
-    m4.compose(new THREE.Vector3(x, y, s.z), qq, one);
-    for (const m of meshes) m.setMatrixAt(i, m4);
-    meshes[0].setColorAt(i, col.set(palette[Math.floor(r() * palette.length)]));
-    const { hu = 0.95, hv = 2.2 } = s;
-    boxes.push({ minX: s.x - hu, maxX: s.x + hu, minZ: s.z - hv, maxZ: s.z + hv, maxY: 1.55, noHeadHit: true });
+    const kind = i % 3 === 1 ? 'hatch' : 'saloon', heading = (s.facing > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06 - (s.turn ?? 0);
+    const spot = { x: s.x + (r() - 0.5) * jitter, y, z: s.z, heading };
+    places[kind].push({ ...spot, matrix: standMatrix(kind, spot).clone(), color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
   });
-  for (const m of meshes) {
-    m.castShadow = !m.material.transparent;
-    m.receiveShadow = true;
-    m.computeBoundingSphere();
-    scene.add(m);
+  for (const kind of ['hatch', 'saloon']) {
+    const list = places[kind], levels = [false, true].map((far) => ({ within: 32 * vehicleReach.value, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
+    for (const { meshes } of levels) for (const m of meshes) m.castShadow = m.receiveShadow = true;
+    const set = new NearbyDetail(scene, levels, list);
+    list.forEach((spot, i) => {
+      const box = vehicleBox(kind, spot);
+      boxes.push(box);
+      parkVehicle(kind, set, i, { ...spot, box });
+    });
   }
   return boxes;
 }
@@ -412,7 +453,7 @@ function parkCars(scene, parked, r, meshes, { y = 0, jitter = 0 }) {
 function entranceLights(scene, obbs) {
   const steel = [], lenses = [], bulbs = [];
   // The first one stands behind the bench row, clear of the walk.
-  for (const a of [-1,-.32,.32,.86]) {
+  for (const a of [-1,-.14,.32,.86]) {
     const p = blockToWorld(BLOCK.drum.u+32*Math.cos(a),32*Math.sin(a));
     const yaw = Math.PI/2 - BLOCK.a - a;
     steel.push(new THREE.CylinderGeometry(.052,.095,6.4,10).translate(p.x,3.2,p.z));
@@ -466,11 +507,13 @@ export function buildLandscape(scene, tex, q) {
   const groundGeo = new THREE.PlaneGeometry(9000, 9000);
   groundGeo.rotateX(-Math.PI / 2);
   worldUV(groundGeo, 5);
-  const ground = new THREE.Mesh(groundGeo, macroGround(new THREE.MeshStandardMaterial({ map: grassTex, color: '#c6f7c6', roughness: 0.97 }), T.groundMacro(), 900));
+  const macro = T.groundMacro();
+  const ground = new THREE.Mesh(groundGeo, macroGround(new THREE.MeshStandardMaterial({ map: grassTex, color: '#c6f7c6', roughness: 0.97 }), macro, 900));
   ground.position.set((BOUND.minX + BOUND.maxX) / 2, 0, (BOUND.minZ + BOUND.maxZ) / 2);
   ground.receiveShadow = true;
   ground.name = 'ground';
   scene.add(ground);
+  buildLawn(scene, grassTex, macro, 900, windTime, q);
 
   pavedMeshes(scene, tex);
   const kerbZones = [];
@@ -481,8 +524,9 @@ export function buildLandscape(scene, tex, q) {
   addPond(scene,tex,obbs,polygons);
   const lamps = [...entranceLights(scene,obbs), ...campusDetails(scene,obbs,tex,kerbZones)];
   buildBenchPath(scene,obbs,kerbZones);
+  buildHostelRoad(scene, tex, q, obbs, kerbZones);
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 
-  return { colliders: { boxes: carBoxes, obbs, polygons, kerbs: kerbZones }, kerbCount, furniture, lamps };
+  return { colliders: { boxes: [], obbs: [...carBoxes, ...obbs], polygons, kerbs: kerbZones }, kerbCount, furniture, lamps };
 }

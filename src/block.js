@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { BLOCK, COLLEGE_ENTRY, LOBBY, blockObb, blockToWorld, galleryObbs, headSide } from './site.js';
 import { MeshBuilder, cap, rect, box, footprint, loopWalls, loopBand } from './geometry.js';
-import { concreteMaterial, mesh, shadeAfterDay, NIGHT } from './materials.js';
+import { concreteMaterial, mesh } from './materials.js';
+import { paneWindows } from './window-depth.js';
 import { solarArray } from './ring.js';
-import { buildDrum, frontColumns } from './drum.js';
+import { buildDrum, frontColumns, porchPaint } from './drum.js';
 import { entryDoors } from './entry.js';
 import { buildInterior } from './interior.js';
 import { buildCourtyards } from './courtyard.js';
@@ -93,23 +94,7 @@ function wingWindows(group, loop, B) {
     }
   }
   const windowMat=new THREE.MeshStandardMaterial({roughness:.74});
-  // Dark panes are glass. After dark a seeded share of the rooms behind them glows.
-  shadeAfterDay(windowMat,(mat)=>{
-    mat.onBeforeCompile=(sh)=>{
-      sh.uniforms.uNight=NIGHT;
-      sh.vertexShader='varying float vRoom;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-        vRoom = 0.;
-        #if defined(USE_INSTANCING) && defined(USE_INSTANCING_COLOR)
-          vec3 ip = instanceMatrix[3].xyz;
-          float h = fract(sin(dot(floor(ip * .5), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-          float glass = step(dot(instanceColor, vec3(.3, .59, .11)), .25);
-          vRoom = glass * step(.48, h) * (.55 + .45 * fract(h * 7.));
-        #endif`);
-      sh.fragmentShader='uniform float uNight;\nvarying float vRoom;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        totalEmissiveRadiance += mix(vec3(1., .84, .62), vec3(.86, .92, 1.), step(.75, vRoom)) * vRoom * uNight * 2.4;`);
-    };
-    mat.customProgramCacheKey=()=>'room-windows';
-  });
+  paneWindows(windowMat);
   const windows=new THREE.InstancedMesh(new THREE.BoxGeometry(),windowMat,parts.length);
   parts.forEach(({m,color},i)=>{windows.setMatrixAt(i,m); windows.setColorAt(i,new THREE.Color(color));});
   windows.name='wing-window-surrounds';
@@ -156,10 +141,10 @@ export function buildBlock(tex, quality) {
   const fp = footprint(B.wings);
   const perimeter = perimeterLoop(fp.loops), courtLoops = fp.loops.filter(l=>l.every(e=>e.a[0]!==B.head.root[0]));
   wingWindows(group,perimeter,B);
-  const outer = new MeshBuilder(), ends = new MeshBuilder();
+  const outer = new MeshBuilder(), ends = new MeshBuilder(), porchWalls = new MeshBuilder();
   for (const side of [-1, 1]) {
     const [[u, v], [, glass]] = notchReturn(side);
-    box(outer, u - WALL / 2, u + WALL / 2, 0, B.drum.ledge, Math.min(v, glass), Math.max(v, glass));
+    box(porchWalls, u - WALL / 2, u + WALL / 2, 0, B.drum.ledge, Math.min(v, glass), Math.max(v, glass));
   }
   const isJoin = (k) => k === 'join';
   const isOpen = (k) => k !== 'white';
@@ -193,13 +178,14 @@ export function buildBlock(tex, quality) {
   group.add(buildSmallCourts(B, tex, quality));
   const middle = buildMiddleCourts(tex, quality);
   group.add(middle.group);
-  const drum = buildDrum(B.drum, H, tex, roof);
+  const drum = buildDrum(B.drum, H, tex, roof, quality);
   panels.push(...drum.panels);
 
   const roofMat = concreteMaterial(tex, '#a55f46', { roughness: 0.93 });
   const trimMat = concreteMaterial(tex, '#f3eee4', { paint: true });
 
   group.add(mesh(outer.build(),concreteMaterial(tex,'#eae8dd',{paint:true}),{name:'outer-wings'}));
+  group.add(mesh(porchWalls.build(), porchPaint(), { name: 'porch-end-walls' }));
   group.add(mesh(ends.build(),concreteMaterial(tex,'#c9673b',{paint:true}),{name:'terracotta-ends'}));
   group.add(mesh(roof.build(), roofMat, { name: 'roof', cast: false }));
   group.add(mesh(trim.build(), trimMat, { name: 'parapets' }));

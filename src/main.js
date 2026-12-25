@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { campusRenderer } from './contact-shadows.js';
 import { setupDaylight, capturePorch } from './daylight.js';
-import { LOOKS, LOOK_KEYS, applyLook } from './looks.js';
-import { buildNightSky, interiorBulbs, createLightPool } from './night.js';
+import { loadSurfacePhotos, applySurfacePhotos, photoSky } from './surface-photos.js';
+import { LOOKS, LOOK_KEYS, applyLook, photographDay } from './looks.js';
+import { buildNightSky, interiorBulbs, createLightPool, createHeadlight } from './night.js';
 import { settleFinishes, findBounceGlow } from './materials.js';
 import * as T from './textures.js';
 import { buildSolai } from './solai.js';
@@ -16,12 +17,20 @@ import { diningPoint } from './food-sites.js';
 import { buildFoodCourts } from './food-courts.js';
 import { buildCampusFeatures } from './campus-features.js';
 import { buildTemple, buildEntranceArch } from './temple.js';
-import { buildVegetation, windTime, foliageDisturb } from './vegetation.js';
+import { buildVegetation, foliageDisturb } from './vegetation.js';
+import { windTime } from './wind.js';
+import { updateLawn } from './lawn.js';
+import { smoothShadows } from './soft-shadow.js';
+import { updateNearby, vehicleReach } from './nearby.js';
+import { windowDepth } from './window-depth.js';
+import { weatherAll } from './weather.js';
 import { setupReport } from './report.js';
 import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
 import { createWalkerAvatar } from './avatar.js';
 import { createDropWalker } from './drop.js';
 import { createBicycle } from './bicycle.js';
+import { createGarage } from './vehicles.js';
+import { createMovingShadow } from './moving-shadow.js';
 import { buildAnimals } from './animals.js';
 import { createSounds } from './sounds.js';
 import { createCampusMap, nearestStand } from './map.js';
@@ -30,8 +39,9 @@ import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { benchLane } from './bench-works.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
-import { YARD_LINK, BOUND, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, onRoadsideApproach, WALK, walkPoint } from './site.js';
+import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, SIDE_ROAD, onRoadsideApproach, WALK, walkPoint, pavingRise } from './site.js';
 import { move, resolve } from './collision.js';
+import { bendGround, drapeScene, hitOnGround, projectOnGround } from './terrain.js';
 import { VIEWS, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
 
 const $ = (id) => document.getElementById(id);
@@ -60,11 +70,15 @@ status.quality = q.tier;
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 function boot() {
+  vehicleReach.value = q.vehicles;
+  windowDepth.value = q.tier !== 'low';
   const canvas = $('scene');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
   renderer.setPixelRatio(q.pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  smoothShadows();
+  bendGround();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = params.get('live') === '1';
@@ -95,7 +109,7 @@ function boot() {
     // Bias in world units follows map resolution. A fixed depth offset detached
     // shadows from the shallow steps and from bench legs at walking distance.
     sun.shadow.bias = -0.45 * texel / (sc.far - sc.near);
-    sun.shadow.normalBias = texel * 0.75;
+    sun.shadow.normalBias = texel * 1.5;
     renderer.shadowMap.needsUpdate = true;
   };
 
@@ -122,8 +136,8 @@ function boot() {
     leaves: T.leafCluster(71, false),
     flowers: T.leafCluster(72, true),
     creeper: T.leafCluster(71, false, true),
-    blades: T.grassBlades(),
     palmBark: T.palmBark(),
+    royalBark: T.royalBark(),
     treeBark: T.treeBark(),
     blob: T.blob(),
   };
@@ -141,7 +155,7 @@ function boot() {
   const ahs = buildAhs(scene, tex);
   const land = buildLandscape(scene, tex, q);
   const food = buildFoodCourts(scene, tex);
-  const features = buildCampusFeatures(tex);
+  const features = buildCampusFeatures(tex, q);
   scene.add(features.group);
   const temple = buildTemple(tex), arch = buildEntranceArch(tex);
   scene.add(temple.group, arch.group);
@@ -153,8 +167,14 @@ function boot() {
   layout.trunks = layout.trunks.filter(p => !onRoadsideApproach(p.x, p.z));
   layout.trees.push(...food.trees);
   const vegetation = buildVegetation(scene, tex, layout, q);
+  drapeScene(scene);
   settleFinishes(scene);
   findBounceGlow(scene);
+  if (q.tier !== 'low') {
+    block.interior.removeFromParent();
+    weatherAll(scene);
+    scene.add(block.interior);
+  }
   // The indoor food hall has photo references but no verified map position.
   const campus = new THREE.Group();
   campus.add(...scene.children.slice(campusStart));
@@ -190,9 +210,12 @@ function boot() {
   const animals = buildAnimals(world, layout.trees, q, vegetation.meshes.filter((m) => m.material.map === tex.treeBark));
   const bicycle = createBicycle();
   campus.add(animals.group, bicycle.group);
+  const garage = createGarage(campus, { onChange: () => { renderer.shadowMap.needsUpdate = true; } });
+  const movingShadow = createMovingShadow(campus, sun, sunDir);
   // Real lights cost every pixel, so phones keep only the glow.
   const pool = createLightPool(scene, q.tier === 'high' ? 12 : q.tier === 'mid' ? 6 : 0);
-  const lookCtx = { renderer, scene, sun, sunDir, sky, nightSky, fill, photo: renderCampus, pool, anchors: [...land.lamps, ...interiorBulbs()] };
+  const headlight = createHeadlight(campus);
+  const lookCtx = { headlight, renderer, scene, sun, sunDir, sky, nightSky, fill, photo: renderCampus, pool, anchors: [...land.lamps, ...interiorBulbs()] };
   let savedLook = null;
   try { savedLook = localStorage.getItem('campus-look'); } catch { /* storage blocked */ }
   let look = LOOKS[params.get('look')] ? params.get('look') : LOOKS[savedLook] ? savedLook : 'day';
@@ -229,6 +252,8 @@ function boot() {
   orbit.addEventListener('end', () => { orbiting = false; });
 
   const avatar = createWalkerAvatar('male');
+  // The moving shadow covers the walker. The campus map would leave a stale one.
+  avatar.group.traverse((o) => { o.castShadow = false; });
   scene.add(avatar.group);
 
   const walkActions = $('walk-actions');
@@ -290,22 +315,44 @@ function boot() {
     turnSeatBtn.title = facingTable ? 'Face outward (T)' : 'Turn around (T)';
   };
 
+  const rideLabel = rideBtn.querySelector('span');
+  const verb = (vehicle) => (vehicle?.spec.cabin ? 'Drive' : 'Ride');
+  // Naming the first few is enough. After that the button alone says it.
+  let introduced = 0;
   const walk = new WalkControls(camera, canvas, world, {
     bicycle,
+    garage,
+    onNearVehicle: (vehicle) => {
+      if (walk.ride) return;
+      rideLabel.textContent = verb(vehicle);
+      rideBtn.title = `${vehicle ? `${verb(vehicle)} this ${vehicle.spec.name}` : 'Bicycle'} (B)`;
+      if (!vehicle || introduced >= 3) return;
+      introduced++;
+      showHint(`${mobile ? `Tap ${verb(vehicle)}` : 'Press B'} to ${verb(vehicle).toLowerCase()} this ${vehicle.spec.name}.`, 3500);
+    },
     onStep: (running) => sounds.step(running, Boolean(walk.room) || view === 'solai'),
     onHorn: () => {
-      sounds.horn();
+      sounds.horn(walk.ride?.spec.name);
       animals.honk();
     },
+    onNoExit: () => showHint('There is no room to get off here. Move a little first.', 3500),
     onRide: (riding, refused) => {
       if (refused) { showHint('The bicycle stays outdoors. Step outside to ride.', 3500); return; }
       rideBtn.setAttribute('aria-pressed', String(riding));
-      rideBtn.querySelector('span').textContent = riding ? 'Get off' : 'Ride';
+      const spec = riding ? walk.ride.spec : null, engine = Boolean(spec?.motor);
+      rideLabel.textContent = !riding ? 'Ride' : spec.cabin ? 'Get out' : 'Get off';
+      if (riding) {
+        rideBtn.title = `${rideLabel.textContent} (B)`;
+        $('ride-title').textContent = `${spec.name[0].toUpperCase()}${spec.name.slice(1)} keys`;
+        $('ride-go').textContent = engine ? 'Accelerate' : 'Pedal';
+        $('ride-stop').textContent = engine ? 'Brake, then reverse' : 'Brake';
+        $('ride-off').textContent = rideLabel.textContent;
+      }
       jumpLabel.textContent = riding ? 'Horn' : 'Jump';
       strideBtn.hidden = rollBtn.hidden = movesBtn.hidden = riding || mode !== 'walk';
       closeMoves();
       $('ride-keys').hidden = !riding || mobile;
-      if (riding && mobile) showHint('Push up to pedal, sideways to steer, down to brake.', 5000);
+      if (riding && mobile) showHint(`Push up to ${engine ? 'go' : 'pedal'}, sideways to steer, down to brake.`, 5000);
       else hint.classList.remove('show');
     },
     stick: $('stick'),
@@ -725,8 +772,9 @@ function boot() {
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
     const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-    const solid = ray.intersectObjects(scene.children, true).find((h) => !h.object.isSky && shown(h.object));
-    const hit = solid ? solid.point : ray.ray.intersectPlane(ground, new THREE.Vector3());
+    const seen = hitOnGround(ray, camera, () => ray.intersectObjects(scene.children, true).find((h) => !h.object.isSky && shown(h.object))
+      ?? ray.ray.intersectPlane(ground, new THREE.Vector3()));
+    const hit = seen?.point ?? seen;
     if (!hit) return;
     hit.y = Math.max(0, hit.y);
     hit.x = Math.min(BOUND.maxX, Math.max(BOUND.minX, hit.x));
@@ -811,7 +859,7 @@ function boot() {
     if (!detail) return;
     const visible = campus.visible;
     campus.visible = true;
-    capturePorch(renderer, scene, block.group, blockToWorld(COLLEGE_ENTRY.originU + .65, 0));
+    capturePorch(renderer, scene, block.group, blockToWorld(COLLEGE_ENTRY.originU + .65, 0), lookCtx.dome?.visible ? 2.6 : 1);
     captureParking(renderer, scene, campus);
     campus.visible = visible;
     renderer.shadowMap.needsUpdate = true;
@@ -879,7 +927,7 @@ function boot() {
     for (const {el,point} of pins) {
       el.hidden = mode !== 'aerial' || view !== 'both';
       if(el.hidden) continue;
-      proj.copy(point).project(camera);
+      projectOnGround(proj.copy(point), camera);
       const x=(proj.x+1)*innerWidth/2, y=(1-proj.y)*innerHeight/2;
       el.hidden=proj.z>1 || y<110 || y>innerHeight-90 || x<15 || x>innerWidth-15;
       if(el.hidden) continue;
@@ -894,7 +942,7 @@ function boot() {
       el.style.transform='translate('+left+'px,'+y+'px) translate(-50%,-100%)';
     }
     if (mode !== 'aerial' || walkBtn.hidden) return;
-    proj.copy(anchor).project(camera);
+    projectOnGround(proj.copy(anchor), camera);
     const w = window.innerWidth;
     const h = window.innerHeight;
     let x = (proj.x * 0.5 + 0.5) * w;
@@ -922,6 +970,23 @@ function boot() {
     if (Math.hypot(fx - shadowFit.x, fz - shadowFit.z) > 35) fitShadow(Math.round(fx), Math.round(fz), 95);
   }
 
+  const casters = [], footprint = { heading: 0, hu: 0, hv: 0 };
+  function castMovingShadow() {
+    const outdoors = mode === 'walk' && view !== 'solai' && !walk.room && !walk.upperGallery && (walk.ride || walk.thirdPerson);
+    if (!outdoors) return movingShadow.update(renderer, null, walk.pos);
+    const { ride, mount } = walk, box = ride?.spec.box;
+    casters.length = 0;
+    if (ride) casters.push(mount.group);
+    if (!ride?.spec.cabin) casters.push(avatar.group);
+    const paving = pavingRise(walk.pos.x, walk.pos.z);
+    if (box) {
+      footprint.heading = ride.heading;
+      footprint.hu = box.hu * (ride.spec.cabin ? 0.86 : 0.3);
+      footprint.hv = box.hv * 0.9;
+    }
+    movingShadow.update(renderer, casters, walk.pos, walk.ground + paving, box && footprint);
+  }
+
   let coasted = 0;
   const interiorAtWorld = ({ x, z }) => {
     const { u, v } = worldToBlock(x, z);
@@ -939,7 +1004,8 @@ function boot() {
     );
     lastYaw = walk.yaw;
     lastPitch = walk.pitch;
-    const active = walking || (mode === 'aerial' && (orbiting || Boolean(glide)));
+    // Touch riders need Horn and Get off while a thumb holds the stick.
+    const active = (walking && !(mobile && walk.ride)) || (mode === 'aerial' && (orbiting || Boolean(glide)));
     if (active) idleSince = null;
     if (active === moving) return;
     if (!active) {
@@ -972,7 +1038,8 @@ function boot() {
       if (view !== 'solai') keepTargetInside(orbit.target, camera.position, BOUND);
     }
     guide.update(dt);
-    walk.update(dt);
+    // Nobody drives on behind the open map.
+    if (!$('map-dialog').open) walk.update(dt);
     orders.update(dt, mode === 'walk' && view !== 'solai');
     if (walk.gesture && walk.gesture.kind !== 'dance') animals.greet();
     const visitor = mode === 'walk' ? walk.pos : mode === 'tour' ? camera.position : null;
@@ -981,11 +1048,14 @@ function boot() {
       const indoors = view === 'solai' || Boolean(interiorAtWorld(visitor));
       sounds.update(visitor.x, visitor.z, indoors, windTime.value);
       if (mode === 'walk' && view !== 'solai') campusMap.update(walk.pos.x, walk.pos.z, walk.ride ? walk.ride.heading : walk.yaw);
-      if (walk.ride && !walk.ride.pedalling && Math.abs(walk.ride.speed) > 1.5) {
+      if (walk.ride && !walk.vehicle && !walk.ride.pedalling && Math.abs(walk.ride.speed) > 1.5) {
         coasted += Math.abs(walk.ride.speed) * dt;
         if (coasted > 0.45) { coasted = 0; sounds.freewheel(); }
       }
     }
+    sounds.engine(mode === 'walk' ? walk.ride : null);
+    headlight.update(mode === 'walk' ? walk.ride : null, walk.mount?.group);
+    castMovingShadow();
     if (mode === 'walk') for (const turn of food.turnstiles) turn.update(dt, walk.pos);
     updateTourControls();
     vegetation.leafBurst.update(dt);
@@ -996,6 +1066,8 @@ function boot() {
       document.body.dataset.currentRoom = walk.room || '';
       status.room = walk.room;
     }
+    updateLawn(camera.position);
+    if (updateNearby(camera.position)) renderer.shadowMap.needsUpdate = true;
     followShadow();
     placeAnchor();
     // Resizing the canvas clears it, so change the resolution before drawing.
@@ -1094,9 +1166,9 @@ function boot() {
           const a=i*Math.PI/72;
           path.push({x:102*Math.cos(a),z:-102*Math.sin(a)});
         }
-        path.push(...YARD_LINK.slice(1),ROADS[4].b,blockToWorld(37,62));
-        for(let i=0;i<=30;i++) {
-          const a=i*Math.PI/60;
+        path.push(...YARD_LINK.slice(1),...[...SIDE_ROAD.line].reverse());
+        for(let i=0;i<=10;i++) {
+          const a=Math.PI/3+i*Math.PI/60;
           path.push(blockToWorld(37+48*Math.sin(a),48*Math.cos(a)));
         }
         path.push(SPAWN.block);
@@ -1107,7 +1179,8 @@ function boot() {
         }
         document.body.dataset.routeError=error.toFixed(3);
         const visitor={...SPAWN.secGate};
-        const route=[blockToWorld(85,0),SPAWN.entrance,blockToWorld(85,0)];
+        const toDoors=DOOR_ROUTE.map(([u,v])=>blockToWorld(u,v));
+        const route=[...toDoors,...toDoors.slice(0,-1).reverse()];
         for(let i=0;i<=30;i++) {
           const a=i*Math.PI/60;
           route.push(drivePoint(-a,DRIVE.R));
@@ -1162,9 +1235,9 @@ function boot() {
         document.body.dataset.accessError=accessError.toFixed(3);
         // In through the doors, round the lobby, down the corridor and back out.
         const indoor = [
-          [70,1.8], [66,1.8], [63,0], [55,0], [55,-5.9], [50.7,-5.9], [50.7,-5], [48,-5], [45,0],
+          ...DOOR_ROUTE, [63,0], [55,0], [55,-5.9], [50.7,-5.9], [50.7,-5], [48,-5], [45,0],
           [39,0], [37,0], [34.3,0], [38,0], [45,0],
-          [48,5], [50.7,5], [50.7,5.9], [55,5.9], [55,0], [60,0], [66,1.8], [70,1.8], [80,0],
+          [48,5], [50.7,5], [50.7,5.9], [55,5.9], [55,0], [60,0], ...DOOR_ROUTE.slice().reverse(),
         ].map(([u,v]) => blockToWorld(u,v));
         let lobbyError=0;
         const visited=new Set();
@@ -1249,7 +1322,18 @@ function boot() {
   const walkBack = Number(params.get('back')) || 0;
   const captureAt = params.has('capture') ? Number(params.get('capture')) || 8 : -1;
   const stopAt = Number(params.get('frames')) || (captureAt > 0 ? captureAt : -1);
-  renderer.setAnimationLoop(frame);
+  // Photographed surfaces arrive after the first view. The generated ones stay if they cannot load.
+  const photographed = params.get('photos') === '0' ? Promise.resolve() : loadSurfacePhotos(q.tier).then((photos) => {
+    if (!photos) return;
+    applySurfacePhotos(photos, tex, scene);
+    lookCtx.dome = photoSky(photos.sky);
+    scene.add(lookCtx.dome);
+    photographDay(look, lookCtx);
+    reflect();
+    status.photos = true;
+  }).catch((error) => console.warn('Surface photos unavailable', error));
+  if (captureAt > 0) photographed.then(() => renderer.setAnimationLoop(frame));
+  else renderer.setAnimationLoop(frame);
 
   const fit = () => {
     controlBoxes = null;
@@ -1274,7 +1358,7 @@ function boot() {
       scene.traverseVisible(o=>{
         if(o.isMesh && !o.isSky && o.material?.visible!==false) targets.push(o);
       });
-      const hit=ray.intersectObjects(targets,false)[0];
+      const hit=hitOnGround(ray,camera,()=>ray.intersectObjects(targets,false)[0]);
       if(!hit) return null;
       const p=hit.point;
       const names=[];

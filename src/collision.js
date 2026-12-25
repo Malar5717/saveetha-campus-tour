@@ -148,7 +148,8 @@ export function pushOutOfPolygon(p, radius, poly) {
 const HEAD_ZONE_HEIGHT = 0.35;
 
 function overlapsHeight(collider, span) {
-  if (!span) return true;
+  // A vehicle in use leaves its old obstacle behind without any height.
+  if (!span) return collider.maxY !== -Infinity;
   if (collider.maxY !== undefined && span.minY >= collider.maxY) return false;
   if (collider.minY !== undefined && span.maxY <= collider.minY) return false;
   return true;
@@ -242,6 +243,28 @@ export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
     if (impact.headHit) headHit = true;
   }
   return { hit, headHit, rotorTurned };
+}
+
+// Moves something long, such as a car, whose nose points along (ux, uz). Circles
+// at both ends and the middle stay clear, so neither bumper enters a wall. Only
+// walkers turn a turnstile, so to a vehicle the whole cage is solid.
+export function moveLongAndDetect(p, dx, dz, { ux, uz, reach, radius }, world, maxStep = 0.25, span) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / maxStep)), probe = { x: 0, z: 0 };
+  let hit = false;
+  for (let i = 0; i < steps; i++) {
+    p.x += dx / steps;
+    p.z += dz / steps;
+    for (const end of [reach, -reach, 0]) {
+      const x = probe.x = p.x + ux * end, z = probe.z = p.z + uz * end;
+      let touched = resolveHit(probe, radius, world, span);
+      if (world.rotors) for (const { cage } of world.rotors) touched = pushOutOfCircle(probe, radius, cage) || touched;
+      if (!touched) continue;
+      p.x += probe.x - x;
+      p.z += probe.z - z;
+      hit = true;
+    }
+  }
+  return { hit, headHit: false, rotorTurned: false };
 }
 
 export function move(p, dx, dz, radius, world, maxStep = 0.25, span) {

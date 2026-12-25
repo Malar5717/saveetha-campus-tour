@@ -1,0 +1,297 @@
+import * as THREE from 'three';
+import { skin, loft, pipe, turned, curve, Parts, lacquer, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, ALLOY, STEEL } from './loft.js';
+
+// A commuter motorcycle and a step-through scooter, the two kinds that fill the
+// campus parking photographs. Local +Z is the front and all sizes are metres.
+const LENS = { rough: [0.07, 0] }, VINYL = { rough: [0.58, 0] }, CASTING = { rough: [0.48, 0.55] };
+const BLACK = '#141517', DARK = '#26282b', SILVER = '#c3c7ca';
+
+// The shapes below put the silencer on +X. A bike carries it on its right, which
+// is -X when the front is +Z, so every finished part is mirrored.
+function mirrored(g) {
+  for (const { array } of [g.attributes.position, g.attributes.normal]) for (let i = 0; i < array.length; i += 3) array[i] = -array[i];
+  // Swap two corners of each triangle, so the outside stays outside.
+  for (const { array, itemSize } of Object.values(g.attributes)) for (let i = 0; i < array.length; i += itemSize * 3) {
+    for (let k = i + itemSize; k < i + itemSize * 2; k++) [array[k], array[k + itemSize]] = [array[k + itemSize], array[k]];
+  }
+  return g;
+}
+
+// Each builder fills two part lists: `paint` takes the colour of the bike and
+// `trim` holds the rest. `fine` is 1 up close and 0 far away. Wheels, steering
+// and stand keep lists of their own, because they move on a bike in use.
+class Bike {
+  groups = {};
+
+  constructor(fine) { this.fine = fine; this.to('frame'); }
+  to(name) { this.group = this.groups[name] ??= { paint: new Parts(), trim: new Parts() }; return this; }
+  get paint() { return this.group.paint; }
+  get trim() { return this.group.trim; }
+  sides(n) { return this.fine ? n : Math.max(5, Math.round(n * 0.5)); }
+  shell(stations, options = {}) { this.paint.add(loft(stations, { sides: this.sides(20), steps: this.fine ? 5 : 2, ...options }), '#ffffff', { rough: [0.3, 0] }); }
+  body(stations, colour, finish, options = {}) { this.trim.add(loft(stations, { sides: this.sides(16), steps: this.fine ? 4 : 1, ...options }), colour, finish); }
+  tube(points, radius, colour, finish, n = 8) { this.trim.add(pipe(points, radius, this.sides(n), this.fine ? points.length * 5 : points.length * 2), colour, finish); }
+  round(profile, x, y, z, colour, finish, n = 24) { this.trim.add(turned(profile, this.sides(n)).translate(x, y, z), colour, finish); }
+  box(w, h, d, x, y, z, colour, finish, rx = 0) { this.trim.add(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), colour, finish); }
+  // A lamp: bright reflector, clear cover and dark ring, facing along Z.
+  lamp(x, y, z, w, h, colour, front = 1, tilt = 0) {
+    const dome = new THREE.SphereGeometry(1, this.sides(20), this.fine ? 8 : 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(front * Math.PI / 2);
+    this.trim.add(dome.clone().scale(w * 1.09, h * 1.09, 0.02).rotateX(tilt).translate(x, y, z - front * 0.006), BLACK, GLOSS);
+    this.trim.add(dome.clone().scale(w, h, 0.02).rotateX(tilt).translate(x, y, z), colour, front > 0 ? CHROME : LENS);
+    if (front < 0 || !this.fine) return;
+    // Reflector steps around the bulb.
+    for (const [q, tint] of [[0.72, '#c3ccd1'], [0.3, '#ffffff']]) {
+      this.trim.add(new THREE.CircleGeometry(1, 22).scale(w * q, h * q, 1).rotateX(tilt).translate(x, y, z + 0.0212 + (1 - q) * 0.004), tint, q < 0.4 ? LENS : CHROME);
+    }
+  }
+
+  wheel(z, r, w, rim, { spokes = 6, disc = false } = {}) {
+    const n = 32, h = w / 2, at = r - rim;
+    this.round([[rim, -h * 0.8], [rim + at * 0.45, -h], [r - 0.02, -h * 0.86], [r - 0.004, -h * 0.4], [r, 0], [r - 0.004, h * 0.4], [r - 0.02, h * 0.86], [rim + at * 0.45, h], [rim, h * 0.8]], 0, r, z, '#1a1b1d', RUBBER, n);
+    this.round([[rim, -h * 0.8], [rim + 0.006, -h * 0.82], [rim - 0.012, -h * 0.5], [rim - 0.018, 0], [rim - 0.012, h * 0.5], [rim + 0.006, h * 0.82], [rim, h * 0.8]], 0, r, z, '#3a3d40', ALLOY, n);
+    this.round([[0, -h * 1.1], [0.05, -h * 1.1], [0.062, -h * 0.5], [0.062, h * 0.5], [0.05, h * 1.1], [0, h * 1.1]], 0, r, z, '#8b8f92', CASTING, 18);
+    for (let k = 0; k < spokes; k++) {
+      const spoke = loft([[0.03, 0.012, 0.02, 3], [rim * 0.6, 0.009, 0.013, 3], [rim, 0.011, 0.019, 3]].map(([d, a, b, e]) => [0, d, a, b, e]), { sides: this.sides(10), steps: 2 });
+      this.trim.add(spoke.rotateX((k / spokes) * Math.PI * 2).translate(0, r, z), '#4a4d50', ALLOY);
+    }
+    if (disc) this.round([[0.075, 0.004], [0.115, 0.004], [0.115, -0.004], [0.075, -0.004], [0.075, 0.004]], h + 0.022, r, z, '#a9adb0', CHROME, 28);
+  }
+
+  // A curved guard that follows the tyre from angle a0 to a1, measured from +Z.
+  guard(parts, z, r, y, half, a0, a1, colour, finish) {
+    const rows = [], n = this.fine ? 18 : 7, across = this.fine ? 10 : 4;
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + (a1 - a0) * i / n, taper = 1 - 0.25 * Math.abs(i / n * 2 - 1) ** 3;
+      rows.push(Array.from({ length: across + 1 }, (_, j) => {
+        const b = (j / across * 2 - 1) * 1.45, d = r - (1 - Math.cos(b)) * 0.05;
+        return [Math.sin(b) * half * taper, y + Math.sin(a) * d, z + Math.cos(a) * d];
+      }));
+    }
+    parts.add(skin(rows, null, true), colour, finish);
+  }
+
+  mirrors(x, y, z, bar) {
+    for (const s of [-1, 1]) {
+      this.tube([[s * bar, y - 0.2, z], [s * (bar + 0.03), y - 0.08, z + 0.02], [s * x, y - 0.015, z + 0.01]], 0.005, BLACK, PLASTIC, 6);
+      const shell = new THREE.SphereGeometry(1, this.sides(16), this.fine ? 8 : 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
+      this.trim.add(shell.scale(0.066, 0.042, 0.03).translate(s * x, y, z), BLACK, PLASTIC);
+      // The glass bulges, so it mirrors a wide sweep from the paving to the sky.
+      const mirror = new THREE.RingGeometry(0, 1, this.sides(20), this.fine ? 6 : 1).rotateY(Math.PI);
+      const at = mirror.attributes.position, out = mirror.attributes.normal, n = new THREE.Vector3();
+      for (let i = 0; i < at.count; i++) out.setXYZ(i, ...n.set(at.getX(i) * 0.3, at.getY(i) * 0.3 + 0.06, -1).normalize());
+      this.trim.add(mirror.scale(0.062, 0.038, 1).translate(s * x, y, z - 0.001), '#dfe6ea', { rough: [0.02, 1] });
+    }
+  }
+
+  grips(half, y, z, sweep) {
+    for (const s of [-1, 1]) {
+      this.tube([[s * (half - 0.12), y, z], [s * half, y - 0.005, z - sweep]], 0.017, BLACK, RUBBER, 10);
+      this.tube([[s * (half - 0.14), y, z + 0.03], [s * (half - 0.08), y - 0.004, z + 0.055], [s * (half - 0.005), y - 0.012, z + 0.045]], 0.0055, SILVER, ALLOY, 6);
+      this.box(0.05, 0.035, 0.045, s * (half - 0.155), y, z + 0.005, BLACK, PLASTIC);
+    }
+  }
+
+  // Plates carry marks instead of characters, so no real vehicle is shown.
+  plate(y, z, tilt, front = -1) {
+    const put = (g, colour) => this.trim.add((front < 0 ? g.rotateY(Math.PI) : g).rotateX(tilt).translate(0, y, z), colour, { rough: [0.45, 0] });
+    put(new THREE.BoxGeometry(0.21, 0.1, 0.004), '#e8e7e0');
+    if (!this.fine) return;
+    for (let row = 0; row < 2; row++) for (let k = 0; k < 4; k++) put(new THREE.PlaneGeometry(0.024, 0.03).translate(-0.06 + k * 0.04, 0.021 - row * 0.042, 0.0035), '#2a2c2e');
+  }
+
+  // Coil spring around a damper.
+  shock(x, a, b) {
+    this.tube([[x, ...a], [x, ...b]], 0.012, SILVER, CHROME, 8);
+    if (!this.fine) return this.tube([[x, ...a], [x, ...b]], 0.024, DARK, STEEL, 6);
+    const from = new THREE.Vector3(x, ...a), d = new THREE.Vector3(x, ...b).sub(from), points = [];
+    const u = new THREE.Vector3(1, 0, 0), v = new THREE.Vector3().crossVectors(d, u).normalize();
+    for (let i = 0; i <= 72; i++) {
+      const t = i / 72, p = t * Math.PI * 18;
+      points.push(from.clone().addScaledVector(d, 0.14 + t * 0.7).addScaledVector(u, Math.cos(p) * 0.025).addScaledVector(v, Math.sin(p) * 0.025));
+    }
+    this.trim.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 108, 0.0055, 5), '#b8242a', PLASTIC);
+    this.tube([[x, a[0] + (b[0] - a[0]) * 0.84, a[1] + (b[1] - a[1]) * 0.84], [x, ...b]], 0.024, DARK, STEEL, 8);
+  }
+
+  build(names = Object.keys(this.groups)) {
+    return ['paint', 'trim'].map((kind) => {
+      const parts = new Parts();
+      for (const name of names) parts.list.push(...this.groups[name][kind].list);
+      return mirrored(parts.build());
+    });
+  }
+}
+
+function motorcycle(fine) {
+  const b = new Bike(fine), axle = 0.66, r = 0.3;
+  b.to('front').wheel(axle, r, 0.082, 0.222, { disc: true });
+  b.to('rear').wheel(-axle, r, 0.1, 0.215);
+  b.to('steer');
+  // Forks, clamps and front guard.
+  for (const s of [-1, 1]) {
+    b.tube([[s * 0.078, r, axle + 0.01], [s * 0.078, 0.6, axle - 0.095]], 0.024, '#7d8184', CASTING, 12);
+    b.tube([[s * 0.078, 0.56, axle - 0.082], [s * 0.078, 0.97, axle - 0.225]], 0.0165, SILVER, CHROME, 10);
+    b.tube([[s * 0.066, 0.43, axle - 0.03], [s * 0.06, 0.61, axle - 0.03]], 0.006, DARK, STEEL, 6);
+  }
+  for (const [y, z] of [[0.79, axle - 0.165], [0.95, axle - 0.22]]) b.box(0.21, 0.03, 0.07, 0, y, z, DARK, CASTING, -0.34);
+  b.guard(b.paint, axle, r + 0.045, r, 0.062, -0.15, 2.35, '#ffffff', { rough: [0.3, 0] });
+  b.box(0.03, 0.09, 0.05, 0.075, r + 0.07, axle - 0.09, DARK, CASTING);
+  // Headlamp in a small painted fairing with a smoked visor.
+  b.shell([[0.88, axle + 0.045, 0.086, 0.085, 3], [0.883, axle + 0.02, 0.102, 0.1, 3], [0.905, axle - 0.06, 0.105, 0.11, 2.8], [0.94, axle - 0.13, 0.075, 0.075, 2.5], [0.95, axle - 0.15, 0.01, 0.01]]);
+  b.lamp(0, 0.88, axle + 0.043, 0.078, 0.075, '#dfe6e9', 1, 0.1);
+  b.body([[1.0, axle + 0.02, 0.05, 0.006, 3], [1.045, axle - 0.03, 0.085, 0.007, 3], [1.1, axle - 0.075, 0.07, 0.006, 3]], '#17191b', GLOSS);
+  b.body([[0.985, axle - 0.1, 0.085, 0.012, 3], [1.02, axle - 0.13, 0.1, 0.035, 3], [1.01, axle - 0.19, 0.08, 0.03, 3], [1.0, axle - 0.2, 0.01, 0.01]], BLACK, PLASTIC);
+  // Bar, grips and cables.
+  b.tube([[-0.24, 1.035, 0.37], [-0.14, 1.03, 0.41], [-0.07, 0.985, 0.44], [0.07, 0.985, 0.44], [0.14, 1.03, 0.41], [0.24, 1.035, 0.37]], 0.011, BLACK, STEEL, 8);
+  b.grips(0.36, 1.035, 0.37, 0.05);
+  b.mirrors(0.33, 1.235, 0.39, 0.215);
+  for (const s of [-1, 1]) b.tube([[s * 0.2, 1.03, 0.41], [s * 0.15, 1.02, 0.52], [s * 0.05, 0.9, 0.5], [s * 0.03, 0.74, 0.4]], 0.0045, BLACK, PLASTIC, 5);
+  for (const s of [-1, 1]) {
+    b.tube([[s * 0.09, 0.83, axle - 0.05], [s * 0.18, 0.83, axle - 0.05]], 0.007, BLACK, PLASTIC, 6);
+    b.body([[0.83, axle - 0.005, 0.026, 0.017], [0.83, axle - 0.03, 0.034, 0.022], [0.83, axle - 0.08, 0.012, 0.01]], '#d9801f', LENS, { x: s * 0.2 });
+  }
+  b.to('frame');
+  for (const s of [-1, 1]) {
+    b.tube([[s * 0.06, 0.73, -0.82], [s * 0.16, 0.73, -0.82]], 0.007, BLACK, PLASTIC, 6);
+    b.body([[0.73, -0.78, 0.012, 0.01], [0.73, -0.82, 0.034, 0.022], [0.73, -0.85, 0.026, 0.017]], '#d9801f', LENS, { x: s * 0.18 });
+  }
+  // Tank with knee recesses, side panels and tail.
+  b.shell([[0.8, 0.43, 0.03, 0.03], [0.815, 0.41, 0.085, 0.075, 2.3], [0.845, 0.32, 0.128, 0.1, 2.7], [0.862, 0.2, 0.145, 0.108, 2.8], [0.85, 0.05, 0.115, 0.1, 2.7], [0.81, -0.06, 0.1, 0.085, 2.4], [0.79, -0.11, 0.07, 0.05]]);
+  b.round([[0, 0], [0.03, 0], [0.032, 0.006], [0.028, 0.012], [0, 0.013]].map(([a, c]) => [a, c]), 0, 0, 0, SILVER, CHROME, 18);
+  b.trim.list.at(-1).rotateZ(Math.PI / 2).rotateX(-0.03).translate(0, 0.968, 0.2);
+  for (const s of [-1, 1]) {
+    b.shell([[0.67, 0.02, 0.012, 0.05], [0.66, -0.06, 0.03, 0.1, 2.8], [0.66, -0.22, 0.032, 0.105, 2.8], [0.7, -0.36, 0.022, 0.05], [0.71, -0.4, 0.005, 0.01]], { x: s * 0.105 });
+    // Tank shrouds flare forward over the engine.
+    b.body([[0.8, 0.44, 0.006, 0.03], [0.79, 0.36, 0.014, 0.075, 2.6], [0.77, 0.22, 0.014, 0.07, 2.6], [0.76, 0.12, 0.005, 0.02]], BLACK, PLASTIC, { x: s * 0.142 });
+  }
+  b.shell([[0.735, -0.3, 0.09, 0.03], [0.745, -0.45, 0.115, 0.05, 2.6], [0.785, -0.7, 0.09, 0.05, 2.6], [0.815, -0.86, 0.055, 0.032, 2.4], [0.82, -0.88, 0.02, 0.01]]);
+  b.body([[0.79, 0.0, 0.05, 0.02], [0.805, -0.06, 0.105, 0.045, 2.8], [0.795, -0.25, 0.14, 0.05, 3], [0.805, -0.4, 0.145, 0.052, 3], [0.835, -0.6, 0.12, 0.05, 3], [0.85, -0.76, 0.085, 0.035, 2.6], [0.85, -0.8, 0.02, 0.01]], '#17181a', VINYL);
+  for (const s of [-1, 1]) b.tube([[s * 0.12, 0.79, -0.52], [s * 0.135, 0.84, -0.64], [s * 0.1, 0.875, -0.85], [0, 0.88, -0.89]], 0.011, DARK, STEEL, 8);
+  b.lamp(0, 0.775, -0.885, 0.07, 0.036, '#b3121b', -1, -0.2);
+  // Rear guard, plate and frame.
+  b.guard(b.trim, -axle, r + 0.055, r, 0.07, 1.25, 3.0, BLACK, PLASTIC);
+  b.box(0.12, 0.2, 0.012, 0, 0.6, -0.9, BLACK, PLASTIC, 0.35);
+  b.plate(0.61, -0.915, 0.35);
+  b.tube([[0, 0.82, 0.42], [0, 0.62, 0.33], [0, 0.3, 0.2], [0, 0.25, 0.05]], 0.021, BLACK, STEEL);
+  b.tube([[0, 0.76, 0.35], [0, 0.72, 0], [0, 0.7, -0.35], [0, 0.72, -0.75]], 0.022, BLACK, STEEL);
+  for (const s of [-1, 1]) {
+    b.tube([[s * 0.08, 0.34, -0.12], [s * 0.095, r, -axle]], 0.019, BLACK, STEEL);
+    b.tube([[s * 0.06, 0.7, -0.2], [s * 0.07, 0.4, -0.1]], 0.015, BLACK, STEEL);
+    b.shock(s * 0.115, [r + 0.01, -axle + 0.03], [0.66, -0.47]);
+    b.tube([[s * 0.1, 0.33, -0.14], [s * 0.2, 0.33, -0.16]], 0.013, BLACK, RUBBER);
+    b.tube([[s * 0.09, 0.42, -0.42], [s * 0.19, 0.43, -0.42]], 0.012, BLACK, RUBBER);
+  }
+  // Engine: crankcase with round side covers, finned barrel and head.
+  b.body([[0.37, 0.17, 0.08, 0.07], [0.35, 0.12, 0.11, 0.115, 3], [0.35, -0.08, 0.115, 0.115, 3], [0.38, -0.15, 0.08, 0.06]], '#5b5f62', CASTING);
+  for (const [x, y, z, q] of [[0.115, 0.34, 0.05, 0.095], [0.115, 0.35, -0.08, 0.06], [-0.115, 0.34, 0.05, 0.085]]) {
+    const s = Math.sign(x);
+    b.round([[0, 0.035 * s], [q * 0.8, 0.032 * s], [q, 0.015 * s], [q, -0.01 * s]], x, y, z, '#898d90', CASTING, 22);
+  }
+  const fins = fine ? 9 : 4;
+  for (let k = 0; k < fins; k++) b.trim.add(new THREE.BoxGeometry(0.17, 0.007, 0.15).translate(0, 0.46 + k * 0.17 / fins, 0).rotateX(0.2), '#75797c', CASTING);
+  b.trim.add(new THREE.BoxGeometry(0.12, 0.2, 0.11).translate(0, 0.53, 0).rotateX(0.2), '#47494c', CASTING);
+  b.trim.add(new THREE.BoxGeometry(0.14, 0.07, 0.13).translate(0, 0.655, 0).rotateX(0.2), '#6b6f72', CASTING);
+  b.body([[0.6, -0.06, 0.03, 0.03], [0.6, -0.1, 0.075, 0.075, 3], [0.6, -0.22, 0.075, 0.075, 3], [0.6, -0.25, 0.04, 0.04]], BLACK, PLASTIC);
+  b.tube([[0.02, 0.6, 0.19], [0.05, 0.56, 0.27], [0.09, 0.4, 0.29], [0.12, 0.24, 0.17], [0.13, 0.21, -0.05], [0.14, 0.24, -0.25]], 0.019, '#8d8378', CHROME, 12);
+  b.body([[0.24, -0.22, 0.02, 0.02], [0.25, -0.28, 0.045, 0.045], [0.3, -0.62, 0.052, 0.052], [0.335, -0.86, 0.046, 0.046], [0.337, -0.88, 0.026, 0.026]], '#a4a8ab', CHROME, { x: 0.155 });
+  b.body([[0.3, -0.3, 0.006, 0.02, 3], [0.315, -0.4, 0.01, 0.036, 3], [0.335, -0.6, 0.01, 0.036, 3], [0.345, -0.68, 0.005, 0.02, 3]], BLACK, PLASTIC, { x: 0.207 });
+  b.body([[0.33, -0.1, 0.012, 0.03, 3], [0.33, -0.2, 0.014, 0.05, 3], [0.32, -0.62, 0.014, 0.05, 3], [0.31, -0.72, 0.012, 0.03, 3]], BLACK, PLASTIC, { x: -0.115 });
+  // Side stand on the left, so the parked bike leans on it.
+  b.to('stand').tube([[-0.1, 0.26, -0.02], [-0.2, 0.08, 0.05], [-0.235, 0.012, 0.075]], 0.011, BLACK, STEEL);
+  return b;
+}
+
+function scooter(fine) {
+  const b = new Bike(fine), front = 0.61, rear = -0.58, r = 0.225;
+  b.to('front').wheel(front, r, 0.09, 0.142, { spokes: 5 });
+  b.to('rear').wheel(rear, r, 0.09, 0.142, { spokes: 5 });
+  b.to('steer');
+  b.guard(b.paint, front, r + 0.05, r + 0.01, 0.075, 0.1, 2.6, '#ffffff', { rough: [0.3, 0] });
+  for (const s of [-1, 1]) b.tube([[s * 0.065, r, front], [s * 0.066, 0.42, front - 0.04]], 0.018, DARK, STEEL, 8);
+  b.to('frame');
+  // Leg shield: painted outside, dark plastic inside.
+  const width = curve([[0.3, 0.13], [0.42, 0.185], [0.6, 0.215], [0.76, 0.2], [0.88, 0.115], [0.96, 0.07]]);
+  const lean = curve([[0.3, 0.46], [0.42, 0.485], [0.6, 0.49], [0.76, 0.475], [0.88, 0.445], [0.96, 0.42]]);
+  const shield = (inside) => Array.from({ length: (fine ? 16 : 6) + 1 }, (_, i, n = fine ? 16 : 6) => {
+    const y = 0.3 + 0.66 * i / n, w = width(y), z = lean(y), k = fine ? 18 : 8;
+    return Array.from({ length: k + 1 }, (_, j) => {
+      const a = (j / k * 2 - 1) * 1.62;
+      return [Math.sin(a) * w, y, inside ? z - 0.05 + 0.03 * Math.cos(a) : z - 0.055 + 0.105 * Math.max(0, Math.cos(a)) ** 0.75 + 0.024 * Math.exp(-((Math.sin(a) * w / 0.045) ** 4))];
+    });
+  });
+  b.paint.add(skin(shield(false), null, true), '#ffffff', { rough: [0.3, 0] });
+  b.trim.add(skin(shield(true)), '#34373a', PLASTIC);
+  // Grille slats, badge bar and turn lamps on the shield.
+  for (let k = 0; k < 3; k++) b.body([[0.5 + k * 0.03, 0.572, 0.036 - k * 0.004, 0.007, 3], [0.5 + k * 0.03, 0.53, 0.06, 0.009, 3]], BLACK, GLOSS);
+  b.body([[0.66, 0.572, 0.035, 0.012, 3], [0.66, 0.53, 0.04, 0.014, 3]], SILVER, CHROME);
+  for (const s of [-1, 1]) {
+    const lamp = new THREE.SphereGeometry(1, b.sides(14), fine ? 8 : 4).scale(0.045, 0.026, 0.018).rotateZ(s * 0.55).rotateY(s * 0.62).translate(s * 0.125, 0.75, 0.517);
+    b.trim.add(lamp, '#e0903a', LENS);
+  }
+  // Handlebar cowl with the headlamp, then the bar itself.
+  b.to('steer');
+  b.shell([[0.985, 0.545, 0.07, 0.045, 2.4], [0.985, 0.525, 0.12, 0.068, 2.6], [0.99, 0.46, 0.155, 0.078, 2.6], [1.0, 0.39, 0.125, 0.06, 2.5], [1.0, 0.355, 0.04, 0.02]]);
+  b.lamp(0, 0.98, 0.543, 0.09, 0.05, '#dfe6e9', 1, 0.12);
+  b.body([[1.055, 0.45, 0.05, 0.008], [1.06, 0.42, 0.085, 0.018, 3], [1.045, 0.37, 0.075, 0.015, 3], [1.04, 0.36, 0.01, 0.005]], BLACK, GLOSS);
+  b.tube([[-0.24, 1.0, 0.41], [0, 0.99, 0.43], [0.24, 1.0, 0.41]], 0.012, BLACK, STEEL);
+  b.grips(0.345, 1.0, 0.41, 0.03);
+  b.mirrors(0.32, 1.2, 0.42, 0.2);
+  b.tube([[0, 0.42, 0.55], [0, 0.95, 0.42]], 0.03, DARK, STEEL);
+  b.to('frame');
+  // Floorboard with rubber strips.
+  b.body([[0.33, 0.45, 0.13, 0.02, 4], [0.3, 0.36, 0.165, 0.035, 4], [0.285, 0.1, 0.165, 0.035, 4], [0.32, -0.06, 0.15, 0.03, 4]], '#2b2e30', PLASTIC);
+  if (fine) for (let k = -2; k <= 2; k++) b.box(0.03, 0.006, 0.36, k * 0.055, 0.327, 0.2, BLACK, RUBBER, -0.04);
+  // Rear body, seat, rail and lamps.
+  b.shell([[0.53, 0.0, 0.06, 0.1, 3], [0.53, -0.015, 0.1, 0.19, 3.2], [0.55, -0.1, 0.13, 0.2, 3.2], [0.585, -0.3, 0.168, 0.165, 3], [0.625, -0.52, 0.17, 0.125, 2.8], [0.665, -0.74, 0.13, 0.082, 2.6], [0.68, -0.86, 0.09, 0.06, 2.4], [0.685, -0.9, 0.02, 0.012]]);
+  b.body([[0.745, 0.06, 0.05, 0.02], [0.765, 0.01, 0.115, 0.05, 2.8], [0.775, -0.18, 0.145, 0.055, 3], [0.775, -0.33, 0.155, 0.058, 3], [0.8, -0.5, 0.14, 0.058, 3], [0.795, -0.68, 0.1, 0.045, 2.6], [0.785, -0.74, 0.02, 0.01]], '#1b1c1e', VINYL);
+  b.tube([[-0.13, 0.74, -0.55], [-0.135, 0.775, -0.72], [-0.08, 0.79, -0.87], [0.08, 0.79, -0.87], [0.135, 0.775, -0.72], [0.13, 0.74, -0.55]], 0.0125, SILVER, ALLOY, 10);
+  b.lamp(0, 0.685, -0.885, 0.085, 0.04, '#b3121b', -1, -0.25);
+  for (const s of [-1, 1]) b.trim.add(new THREE.SphereGeometry(1, b.sides(12), fine ? 8 : 4).scale(0.032, 0.024, 0.02).rotateY(s * 0.6).translate(s * 0.115, 0.68, -0.842), '#d9801f', LENS);
+  // Chrome strip and shut line along each side panel.
+  for (const s of [-1, 1]) b.tube([[s * 0.133, 0.5, -0.1], [s * 0.17, 0.545, -0.3], [s * 0.172, 0.595, -0.52], [s * 0.131, 0.65, -0.74]], 0.005, SILVER, CHROME, 6);
+  b.guard(b.trim, rear, r + 0.06, r, 0.065, 1.2, 3.25, BLACK, PLASTIC);
+  b.box(0.12, 0.17, 0.01, 0, 0.5, -0.87, BLACK, PLASTIC, 0.3);
+  b.plate(0.51, -0.884, 0.3);
+  // Drive casing on the left, silencer on the right.
+  b.body([[0.26, -0.12, 0.03, 0.05], [0.25, -0.2, 0.045, 0.085, 2.8], [0.24, -0.42, 0.045, 0.075, 2.8], [0.235, -0.58, 0.045, 0.09, 2.4], [0.235, -0.68, 0.02, 0.03]], '#5f6366', CASTING, { x: -0.105 });
+  b.round([[0, -0.012], [0.06, -0.01], [0.066, 0.004]], -0.155, 0.25, -0.24, '#85898c', CASTING, 20);
+  b.body([[0.3, -0.12, 0.05, 0.05], [0.31, -0.2, 0.08, 0.09, 3], [0.31, -0.4, 0.07, 0.08, 3], [0.3, -0.46, 0.03, 0.03]], '#3b3e41', CASTING);
+  b.tube([[0.05, 0.25, -0.18], [0.1, 0.18, -0.24], [0.125, 0.2, -0.38]], 0.017, '#7d766d', CHROME, 10);
+  b.body([[0.215, -0.36, 0.02, 0.02], [0.22, -0.41, 0.05, 0.058], [0.265, -0.7, 0.05, 0.058], [0.29, -0.84, 0.042, 0.05], [0.292, -0.86, 0.015, 0.015]], '#2b2d2f', STEEL, { x: 0.13 });
+  b.body([[0.255, -0.44, 0.006, 0.03, 3], [0.265, -0.5, 0.01, 0.042, 3], [0.29, -0.68, 0.01, 0.04, 3], [0.3, -0.74, 0.005, 0.025, 3]], '#9da1a4', CHROME, { x: 0.178 });
+  b.shock(-0.1, [r + 0.02, rear + 0.02], [0.5, -0.46]);
+  b.to('stand').tube([[-0.08, 0.24, -0.1], [-0.19, 0.07, -0.03], [-0.225, 0.012, 0]], 0.01, BLACK, STEEL);
+  return b;
+}
+
+const built = {};
+let finishes;
+const materials = () => finishes ??= {
+  paint: lacquer(null, null, { roughness: 0.35, side: THREE.DoubleSide, clearcoatRoughness: 0.05, userData: { parkingReflection: 1 } }),
+  trim: fittingsMaterial({ side: THREE.DoubleSide }),
+};
+
+// Returns the painted panels first, because they take the colour of each bike.
+export function bikeMeshes(kind, count, { far = false } = {}) {
+  const shape = built[kind + far] ??= (kind === 'scooter' ? scooter : motorcycle)(far ? 0 : 1).build(), { paint, trim } = materials();
+  return [new THREE.InstancedMesh(shape[0], paint, count), new THREE.InstancedMesh(shape[1], trim, count)];
+}
+
+// Where the wheels, the steering head and the side stand turn. `rake` is how
+// far the steering axis leans back.
+const PIVOTS = {
+  motorcycle: { front: [0, 0.3, 0.66], rear: [0, 0.3, -0.66], steer: [0, 0.95, 0.44], stand: [0.1, 0.26, -0.02], rake: 0.34 },
+  scooter: { front: [0, 0.225, 0.61], rear: [0, 0.225, -0.58], steer: [0, 0.95, 0.42], stand: [0.08, 0.24, -0.1], rake: 0.24 },
+};
+
+// The same bike in separate pieces, for riding. Each moving piece is centred
+// on its own pivot, and only the first mesh of the frame and steering is painted.
+export function bikePieces(kind) {
+  const bike = (kind === 'scooter' ? scooter : motorcycle)(1), { paint, trim } = materials(), pivots = PIVOTS[kind], pieces = {};
+  for (const name of Object.keys(bike.groups)) {
+    const at = pivots[name] ?? [0, 0, 0];
+    pieces[name] = bike.build([name]).map((g, i) => [g, i ? trim : paint]).filter(([g]) => g.attributes.position.count)
+      .map(([g, material]) => new THREE.InstancedMesh(g.translate(-at[0], -at[1], -at[2]), material, 1));
+  }
+  return { pieces, pivots };
+}

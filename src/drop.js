@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { canStand } from './stand.js';
+import { hitOnGround } from './terrain.js';
 
 export function createDropWalker({ canvas, camera, scene, world, badge, onDrop, onKeyboard, orbit, hint, onStart }) {
   const ray = new THREE.Raycaster();
@@ -41,8 +42,9 @@ export function createDropWalker({ canvas, camera, scene, world, badge, onDrop, 
       for (let o = object; o; o = o.parent) if (!o.visible) return false;
       return true;
     };
-    const hit = ray.intersectObjects(scene.children, true).find(h => h.object !== ring && !h.object.isSky && shown(h.object));
-    const point = hit ? hit.point : ray.ray.intersectPlane(ground, groundHit);
+    const hit = hitOnGround(ray, camera, () => ray.intersectObjects(scene.children, true).find(h => h.object !== ring && !h.object.isSky && shown(h.object))
+      ?? ray.ray.intersectPlane(ground, groundHit));
+    const point = hit?.point ?? hit;
     if (!point) { ring.visible = false; return false; }
     legal = canStand(point.x, point.z, point.y, world);
     ring.position.set(point.x, point.y + 0.06, point.z);

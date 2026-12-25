@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { frontColumns } from '../src/drum.js';
-import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, SEC_FOUNTAIN } from '../src/site.js';
+import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, signPoint, signLocal, SEC_FOUNTAIN, fountainPoint } from '../src/site.js';
 import { pickQuality, FrameGovernor } from '../src/quality.js';
 import { BOUND } from '../src/site.js';
 import { LOBBY, interiorAt, COLLEGE_ENTRY, collegeEntryHeight, AVENUE_LENGTH, avenuePoint, PAVED, AVENUE_START } from '../src/site.js';
@@ -16,25 +16,34 @@ import { buildMiddleCourts, middleCourtHuts } from '../src/court-middle.js';
 import { buildCourtyards } from '../src/courtyard.js';
 import * as THREE from 'three';
 import { LOOKS } from '../src/looks.js';
-import { createLightPool } from '../src/night.js';
-import { glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
+import { createLightPool, createHeadlight } from '../src/night.js';
+import { NIGHT, glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
 import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER, WORKSHOP_BANNER, FAR_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
-import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
+import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, BED_PALMS, BED_BORDER, onRoadsideApproach, DOOR_ROUTE, entranceBedOutline, inEntranceBed, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
+import { figureShapes } from '../src/figure.js';
 import { canStand } from '../src/stand.js';
 import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { valueNoise } from '../src/textures.js';
 import { rng } from '../src/rng.js';
+import { swap } from '../src/surface-photos.js';
 import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
 import { buildTemple, buildEntranceArch } from '../src/temple.js';
 import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
+import { BUS_APRON, ENTRANCE_TREE, FOOTPATH, SIDE_ROAD, SIDE_WALL, bikeSlots } from '../src/site.js';
+import { FORK_END, ISLAND_PALMS, ISLAND_SHRUBS, SOUTH_ROAD, inPalmIsland, lotLocal, lotPoint, southRoadPoint } from '../src/site.js';
 import { carMeshes } from '../src/cars.js';
+import { coachMeshes } from '../src/coach.js';
+import { bikeMeshes } from '../src/bikes.js';
+import { NearbyDetail, updateNearby } from '../src/nearby.js';
+import { TREES, treePlan, treeGeometry } from '../src/foliage.js';
+import { smoothShadows } from '../src/soft-shadow.js';
 import { BIKE_CLIMB, CRUISE_SPEED, createBicycle, newRide, riderPose, stepRide } from '../src/bicycle.js';
 import { MOVES } from '../src/moves.js';
 import { SHOPS, SECTIONS, shopAt } from '../src/menus.js';
@@ -46,9 +55,14 @@ import { CLIP_SECONDS } from '../src/canteen-clips.js';
 import '../canteen-audio.js';
 import { POSTER, posterPlace, trunkSection } from '../src/tree-posters.js';
 import { alarmDistance, buildAnimals } from '../src/animals.js';
-import { ambienceAt } from '../src/sounds.js';
+import { ambienceAt, revsAt } from '../src/sounds.js';
+import { VEHICLES, createGarage, parkVehicle, vehicleBox, vehicleNear } from '../src/vehicles.js';
 import { MAP_PLACES, mapToWorld, nearestStand, placeLabels, worldToMap } from '../src/map.js';
 import { TOUR_STOPS, createTourRun } from '../src/guided-tour.js';
+import { DROP, RISE_GLSL, bendGround, drape, groundRise, hitOnGround, projectOnGround, standLevel } from '../src/terrain.js';
+import { createMovingShadow } from '../src/moving-shadow.js';
+import { buildHostelRoad } from '../src/hostel-road.js';
+import { HOSTEL_ROAD, hostelRoadLocal, hostelRoadPoint, besideHostelRoad } from '../src/site.js';
 
 test('SEC car mirrors and bumpers fit their collision boxes at both parking angles', () => {
   for (const hatch of [false, true]) {
@@ -66,8 +80,48 @@ test('SEC car mirrors and bumpers fit their collision boxes at both parking angl
   }
 });
 
+test('college buses stay inside their bay boxes and stand on the lot', () => {
+  const { hu, hv } = busBays[0];
+  for (const far of [false, true]) {
+    const box = new THREE.Box3();
+    for (const { geometry } of coachMeshes(1, { far })) box.union(new THREE.Box3().setFromBufferAttribute(geometry.attributes.position));
+    assert.ok(Math.max(-box.min.x, box.max.x) <= hu, `width ${box.max.x}`);
+    assert.ok(Math.max(-box.min.z, box.max.z) <= hv, `length ${box.min.z} ${box.max.z}`);
+    assert.ok(Math.abs(box.min.y - BUS_LOT.y) < 0.02, `tyres at ${box.min.y}`);
+  }
+});
+
+test('distant vehicles and trees use far fewer triangles', () => {
+  const triangles = (list) => list.reduce((n, g) => n + (g.index?.count ?? g.attributes.position.count) / 3, 0);
+  const count = (meshes) => triangles(meshes.map((m) => m.geometry));
+  assert.ok(count(coachMeshes(1, { far: true })) * 4 < count(coachMeshes(1)));
+  assert.ok(count(carMeshes(1, true, { far: true })) * 3 < count(carMeshes(1, true)));
+  assert.ok(count(bikeMeshes('scooter', 1, { far: true })) * 3 < count(bikeMeshes('scooter', 1)));
+  const plan = treePlan(rng(5), TREES[0]), levels = [0, 1, 2, 3].map((level) => triangles(Object.values(treeGeometry(plan, level))));
+  for (let i = 1; i < 4; i++) assert.ok(levels[i] < levels[i - 1] * 0.6, `level ${i}: ${levels}`);
+});
+
+test('objects change detail as the walker approaches and never go missing', () => {
+  const level = (within) => ({ within, meshes: [new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3)] });
+  const near = level(10), far = level(10), places = [0, 30, 60].map((x) => ({ matrix: new THREE.Matrix4().setPosition(x, 0, 0) }));
+  new NearbyDetail(new THREE.Scene(), [near, far], places);
+  const counts = () => [near.meshes[0].count, far.meshes[0].count];
+  updateNearby(new THREE.Vector3(1, 0, 0));
+  assert.deepEqual(counts(), [1, 2]);
+  updateNearby(new THREE.Vector3(500, 0, 0));
+  assert.deepEqual(counts(), [0, 3]);
+  assert.equal(near.meshes[0].visible, false);
+});
+
+test('the smooth shadow filter replaces the noisy one in this Three.js release', () => {
+  smoothShadows();
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment, body = chunk.slice(chunk.indexOf('float getShadow( sampler2DShadow'));
+  assert.ok(body.includes('TENT_TAP(2, 2)'));
+  assert.ok(!body.slice(0, body.indexOf('return mix')).includes('vogelDiskSample( 0'));
+});
+
 test('SEC bus parking reaches the gate approach with an open sandy aisle', () => {
-  assert.ok(BUS_LOT.x1 < GATE.x && GATE.x - Math.max(...busBays.map(b => b.x)) < 30);
+  assert.ok(BUS_LOT.x1 < GATE.x && GATE.x - Math.max(...busBays.map(b => b.x)) < 40);
   assert.ok(secCars.length && secBikes.length);
   for (const { x, z, hu, hv } of busBays) {
     for (const dx of [-hu, hu]) for (const dz of [-hv, hv]) {
@@ -75,44 +129,51 @@ test('SEC bus parking reaches the gate approach with an open sandy aisle', () =>
       assert.ok(!onPaved(x + dx, z + dz));
     }
   }
-  assert.ok(busBays.every(b => (BUS_LOT.stepZ - b.z) * b.facing > 0));
+  assert.ok(busBays.every(b => b.b * b.facing < 0));
+  const rows = [-1, 1].map(s => busBays.filter(b => b.b * s > 0)), [north, south] = rows.map(row => row.map(b => b.x));
+  assert.ok(Math.min(...north) - Math.min(...south) > 45, 'the south row starts well before the north row');
+  // First and last bus of each row on the March 2026 satellite view.
+  for (const [row, ends] of [[rows[0], [[396, -214], [524, -198]]], [rows[1], [[337, -200], [515, -176]]]]) for (const [x, z] of ends) {
+    assert.ok(row.some(b => Math.hypot(b.x - x, b.z - z) < 4), `a bus stands near ${x}, ${z}`);
+  }
+  assert.ok(inBusLot(345, -210) && !inBusLot(368, -217), 'sand meets the college road and leaves the wooded corner');
   const court = [...secBikes, ...secCars, ...treeBeds];
   for (const [i, bay] of court.entries()) {
-    const { x, z, hu, hv } = bay;
-    for (const dx of [-hu, hu]) for (const dz of [-hv, hv]) {
-      assert.ok(!inBusLot(x + dx, z + dz) && onPaved(x + dx, z + dz));
+    const { a, b, hu, hv } = bay;
+    for (const da of [-hu, hu]) for (const db of [-hv, hv]) {
+      const p = lotPoint(a + da, b + db);
+      assert.ok(!inBusLot(p.x, p.z) && onPaved(p.x, p.z));
     }
     for (const other of court.slice(i + 1)) {
-      assert.ok(Math.abs(x - other.x) >= hu + other.hu || Math.abs(z - other.z) >= hv + other.hv);
+      assert.ok(Math.abs(a - other.a) >= hu + other.hu || Math.abs(b - other.b) >= hv + other.hv);
     }
   }
-  const boxes = secCars.map(({ x, z, hu, hv }) => ({
-    minX: x - hu, maxX: x + hu, minZ: z - hv, maxZ: z + hv,
-  }));
   const { trunks, grass } = planSite(pickQuality({ override: 'high' }));
-  assert.ok(![...trunks, ...grass].some(p => inBusLot(p.x, p.z)));
-  const world = { boxes, circles: trunks, obbs: [...busBays, ...secBikes, ...treeBeds, divider] };
-  const start = { x: BUS_LOT.stepX, z: BUS_LOT.stepZ };
+  assert.ok(![...trunks, ...grass].some(p => p !== ENTRANCE_TREE && inBusLot(p.x, p.z) && !onPaved(p.x, p.z)));
+  const world = { boxes: [], circles: trunks, obbs: [...busBays, ...secCars, ...secBikes, ...treeBeds, divider] };
+  // Walks in the tilted frame of the bus rows, from one spot to another.
+  const stroll = (from, to) => {
+    const p = lotPoint(from.a, from.b), goal = lotPoint(to.a, to.b);
+    move(p, goal.x - p.x, goal.z - p.z, 0.35, world);
+    return lotLocal(p.x, p.z);
+  };
+  const near = (p, a, b) => assert.ok(Math.hypot(p.a - a, p.b - b) < 0.001, `${p.a}, ${p.b}`);
   assert.ok(treeBeds.every(b => trunks.some(t => t.x === b.x && t.z === b.z)));
-  const end = divider.x - divider.hu - 0.35;
-  const distance = BUS_LOT.x1 - start.x;
-  const p = move({ ...start }, distance, 0, 0.35, world);
-  assert.ok(Math.abs(p.x - end) < 0.001 && p.z === start.z);
-  const back = move(p, start.x - p.x, 0, 0.35, world);
-  assert.ok(Math.abs(back.x - start.x) < 0.001 && back.z === start.z);
-  const lane = { x: SEC_COURT.x0 + 12, z: SEC_COURT.z0 };
-  const walk = move({ ...lane }, 0, SEC_COURT.z1 - lane.z, 0.35, world);
-  assert.deepEqual(walk, { x: lane.x, z: SEC_COURT.z1 });
-  assert.deepEqual(move(walk, 0, lane.z - walk.z, 0.35, world), lane);
+  const end = divider.a - divider.hu - 0.35;
+  near(stroll({ a: 10, b: 0 }, { a: BUS_LOT.a1, b: 0 }), end, 0);
+  near(stroll({ a: end, b: 0 }, { a: 10, b: 0 }), 10, 0);
+  const lane = SEC_COURT.a0 + 12;
+  near(stroll({ a: lane, b: SEC_COURT.b0 }, { a: lane, b: SEC_COURT.b1 }), lane, SEC_COURT.b1);
+  near(stroll({ a: lane, b: SEC_COURT.b1 }, { a: lane, b: SEC_COURT.b0 }), lane, SEC_COURT.b0);
   for (const bay of [busBays[0], secCars[0], secBikes[0]]) {
     const side = bay === secBikes[0] ? -1 : 1;
-    const stop = move({ x: bay.x, z: bay.z + side * (bay.hv + 1) }, 0, -2 * side, 0.35, world);
-    assert.ok(Math.abs(Math.abs(stop.z - bay.z) - bay.hv - 0.35) < 0.001);
+    const stop = stroll({ a: bay.a, b: bay.b + side * (bay.hv + 1) }, { a: bay.a, b: bay.b + side * (bay.hv - 1) });
+    assert.ok(Math.abs(Math.abs(stop.b - bay.b) - bay.hv - 0.35) < 0.001);
   }
 });
 
 test('the straight engineering avenue is paved and clear between both planted verges',()=>{
-  const lane=PAVED.filter(s=>s.surface==='avenue');
+  const lane=PAVED.filter(s=>s.surface==='avenue' && s.kind==='strip');
   assert.equal(lane.length,1);
   const {trunks,palms}=planSite(pickQuality({override:'low'}));
   const start=avenuePoint(0), end=avenuePoint(AVENUE_LENGTH);
@@ -130,6 +191,32 @@ test('the straight engineering avenue is paved and clear between both planted ve
     const [d,v]=coord(t);
     return t.royal && d>10 && d<70 && side*v>5 && side*v<8;
   }));
+});
+
+test('the palm island stands clear between two open roads from the gate to the doors', () => {
+  const { palms, trees, courtPlants, trunks } = planSite(pickQuality({ override: 'high' }));
+  const world = { boxes: [], circles: trunks, obbs: [...busBays, ...secCars, ...treeBeds, divider] };
+  const mouth = blockToWorld(...DOOR_ROUTE[0]), beside = blockToWorld(89, 0), doors = DOOR_ROUTE.map(([u, v]) => blockToWorld(u, v));
+  const length = Math.hypot(SOUTH_ROAD.b.x - SOUTH_ROAD.a.x, SOUTH_ROAD.b.z - SOUTH_ROAD.a.z);
+  const south = [southRoadPoint(length), southRoadPoint(16), beside, blockToWorld(...DOOR_ROUTE[1])];
+  for (const route of [[mouth, ...doors], [...south, ...doors.slice(1)]]) {
+    const p = { ...SPAWN.secGate };
+    for (const to of route) {
+      for (let t = 0; t <= 1; t += .02) {
+        const x = p.x + (to.x - p.x) * t, z = p.z + (to.z - p.z) * t;
+        assert.ok(onRoad(x, z) || onPaved(x, z) || onRoadsideApproach(x, z), `paved at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        assert.ok(!inPalmIsland(x, z), `off the island at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+      move(p, to.x - p.x, to.z - p.z, .35, world);
+      assert.ok(Math.hypot(p.x - to.x, p.z - to.z) < .01, `open road to ${to.x.toFixed(1)}, ${to.z.toFixed(1)}`);
+    }
+  }
+  for (const p of ISLAND_PALMS) assert.ok(inPalmIsland(p.x, p.z, -p.r - .5) && courtPlants.palms.includes(p) && trunks.includes(p));
+  for (const p of Object.values(ISLAND_SHRUBS).flat()) assert.ok(inPalmIsland(p.x, p.z, -1) && ISLAND_PALMS.every((q) => Math.hypot(p.x - q.x, p.z - q.z) > 1.2));
+  assert.ok([...palms, ...trees].every((p) => p.hidden || !inPalmIsland(p.x, p.z)), 'only the planned palms stand on the island');
+  assert.ok(!onPaved(366, -240) && onPaved(FORK_END.x, FORK_END.z - 1));
+  // Road gaps in the trees on the March 2026 satellite view.
+  for (const [x, z] of [[393, -250], [433, -240], [480, -234.5], [510, -228.5]]) assert.ok(onPaved(x, z, 1), `avenue at ${x}, ${z}`);
 });
 
 test('college entrance walking heights follow only the visible steps and ramp', () => {
@@ -427,11 +514,33 @@ test('no tree trunk stands inside a surrounding block', () => {
 test('every road end joins another road or leaves the walk area', () => {
   const ends = (r) => r.kind === 'line' ? [r.a, r.b] : [-1, 1].map((k) => { const t = r.mid + k * r.half; return { x: r.x + Math.sin(t) * r.R, z: r.z + Math.cos(t) * r.R }; });
   // The college road and the short service road beside it end in the forecourt.
-  const deadEnds = new Set([ROADS[5], ROADS[8]]);
+  const deadEnds = new Set([ROADS[5], ROADS[7]]);
   for (const [i, r] of ROADS.entries()) {
     if (deadEnds.has(r)) continue;
-    for (const p of ends(r)) assert.ok(onRoad(p.x, p.z, 0.5, r) || !inBound(p.x, p.z, 5), `road ${i} ends loose at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    for (const p of ends(r)) assert.ok(onRoad(p.x, p.z, 0.5, r) || SIDE_ROAD.line.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1) || !inBound(p.x, p.z, 5), `road ${i} ends loose at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
   }
+});
+
+test('the side road runs clear from the drive to the hostel road, with the footpath beside the buses', () => {
+  const { trunks } = planSite(pickQuality({ override: 'high' })), inRun = (p, o, pad) => inBox(p.x, p.z, o, pad);
+  const hostel = ROADS[4].b, line = SIDE_ROAD.line, first = line[0], last = line.at(-1);
+  assert.ok(onRoad(first.x, first.z) && onRoad(last.x, last.z), 'both ends meet a road');
+  assert.ok(Math.hypot(last.x - hostel.x, last.z - hostel.z) < 6);
+  for (const p of line) {
+    assert.ok(!onBuilding(p.x, p.z, 3.5), `building beside ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    assert.ok(!trunks.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 3.6), `trunk on the road at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    assert.ok(!SIDE_WALL.runs.some((run) => inRun(p, run, 3.8)));
+    assert.ok(bikeSlots().every((b) => Math.hypot(b.x - p.x, b.z - p.z) > 4.6), 'the bikes stand off the road');
+  }
+  // Nothing but paving between the drive, the footpath and the road up to the avenue.
+  for (let s = 2; s < FOOTPATH.to; s += .5) for (let w = 0; w < 7; w += .5) {
+    if (s <= FOOTPATH.from && w > 3) continue;
+    const p = southRoadPoint(s, w);
+    assert.ok(onPaved(p.x, p.z) || onRoad(p.x, p.z), `gap at ${s},${w}`);
+  }
+  assert.ok(![...busBays].some((b) => [BUS_APRON, FOOTPATH].some(({ points }) => points.some(([x, z]) => inBox(x, z, b, .5)))), 'no bay stands on the paving');
+  assert.ok(!SIDE_WALL.runs.some((run) => trunks.some((t) => inBox(t.x, t.z, run, .4))), 'no trunk stands in the wall');
+  assert.ok(!onPaved(272, -201) && !onRoad(320, -160), 'the loose pavers and the diagonal road are gone');
 });
 
 test('quality tiers', () => {
@@ -836,18 +945,64 @@ test('the 44 LPA board stands after the right turn, behind seats', () => {
 
 test('Sirappu SEC faces the drive on the palm island across from the benches', () => {
   const s = SEC_SIGN;
-  assert.ok(s.v - s.width / 2 > 3, 'keep the entrance path open');
+  assert.ok(signPoint(-s.width / 2, 0)[1] < -3, 'on the right as you face the doors');
   const centre = blockToWorld(s.u, s.v);
   assert.ok(blocked(centre.x, centre.z));
   for (const end of [-1, 1]) for (const side of [-1, 1]) {
-    const p = blockToWorld(s.u + side * s.depth / 2, s.v + end * s.width / 2);
+    const [u, v] = signPoint(end * s.width / 2, side * s.depth / 2), p = blockToWorld(u, v);
+    assert.ok(inEntranceBed(u, v), 'the whole wall stands inside the kerb');
     assert.ok(!onRoad(p.x, p.z) && !onPaved(p.x, p.z));
   }
 });
 
+test('a planted island fills the space before the centre column and the drive runs round both ends', () => {
+  const columns = frontColumns(), [centre] = [...columns].sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]));
+  assert.ok(Math.abs(centre[1]) < .01, 'seven columns leave one in the middle');
+  for (let u = centre[0] + 1; u < 80.5; u += .5) {
+    const p = blockToWorld(u, 0);
+    assert.ok(inEntranceBed(u, 0) && !onPaved(p.x, p.z) && !onRoad(p.x, p.z), `planted at ${u}`);
+  }
+  const outline = entranceBedOutline();
+  outline.forEach(([u, v], i) => {
+    const [nu, nv] = outline[(i + 1) % outline.length];
+    assert.ok(Math.hypot(nu - u, nv - v) < 1.4, `the kerb line has no jump at ${u}, ${v}`);
+  });
+  for (const [u, v] of outline) for (const [cu, cv] of columns) assert.ok(Math.hypot(u - cu, v - cv) > .6, 'the kerb clears the columns');
+  for (const v of [-15, 15, 18, 21]) for (let u = 64.5; u < 70; u += .5) {
+    const p = blockToWorld(u, v);
+    assert.ok(onPaved(p.x, p.z) || onRoadsideApproach(p.x, p.z), `the drive is open at ${u}, ${v}`);
+  }
+  for (const p of [...BED_PALMS, ...BED_BORDER]) {
+    const { u, v } = worldToBlock(p.x, p.z);
+    assert.ok(inEntranceBed(u, v, -.2), `${u}, ${v} is on the island`);
+  }
+  for (const p of BED_PALMS) {
+    const { u, v } = worldToBlock(p.x, p.z);
+    assert.ok(Math.hypot(u - SEC_FOUNTAIN.u, v - SEC_FOUNTAIN.v) > SEC_FOUNTAIN.r + p.r + .3);
+    const [x, z] = signLocal(u, v);
+    assert.ok(Math.abs(x) > SEC_SIGN.width / 2 + p.r || Math.abs(z) > SEC_SIGN.depth / 2 + p.r);
+  }
+});
+
+test('visitors reach the steps on paving, and no start point faces a column', () => {
+  const columns = frontColumns();
+  for (let i = 1; i < DOOR_ROUTE.length; i++) for (let t = 0; t <= 1; t += .05) {
+    const [a, b] = [DOOR_ROUTE[i - 1], DOOR_ROUTE[i]], u = a[0] + (b[0] - a[0]) * t, v = a[1] + (b[1] - a[1]) * t, p = blockToWorld(u, v);
+    assert.ok(onRoad(p.x, p.z) || onPaved(p.x, p.z) || onRoadsideApproach(p.x, p.z), `paved at ${u}, ${v}`);
+    assert.ok(columns.every((c) => Math.hypot(u - c[0], v - c[1]) > .9), `clear of the columns at ${u}, ${v}`);
+  }
+  const from = worldToBlock(SPAWN.entrance.x, SPAWN.entrance.z), look = worldToBlock(SPAWN.entrance.look.x, SPAWN.entrance.look.z);
+  const length = Math.hypot(look.u - from.u, look.v - from.v);
+  for (const [u, v] of columns) {
+    const along = ((u - from.u) * (look.u - from.u) + (v - from.v) * (look.v - from.v)) / length;
+    const aside = Math.abs((u - from.u) * (look.v - from.v) - (v - from.v) * (look.u - from.u)) / length;
+    assert.ok(along < 0 || along > length || aside > 1.5, `column ${u}, ${v} blocks the view`);
+  }
+});
+
 test('SEC fountain sits on the entrance lawn, clear of paths, building and trees', () => {
-  const f = SEC_FOUNTAIN, rim = [];
-  assert.ok(f.u + f.r < SEC_SIGN.u - SEC_SIGN.depth / 2 && f.v - f.r > 3);
+  const f = SEC_FOUNTAIN, rim = [], nearEnd = signPoint(-SEC_SIGN.width / 2, 0);
+  assert.ok(f.v < 0 && Math.hypot(nearEnd[0] - f.u, nearEnd[1] - f.v) > f.r, 'between the letters and the centre of the island');
   const oldBasin = blockToWorld(70.6, -12);
   assert.ok(!blocked(oldBasin.x, oldBasin.z), 'old fountain footprint is free');
   for (let i = 0; i < 16; i++) rim.push(blockToWorld(f.u + f.r * Math.cos(i * Math.PI / 8), f.v + f.r * Math.sin(i * Math.PI / 8)));
@@ -858,6 +1013,36 @@ test('SEC fountain sits on the entrance lawn, clear of paths, building and trees
   const c = blockToWorld(f.u, f.v);
   assert.ok(blocked(c.x, c.z));
   assert.ok(trunks.every(t => Math.hypot(t.x - c.x, t.z - c.z) > f.r + (t.r || 0) + .3));
+});
+
+test('the sprinklers stand on open lawn and throw their water away from the avenue', async () => {
+  const { SPRINKLERS } = await import('../src/site.js');
+  const { trunks } = planSite(pickQuality({ override: 'high' }));
+  const offRoad = (p) => Math.abs((p.x - AVENUE_START.x) * (GATE.z - AVENUE_START.z) - (p.z - AVENUE_START.z) * (GATE.x - AVENUE_START.x)) / AVENUE_LENGTH;
+  assert.ok(SPRINKLERS.length > 24);
+  for (const p of SPRINKLERS) {
+    const lands = { x: p.x + p.aim.x * 6.3, z: p.z + p.aim.z * 6.3 };
+    assert.ok(!blocked(p.x, p.z, .5) && trunks.every((t) => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 0) + .5));
+    assert.ok(offRoad(lands) > offRoad(p) + 6);
+  }
+});
+
+test('the fountain walls and pool stop walkers, and the pool kerb is a seat', async () => {
+  const { fountainColliders } = await import('../src/campus-features.js');
+  const world = { boxes: [], polygons: [], ...fountainColliders() }, span = { minY: 0, maxY: 1.7 };
+  const dry = (p) => world.circles.every((c) => Math.hypot(c.x - p.x, c.z - p.z) >= c.r);
+  for (const x of [-3.2, -2.4, -1.2, 0, 1.2, 2.4, 3.2]) {
+    const front = fountainPoint(x, 3.5), back = fountainPoint(x, -3), p = { ...front }, q = { ...back };
+    for (let i = 0; i < 60; i++) {
+      move(p, (back.x - front.x) / 60, (back.z - front.z) / 60, .35, world, .25, span);
+      move(q, (front.x - back.x) / 60, (front.z - back.z) / 60, .35, world, .25, span);
+      assert.ok(dry(p) && dry(q), `no way into the water at ${x}`);
+    }
+  }
+  assert.ok(!dry(fountainPoint(0, .5)));
+  const by = fountainPoint(0, 2.8), seat = seatAt(by, 1, world);
+  assert.equal(seat.y, .36);
+  assert.ok(worldToBlock(seat.x, seat.z).u > SEC_FOUNTAIN.u + 1, 'on the road side of the water');
 });
 
 test('courtyard galleries leave no upward face in the roof plane', () => {
@@ -1068,34 +1253,34 @@ test('court 3 steps rise to the platform on both sides', async () => {
 // around trunk bases depend on the order as well as the coordinates.
 const PLANT_HASHES = {
   low: {
-    palms: '823d0ade8c999cd8',
-    trees: 'f641afccaa504729',
-    shrubs: '5da23fc29918b0b1',
-    flowers: '6a11f36aeb6f95cc',
-    grass: '0b9097c97c6307bb',
+    palms: 'a601c440db17dbbc',
+    trees: 'f8d0e2b3f565ee8e',
+    shrubs: '8f7604a96d6d26d7',
+    flowers: 'ada7589028c9a631',
+    grass: '36b13165c2883401',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: 'd36284994c4ec004',
+    trunks: '754e23919f24bc49',
   },
   mid: {
-    palms: 'd452d6c577611938',
-    trees: 'a22449977c67b05a',
-    shrubs: '9d19bb3e3fdf2a1a',
-    flowers: '2745cb095d4f7623',
-    grass: '3fc1b28e63a918f3',
+    palms: '6b727c651a19cf99',
+    trees: '4cd63f8a1a9aaa45',
+    shrubs: '836320163549acb2',
+    flowers: '464629f0351bee3b',
+    grass: '8ea534809d41cf35',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: 'b05c42b9a1efb1d7',
+    trunks: 'b193ce0aa1e2cc06',
   },
   high: {
-    palms: '4957fb2bc45d884a',
-    trees: 'bf2e18db1c2a5b9a',
-    shrubs: '6165d50dfaf1a2f1',
-    flowers: '2745cb095d4f7623',
-    grass: 'b13f7418df0fa4b2',
+    palms: '4e7bb4539830c6fa',
+    trees: 'cb57122c22c733f5',
+    shrubs: 'a4708bef4f360d25',
+    flowers: '464629f0351bee3b',
+    grass: 'ee04e61c4ed1dad8',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: 'abcd5d280e81c2cb',
+    trunks: '4b1c3a78706ca4e5',
   },
 };
 
@@ -1838,8 +2023,8 @@ test('a rider keeps both shoes on the pedals and both hands on the grips', () =>
       assert.ok(Math.hypot(y - (0.32 + Math.cos(phase) * 0.165), z - (0.095 - Math.sin(phase) * 0.165)) < 0.02, `shoe off the pedal at ${crank}`);
     }
     const pitch = pose.torsoTilt + pose.lShPitch;
-    const y = pose.hipY + 0.48 * Math.cos(pose.torsoTilt) - 0.27 * Math.cos(pitch) - 0.27 * Math.cos(pitch + pose.lElbow);
-    const z = pose.hipZ + 0.48 * Math.sin(pose.torsoTilt) - 0.27 * Math.sin(pitch) - 0.27 * Math.sin(pitch + pose.lElbow);
+    const y = pose.hipY + 0.45 * Math.cos(pose.torsoTilt) - 0.27 * Math.cos(pitch) - 0.27 * Math.cos(pitch + pose.lElbow);
+    const z = pose.hipZ + 0.45 * Math.sin(pose.torsoTilt) - 0.27 * Math.sin(pitch) - 0.27 * Math.sin(pitch + pose.lElbow);
     assert.ok(Math.hypot(y - 1.03, z + 0.36) < 0.02, 'hand off the grip');
   }
 });
@@ -1877,10 +2062,10 @@ test('riding stops at walls, steps and doors, and the bicycle stays outdoors', (
   assert.equal(bicycle.parked, 1);
 
   // Straight at the college steps and doors from the drive.
-  const start = blockToWorld(80, 0);
+  const start = blockToWorld(80, 0), doors = blockToWorld(62, 0);
   walker.held.clear();
   Object.assign(walker.pos, start);
-  walker.yaw = BLOCK.a + Math.PI / 2;
+  walker.yaw = Math.atan2(start.x - doors.x, start.z - doors.z);
   walker.ground = 0;
   steps(walker, 0.1);
   walker.toggleRide();
@@ -1893,6 +2078,7 @@ test('riding stops at walls, steps and doors, and the bicycle stays outdoors', (
     assert.equal(walker.room, null, 'the bicycle never goes indoors');
   }
   assert.ok(highest <= BIKE_CLIMB, `climbed ${highest} m at once`);
+  assert.ok(Math.hypot(walker.pos.x - doors.x, walker.pos.z - doors.z) < 6, 'it reaches the entrance');
 
   walker.held.clear();
   walker.getOff();
@@ -1900,6 +2086,165 @@ test('riding stops at walls, steps and doors, and the bicycle stays outdoors', (
   steps(walker, 1);
   assert.equal(walker.toggleRide(), false);
   assert.deepEqual(seen.at(-1), [false, true]);
+});
+
+// One parked vehicle at a place on the open drive, with its obstacle.
+function parkedVehicle(kind, { x = 440, z = -222, heading = 0, ...options } = {}) {
+  const world = openWorld(), box = vehicleBox(kind, { x, z, heading });
+  const mesh = () => new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
+  const set = new NearbyDetail(new THREE.Scene(), [{ within: 10, meshes: [mesh()] }, { within: 10, meshes: [mesh()] }], [{ matrix: new THREE.Matrix4().setPosition(x, 0, z), color: new THREE.Color('#aa2222') }]);
+  world.obbs.push(box);
+  parkVehicle(kind, set, 0, { x, z, heading, box });
+  const garage = createGarage(new THREE.Scene()), walker = testWalker(world, { bicycle: fakeBicycle(), garage, ...options });
+  walker.camera.position.set(x + box.hu + 0.5, 1.65, z);
+  walker.enable();
+  steps(walker, 0.1);
+  return { world, box, walker, drawn: () => set.levels.reduce((n, { meshes }) => n + meshes[0].count, 0), vehicle: vehicleNear(walker.pos) };
+}
+
+test('a visitor takes each parked vehicle and leaves it where the ride ends', () => {
+  for (const kind of Object.keys(VEHICLES)) {
+    const { box, walker, drawn, vehicle } = parkedVehicle(kind);
+    assert.equal(walker.nearVehicle?.kind, kind);
+    assert.equal(walker.toggleRide(), true);
+    assert.equal(walker.ride.spec, VEHICLES[kind]);
+    assert.equal(drawn(), 0, `the parked ${kind} is not drawn twice`);
+    assert.equal(vehicleNear(vehicle), null, 'nobody else takes it meanwhile');
+    walker.held.add('f');
+    steps(walker, 3);
+    walker.held.clear();
+    assert.ok(walker.ride.speed > 5, `${kind} reaches ${walker.ride.speed} m/s`);
+
+    walker.toggleRide();
+    assert.ok(walker.ride, 'it brakes before anyone gets off');
+    steps(walker, 4);
+    assert.equal(walker.ride, null);
+    assert.equal(drawn(), 1);
+    assert.ok(vehicle.z < -232 && box.z === vehicle.z, `${kind} left at ${vehicle.z}`);
+    assert.ok(Math.abs(box.maxY - VEHICLES[kind].box.maxY) < 0.1, 'its obstacle is back');
+    const across = Math.abs((walker.pos.x - box.x) * box.ux + (walker.pos.z - box.z) * box.uz);
+    assert.ok(across > box.hu, `stands ${across} m from the middle of the ${kind}`);
+    vehicle.taken = true;
+  }
+});
+
+test('a car keeps its whole length out of walls', () => {
+  const { world, walker, vehicle } = parkedVehicle('saloon');
+  world.boxes.push({ minX: 430, maxX: 450, minZ: -241, maxZ: -240 });
+  walker.toggleRide();
+  walker.held.add('f');
+  steps(walker, 5);
+  const nose = walker.pos.z - VEHICLES.saloon.box.hv;
+  assert.ok(nose > -240.1 && nose < -239, `nose stops at ${nose}`);
+  assert.ok(Math.abs(walker.ride.speed) < 1);
+  walker.held.clear();
+  walker.getOff();
+  vehicle.taken = true;
+});
+
+test('no part of a vehicle enters the lobby', () => {
+  for (const kind of Object.keys(VEHICLES)) for (const turn of [-0.5, 0, 0.5]) {
+    const start = blockToWorld(82, 0), doors = blockToWorld(62, 0);
+    const heading = Math.atan2(start.x - doors.x, start.z - doors.z) + turn;
+    const { walker, vehicle } = parkedVehicle(kind, { ...start, heading });
+    walker.toggleRide();
+    walker.held.add('f');
+    for (let i = 0; i < 480; i++) {
+      walker.update(1 / 60);
+      const front = VEHICLES[kind].box.hv - 0.3, h = walker.ride.heading;
+      const { u, v } = worldToBlock(walker.pos.x - Math.sin(h) * front, walker.pos.z - Math.cos(h) * front);
+      assert.equal(interiorAt(u, v), null, `the ${kind} stays outdoors`);
+    }
+    walker.held.clear();
+    vehicle.taken = true;
+  }
+});
+
+test('two motorcycles never park through each other', () => {
+  const { world, walker, box, vehicle } = parkedVehicle('motorcycle');
+  world.obbs.push(vehicleBox('motorcycle', { x: 440, z: -230, heading: 0 }));
+  walker.toggleRide();
+  walker.held.add('f');
+  steps(walker, 4);
+  walker.held.clear();
+  walker.getOff();
+  assert.ok(box.z - box.hv > -229 - 0.05, `its front stops at ${box.z - box.hv}`);
+  vehicle.taken = true;
+});
+
+test('getting off finds open ground or waits', () => {
+  for (const kind of ['scooter', 'saloon']) {
+    let refused = 0;
+    const { world, walker, box, vehicle } = parkedVehicle(kind, { onNoExit: () => refused++ });
+    const wall = (x, z, hx, hz) => ({ minX: 440 + x - hx, maxX: 440 + x + hx, minZ: -222 + z - hz, maxZ: -222 + z + hz });
+    const side = box.hu + 0.3, end = box.hv + 0.3;
+    walker.toggleRide();
+    world.boxes.push(wall(-side, 0, 0.1, 4), wall(side, 0, 0.1, 4), wall(0, end, 3, 0.1));
+    walker.toggleRide();
+    assert.equal(walker.ride, null, 'the front is free');
+    assert.ok(walker.pos.z < box.z - box.hv - walker.radius, `clear of the ${kind}`);
+
+    walker.toggleRide();
+    world.boxes.push(wall(0, -end, 3, 0.1));
+    walker.toggleRide();
+    assert.ok(walker.ride, 'nobody gets off into a wall');
+    assert.equal(refused, 1);
+    vehicle.taken = true;
+  }
+});
+
+test('arriving where a vehicle stands puts the visitor beside it', () => {
+  const { walker, box, vehicle } = parkedVehicle('saloon');
+  walker.disable();
+  walker.camera.position.set(box.x + 0.2, 1.65, box.z);
+  walker.enable();
+  assert.ok(Math.abs(walker.pos.x - box.x) >= box.hu + walker.radius);
+  vehicle.taken = true;
+});
+
+test('a vehicle left on the raised walk is as tall as it looks, and its empty bay is open', () => {
+  const { u, v } = walkPoint(5), { x, z } = blockToWorld(u, v), { world, walker, box, vehicle } = parkedVehicle('motorcycle');
+  walker.toggleRide();
+  assert.equal(canStand(440, -222, 0, world), true);
+  Object.assign(walker.pos, { x, z });
+  walker.ground = WALK_LIFT;
+  walker.update(1 / 60);
+  walker.getOff();
+  assert.ok(box.maxY >= WALK_LIFT + VEHICLES.motorcycle.box.maxY);
+  vehicle.taken = true;
+});
+
+test('vehicles stay out of turnstile cages', () => {
+  const { world, walker, vehicle } = parkedVehicle('motorcycle');
+  const gate = createTurnstile({ x: 440, z: -232 }, 0, { rotation: { y: 0 } });
+  world.rotors = [gate];
+  walker.toggleRide();
+  walker.held.add('f');
+  steps(walker, 4);
+  walker.held.clear();
+  assert.equal(gate.rotor.theta, 0);
+  assert.ok(walker.pos.z - VEHICLES.motorcycle.box.hv > -232 + gate.cage.r - 0.05, `stops at ${walker.pos.z}`);
+  vehicle.taken = true;
+});
+
+test('riders of motorcycles and scooters reach the grips', () => {
+  for (const kind of ['motorcycle', 'scooter']) {
+    const spec = VEHICLES[kind], { seat } = spec, avatar = createWalkerAvatar('male');
+    const riding = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, runPhase: 0, flight: null, ground: 0, rolling: null, rollBlend: 0, stunDuration: 0.5, ride: newRide(0, spec) };
+    for (let i = 0; i < 80; i++) avatar.update(riding, 1 / 60);
+    for (const side of ['left', 'right']) {
+      const hand = avatar.hand(side, new Vector3());
+      assert.ok(Math.hypot(hand.y - seat.grip.y, hand.z - seat.grip.z) < 0.09, `${kind} hand at ${hand.y}, ${hand.z}`);
+    }
+  }
+});
+
+test('engine revs climb with speed and drop at each gear change', () => {
+  const gears = [4, 8, 12];
+  assert.equal(revsAt(0, gears), 0);
+  assert.ok(revsAt(3.9, gears) > 0.9 && revsAt(4.1, gears) < 0.6);
+  assert.equal(revsAt(30, gears), 1);
+  assert.equal(revsAt(-3, gears), revsAt(3, gears));
 });
 
 test('nobody sits on a bicycle or rides off a bench', () => {
@@ -1954,11 +2299,10 @@ test('avatar moves step the view back, finish by themselves and stop when walkin
 });
 
 test('palms meet in front of the chest in a namaste', () => {
-  const avatar = createWalkerAvatar('male'), hands = [];
+  const avatar = createWalkerAvatar('male');
   for (let i = 0; i < 80; i++) avatar.update({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, runPhase: 0, flight: null, ground: 0, rolling: null, rollBlend: 0, stunDuration: 0.5, gesture: { kind: 'namaste', t: i / 60 } }, 1 / 60);
   avatar.group.updateMatrixWorld(true);
-  avatar.group.traverse((o) => { if (o.geometry?.type === 'SphereGeometry' && o.geometry.parameters.radius === 0.042) hands.push(o.matrixWorld.elements.slice(12, 15)); });
-  assert.equal(hands.length, 2);
+  const hands = ['left', 'right'].map((side) => avatar.hand(side, new Vector3()).toArray());
   assert.ok(Math.abs(hands[0][0] - hands[1][0]) < 0.09, 'palms touching');
   // The avatar turns round to face the camera, which sits at +z.
   for (const [, y, z] of hands) assert.ok(z > 0.2 && y > 1 && y < 1.35, `hand at ${y}, ${z}`);
@@ -2253,7 +2597,7 @@ test('both legs fit between the Tree Canteen ring and planter, seated and throug
       const start = { x: s.x + s.nx * 0.65 - s.nz * along, z: s.z + s.nz * 0.65 + s.nx * along };
       const { w, avatar } = seatedWalker(treeRing.obbs, start, { thirdPerson: true, circles: treeRing.circles });
       const legs = [];
-      avatar.group.traverse((o) => { if (o.isMesh && o.position.x === 0 && [-0.2, -0.19, -0.39].includes(o.position.y)) legs.push(o); });
+      avatar.group.traverse((o) => { if ([figureShapes().thigh, figureShapes().shin, figureShapes().shoe].includes(o.geometry)) legs.push(o); });
       assert.equal(legs.length, 6);
       assert.equal(w.sit(), true);
       for (let i = 0; i < 60; i++) w.update(1 / 60);
@@ -2515,8 +2859,10 @@ test('day changes nothing and golden hour and night fall back to it', () => {
   assert.deepEqual(LOOKS.day, { label: 'Day', haze: 1, night: 0, lamps: 0, rooms: 0 });
   const mat = glowAtNight(new THREE.MeshStandardMaterial({ color: '#687e68', emissive: '#fff6dc' }), 9, 1.4);
   finishAfterDay(mat, { color: '#3f5249', roughness: 0.05 });
-  const { onBeforeCompile } = mat;
-  shadeAfterDay(mat, (m) => { m.onBeforeCompile = () => {}; });
+  shadeAfterDay(mat, (m) => { m.onBeforeCompile = (sh) => { sh.uniforms.uLate = NIGHT; sh.fragmentShader += 'late'; }; });
+  const { onBeforeCompile } = mat, compiled = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+  mat.onBeforeCompile(compiled);
+  assert.deepEqual(compiled, { uniforms: { uLate: NIGHT }, vertexShader: '', fragmentShader: '' }, 'day keeps its shader but knows the later uniforms');
   const state = () => [mat.color.getHexString(), mat.roughness, mat.emissiveIntensity, mat.onBeforeCompile === onBeforeCompile];
   const day = state();
   assert.deepEqual(day, ['687e68', 1, 1.4, true]);
@@ -2532,10 +2878,23 @@ test('night lights only stand at lamps the campus already has', () => {
   assert.ok(lights.every((l) => !l.visible), 'day must not pay for hidden lights');
   pool.setAnchors([{ x: 5, y: 6, z: 7, kind: 'street' }], { street: 1, room: 1, porch: 1 });
   pool.update(new THREE.Vector3());
-  assert.deepEqual(lights[0].position.toArray(), [5, 6, 7]);
+  assert.deepEqual(lights[0].position.toArray(), [5, 6 - DROP, 7], 'lights follow the lower ground');
   assert.ok(lights[0].intensity > 0 && lights[1].intensity === 0);
   pool.setAnchors([], { street: 0, room: 0, porch: 0 });
   assert.ok(lights.every((l) => !l.visible));
+});
+
+test('vehicles light the road at night and leave day alone', () => {
+  const headlight = createHeadlight(new THREE.Group()), ride = newRide(0, VEHICLES.saloon), group = new THREE.Group();
+  headlight.update(ride, group);
+  assert.equal(headlight.beam.visible, false);
+  headlight.setNight(true);
+  headlight.update(null, undefined);
+  assert.ok(headlight.beam.visible && headlight.beam.intensity === 0, 'ready before anyone rides');
+  headlight.update(ride, group);
+  assert.ok(headlight.beam.intensity > 0 && headlight.beam.target.position.z < headlight.beam.position.z);
+  headlight.update(newRide(0), group);
+  assert.equal(headlight.beam.intensity, 0, 'the bicycle has no lamp');
 });
 
 test('seven front columns stand on the shallow arc and no planting grows inside the head', () => {
@@ -2724,4 +3083,155 @@ test('every line of a canteen visit has a real sound clip and time to be heard',
     assert.ok(seconds > 0.3 && seconds < 5 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0, `${name} is MP3`);
     if (/^kitchen\.\w+\.\d$/.test(name)) assert.ok(seconds < BITE_TIME, `${name} ends before the next bite`);
   }
+});
+
+test('a surface photograph never lands in the storage of a cloned texture', () => {
+  const road = new THREE.Texture({ width: 8, height: 8 });
+  const junction = road.clone();
+  const version = road.version;
+  swap(road, { width: 16, height: 16 });
+  assert.notEqual(road.source, junction.source);
+  assert.equal(road.image.width, 16);
+  assert.equal(junction.image.width, 8);
+  assert.ok(road.version > version, 'the new image uploads');
+});
+
+test('the college front keeps the storey heights measured from the front drive photo', () => {
+  const { ledge, upper, spandrels, crown } = BLOCK.drum;
+  // Metres in the photo fit, whose porch ledge also sits at 7.7 but whose crown is at 26.1.
+  const fitted = [12.6, 16.76, 17.58, 19.63, 20.91, 24.35, 25.13], scale = (crown - ledge) / (26.1 - ledge);
+  [upper, ...spandrels.flat()].forEach((y, i) => {
+    assert.ok(Math.abs(y - (ledge + (fitted[i] - ledge) * scale)) < .3, `level ${i} at ${y}`);
+  });
+});
+
+test('the ground steps down from the college to the SIMATS side', () => {
+  for (const [name, { x, z }] of Object.entries({ entrance: SPAWN.entrance, drive: SPAWN.drive, canteen: SPAWN.canteenPath, gate: SPAWN.secGate })) {
+    assert.equal(groundRise(x, z) || 0, 0, name);
+  }
+  for (const w of BLOCK.wings) for (const u of [w.u0, w.u1]) for (const v of [w.v0, w.v1]) {
+    const p = blockToWorld(u, v);
+    assert.ok(Math.abs(groundRise(p.x, p.z)) < 1e-9, `college wall at ${u}, ${v}`);
+  }
+  for (const [x, z] of [[0, 0], [238, -114], [SPAWN.ahs.x, SPAWN.ahs.z], ...BANK]) assert.equal(groundRise(x, z), -DROP);
+  // The February 2023 video shows about 0.6 m in the first 20 m, then a steeper climb.
+  assert.ok(Math.abs(groundRise(246, -182) - groundRise(246, -162) - .65) < .12);
+  assert.ok(Math.abs(groundRise(250, -219) - groundRise(246, -162) - 3.2) < .1);
+  // The climb is one straight ramp that ends at the junction, and the road does not tilt sideways.
+  const along = (s, w = 0) => { const p = hostelRoadPoint(s, w); return groundRise(p.x, p.z); };
+  for (const s of [70, 74, 78, 82]) assert.ok(Math.abs(along(s + 2) - along(s) - .274) < .01, `grade at ${s}`);
+  assert.ok(Math.abs(along(87.6)) < 1e-9);
+  for (const s of [50, 60, 70, 80]) assert.ok(Math.abs(along(s, 3.3) - along(s, -4)) < 1e-6, `tilt at ${s}`);
+});
+
+test('shaders and scripts share one ground height', () => {
+  const body = RISE_GLSL.replace('float groundRise(vec2 p) {', '').replace(/}\s*$/, '')
+    .replace(/float (\w+) =/g, 'const $1 =').replace(/\bp\.y/g, 'z').replace(/\bp\.x/g, 'x');
+  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const shader = new Function('x', 'z', 'max', 'sqrt', 'clamp', 'min', body);
+  for (let x = -240; x <= 640; x += 7) for (let z = -400; z <= 260; z += 7) {
+    assert.ok(Math.abs(shader(x, z, Math.max, Math.sqrt, clamp, Math.min) - groundRise(x, z)) < 1e-4, `${x}, ${z}`);
+  }
+});
+
+test('long surfaces are cut to follow the slope', () => {
+  const flat = new THREE.PlaneGeometry(8, 90).rotateX(-Math.PI / 2).translate(244, 0, -157), road = drape(flat);
+  const p = road.attributes.position, height = (i) => groundRise(p.getX(i), p.getZ(i));
+  let area = 0;
+  for (let i = 0; i < p.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k));
+    area += b.clone().sub(a).cross(c.clone().sub(a)).y / 2;
+    const middle = groundRise((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3);
+    assert.ok(Math.abs(middle - (height(i) + height(i + 1) + height(i + 2)) / 3) < .01);
+  }
+  assert.ok(Math.abs(area - 720) < .01);
+  const level = new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2);
+  assert.equal(drape(level), level, 'level ground keeps its triangles');
+});
+
+test('a building stands level on the slope', () => {
+  const hostel = CONTEXT.find((b) => b.id === '5j'), corners = [[221, -192], [239, -192], [239, -166], [221, -166]];
+  assert.deepEqual([hostel.x, hostel.z], [230, -179]);
+  const walls = corners.flatMap(([x, z]) => [x, 0, z]);
+  standLevel(walls, corners);
+  const lowest = Math.min(...corners.map(([x, z]) => groundRise(x, z)));
+  for (let i = 0; i < walls.length; i += 3) assert.ok(Math.abs(walls[i + 1] + groundRise(walls[i], walls[i + 2]) - lowest) < 1e-6);
+});
+
+test('picking and labels follow the bent ground', () => {
+  const camera = new THREE.PerspectiveCamera(55, 1, .5, 4000);
+  camera.position.set(246, 30, -120);
+  camera.lookAt(260, 0, -215);
+  camera.updateMatrixWorld();
+  const spot = new THREE.Vector3(260, 0, -215), seen = projectOnGround(spot.clone(), camera);
+  const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  ray.setFromCamera(seen, camera);
+  const hit = hitOnGround(ray, camera, () => ray.ray.intersectPlane(ground, new THREE.Vector3()));
+  assert.ok(hit.distanceTo(spot) < .3, `off by ${hit.distanceTo(spot)}`);
+});
+
+test('the hostel road is clear to walk and its walls stop the walker', () => {
+  const scene = new THREE.Scene(), obbs = [], kerbs = [];
+  buildHostelRoad(scene, { paint: {}, concrete: {} }, pickQuality({ override: 'low' }), obbs, kerbs);
+  const world = { circles: [], boxes: [], obbs: [...obbs, ...CONTEXT.map(contextObb)], arcs: [], kerbs };
+  const { from, to } = HOSTEL_ROAD, walker = hostelRoadPoint(from, 0), top = hostelRoadPoint(to, 0);
+  move(walker, top.x - walker.x, top.z - walker.z, .35, world);
+  assert.ok(Math.hypot(walker.x - top.x, walker.z - top.z) < .01, 'nothing stands on the road');
+  for (const side of [-9, 9]) {
+    const start = hostelRoadPoint(60, 0), goal = hostelRoadPoint(60, side), p = { ...start };
+    move(p, goal.x - start.x, goal.z - start.z, .35, world, .25, { minY: 1, maxY: 2.7 });
+    const { w } = hostelRoadLocal(p.x, p.z);
+    assert.ok(w > -4.1 && w < HOSTEL_ROAD.wall.side, `stopped at ${w}`);
+  }
+  const p = hostelRoadPoint(43, 2), back = hostelRoadLocal(p.x, p.z);
+  assert.ok(Math.abs(back.s - 43) < 1e-9 && Math.abs(back.w - 2) < 1e-9);
+});
+
+test('no seeded plant grows on the hostel road or inside its walls', () => {
+  for (const tier of ['low', 'mid', 'high']) {
+    const site = planSite(pickQuality({ override: tier }));
+    for (const name of ['palms', 'trees', 'shrubs', 'flowers', 'grass']) {
+      assert.equal(site[name].filter((p) => !p.hidden && besideHostelRoad(p.x, p.z)).length, 0, `${tier} ${name}`);
+    }
+  }
+});
+
+test('the pylon stands on the grass and tall bushes grow from the ground behind the wall', () => {
+  const { x, z, half } = HOSTEL_ROAD.pylon;
+  for (let turn = 0; turn < 4; turn++) {
+    const a = Math.PI / 4 + turn * Math.PI / 2 - .5, r = half * Math.SQRT2;
+    const foot = [x + r * Math.cos(a), z + r * Math.sin(a)];
+    assert.ok(!onRoad(...foot, .5), `foot at ${foot}`);
+    assert.ok(hostelRoadLocal(...foot).w > HOSTEL_ROAD.wall.side + .5, 'behind the wall');
+  }
+  const bushes = planSite(pickQuality({ override: 'high' })).courtPlants.shrubs.filter((p) => {
+    const { s, w } = hostelRoadLocal(p.x, p.z);
+    return s > 50 && s < 72 && w > 7 && w < 11;
+  });
+  assert.ok(bushes.length >= 4);
+  for (const p of bushes) {
+    assert.ok(!p.y, 'a bush hangs in the air');
+    assert.ok(1.05 * p.s > HOSTEL_ROAD.wall.height, 'a bush is hidden by the wall');
+  }
+});
+
+test('the shadow of a walker on the slope starts at the feet', () => {
+  const sunDir = new THREE.Vector3(-.925, .174, .337).normalize(), feet = hostelRoadPoint(75, 0);
+  const walker = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(.4, 1.7, .4), new THREE.MeshStandardMaterial()));
+  let height;
+  const renderer = {
+    shadowMap: {}, getRenderTarget: () => null, getClearAlpha: () => 1, getClearColor: () => {},
+    setRenderTarget() {}, setClearColor() {}, clear() {}, render(_, eye) { height = eye.position.y; },
+  };
+  createMovingShadow(new THREE.Scene(), new THREE.DirectionalLight(), sunDir).update(renderer, [walker], feet, 0);
+  assert.ok(Math.abs(groundRise(feet.x + sunDir.x * 20, feet.z + sunDir.z * 20) - groundRise(feet.x, feet.z)) > .2, 'the eye must stand on other ground');
+  assert.ok(Math.abs(height - (.9 + 20 * sunDir.y + groundRise(feet.x, feet.z))) < 1e-6);
+});
+
+// Last, because it changes the shared shader text.
+test('the sky light bake keeps its flat box', () => {
+  bendGround();
+  assert.match(THREE.ShaderChunk.project_vertex, /groundRise/);
+  assert.match(THREE.ShaderChunk.cube_vert, /gl_Position = projectionMatrix \* mvPosition/);
+  assert.doesNotMatch(THREE.ShaderChunk.cube_vert, /project_vertex|groundRise/);
 });

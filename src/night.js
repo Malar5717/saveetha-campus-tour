@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundRise } from './terrain.js';
 import { LOBBY, COLLEGE_ENTRY, blockToWorld } from './site.js';
 
 // Clear tropical night: deep blue zenith, a warm sodium glow from the city on
@@ -109,11 +110,53 @@ export function createLightPool(scene, count) {
           light.intensity = 0;
           return;
         }
-        light.position.set(pick.x, pick.y, pick.z);
+        light.position.set(pick.x, pick.y + groundRise(pick.x, pick.z), pick.z);
         light.color.set(k.color);
         light.distance = k.distance;
         light.intensity = k.intensity * level[pick.kind];
       });
+    },
+  };
+}
+
+// One dipped beam, plus glowing lenses, for whatever the visitor rides. It joins
+// the shaders for the whole night, so getting on never makes them compile again.
+export function createHeadlight(parent) {
+  const group = new THREE.Group(), beam = new THREE.SpotLight('#ffedd2', 0, 55, 0.62, 0.85, 1.5);
+  const disc = new THREE.CircleGeometry(1, 16);
+  const lens = (colour, glow) => new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(glow) }), 2);
+  const front = lens('#fff1dc', 9), rear = lens('#ff0a04', 0.8);
+  const at = new THREE.Matrix4(), turn = new THREE.Matrix4().makeRotationY(Math.PI);
+  let lit = null, aim = null;
+  group.name = 'headlight';
+  beam.visible = group.visible = false;
+  group.add(beam, beam.target, front, rear);
+  parent.add(group);
+  // Vehicles ride with their nose along -Z.
+  const place = ({ x, r, front: [fy, fz], rear: [ry, rz] }) => {
+    [-x, x].forEach((side, i) => {
+      front.setMatrixAt(i, at.makeScale(r, r, 1).premultiply(turn).setPosition(side, fy, -fz));
+      rear.setMatrixAt(i, at.makeScale(r, r * 0.6, 1).setPosition(side, ry, rz));
+    });
+    front.instanceMatrix.needsUpdate = rear.instanceMatrix.needsUpdate = true;
+    aim = [fy + 0.1, -fz];
+    beam.target.position.z = -fz - 13;
+  };
+  return {
+    beam,
+    setNight(night) { beam.visible = group.visible = night; },
+    update(ride, vehicle) {
+      const lamps = (group.visible && ride?.spec.lamps) || null;
+      front.visible = rear.visible = Boolean(lamps);
+      beam.intensity = lamps ? 90 : 0;
+      if (!lamps) return;
+      if (lit !== lamps) place(lit = lamps);
+      // Shaders bend the lenses to the slope, but not a light.
+      const rise = groundRise(vehicle.position.x, vehicle.position.z);
+      beam.position.set(0, aim[0] + rise, aim[1]);
+      beam.target.position.y = rise - 0.4;
+      group.position.copy(vehicle.position);
+      group.quaternion.copy(vehicle.quaternion);
     },
   };
 }

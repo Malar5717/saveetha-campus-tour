@@ -97,7 +97,7 @@ Use any editor or assistant, or work by hand. No personal skills or paid tools a
 
 Run `npm run check:changed` from the project root before sharing your work. This checks paths and JavaScript syntax against the common ancestor with `origin/main`, checks Git whitespace, compares the standalone page with a fresh build in memory and runs the unit tests. It includes local edits. If your page is stale, run `npm run build` and inspect the result. To compare against a different base, set `CHECK_BASE` to a local Git ref.
 
-The private file check catches changes under research directories, common credential filenames and unapproved embedded images. It does not detect every secret or enforce every style choice. Check your staged diff yourself. Keep images out of Git. Generate materials in code.
+The private file check catches changes under research directories, common credential filenames and unapproved embedded images. It does not detect every secret or enforce every style choice. Check your staged diff yourself. Keep images out of Git. Generate materials in code. The one exception is the pair of surface photo files listed in [tools/surface-photos.md](tools/surface-photos.md). They hold CC0 photographs only, never campus or community photos.
 
 ### Send evidence for review
 
@@ -105,6 +105,6 @@ Open a pull request using the [review template](.github/pull_request_template.md
 
 ### Maintainer checks
 
-The Campus checks workflow runs on branch pushes and pull requests to the default branch. It repeats the local checks and exercises browser navigation with two screenshot checks. It does not publish screenshots or deploy. A missing Chrome executable fails the automated run. Review accessibility, campus evidence, style and actual device performance separately.
+The Campus checks workflow runs on branch pushes and pull requests to the default branch. It repeats the local checks and exercises browser navigation. It takes no screenshots and does not deploy. A missing Chrome executable fails the automated run. Review accessibility, campus evidence, style and actual device performance separately.
 
 Review changes to the workflow, dependency scripts, build and tests before trusting a green result. The owner entry requests a reviewer on pull requests. Only repository rules can require approval or block direct pushes. Review the exact commit before merging.
