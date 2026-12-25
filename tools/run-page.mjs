@@ -68,6 +68,7 @@ export async function runPage({ html, query, size = '1280,720', script, store })
     }
     server.closeAllConnections();
     await new Promise((done) => server.close(done));
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // Helpers of the browser may still write here. A leftover temporary folder is no failure.
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (error) { console.warn(`Left ${profile} behind: ${error.code}`); }
   }
 }
