@@ -410,7 +410,7 @@ export function seatAt(p, reach, world, groundY = 0) {
   let bestDist = Infinity;
   const offer = (dist, seat, x, y, z, fx, fz, lean) => {
     bestDist = dist;
-    best = { x, y, z, yaw: Math.atan2(-fx, -fz), lean, canTurn: Boolean(seat.canTurn) };
+    best = { x, y, z, yaw: Math.atan2(-fx, -fz), lean, canTurn: Boolean(seat.canTurn), table: Boolean(seat.table) };
   };
   const inReach = (c) => c.seat && c.maxY !== undefined && Math.abs(c.maxY - groundY) <= 1.05;
 

@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { LOOKS } from '../src/looks.js';
 import { createLightPool, createHeadlight } from '../src/night.js';
 import { NIGHT, glowAtNight, finishAfterDay, shadeAfterDay, setNight } from '../src/materials.js';
-import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER } from '../src/bench-path.js';
+import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S, PLACEMENT_BANNER, ENTRANCE_BANNER, WORKSHOP_BANNER, FAR_BANNER } from '../src/bench-path.js';
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, BED_PALMS, BED_BORDER, onRoadsideApproach, DOOR_ROUTE, entranceBedOutline, inEntranceBed, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
@@ -854,15 +854,26 @@ test('works and net stay clear of trunks and inside their bands', () => {
   geometry.dispose();
 });
 
-test('the entrance board stands behind the last seats, separate from the ring board', () => {
+const ROW_BOARDS = [ENTRANCE_BANNER, WORKSHOP_BANNER, FAR_BANNER];
+// Metres to the nearest angled orange wall beside the porch.
+const orangeWallGap = (x, z) => {
+  const { u, v } = worldToBlock(x, z), { root, tip, notch, end } = BLOCK.head;
+  return Math.min(...[[root, tip], [tip, notch], [notch, end]].map(([a, b]) => {
+    const du = b[0] - a[0], dv = b[1] - a[1];
+    const t = Math.min(1, Math.max(0, ((u - a[0]) * du + (Math.abs(v) - a[1]) * dv) / (du * du + dv * dv)));
+    return Math.hypot(u - a[0] - t * du, Math.abs(v) - a[1] - t * dv);
+  }));
+};
+
+test('three boards stand behind the seats by the porch and one before the turn', () => {
   const { obbs, meshes } = benchWorld();
   const boards = meshes.filter(m => m.name === 'placement-banner');
-  assert.equal(boards.length, 2);
+  assert.equal(boards.length, 4);
   // In the December view the board and last seats sit to the right of the porch.
-  const edge = ENTRANCE_BANNER.s + ENTRANCE_BANNER.width / 2;
-  assert.ok(walkPoint(edge, ENTRANCE_BANNER.w).v < -10);
+  const edge = FAR_BANNER.s + FAR_BANNER.width / 2;
+  assert.ok(walkPoint(edge, FAR_BANNER.w).v < -10);
   assert.ok(walkPoint(BENCH_S.at(-1) + BENCH.length / 2).v < -10);
-  for (const b of [ENTRANCE_BANNER, PLACEMENT_BANNER]) {
+  for (const b of [...ROW_BOARDS, PLACEMENT_BANNER]) {
     const p = walkPoint(b.s, b.w), c = blockToWorld(p.u, p.v);
     assert.ok(boards.some(m => Math.hypot(m.position.x - c.x, m.position.z - c.z) < .001));
     assert.ok(obbs.some(o => Math.hypot(o.x - c.x, o.z - c.z) < .001));
@@ -870,9 +881,9 @@ test('the entrance board stands behind the last seats, separate from the ring bo
   }
 });
 
-test('both boards stand behind the seats, parallel to the walk, print towards the path', () => {
+test('all boards stand behind the seats, parallel to the walk, print towards the path', () => {
   const { meshes } = benchWorld();
-  for (const b of [PLACEMENT_BANNER, ENTRANCE_BANNER]) {
+  for (const b of [PLACEMENT_BANNER, ...ROW_BOARDS]) {
     const p = walkPoint(b.s, b.w), c = blockToWorld(p.u, p.v);
     const board = meshes.find(m => m.name === 'placement-banner' && Math.hypot(m.position.x - c.x, m.position.z - c.z) < .001);
     const normal = { x: Math.sin(board.rotation.y), z: Math.cos(board.rotation.y) };
@@ -884,27 +895,43 @@ test('both boards stand behind the seats, parallel to the walk, print towards th
   }
 });
 
-test('the red 36 LPA board stands two seats before the turn, both boards clear of road and building', () => {
+test('the red 36 LPA board stands two seats before the turn, every board clear of road, trees and building', () => {
   const b = PLACEMENT_BANNER, { obbs } = benchWorld();
   const before = BENCH_S.filter(s => s + BENCH.length / 2 < WALK.turn);
   assert.equal(b.s, before.at(-2));
   assert.ok(b.s + b.width / 2 < WALK.turn);
   assert.ok(b.width >= 2.5 && b.width <= 3);
   assert.equal(b.bottom, 1);
-  for (const board of [PLACEMENT_BANNER, ENTRANCE_BANNER]) {
+  for (const board of [PLACEMENT_BANNER, ...ROW_BOARDS]) {
     const p = walkPoint(board.s, board.w), c = blockToWorld(p.u, p.v);
     const banner = obbs.find(o => Math.hypot(o.x - c.x, o.z - c.z) < .001);
     const sides = [-1, 1].map(k => ({ x: banner.x + k * banner.ux * board.width / 2, z: banner.z + k * banner.uz * board.width / 2 }));
     for (const tier of ['low', 'high']) {
       const { trunks } = planSite(pickQuality({ override: tier }));
       for (const q of [{ x: banner.x, z: banner.z }, ...sides]) {
-        assert.ok(!onRoad(q.x, q.z) && !onBuilding(q.x, q.z, .3));
-        assert.ok(trunks.every(t => Math.hypot(t.x - q.x, t.z - q.z) > (t.r || 0) + .8), 'banner hits a trunk');
+        // The outline of the college also covers the open porch, where the row ends.
+        assert.ok(!onRoad(q.x, q.z) && (inHead(q.x, q.z, .3) || !onBuilding(q.x, q.z, .3)));
+        assert.ok(orangeWallGap(q.x, q.z) > 1, 'banner hits the orange wall');
+        assert.ok(trunks.every(t => {
+          if (Math.hypot(t.x - q.x, t.z - q.z) > (t.r || 0) + .8) return true;
+          // The palms and a lamp post stand close, but wholly behind the boards.
+          const spot = worldToBlock(t.x, t.z);
+          return walkLocal(spot.u, spot.v).w + t.r < board.w - .05;
+        }), 'banner hits a trunk');
       }
     }
     const local = worldToBlock(banner.x, banner.z), at = walkLocal(local.u, local.v);
     assert.ok(Math.abs(at.s - board.s) < 1e-6 && Math.abs(at.w - board.w) < 1e-6);
   }
+});
+
+test('the boards run 44 LPA, workshop, dark board towards the orange wall', () => {
+  let last = WALK.exit;
+  for (const b of ROW_BOARDS) {
+    assert.ok(b.s - b.width / 2 > last, 'boards overlap or reach into the turn');
+    last = b.s + b.width / 2 + .3;
+  }
+  assert.ok(last < WALK.end);
 });
 
 test('the 44 LPA board stands after the right turn, behind seats', () => {
@@ -2465,6 +2492,21 @@ function seatedWalker(obbs, at, { thirdPerson = false, circles = [] } = {}) {
   w.update(0);
   return { w, camera, avatar };
 }
+test('a bench at a table is sat on facing the table, and T still turns outward', () => {
+  const bench = { ...testBench, seat: { ...testBench.seat, table: true } };
+  for (const thirdPerson of [false, true]) {
+    const { w } = seatedWalker([bench], { x: 0, z: -.55 }, { thirdPerson });
+    assert.equal(w.sit(), true);
+    assert.equal(w.seated.facingTable, true);
+    // The bench faces +z outward, so the table lies towards -z.
+    assert.ok(-Math.cos(w.seated.yaw) < -.999);
+    assert.ok(w.pos.z < bench.z, 'hips on the outer edge');
+    w.turnSeat();
+    assert.equal(w.seated.facingTable, false);
+    assert.ok(-Math.cos(w.seated.yaw) > .999);
+  }
+});
+
 const testBench = { x: 0, z: -1.1, hu: 1.45, hv: 0.17, ux: 1, uz: 0, maxY: 0.53, surface: true, seat: { faceX: 0, faceZ: 1, canTurn: true } };
 
 test('sitting, turning and standing glide without a jump in the view or the avatar', () => {
@@ -2713,6 +2755,34 @@ const countStumbles = (w, frames) => {
   }
   return count;
 };
+
+test('a walker rounds the bend in both directions and sits on every seat after it', () => {
+  const { obbs } = benchWorld();
+  const spot = (s, w) => { const p = walkPoint(s, w); return blockToWorld(p.u, p.v); };
+  const from = WALK.run - 4, to = WALK.end - 1;
+  for (const [start, end] of [[from, to], [to, from]]) {
+    const way = Math.sign(end - start), w = kerbWalker([], spot(start, benchLane(start)), spot(start + way, benchLane(start + way)), WALK_LIFT);
+    w.world.obbs = obbs;
+    let s = start;
+    for (let i = 0; i < 2400 && (end - s) * way > .3; i++) {
+      const next = spot(s + way * .8, benchLane(s + way * .8));
+      w.yaw = Math.atan2(w.pos.x - next.x, w.pos.z - next.z);
+      w.update(1 / 60);
+      const at = worldToBlock(w.pos.x, w.pos.z);
+      s = walkLocal(at.u, at.v).s;
+    }
+    assert.ok((end - s) * way <= .3, `stopped at ${s.toFixed(1)} m on the way to ${end.toFixed(1)} m`);
+  }
+  for (const s of BENCH_S.filter(s => s > WALK.run)) {
+    const w = kerbWalker([], spot(s, .75), spot(s, 0), WALK_LIFT), seat = spot(s, 0);
+    w.world.obbs = obbs;
+    w.held.clear();
+    w.update(1 / 60);
+    assert.equal(w.sit(), true, `no seat offered at ${s.toFixed(1)} m`);
+    for (let i = 0; i < 40; i++) w.update(1 / 60);
+    assert.ok(Math.hypot(w.pos.x - seat.x, w.pos.z - seat.z) < BENCH.length / 2, `sat on another seat at ${s.toFixed(1)} m`);
+  }
+});
 
 test('the roadside bench kerb trips a walker once in both directions, round every bend too', () => {
   const kerbs = [];
