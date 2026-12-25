@@ -122,11 +122,14 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
     }
     kerbs.push({ ...at((startS + 11.5) / 2, side * 4.08), hu: (11.5 - startS) / 2, hv: 0.1, ux: dx, uz: dz, maxY: 0.23 });
   }
-  for(let i=0;i<20;i++) {
-    const v=(i-9.5)*.38, color=i%2?'#d5aa36':'#292928';
-    gatePart(-10,v,.085,.55,.09,.38,color);
+  // Painted speed humps, inside the gate and beside the palm island (R25).
+  for(const s of [-10,22-roadLength]) {
+    for(let i=0;i<20;i++) {
+      const v=(i-9.5)*.38, color=i%2?'#d5aa36':'#292928';
+      gatePart(s,v,.085,.55,.09,.38,color);
+    }
+    kerbs.push({ ...at(s, 0), hu: 0.275, hv: 3.8, ux: dx, uz: dz, maxY: 0.14 });
   }
-  kerbs.push({ ...at(-10, 0), hu: 0.275, hv: 3.8, ux: dx, uz: dz, maxY: 0.14 });
   // Glazed guard booth on the right as visitors enter from outside.
   const salmon='#cc6f5b', trim='#a9493b', frame='#d9d8d0', glass='#2f464b';
   gatePart(-2,-7.7,1.3,4.2,2.6,3.6,salmon,true);
@@ -200,8 +203,9 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   const fork=new THREE.Shape(outline(FORK));
   fork.holes.push(new THREE.Path(outline(FORK.hole)));
   const apron=mergeGeometries([new THREE.PlaneGeometry(25-from,AVENUE_W).translate((25+from)/2,0,0),new THREE.ShapeGeometry(fork)]).rotateX(-Math.PI/2);
-  // Mottled grey, without the rain streaks of the wall concrete texture.
-  const grainMap=tex.avenue=new THREE.CanvasTexture(driveGrain(27,['#74726e','#7e7c77','#6a6864','#605e5a','#797670']));
+  // Pale worn concrete, as in R21, R22 and R25. The road gaps on the March 2026 satellite view
+  // are just as light.
+  const grainMap=tex.avenue=new THREE.CanvasTexture(driveGrain(27,['#a8a498','#b3aea1','#9c988c','#918d82','#ada89b']));
   grainMap.colorSpace=THREE.SRGBColorSpace; grainMap.anisotropy=8;
   grainMap.wrapS=grainMap.wrapT=THREE.RepeatWrapping;
   const uv=apron.attributes.uv, flat=apron.attributes.position;

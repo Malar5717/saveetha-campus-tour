@@ -144,21 +144,6 @@ function wayfinding(scene, piece, obbs) {
   return signs.length;
 }
 
-// Painted crossing where the avenue meets the drive.
-function crossings(scene) {
-  const bars = [];
-  // Runs square to the avenue, across its mouth.
-  const start = avenuePoint(0), ahead = avenuePoint(1);
-  const heading = Math.atan2(ahead.z - start.z, ahead.x - start.x);
-  for (let i = 0; i < 8; i++) {
-    const p = avenuePoint(4.5 + i * 0.9);
-    bars.push(new THREE.PlaneGeometry(0.45, 6.4).rotateX(-Math.PI / 2).rotateY(-heading).translate(p.x, 0.065, p.z));
-  }
-  const mat = new THREE.MeshStandardMaterial({ color: '#e9e6dc', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 });
-  const m = mesh(mergeGeometries(bars), mat, { name: 'crossings', cast: false });
-  scene.add(m);
-}
-
 export function campusFurniture(scene, obbs) {
   const blocks = [];
   const round = [];
@@ -192,7 +177,6 @@ export function campusFurniture(scene, obbs) {
 
   const signs = wayfinding(scene, piece, obbs);
   const bikes = twoWheelers(scene, obbs);
-  crossings(scene);
 
   for (const [geo, list] of [[new THREE.BoxGeometry(), blocks], [new THREE.CylinderGeometry(1, 1, 1, 20), round]]) {
     const batch = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.6 }), list.length);

@@ -635,7 +635,8 @@ const onLot = (a, b) => ({ ...lotPoint(a, b), a, b, ux: lotX, uz: lotZ });
 export const BUS_LOT = { a1: 234, b0: -18, b1: 18, row: 11.4, y: 0.055 };
 const WOODED = [[357, -212], [370, -207.5], [379, -211.5]].map(([x, z]) => ({ x, z }));
 const lotEnds = [[55, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b1], [-7, BUS_LOT.b1]].map(([a, b]) => lotPoint(a, b));
-const roadside = southRoadPoint(26, SOUTH_ROAD.w / 2 - .3);
+// Runs a little under the south road, so no lawn shows between them.
+const roadside = southRoadPoint(26, SOUTH_ROAD.w / 2 - 1);
 Object.assign(BUS_LOT, closedLine([...driveEdge(27, SOUTH_MOUTH, .3), ...[roadside, ...WOODED, ...lotEnds].map(flat)]));
 // Edges that no paving or wall bounds. Grass and dust eat into them.
 BUS_LOT.worn = [[roadside, WOODED[0]], [WOODED[0], WOODED[1]], [WOODED[1], WOODED[2]], [WOODED[2], lotEnds[0]], [lotEnds[2], lotEnds[3]]];
@@ -1163,11 +1164,11 @@ export const LAWNS = [
 // Planting on the palm island. R24 and R25 show royal palms about 4 m apart just inside the whole
 // kerb and four small clipped balls on open grass. R22 shows two leafy bushes behind the tip.
 export const ISLAND_PALMS = alongOutline(PALM_ISLAND.points, 4.1).map(({ u, v, h }, i) => ({
-  x: u - Math.sin(h) * 1.7, z: v + Math.cos(h) * 1.7, s: 1.1 + .07 * Math.sin(i * 2.3), rot: i * 2.4, r: .32, royal: true,
+  x: u - Math.sin(h) * 1.7, z: v + Math.cos(h) * 1.7, s: 1 + .08 * Math.sin(i * 2.3), rot: i * 2.4, r: .32, royal: true, full: true,
 }));
 export const ISLAND_SHRUBS = {
   balls: [[354.5, -245.5, .5], [355, -235.5, .46], [361, -241, .48], [366.5, -238.5, .45]].map(([x, z, s], i) => ({ x, z, s, rot: i * 2 })),
-  loose: [[374, -243.5, 2], [380.5, -244.6, 1]].map(([x, z, s], i) => ({ x, z, s, rot: i * 2 })),
+  loose: [[374, -243.5, 2], [378.7, -244, 1]].map(([x, z, s], i) => ({ x, z, s, rot: i * 2 })),
 };
 
 // Pop-up sprinklers, one thin jet each. The owner confirmed them on the college lawn. Their look
