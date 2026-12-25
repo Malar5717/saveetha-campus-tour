@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { skin, loft, pipe, turned, curve, Parts, lacquer, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, ALLOY, STEEL } from './loft.js';
+import { skin, loft, pipe, turned, Parts, lacquer, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, ALLOY, STEEL } from './loft.js';
 
 // A commuter motorcycle and a step-through scooter, the two kinds that fill the
 // campus parking photographs. Local +Z is the front and all sizes are metres.
@@ -34,19 +34,13 @@ class Bike {
   round(profile, x, y, z, colour, finish, n = 24) { this.trim.add(turned(profile, this.sides(n)).translate(x, y, z), colour, finish); }
   box(w, h, d, x, y, z, colour, finish, rx = 0) { this.trim.add(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), colour, finish); }
   // Tight shoulder and recessed flank on a pressed panel. Close both ends.
-  panel(stations, seam = false) {
+  panel(stations) {
     const rows = stations.map(([z, low, high, w, inset = 0]) => {
       const side = [[0, 1], [0.64, 0.98], [0.89, 0.89], [1, 0.7], [1, 0.67], [0.96, 0.61],
         [0.93, 0.38, inset], [0.86, 0.1, inset], [0.73, 0.02], [0, 0]];
       const half = side.map(([x, y, cut = 0]) => [x * w - cut, low + y * (high - low), z]);
       return [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [-x, y, z])];
     });
-    if (seam && this.fine) {
-      for (const side of [-1, 1]) {
-        const edge = rows.map((row) => [side * row[4][0], row[4][1], row[4][2]]);
-        this.tube(edge, 0.003, '#252126', RUBBER, 5);
-      }
-    }
     const cap = (row) => row.map(() => [0, (row[0][1] + row[9][1]) / 2, row[0][2]]);
     this.paint.add(skin([cap(rows[0]), ...rows, cap(rows.at(-1))], null, true), '#ffffff');
   }
@@ -70,23 +64,33 @@ class Bike {
     this.trim.add(new THREE.SphereGeometry(0.018, 12, 6).translate(x, y, z + 0.017), '#fff9df', LENS);
   }
 
-  wheel(z, r, w, rim, { spokes = 5, disc = false } = {}) {
+  wheel(z, r, w, rim, { disc = false } = {}) {
     const n = 32, h = w / 2, at = r - rim;
     this.round([[rim, -h * 0.8], [rim + at * 0.45, -h], [r - 0.02, -h * 0.86], [r - 0.004, -h * 0.4], [r, 0], [r - 0.004, h * 0.4], [r - 0.02, h * 0.86], [rim + at * 0.45, h], [rim, h * 0.8]], 0, r, z, '#1a1b1d', RUBBER, n);
     this.round([[rim, -h * 0.8], [rim + 0.006, -h * 0.82], [rim - 0.012, -h * 0.5], [rim - 0.018, 0], [rim - 0.012, h * 0.5], [rim + 0.006, h * 0.82], [rim, h * 0.8]], 0, r, z, '#3a3d40', ALLOY, n);
     this.round([[0, -h * 1.1], [0.05, -h * 1.1], [0.062, -h * 0.5], [0.062, h * 0.5], [0.05, h * 1.1], [0, h * 1.1]], 0, r, z, '#8b8f92', CASTING, 18);
-    for (let k = 0; k < spokes; k++) {
-      const spoke = loft([[0.03, 0.012, 0.02, 3], [rim * 0.6, 0.009, 0.013, 3], [rim, 0.011, 0.019, 3]].map(([d, a, b, e]) => [0, d, a, b, e]), { sides: this.sides(8), steps: 1 });
-      this.trim.add(spoke.rotateX((k / spokes) * Math.PI * 2).translate(0, r, z), '#4a4d50', ALLOY);
+    const spoke = loft([[0, 0.03, 0.012, 0.02, 3], [0, rim * 0.6, 0.009, 0.013, 3], [0, rim, 0.011, 0.019, 3]],
+      { sides: this.sides(8), steps: 1 });
+    for (let k = 0; k < 5; k++) {
+      this.trim.add(spoke.clone().rotateX(k * Math.PI * 2 / 5).translate(0, r, z), '#4a4d50', ALLOY);
     }
     if (this.fine) {
       for (const side of [-1, 1]) {
         this.round([[rim - 0.008, 0], [rim, 0], [rim, 0.002]], side * h * 0.81, r, z, SILVER, ALLOY, n);
-        for (let i = 0; i < 40; i++) {
-          const groove = new THREE.BoxGeometry(h * 0.72, 0.0015, 0.006).rotateY(side * 0.54).rotateZ(-side * 0.25);
-          this.trim.add(groove.translate(side * h * 0.37, r - 0.004, 0).rotateX(i * Math.PI / 20).translate(0, r, z), '#07080a', RUBBER);
+      }
+      // One strip per shoulder groove, batched into a single wheel surface.
+      const points = [];
+      for (let i = 0; i < 40; i++) for (const side of [-1, 1]) {
+        for (const corner of [0, 1, 2, 2, 1, 3]) {
+          const outer = corner & 1, radius = outer ? r - 0.012 : r + 0.001;
+          const a = i * Math.PI / 20 + (outer * 0.014 + (corner >> 1) * 0.006) / r;
+          points.push(side * h * (outer ? 0.64 : 0.035), r + radius * Math.cos(a), z + radius * Math.sin(a));
         }
       }
+      const tread = new THREE.BufferGeometry();
+      tread.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      tread.computeVertexNormals();
+      this.trim.add(tread, '#07080a', RUBBER);
     }
     if (disc) this.round([[0.075, 0.004], [0.115, 0.004], [0.115, -0.004], [0.075, -0.004], [0.075, 0.004]], h + 0.022, r, z, '#a9adb0', CHROME, 28);
   }
@@ -147,12 +151,16 @@ class Bike {
     face.add(loft([[0, 0, 0, 0], [0, 0, 0.113, 0.065, 4], [0, -0.025, 0.12, 0.069, 4],
       [0, -0.085, 0.087, 0.046, 3], [0, -0.086, 0, 0]], { sides: 24, steps: 1 }), BLACK, PLASTIC);
     // Seven-segment labels keep the scale legible without a canvas texture.
+    const strokes = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 4: 'bcfg', 6: 'acdefg', 8: 'abcdefg' };
+    const digits = [];
     const digit = (x, y, value) => {
-      const strokes = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 4: 'bcfg', 6: 'acdefg', 8: 'abcdefg' };
       for (const stroke of strokes[value]) {
         const i = 'abcdefg'.indexOf(stroke), horizontal = i % 3 === 0;
-        const mark = new THREE.PlaneGeometry(horizontal ? 0.004 : 0.001, horizontal ? 0.001 : 0.004);
-        face.add(mark.translate(x + [0, 2, 2, 0, -2, -2, 0][i] * 0.001, y + [4, 2, -2, -4, -2, 2, 0][i] * 0.001, 0.004), '#eef3ed');
+        const cx = x + [0, 2, 2, 0, -2, -2, 0][i] * 0.001;
+        const cy = y + [4, 2, -2, -4, -2, 2, 0][i] * 0.001;
+        const w = horizontal ? 0.002 : 0.0005, h = horizontal ? 0.0005 : 0.002;
+        digits.push(cx - w, cy - h, 0.004, cx + w, cy - h, 0.004, cx + w, cy + h, 0.004,
+          cx + w, cy + h, 0.004, cx - w, cy + h, 0.004, cx - w, cy - h, 0.004);
       }
     };
     for (let i = 0; i <= 5; i++) {
@@ -160,6 +168,10 @@ class Bike {
       const label = String(i * 20);
       for (let j = 0; j < label.length; j++) digit(x + (j - (label.length - 1) / 2) * 0.006, y, label[j]);
     }
+    const labels = new THREE.BufferGeometry();
+    labels.setAttribute('position', new THREE.Float32BufferAttribute(digits, 3));
+    labels.computeVertexNormals();
+    face.add(labels, '#eef3ed');
     dial(-0.036, 0.058, 4.4, 20);
     dial(0.064, 0.031, 2.4, 8);
     face.add(new THREE.PlaneGeometry(0.003, 0.024).translate(0, 0.01, 0.004).rotateZ(-0.4).translate(0.064, 0, 0), '#ff6024');
@@ -312,37 +324,43 @@ function scooter(fine) {
   b.to('front').wheel(front, r, 0.09, 0.142);
   b.to('rear').wheel(rear, r, 0.09, 0.142);
   b.to('steer');
-  b.guard(b.paint, front, r + 0.023, r, 0.075, 0.4, 2.79, '#ffffff', { rough: [0.3, 0] });
+  b.guard(b.paint, front, r + 0.015, r, 0.068, 0.63, 2.59, '#ffffff', { rough: [0.3, 0] });
   for (const s of [-1, 1]) b.tube([[s * 0.065, r, front], [s * 0.066, 0.42, front - 0.04]], 0.018, DARK, STEEL, 8);
   b.to('frame');
   // Leg shield: painted outside, dark plastic inside.
-  const width = curve([[0.3, 0.13], [0.42, 0.185], [0.6, 0.215], [0.76, 0.2], [0.88, 0.115], [0.96, 0.07]]);
-  const lean = curve([[0.3, 0.438], [0.42, 0.485], [0.6, 0.49], [0.76, 0.475], [0.88, 0.445], [0.96, 0.42]]);
-  const shield = (inside) => Array.from({ length: (fine ? 16 : 6) + 1 }, (_, i, n = fine ? 16 : 6) => {
-    const y = 0.3 + 0.66 * i / n, w = width(y), z = lean(y), k = fine ? 18 : 8;
-    return Array.from({ length: k + 1 }, (_, j) => {
-      const a = (j / k * 2 - 1) * 1.62;
-      return [Math.sin(a) * w, y, inside ? z - 0.055 - 0.047 * Math.cos(a) : z - 0.055 + 0.106 * Math.max(0, Math.cos(a)) ** 0.75 + 0.029 * Math.max(0, 1 - Math.abs(Math.sin(a)) * 3)];
-    });
+  // Apron height, half width and nose depth. Both skins meet along the edge.
+  const profile = [[0.29, 0.159, 0.423], [0.39, 0.173, 0.467], [0.49, 0.184, 0.56],
+    [0.57, 0.21, 0.59], [0.72, 0.237, 0.568], [0.805, 0.231, 0.53],
+    [0.85, 0.195, 0.505], [0.88, 0.09, 0.473], [0.955, 0.067, 0.457]];
+  const apron = (inner) => profile.map(([y, w, z]) => {
+    const half = [[0, 0], [0.08, 0.012], [0.66, 0.066], [0.93, 0.103], [1, 0.14]];
+    const row = half.map(([x, d]) => [w * x, y, inner ? 0.347 + x * 0.024 : Math.max(0.378, z - d)]);
+    row.at(-1)[2] = 0.371;
+    return [...row.slice(1).reverse().map(([x, y, z]) => [-x, y, z]), ...row];
   });
-  const outside = shield(false), inside = shield(true);
-  b.paint.add(skin(outside, null, true), '#ffffff', { rough: [0.3, 0] });
+  const outside = apron(false), inside = apron(true);
+  b.paint.add(skin(outside.slice(2), null, true), '#ffffff');
+  b.trim.add(skin(outside.slice(0, 3), null, true), DARK, PLASTIC);
   b.trim.add(skin(inside), '#34373a', PLASTIC);
-  if (fine) for (const i of [0, outside.length - 1]) b.trim.add(skin([outside[i], inside[i]]), DARK, PLASTIC);
-  b.body([[0.658, 0.47, 0.139, 0.096, 5], [0.65, 0.361, 0.13, 0.087, 5], [0.65, 0.358, 0, 0]], DARK, PLASTIC);
-  b.box(0.214, 0.024, 0.04, 0, 0.733, 0.384, BLACK, RUBBER);
-  b.box(0.085, 0.009, 0.008, 0, 0.705, 0.357, SILVER, ALLOY);
-  // Grille slats, badge bar and turn lamps on the shield.
-  for (let k = 0; k < 3; k++) b.body([[0.5 + k * 0.03, 0.572, 0.036 - k * 0.004, 0.007, 3], [0.5 + k * 0.03, 0.53, 0.06, 0.009, 3]], BLACK, GLOSS);
-  b.body([[0.66, 0.572, 0.035, 0.012, 3], [0.66, 0.53, 0.04, 0.014, 3]], SILVER, CHROME);
-  for (const s of [-1, 1]) {
-    const lamp = new THREE.SphereGeometry(1, b.sides(14), fine ? 8 : 4).scale(0.065, 0.023, 0.024).rotateZ(s * 0.55).rotateY(s * 0.62).translate(s * 0.14, 0.75, 0.504);
-    b.trim.add(lamp, '#e0903a', LENS);
+  for (const i of [0, outside.length - 1]) b.trim.add(skin([outside[i], inside[i]]), DARK, PLASTIC);
+  b.body([[0.658, 0.47, 0.139, 0.096, 5], [0.65, 0.318, 0.13, 0.087, 5], [0.65, 0.316, 0, 0]], DARK, PLASTIC);
+  b.box(0.214, 0.024, 0.04, 0, 0.733, 0.333, BLACK, RUBBER);
+  b.box(0.085, 0.009, 0.008, 0, 0.705, 0.315, SILVER, ALLOY);
+  for (const side of [-1, 1]) {
+    const indicator = [[0.076, 0.666, 0.546], [0.151, 0.742, 0.5], [0.199, 0.797, 0.443]];
+    for (const [radius, depth, tint] of [[0.028, 0, BLACK], [0.019, 0.006, '#ff9b29']]) {
+      const rows = indicator.map(([x, y, z], i) => {
+        const r = i === 1 ? radius : radius * 0.28;
+        return [[side * (x - r), y + r, z + depth], [side * x, y, z + depth + 0.007], [side * (x + r), y - r, z + depth]];
+      });
+      b.trim.add(skin(rows), tint, LENS);
+    }
   }
-  // Handlebar cowl with the headlamp, then the bar itself.
   b.to('steer');
-  b.shell([[0.985, 0.545, 0.07, 0.045, 2.4], [0.985, 0.525, 0.12, 0.068, 2.6], [0.99, 0.46, 0.155, 0.078, 2.6], [1.0, 0.39, 0.125, 0.06, 2.5], [1.0, 0.355, 0.04, 0.02]]);
-  b.lamp(0, 0.98, 0.556, 0.095, 0.047, '#dfe6e9', 1, 0.12);
+  b.shell([[0.988, 0.555, 0.125, 0.061, 4], [0.991, 0.516, 0.151, 0.068, 4],
+    [1, 0.447, 0.186, 0.063, 3], [1, 0.39, 0.126, 0.057, 4], [1, 0.355, 0, 0]]);
+  b.lamp(0, 0.988, 0.561, 0.116, 0.05, '#dfe6e9', 1, 0.12);
+  b.body([[1.043, 0.574, 0.123, 0.004], [1.05, 0.535, 0.144, 0.008, 3], [1.048, 0.482, 0.12, 0.006]], DARK, GLOSS);
   b.body([[1.055, 0.45, 0.05, 0.008], [1.06, 0.42, 0.085, 0.018, 3], [1.045, 0.37, 0.075, 0.015, 3], [1.04, 0.36, 0.01, 0.005]], BLACK, GLOSS);
   b.tube([[-0.24, 1.0, 0.41], [0, 0.99, 0.43], [0.24, 1.0, 0.41]], 0.012, BLACK, STEEL);
   for (const s of [-1, 1]) b.tube([[s * 0.19, 1, 0.42], [s * 0.145, 0.967, 0.412], [0, 0.915, 0.425]], 0.005, BLACK, PLASTIC, 5);
@@ -354,15 +372,41 @@ function scooter(fine) {
   // Floorboard with rubber strips.
   b.body([[0.34, 0.446, 0.132, 0.04, 5], [0.292, 0.36, 0.165, 0.035, 8], [0.292, 0.04, 0.165, 0.035, 8], [0.306, -0.09, 0.14, 0.036, 5], [0.31, -0.11, 0, 0]], '#2b2e30', PLASTIC);
   if (fine) for (let k = -2; k <= 2; k++) b.box(0.03, 0.006, 0.36, k * 0.055, 0.327, 0.2, BLACK, RUBBER);
-  // Rear body, seat, rail and lamps.
-  b.panel([[0.015, 0.285, 0.729, 0.105], [-0.057, 0.258, 0.74, 0.146], [-0.16, 0.304, 0.743, 0.166],
-    [-0.34, 0.373, 0.749, 0.187], [-0.55, 0.49, 0.768, 0.18], [-0.72, 0.553, 0.756, 0.148], [-0.855, 0.615, 0.738, 0.095]], true);
+  // A narrow central tub sits behind the rider's calves. The flanks sweep
+  // back from the floor rails, with a return lip over the dark tub.
+  b.body([[0.326, 0.029, 0, 0], [0.47, -0.021, 0.094, 0.166, 3, -0.24],
+    [0.525, -0.092, 0.124, 0.215, 4], [0.554, -0.24, 0.143, 0.19, 4],
+    [0.613, -0.49, 0.157, 0.145, 4], [0.668, -0.697, 0.139, 0.093, 3],
+    [0.69, -0.853, 0.091, 0.056, 3], [0.69, -0.868, 0, 0]], DARK, PLASTIC);
+  for (const side of [-1, 1]) {
+    const sections = [
+      [0.397, 0.287, 0.409, 0.164], [0.342, 0.269, 0.346, 0.169], [0.048, 0.269, 0.345, 0.169],
+      [-0.038, 0.283, 0.382, 0.159], [-0.115, 0.308, 0.572, 0.146], [-0.186, 0.35, 0.697, 0.163],
+      [-0.337, 0.418, 0.729, 0.193], [-0.542, 0.511, 0.749, 0.188], [-0.704, 0.598, 0.744, 0.154],
+      [-0.81, 0.686, 0.735, 0.105],
+    ];
+    const rows = sections.map(([z, low, high, w]) => {
+      const shape = [[-0.047, 0.08], [-0.014, 0], [-0.006, 0.4], [0, 0.59], [-0.001, 0.62],
+        [-0.018, 0.94], [-0.033, 1], [-0.065, 0.98], [-0.065, 0.1], [-0.047, 0.08]];
+      return shape.map(([dx, t]) => [side * (w + dx), low + (high - low) * t, z]);
+    });
+    for (const end of [rows[0], rows.at(-1)]) {
+      b.paint.add(skin([end, end.map(() => end[0])]), '#ffffff');
+    }
+    b.paint.add(skin(rows, null, side < 0), '#ffffff');
+    if (fine) {
+      b.tube(rows.slice(4).map((row) => row[3]), 0.003, SILVER, ALLOY, 5);
+      b.tube(rows.slice(4).map((row) => row[6]), 0.005, BLACK, RUBBER, 5);
+    }
+  }
+  if (fine) for (let i = 0; i < 5; i++) {
+    const z = -0.31 - i * 0.032;
+    b.box(0.013, 0.063, 0.016, -0.19, 0.51 + i * 0.015, z, BLACK, PLASTIC, -0.46);
+  }
   b.body([[0.745, 0.06, 0.05, 0.02], [0.765, 0.01, 0.115, 0.05, 2.8], [0.775, -0.18, 0.145, 0.055, 3], [0.775, -0.33, 0.155, 0.058, 3], [0.8, -0.5, 0.14, 0.058, 3], [0.795, -0.68, 0.1, 0.045, 2.6], [0.785, -0.74, 0.02, 0.01]], '#1b1c1e', VINYL);
   b.tube([[-0.13, 0.74, -0.55], [-0.135, 0.775, -0.72], [-0.08, 0.79, -0.87], [0.08, 0.79, -0.87], [0.135, 0.775, -0.72], [0.13, 0.74, -0.55]], 0.0125, SILVER, ALLOY, 10);
   b.lamp(0, 0.685, -0.88, 0.085, 0.04, '#b3121b', -1, -0.25);
   for (const s of [-1, 1]) b.trim.add(new THREE.SphereGeometry(1, b.sides(12), fine ? 8 : 4).scale(0.032, 0.024, 0.02).rotateY(s * 0.6).translate(s * 0.115, 0.68, -0.842), '#d9801f', LENS);
-  // Chrome strip and shut line along each side panel.
-  for (const s of [-1, 1]) b.tube([[s * 0.15, 0.51, -0.1], [s * 0.179, 0.58, -0.34], [s * 0.174, 0.647, -0.55], [s * 0.144, 0.67, -0.72]], 0.005, SILVER, CHROME, 6);
   b.guard(b.trim, rear, r + 0.06, r, 0.065, 1.2, 3.25, BLACK, PLASTIC);
   b.box(0.12, 0.17, 0.01, 0, 0.543, -0.83, BLACK, PLASTIC, 0.3);
   b.plate(0.51, -0.852, 0.3);

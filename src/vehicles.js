@@ -90,7 +90,7 @@ function bikeRig(kind) {
   for (const side of [-1, 1]) {
     gripArm(arms, {
       hand: [side * grip.x, grip.y, -grip.z], along: [1, 0, -side * grip.sweep / 0.12],
-      elbow: [side * 0.35, grip.y - 0.085, -grip.z - 0.35], side, skin: '#b8835c', sleeve: '#f8fafc',
+      elbow: [side * 0.36, grip.y - 0.175, -grip.z - 0.54], side, skin: '#b8835c', sleeve: '#f8fafc',
     });
   }
   const sleeves = new THREE.Mesh(arms.build(), fittingsMaterial());
