@@ -225,13 +225,13 @@ export const ENTRANCE_BED = { tip: -FORECOURT_EDGE, nose: 5, inner: BLOCK.face.c
 // The covered drive comes back out to the road between the island and this line. The clip
 // shows a kerb there from the last column outwards. Its angle is an estimate.
 export const PORCH_EXIT = 22.3;
-// Walkable line from the end of the palm avenue, round the island, in between two columns
+// Walkable line from the end of the palm avenue, along the drive, in between two columns
 // and up to the steps.
-export const DOOR_ROUTE = [[85, 0], [85, -9], [83.9, -19.6], [69.8, -16.2], [66.6, -12.6], [65, -7.5], [66.6, -3.5], [66.6, 0]];
+export const DOOR_ROUTE = [[77.7, -36], [81.5, -28], [83.9, -19.6], [69.8, -16.2], [66.6, -12.6], [65, -7.5], [66.6, -3.5], [66.6, 0]];
 
-// Inner edge of the road beside the island, as u at a given v.
-export function roadEdgeAt(v) {
-  const c = v < DRIVE.side.v ? DRIVE.side : DRIVE, r = c.R - ROAD_W / 2;
+// Edge of the drive, as u at a given v: beside the planted bed, or with side 1 the outer one.
+export function roadEdgeAt(v, side = -1) {
+  const c = v < DRIVE.side.v ? DRIVE.side : DRIVE, r = c.R + side * ROAD_W / 2;
   return v < 0 && v >= DRIVE.side.v ? c.u + r : c.u + Math.sqrt(r * r - (v - c.v) ** 2);
 }
 
@@ -436,9 +436,10 @@ export function inPond(x,z,pad=0) {
     return (c-a)*(z-b)-(d-b)*(x-a) >= -pad*Math.hypot(c-a,d-b);
   });
 }
-// Approximate eastern road opening, based on the aerial and student ID.
-export const GATE = {x:600,z:-222};
-export const AVENUE_START = blockToWorld(85,0);
+// Four gaps in the trees on the March 2026 satellite view and the OpenStreetMap road lie on
+// one straight line, good to about 5 m. The avenue follows it from the drive to the gate.
+export const GATE = {x:602,z:-212.4};
+export const AVENUE_START = blockToWorld(...DOOR_ROUTE[0]);
 export const AVENUE_LENGTH = Math.hypot(GATE.x-AVENUE_START.x,GATE.z-AVENUE_START.z);
 export function avenuePoint(distance,side=0) {
   const dx=(GATE.x-AVENUE_START.x)/AVENUE_LENGTH, dz=(GATE.z-AVENUE_START.z)/AVENUE_LENGTH;
@@ -480,6 +481,91 @@ export const ROADS = [
   { kind: 'line', a: blockToWorld(DRIVE.u+DRIVE.R,0), b: blockToWorld(DRIVE.u+DRIVE.R,DRIVE.side.v), campus: true },
   { kind: 'arc', ...blockToWorld(DRIVE.side.u,DRIVE.side.v), R: DRIVE.side.R, mid: 3*Math.PI/4-BLOCK.a, half: Math.PI/4, campus: true },
 ];
+
+// Signed distance to the edge of a closed line, above 0 inside. Far outside, it returns the
+// distance to the box around the line, which is quicker and never too long.
+function depthIn(line, x, z) {
+  const { x0, x1, z0, z1, points } = line;
+  const away = Math.max(x0 - x, x - x1, z0 - z, z - z1);
+  if (away > 6) return -away;
+  let inside = false, edge = Infinity;
+  for (const [i, [ax, az]] of points.entries()) {
+    const [bx, bz] = points[(i + 1) % points.length];
+    edge = Math.min(edge, segDist(x, z, { x: ax, z: az }, { x: bx, z: bz }));
+    if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) inside = !inside;
+  }
+  return inside ? edge : -edge;
+}
+function closedLine(points) {
+  const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]);
+  return { points, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
+
+// Where the line through a and b meets the line through c and d.
+function crossing([a, b], [c, d]) {
+  const dx = b.x - a.x, dz = b.z - a.z, ex = d.x - c.x, ez = d.z - c.z;
+  const t = ((c.x - a.x) * ez - (c.z - a.z) * ex) / (dx * ez - dz * ex);
+  return { x: a.x + dx * t, z: a.z + dz * t };
+}
+
+// Closed line through the corners, each cut by an arc of radius r.
+function roundCorners(corners) {
+  return corners.flatMap((p, i) => {
+    const [a, b] = [corners.at(i - 1), corners[(i + 1) % corners.length]].map((q) => {
+      const length = Math.hypot(q.x - p.x, q.z - p.z);
+      return { x: (q.x - p.x) / length, z: (q.z - p.z) / length };
+    });
+    const half = Math.acos(a.x * b.x + a.z * b.z) / 2, cut = p.r / Math.tan(half), out = p.r / Math.sin(half) / (2 * Math.cos(half));
+    const c = { x: p.x + (a.x + b.x) * out, z: p.z + (a.z + b.z) * out };
+    const from = Math.atan2(p.z + a.z * cut - c.z, p.x + a.x * cut - c.x);
+    const sweep = wrapAngle(Math.atan2(p.z + b.z * cut - c.z, p.x + b.x * cut - c.x) - from), steps = Math.ceil(Math.abs(sweep) / .15);
+    return Array.from({ length: steps + 1 }, (_, k) => [c.x + p.r * Math.cos(from + sweep * k / steps), c.z + p.r * Math.sin(from + sweep * k / steps)]);
+  });
+}
+
+// The road on the south side of the palm island. It leaves the avenue at the tip of the island
+// and joins the drive beside the bus park. Trees hide its middle on the satellite view, so
+// allow about 8 m there.
+export const SOUTH_ROAD = { a: { x: 327.5, z: -209.9 }, b: { x: 400.4, z: -247.7 }, w: 7 };
+const southLength = Math.hypot(SOUTH_ROAD.b.x - SOUTH_ROAD.a.x, SOUTH_ROAD.b.z - SOUTH_ROAD.a.z);
+// side counts from the centre line towards the buses, as it does on the avenue.
+export function southRoadPoint(distance, side = 0) {
+  const { a, b } = SOUTH_ROAD, dx = (b.x - a.x) / southLength, dz = (b.z - a.z) / southLength;
+  return { x: a.x + dx * distance - dz * side, z: a.z + dz * distance + dx * side };
+}
+const avenueLine = (side) => [avenuePoint(0, side), avenuePoint(AVENUE_LENGTH, side)];
+const southLine = (side) => [southRoadPoint(0, side), southRoadPoint(southLength, side)];
+export const AVENUE_W = 8;
+
+// The palm island between those two roads: a lawn with a round end by the drive and a blunt tip
+// down the avenue (R24 and R25 from the college roof, R22 from the tip). The two roads fix its
+// size to about 5 m. The corner radii are read by eye.
+const islandFront = (() => {
+  const c = blockToWorld(DRIVE.side.u, DRIVE.side.v), r = DRIVE.side.R + ROAD_W / 2 + .3, turn = .3;
+  const p = { x: c.x + r * Math.cos(turn), z: c.z + r * Math.sin(turn) };
+  return [p, { x: p.x + Math.sin(turn), z: p.z - Math.cos(turn) }];
+})();
+const besideAvenue = avenueLine(AVENUE_W / 2 + .2), besideSouth = southLine(-SOUTH_ROAD.w / 2 - .2);
+export const PALM_ISLAND = closedLine(roundCorners([
+  { ...crossing(islandFront, besideAvenue), r: 9 }, { ...crossing(besideAvenue, besideSouth), r: 2 }, { ...crossing(besideSouth, islandFront), r: 9 },
+]));
+export const inPalmIsland = (x, z, pad = 0) => depthIn(PALM_ISLAND, x, z) > -pad;
+
+// Outer edge of the drive in front of the island and the bus park, from one v to another.
+const driveEdge = (from, to, over = 0) => Array.from({ length: Math.ceil(Math.abs(to - from)) + 1 }, (_, i) => {
+  const v = from + (to - from) * i / Math.ceil(Math.abs(to - from)), p = blockToWorld(roadEdgeAt(v, 1) - over, v);
+  return [p.x, p.z];
+});
+// Along the drive, where the south road's far kerb leaves it, in block coordinates.
+const SOUTH_MOUTH = 24;
+const flat = (p) => [p.x, p.z];
+// Where the south road's far kerb meets the avenue.
+export const FORK_END = crossing(avenueLine(AVENUE_W / 2), southLine(SOUTH_ROAD.w / 2));
+// Everything paved round the island apart from the avenue.
+const forkMouth = avenuePoint(3.6, AVENUE_W / 2);
+export const FORK = { kind: 'area', surface: 'avenue', hole: PALM_ISLAND, ...closedLine([
+  flat(FORK_END), flat(forkMouth), ...driveEdge(worldToBlock(forkMouth.x, forkMouth.z).v, SOUTH_MOUTH, .35),
+]) };
 
 // The road that climbs beside the pink hostel, from a February 2023 campus video.
 // Lengths run north from its foot and sides run east from its centre line, in
@@ -533,30 +619,36 @@ export const JUNCTIONS = [
 // Two-wheeler row under the trees off the college road, block coordinates.
 export const BIKES = { u0: 44, u1: 80, v: 69.6 };
 
-// SEC report #25 places sand almost to the gate. The setbacks, bay spacing
-// and split between vehicle types are estimates, not surveyed boundaries.
-// The March 2026 satellite view (map-esri-world-imagery) shows the sand running up to the college
-// road, a wooded corner before the north row and trees behind the south row.
-export const BUS_LOT = { x0: 346, x1: GATE.x - 26, z0: GATE.z + 18, z1: GATE.z + 66, aisle: -179, y: 0.055 };
-BUS_LOT.outline = [[346, BUS_LOT.z1], [346, -166], [358, -186.7], [390, -187], [399, BUS_LOT.z0], [BUS_LOT.x1, BUS_LOT.z0], [BUS_LOT.x1, BUS_LOT.z1]];
-export function inBusLot(x, z, pad = 0) {
-  let inside = false;
-  for (const [i, [ax, az]] of BUS_LOT.outline.entries()) {
-    const [bx, bz] = BUS_LOT.outline[(i + 1) % BUS_LOT.outline.length];
-    if (segDist(x, z, { x: ax, z: az }, { x: bx, z: bz }) <= pad) return true;
-    if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) inside = !inside;
-  }
-  return inside;
-}
+// The bus rows and the car court share one tilted frame: `a` runs along the middle of the sand
+// from the college end to the gate end, and `b` across it to the south. Both rows on the March
+// 2026 satellite view (map-esri-world-imagery) tilt by 7 to 8 degrees and stand 23 m apart.
+export const LOT = { x: 337, z: -211.2, turn: 7.5 * DEG };
+const lotX = Math.cos(LOT.turn), lotZ = Math.sin(LOT.turn);
+export const lotPoint = (a, b) => ({ x: LOT.x + a * lotX - b * lotZ, z: LOT.z + a * lotZ + b * lotX });
+export const lotLocal = (x, z) => ({ a: (x - LOT.x) * lotX + (z - LOT.z) * lotZ, b: (z - LOT.z) * lotX - (x - LOT.x) * lotZ });
+// A spot in that frame, with the direction its collision box runs in.
+const onLot = (a, b) => ({ ...lotPoint(a, b), a, b, ux: lotX, uz: lotZ });
+
+// SEC report #25 places sand almost to the gate. The satellite view shows the rows ending 50 m
+// before that, so the far bays, the setbacks and the split between vehicle types are estimates.
+// The sand runs up to the college road, past a wooded corner before the north row.
+export const BUS_LOT = { a1: 234, b0: -18, b1: 18, row: 11.4, y: 0.055 };
+const WOODED = [[357, -212], [370, -207.5], [379, -211.5]].map(([x, z]) => ({ x, z }));
+const lotEnds = [[55, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b1], [-7, BUS_LOT.b1]].map(([a, b]) => lotPoint(a, b));
+const roadside = southRoadPoint(26, SOUTH_ROAD.w / 2 - .3);
+Object.assign(BUS_LOT, closedLine([...driveEdge(27, SOUTH_MOUTH, .3), ...[roadside, ...WOODED, ...lotEnds].map(flat)]));
+// Edges that no paving or wall bounds. Grass and dust eat into them.
+BUS_LOT.worn = [[roadside, WOODED[0]], [WOODED[0], WOODED[1]], [WOODED[1], WOODED[2]], [WOODED[2], lotEnds[0]], [lotEnds[2], lotEnds[3]]];
+export const inBusLot = (x, z, pad = 0) => depthIn(BUS_LOT, x, z) >= -pad;
 
 export const BUS = { width: 2.52, length: 10.9, height: 2.72, clearance: 0.44, halfTrack: 1.18, halfWheelbase: 3.54 };
 export const busBays = [];
 // The north row starts about 60 m after the south row, and few bays stand empty, as in the satellite view.
-for (const [start, z, empty] of [[403, -195, [13, 22, 26, 27, 34]], [BUS_LOT.x0 + 4, -164, [4, 24, 37, 38, 47]]]) {
-  for (let x = start, i = 0; x < BUS_LOT.x1 - 2; x += 4.3, i++) {
+for (const [start, side, empty] of [[58, -1, [13, 22, 26, 27, 34]], [1.4, 1, [4, 24, 37, 38, 47]]]) {
+  for (let a = start, i = 0; a < BUS_LOT.a1 - 2; a += 4.3, i++) {
     if (empty.includes(i)) continue;
     // The bay box covers the coach mirrors, which reach 1.54 m from the centre line.
-    busBays.push({ x, facing: z < BUS_LOT.aisle ? 1 : -1, z: z + Math.sin(i * 4) * 0.46, hu: BUS.width / 2 + 0.29, hv: BUS.length / 2 + 0.18, ux: 1, uz: 0 });
+    busBays.push({ ...onLot(a, side * BUS_LOT.row + Math.sin(i * 4) * 0.46), facing: -side, hu: BUS.width / 2 + 0.29, hv: BUS.length / 2 + 0.18 });
   }
 }
 // Include the projecting mirrors and the small yaw variation in each bay.
@@ -565,30 +657,30 @@ export const SEC_CAR_BOUNDS = { hu: 1.07, hv: 2.2 };
 // The December clips show a plastered wall about waist high between the sand
 // and the paved court, with raised tree beds on the court side. The wall height
 // is estimated from people beside it. It runs the full court depth with no gaps.
-export const SEC_COURT = { kind: 'rect', x0: BUS_LOT.x1, x1: GATE.x - 2, z0: BUS_LOT.z0, z1: BUS_LOT.z1 };
+export const SEC_COURT = { kind: 'area', a0: BUS_LOT.a1, a1: BUS_LOT.a1 + 24, b0: BUS_LOT.b0, b1: BUS_LOT.b0 + 48 };
+Object.assign(SEC_COURT, closedLine([['a0', 'b0'], ['a1', 'b0'], ['a1', 'b1'], ['a0', 'b1']].map(([a, b]) => flat(lotPoint(SEC_COURT[a], SEC_COURT[b])))));
 export const divider = {
-  x: SEC_COURT.x0, z: (SEC_COURT.z0 + SEC_COURT.z1) / 2, height: 0.95,
-  hu: 0.16, hv: (SEC_COURT.z1 - SEC_COURT.z0) / 2, ux: 1, uz: 0,
+  ...onLot(SEC_COURT.a0, (SEC_COURT.b0 + SEC_COURT.b1) / 2), height: 0.95,
+  hu: 0.16, hv: (SEC_COURT.b1 - SEC_COURT.b0) / 2,
 };
 export const treeBeds = [];
 export const secCars = [];
 export const secBikes = [];
 for (const offset of [3, 19, 35, 46]) {
   for (const dx of [3, 7, 21]) {
-    treeBeds.push({ x: SEC_COURT.x0 + dx, z: SEC_COURT.z0 + offset, hu: 1.6, hv: 1.35, ux: 1, uz: 0 });
+    treeBeds.push({ ...onLot(SEC_COURT.a0 + dx, SEC_COURT.b0 + offset), hu: 1.6, hv: 1.35 });
   }
 }
 for (const offset of [8, 24, 40]) {
   for (const dx of [2, 5, 8, 15, 18, 21]) {
     const i = secCars.length;
-    secCars.push({ x: SEC_COURT.x0 + dx, z: SEC_COURT.z0 + offset + 0.3 * Math.sin(i * 2),
-      facing: i % 4 === 2 ? 1 : -1, ...SEC_CAR_BOUNDS });
+    secCars.push({ ...onLot(SEC_COURT.a0 + dx, SEC_COURT.b0 + offset + 0.3 * Math.sin(i * 2)),
+      facing: i % 4 === 2 ? 1 : -1, turn: LOT.turn, ...SEC_CAR_BOUNDS });
   }
 }
 for (const offset of [16, 32]) {
   for (const start of [2, 16]) for (let i = 0; i < 5; i++) {
-    secBikes.push({ x: SEC_COURT.x0 + start + i * 1.15, z: SEC_COURT.z0 + offset + 0.16 * Math.sin(i * 4),
-      hu: 0.5, hv: 1.1, ux: 1, uz: 0 });
+    secBikes.push({ ...onLot(SEC_COURT.a0 + start + i * 1.15, SEC_COURT.b0 + offset + 0.16 * Math.sin(i * 4)), hu: 0.5, hv: 1.1 });
   }
 }
 
@@ -628,16 +720,14 @@ export function templeHeight(x, z) {
 
 export const PAVED = [
   SEC_COURT,
-  {kind:'strip',a:AVENUE_START,b:avenuePoint(AVENUE_LENGTH+25),w:8,surface:'avenue'},
+  {kind:'strip',a:AVENUE_START,b:avenuePoint(AVENUE_LENGTH+25),w:AVENUE_W,surface:'avenue'},
+  FORK,
   {kind:'strip',a:avenuePoint(AVENUE_LENGTH+16,-68),b:avenuePoint(AVENUE_LENGTH+16,88),w:9},
   {kind:'block',u0:-20,u1:CROSS_DRIVE.u0,v0:-54,v1:-47.9},
   {kind:'block',u0:-26,u1:-19.5,v0:-66,v1:-47.9},
   {kind:'block',...CROSS_DRIVE},
   { kind: 'rect', x0: 126, x1: 161.5, z0: -94, z1: -74 },
   { kind: 'rect', x0: 137, x1: 141, z0: -74, z1: 98.5 },
-  // Paved apron where the college road meets the west end of the bus lot.
-  { kind: 'rect', x0: 334, x1: BUS_LOT.x0, z0: -179, z1: -156 },
-  { kind: 'block', u0: 116, u1: 124, v0: -37, v1: 58 },
   { kind: 'annulus', x: 0, z: 0, r0: 70.5, r1: RING.apronOut, mid: 0, half: RING.half + 0.06 },
   { kind: 'rect', x0: -9.5, x1: 9.5, z0: 75, z1: 90, tint: 'red' },
   { kind: 'rect', x0: -22, x1: 22, z0: 89, z1: 96, tint: 'red' },
@@ -959,6 +1049,7 @@ function onLaidPaving(x, z, pad) {
     if (s.kind === 'disc' && Math.hypot(x - s.x, z - s.z) < s.r + pad) return true;
     if (s.kind === 'annulus' && inSector(x, z, s, pad)) return true;
     if (s.kind === 'strip' && segDist(x, z, s.a, s.b) < s.w / 2 + pad) return true;
+    if (s.kind === 'area' && depthIn(s, x, z) > -pad && !(s.hole && depthIn(s.hole, x, z) >= pad)) return true;
     if (s.kind === 'block') {
       const l = worldToBlock(x, z);
       if (l.u > s.u0 - pad && l.u < s.u1 + pad && l.v > s.v0 - pad && l.v < s.v1 + pad) return true;
@@ -1062,8 +1153,22 @@ function unavailable(x, z, pad, seeding = false) {
   return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad, seeding) || onRoad(x, z, pad) || onParking(x, z, pad) || onLaidPaving(x, z, pad);
 }
 
-// The watered lawn along the avenue, in metres from its centre line. It fades between the two.
-export const LAWN = { full: 22, end: 36 };
+// Watered lawns, along the avenue and on the palm island. Each is fully green up to `full` metres
+// from its line and fades out by `end`.
+export const LAWNS = [
+  { a: AVENUE_START, b: GATE, full: 22, end: 36 },
+  { a: { x: 352, z: -237 }, b: { x: 386, z: -244 }, full: 17, end: 26 },
+];
+
+// Planting on the palm island. R24 and R25 show royal palms about 4 m apart just inside the whole
+// kerb and four small clipped balls on open grass. R22 shows two leafy bushes behind the tip.
+export const ISLAND_PALMS = alongOutline(PALM_ISLAND.points, 4.1).map(({ u, v, h }, i) => ({
+  x: u - Math.sin(h) * 1.7, z: v + Math.cos(h) * 1.7, s: 1.1 + .07 * Math.sin(i * 2.3), rot: i * 2.4, r: .32, royal: true,
+}));
+export const ISLAND_SHRUBS = {
+  balls: [[354.5, -245.5, .5], [355, -235.5, .46], [361, -241, .48], [366.5, -238.5, .45]].map(([x, z, s], i) => ({ x, z, s, rot: i * 2 })),
+  loose: [[374, -243.5, 2], [380.5, -244.6, 1]].map(([x, z, s], i) => ({ x, z, s, rot: i * 2 })),
+};
 
 // Pop-up sprinklers, one thin jet each. The owner confirmed them on the college lawn. Their look
 // comes from 034-lawn-sprinklers, which was taken near the floral clock. The count, spacing and
@@ -1200,12 +1305,12 @@ export function planSite(q) {
       const p=drivePoint(a,42.9);
       shrubs.push({...p,s:.68+r()*.08});
     }
-    // Flower rows on both verges of the avenue, just past the crossing. Leave
-    // the lamp post at 13 m clear on the south verge. Both random draws happen
+    // Flower row on the north verge of the avenue, just past the crossing. Leave
+    // the lamp post at 13 m clear. Both random draws happen
     // for every slot, so planting elsewhere keeps its random sequence.
     for(let i=0;i<16;i++){
       const distance=7+i*1.25, p=avenuePoint(distance,(5.1+r()*.4)*side), s=.8+r()*.15;
-      if(side<0 && Math.abs(distance-13)<1) continue;
+      if(side>0 || Math.abs(distance-13)<1) continue; // The palm island lies on the south side.
       (i%4 ? shrubs : flowers).push({...p,s});
     }
   }
@@ -1285,8 +1390,10 @@ export function planSite(q) {
   for(const s of [7.05,7.55]) for(let i=0;i<16;i++) shrubs.push({...avenuePoint(AVENUE_LENGTH+s,-13.6+i*.43),y:.3,s:.68});
   // The approach film shows closely spaced palms flanking a clipped verge.
   // Keep the crossings open and orient the avenues to the gate, not the drum.
+  const afterIsland = Math.hypot(FORK_END.x - AVENUE_START.x, FORK_END.z - AVENUE_START.z) + 3;
   for(const side of [-1,1]) {
     for(let i=8;i<AVENUE_LENGTH-12;i+=7) {
+      if(side>0 && i<afterIsland) continue;
       const p=avenuePoint(i,side*6.1);
       plant(palms,p.x,p.z,.32,{royal:true,s:1.09+.08*Math.sin(i)},{gap:2,pad:.65});
       const q=avenuePoint(i+3,side*11);
@@ -1305,8 +1412,14 @@ export function planSite(q) {
     if (i % 3 === 1) plant(palms, p.x, p.z, .31, { royal: true, s: .95 + size * .18 }, { pad: 1, gap: 2 });
     else plant(trees, p.x, p.z, .42, { s: .95 + size * .4 }, { pad: 1, gap: 3 });
   }
-  for (const [x, z, s] of [[371, -199, 1.35], [383, -196, 1.25], [391, -204, 1.1]]) plant(trees, x, z, .42, { s }, { pad: .6, gap: 3 });
-  for (let x = 352; x < 566; x += 7.5 + loose() * 5) plant(trees, x, BUS_LOT.z1 + 3 + loose() * 3, .42, { s: 1 + loose() * .4 }, { pad: 1, gap: 3 });
+  // Large trees fill the corner between the south road and the buses.
+  for (const [x, z, s] of [[361, -217, 1.25], [371, -212.5, 1.35], [372, -221.5, 1.2], [381, -217.5, 1.3], [383, -227, 1.25], [392, -226, 1.2], [401, -231, 1.3]]) {
+    plant(trees, x, z, .42, { s }, { pad: .6, gap: 3 });
+  }
+  for (let a = 8; a < BUS_LOT.a1 - 6; a += 7.5 + loose() * 5) {
+    const p = lotPoint(a, BUS_LOT.b1 + 3 + loose() * 3);
+    plant(trees, p.x, p.z, .42, { s: 1 + loose() * .4 }, { pad: 1, gap: 3 });
+  }
   for(const x of [130,139,148,156]) for(const z of [-96,-72]){
     plant(trees,x,z,.45,{s:1.65},{pad:.65,gap:3});
   }
@@ -1424,7 +1537,12 @@ export function planSite(q) {
   };
   for (const list of [palms, shrubs, grass, flowers]) for (const p of list) if (byDoors(p)) p.hidden = true;
   for (const t of trunks) if (byDoors(t)) t.hidden = true;
+  // So is the palm island. Its grass is mown.
+  for (const list of [palms, trees, shrubs, grass, flowers, trunks]) for (const p of list) if (inPalmIsland(p.x, p.z, .5)) p.hidden = true;
+  courtPlants.palms.push(...ISLAND_PALMS);
+  courtPlants.trunks.push(...ISLAND_PALMS);
   Object.assign(courtPlants, { ...BED_SHRUBS, border: BED_BORDER });
+  for (const [name, list] of Object.entries(ISLAND_SHRUBS)) courtPlants[name] = [...courtPlants[name], ...list];
   courtPlants.shrubs.push(...WALL_BUSHES);
   for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
     const p = walkPoint(s, w);

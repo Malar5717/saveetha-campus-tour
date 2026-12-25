@@ -27,7 +27,7 @@ export const TOUR_STOPS = [
   { title: 'College entrance gate', text: 'Welcome. This is the eastern way in to the college.', cut: true, speed: 4,
     path: [{ x: SPAWN.secGate.x, z: SPAWN.secGate.z }, avenuePoint(AVENUE_LENGTH - 14, 0.8)] },
   { title: 'Palm avenue', text: 'Palms and parked buses line the road up to the college.', speed: 15,
-    path: [avenuePoint(AVENUE_LENGTH - 14, 0.8), blockToWorld(85, 0)] },
+    path: [avenuePoint(AVENUE_LENGTH - 14, 0.8), blockToWorld(...DOOR_ROUTE[0])] },
   { title: 'Saveetha Engineering College', text: 'The curved orange building is the college. The doors are open, so walk straight in.', speed: 3.2,
     path: block([...DOOR_ROUTE, [59, 0]]) },
   { title: 'College lobby', text: 'Reception is in front, with trophy displays around the hall.', speed: 2.4,
