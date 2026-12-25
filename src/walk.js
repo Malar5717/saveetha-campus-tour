@@ -2,7 +2,7 @@ import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, c
 import { groundRise, lakeRoadHeight } from './terrain.js';
 import * as THREE from 'three';
 import { gardenHeight } from './garden-site.js';
-import { moveAndDetect, moveLongAndDetect, resolve, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, kerbAt, seatAt, resolveHit } from './collision.js';
+import { moveAndDetect, moveLongAndDetect, resolve, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, sprinklerAt, kerbAt, seatAt, resolveHit } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 import { MOVES } from './moves.js';
 import { BIKE_CLIMB, BIKE_HIGH_KERB_SPEED, newRide, stepRide, triggerBikeBump, bikeBumpLift, bikeBumpPitch, bikeBumpRoll } from './bicycle.js';
@@ -153,6 +153,17 @@ export class WalkControls {
     this.bushBend = 0;
     this.bushBendSide = 1;
     this.bushBendPlant = null;
+    this.inSpray = false;
+    this.sprayExposure = 0;
+    this.sprayFlinch = 0;
+    this.sprayFlinchTimer = 0;
+    this.sprayFlinchSide = 1;
+    this.sprayAwayX = 0;
+    this.sprayAwayZ = 0;
+    this.wetness = 0;
+    this.wetLegs = 0;
+    this.wetTorso = 0;
+    this.wetHead = 0;
     this.resetSeat();
     this.avatarYaw = 0;
     this.bind();
@@ -354,6 +365,17 @@ export class WalkControls {
     this.bushBend = 0;
     this.bushBendSide = 1;
     this.bushBendPlant = null;
+    this.inSpray = false;
+    this.sprayExposure = 0;
+    this.sprayFlinch = 0;
+    this.sprayFlinchTimer = 0;
+    this.sprayFlinchSide = 1;
+    this.sprayAwayX = 0;
+    this.sprayAwayZ = 0;
+    this.wetness = 0;
+    this.wetLegs = 0;
+    this.wetTorso = 0;
+    this.wetHead = 0;
     this.resetSeat();
     this.avatarYaw = this.yaw;
     this.ground = this.camera.position.y - this.eye;
@@ -666,6 +688,17 @@ export class WalkControls {
     this.bushBend = 0;
     this.bushBendSide = 1;
     this.bushBendPlant = null;
+    this.inSpray = false;
+    this.sprayExposure = 0;
+    this.sprayFlinch = 0;
+    this.sprayFlinchTimer = 0;
+    this.sprayFlinchSide = 1;
+    this.sprayAwayX = 0;
+    this.sprayAwayZ = 0;
+    this.wetness = 0;
+    this.wetLegs = 0;
+    this.wetTorso = 0;
+    this.wetHead = 0;
     this.resetSeat();
     this.run = false;
     this.held.clear();
@@ -815,6 +848,64 @@ export class WalkControls {
     this.bushBend = dt > 0
       ? this.bushBend + (targetBushBend - this.bushBend) * (1 - Math.exp(-(targetBushBend ? 9 : 6.5) * dt))
       : targetBushBend;
+
+    // Lawn sprinkler splash: brief contact triggers an instinct step/lean away and light
+    // localized dampness (dries in ~2-3 s); staying in or chasing the spray settles the
+    // flinch and builds deeper wetness that takes proportionally longer to dry.
+    const sprayHit = !this.ride?.spec.cabin ? sprinklerAt(this.pos, this.radius, this.world, span) : null;
+    if (sprayHit) {
+      if (!this.inSpray && this.sprayExposure < 0.35) {
+        this.sprayFlinchTimer = 0.48;
+        const dotRight = sprayHit.awayX * cos - sprayHit.awayZ * sin;
+        this.sprayFlinchSide = Math.abs(dotRight) > 0.1 ? Math.sign(dotRight) : 1;
+        this.sprayAwayX = sprayHit.awayX;
+        this.sprayAwayZ = sprayHit.awayZ;
+      }
+      this.inSpray = true;
+      if (dt > 0) {
+        this.sprayExposure = Math.min(8, this.sprayExposure + dt);
+        const dose = (0.35 + 0.65 * sprayHit.intensity) * dt;
+        const band = sprayHit.hitBand;
+        if (band < 0.42) {
+          this.wetLegs = Math.min(1, this.wetLegs + dose * 0.48);
+          this.wetTorso = Math.min(1, this.wetTorso + dose * 0.1);
+        } else if (band < 0.78) {
+          this.wetTorso = Math.min(1, this.wetTorso + dose * 0.48);
+          this.wetLegs = Math.min(1, this.wetLegs + dose * 0.18);
+          this.wetHead = Math.min(1, this.wetHead + dose * 0.16);
+        } else {
+          this.wetHead = Math.min(1, this.wetHead + dose * 0.48);
+          this.wetTorso = Math.min(1, this.wetTorso + dose * 0.32);
+          this.wetLegs = Math.min(1, this.wetLegs + dose * 0.14);
+        }
+        // Water drips downward once upper clothes or hair get soaked.
+        if (this.wetHead > 0.35) this.wetTorso = Math.min(1, this.wetTorso + (this.wetHead - 0.35) * 0.22 * dt);
+        if (this.wetTorso > 0.35) this.wetLegs = Math.min(1, this.wetLegs + (this.wetTorso - 0.35) * 0.22 * dt);
+        this.wetness = Math.max(this.wetLegs, this.wetTorso, this.wetHead);
+      }
+    } else {
+      this.inSpray = false;
+      if (dt > 0) {
+        this.sprayExposure = Math.max(0, this.sprayExposure - dt * 0.65);
+        const dry = (w) => (w > 0 ? Math.max(0, w - (0.042 + (1 - w) * 0.085) * dt) : 0);
+        this.wetLegs = dry(this.wetLegs);
+        this.wetTorso = dry(this.wetTorso);
+        this.wetHead = dry(this.wetHead);
+        this.wetness = Math.max(this.wetLegs, this.wetTorso, this.wetHead);
+      }
+    }
+    if (this.sprayFlinchTimer > 0 && this.sprayExposure < 0.75 && !this.ride && !this.seated && !this.flight && dt > 0) {
+      const flinchPush = Math.sin(Math.min(1, this.sprayFlinchTimer / 0.48) * Math.PI) * 1.25 * dt;
+      dx += this.sprayAwayX * flinchPush;
+      dz += this.sprayAwayZ * flinchPush;
+    }
+    if (dt > 0 && this.sprayFlinchTimer > 0) {
+      this.sprayFlinchTimer = this.sprayExposure >= 0.75 ? 0 : Math.max(0, this.sprayFlinchTimer - dt);
+    }
+    const targetFlinch = this.sprayFlinchTimer > 0 ? this.sprayFlinchSide * Math.min(1, this.sprayFlinchTimer / 0.25) : 0;
+    this.sprayFlinch = dt > 0
+      ? this.sprayFlinch + (targetFlinch - this.sprayFlinch) * (1 - Math.exp(-(targetFlinch ? 14 : 7) * dt))
+      : targetFlinch;
     let pushedRotor = false;
     if (this.seated) {
       this.sitTime += dt > 0 ? dt : 0;
@@ -1068,6 +1159,7 @@ export class WalkControls {
       const headRoll = (wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 5) * 0.045 * wobbleFrac : 0)
         + (stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI * 2) * (this.stumbleDir < 0 ? 0.038 : 0.032) * this.stumbleStrength * this.stumbleSide : 0)
         - this.bushBend * 0.075
+        - this.sprayFlinch * 0.065
         + (this.ride?.lean ?? 0) * 0.35 + bikeRoll * 0.4;
       // The seat is off the centre of a car and behind the bars of a bike.
       const { x: right, z: back } = spec?.eye ?? { x: 0, z: 0 }, turned = this.ride?.heading ?? 0;
@@ -1077,7 +1169,7 @@ export class WalkControls {
       // Forward toe-catch pitches the view down; backward heel-catch tilts it up.
       const stumblePitch = -stumbleDip * this.stumbleDir * (this.stumbleDir < 0 ? 0.075 : 0.065);
       this.camera.position.set(seenX + eyeX, eyeH + currentFeet + sway - stumbleDip * (this.stumbleDir < 0 ? 0.11 : 0.09) - Math.abs(this.bushBend) * 0.04 + bikeLift * 0.85, seenZ + eyeZ);
-      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod + stumblePitch + bikePitch * 0.5, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
+      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod + stumblePitch + Math.abs(this.sprayFlinch) * 0.04 + bikePitch * 0.5, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
     }
 
     if (this.ride) {
@@ -1119,6 +1211,12 @@ export class WalkControls {
           stumbleSide: this.stumbleSide,
           stumbleDir: this.stumbleDir,
           bushBend: this.bushBend,
+          sprayFlinch: this.sprayFlinch,
+          wetness: this.wetness,
+          wetLegs: this.wetLegs,
+          wetTorso: this.wetTorso,
+          wetHead: this.wetHead,
+          inSpray: this.inSpray,
           turnstilePush: this.turnstilePush,
           sitBlend: this.sitBlend,
           sitPose: this.sitPose,

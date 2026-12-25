@@ -465,6 +465,47 @@ export function seatAt(p, reach, world, groundY = 0) {
   return best;
 }
 
+// Returns the strongest overlapping lawn sprinkler water jet for a walker at
+// (p.x, p.z) with vertical span [minY, maxY], or null when dry.
+export function sprinklerAt(p, radius, world, span) {
+  let best = null;
+  const feetY = span ? span.minY : 0;
+  for (const s of world.sprinklers || []) {
+    const dx = p.x - s.x;
+    const dz = p.z - s.z;
+    const along = dx * s.aim.x + dz * s.aim.z;
+    if (along < -0.1 || along > 6.4) continue;
+    const sideSigned = dx * -s.aim.z + dz * s.aim.x;
+    const aside = Math.abs(sideSigned);
+    const halfW = 0.22 + (Math.max(0, along) / 6.2) * 0.48 + radius;
+    if (aside >= halfW) continue;
+    // Matches the parabolic arc in buildSprinklers: top 0.16 m, up 5.86 m/s, out 5.1 m/s.
+    const t = Math.max(0, along) / 5.1;
+    const jetY = 0.16 + 5.86 * t - 4.9 * t * t;
+    const minJetY = Math.max(0, jetY - 0.55 - (Math.max(0, along) / 6.2) * 0.5);
+    const maxJetY = Math.max(0.25, jetY + 0.22);
+    if (span && (span.minY >= maxJetY || span.maxY <= minJetY)) continue;
+    const radial = 1 - aside / halfW;
+    const endFade = along < 0.25 ? Math.max(0.35, (along + 0.1) / 0.35) : (along > 5.6 ? Math.max(0.25, (6.4 - along) / 0.8) : 1);
+    const intensity = radial * endFade;
+    if (!best || intensity > best.intensity) {
+      // Escape direction: step sideways off the jet centerline (or back along -aim if dead-center).
+      const sideSign = Math.abs(sideSigned) > 0.04 ? Math.sign(sideSigned) : 1;
+      const sx = -s.aim.z * sideSign * 0.85 - s.aim.x * 0.52;
+      const sz = s.aim.x * sideSign * 0.85 - s.aim.z * 0.52;
+      const sLen = Math.hypot(sx, sz) || 1;
+      best = {
+        sprinkler: s,
+        intensity,
+        hitBand: Math.max(0, Math.min(1, (jetY - feetY) / 1.72)),
+        awayX: sx / sLen,
+        awayZ: sz / sLen,
+      };
+    }
+  }
+  return best;
+}
+
 // Steps along a horizontal ray behind the walker and returns the furthest
 // unobstructed distance so a 3rd-person camera pulls in before walls.
 export function cameraClearDistance(origin, dirX, dirZ, maxDist, radius, world, span, step = 0.2) {

@@ -4,7 +4,7 @@ import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, sprinklerAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { frontColumns } from '../src/drum.js';
 import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, signPoint, signLocal, SEC_FOUNTAIN, fountainPoint } from '../src/site.js';
@@ -2868,6 +2868,61 @@ test('forward and backward kerb stumbles pitch the camera and torso in opposite 
   const fwdDist = Math.abs(fwdFp.endZ - (-0.6));
   const backDist = Math.abs(backFp.endZ - (-2.2));
   assert.ok(backDist < fwdDist, `backward stumble should slow the walker more (${backDist.toFixed(2)} vs ${fwdDist.toFixed(2)})`);
+});
+
+test('lawn sprinklers trigger an instinct dodge and quick dry on brief pass, and deeper exposure-based wetness when lingering', () => {
+  class Walker extends WalkControls { bind() {} }
+  const sprinkler = { x: 0, z: 0, aim: { x: 0, z: -1 } };
+  const world = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs: [], sprinklers: [sprinkler] };
+
+  // sprinklerAt detects hits along the water arc and misses outside the jet width.
+  assert.ok(sprinklerAt({ x: 0, z: -3.0 }, 0.35, world, { minY: 0, maxY: 1.72 }) !== null);
+  assert.equal(sprinklerAt({ x: 3.0, z: -3.0 }, 0.35, world, { minY: 0, maxY: 1.72 }), null);
+
+  // Brief walk past the jet triggers an instinct flinch/dodge, light wetness, and dries within 3 s.
+  const cam1 = new PerspectiveCamera();
+  const av1 = createWalkerAvatar('female');
+  const w1 = new Walker(cam1, null, world, { stick: { classList: { remove() {} } }, avatar: av1 });
+  cam1.position.set(0.15, 1.65, -3.0);
+  w1.enable();
+  w1.setThirdPerson(true);
+  let maxFlinch = 0;
+  for (let i = 0; i < 25; i++) {
+    w1.update(1 / 60);
+    maxFlinch = Math.max(maxFlinch, Math.abs(w1.sprayFlinch));
+  }
+  const briefWet = w1.wetness;
+  const shiftedAway = Math.abs(w1.pos.x - 0.15) > 0.12;
+  assert.ok(maxFlinch > 0.4, `expected instinct flinch on first splash, got ${maxFlinch.toFixed(2)}`);
+  assert.ok(shiftedAway, `expected instinct sidestep away from jet, ended at x=${w1.pos.x.toFixed(2)}`);
+  assert.ok(briefWet > 0.08 && briefWet < 0.4, `expected light splash wetness, got ${briefWet.toFixed(2)}`);
+
+  // Step out of the spray and confirm light dampness dries within 3 seconds.
+  w1.pos.x = 4.0;
+  for (let i = 0; i < 180; i++) w1.update(1 / 60);
+  assert.equal(w1.wetness, 0, `light splash should dry within 3 s, left ${w1.wetness.toFixed(3)}`);
+
+  // Standing/staying in the spray settles the flinch and builds much heavier wetness that dries slowly.
+  const cam2 = new PerspectiveCamera();
+  const av2 = createWalkerAvatar('female');
+  const w2 = new Walker(cam2, null, world, { stick: { classList: { remove() {} } }, avatar: av2 });
+  cam2.position.set(0, 1.65, -3.0);
+  w2.enable();
+  w2.setThirdPerson(true);
+  for (let i = 0; i < 240; i++) {
+    // Keep walker in the stream as if standing/chasing the water.
+    w2.pos.x = 0;
+    w2.pos.z = -3.0;
+    w2.update(1 / 60);
+  }
+  const soakedWet = w2.wetness;
+  assert.ok(soakedWet > 0.85, `staying in spray should soak avatar, got ${soakedWet.toFixed(2)}`);
+  assert.ok(Math.abs(w2.sprayFlinch) < 0.05, `flinch should settle once staying in spray, got ${w2.sprayFlinch.toFixed(2)}`);
+
+  // After 3 seconds out of the spray, a soaked walker is still clearly wet (proportional drying).
+  w2.pos.x = 4.0;
+  for (let i = 0; i < 180; i++) w2.update(1 / 60);
+  assert.ok(w2.wetness > 0.5, `soaked avatar should still be wet after 3 s, got ${w2.wetness.toFixed(2)}`);
 });
 
 const kerbWalker = (kerbs, at, towards, lift = 0) => {
