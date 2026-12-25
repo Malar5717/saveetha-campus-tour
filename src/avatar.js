@@ -111,12 +111,15 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     const knee = new THREE.Group();
     knee.position.y = -0.4;
     place(knee, shape.shin, mats.bottom);
-    place(knee, shape.shoe, mats.shoe);
-    place(knee, shape.sole, mats.sole);
+    const ankle = new THREE.Group();
+    ankle.position.y = -0.37;
+    knee.add(ankle);
+    place(ankle, shape.shoe, mats.shoe, 0, 0.37);
+    place(ankle, shape.sole, mats.sole, 0, 0.37);
 
     hip.add(knee);
     body.add(hip);
-    return { hip, knee };
+    return { hip, knee, ankle };
   }
 
   const leftLeg = buildLeg(-0.082);
@@ -236,6 +239,7 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
   setGender(initialGender);
 
   const mix = (a, b, t) => a + (b - a) * t;
+  const gripTarget = new THREE.Vector3(), steerAxis = new THREE.Vector3(), steerCentre = new THREE.Vector3();
   const reachTo = new THREE.Vector3(), reachArm = new THREE.Vector3(), reachPole = new THREE.Vector3(), reachCross = new THREE.Vector3();
   const reachTurn = new THREE.Quaternion(), reachSwing = new THREE.Quaternion();
   const pose = {
@@ -564,12 +568,26 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     leftLeg.knee.rotation.x = pose.lShin;
     rightLeg.hip.rotation.set(pose.rThigh, 0, pose.knees);
     rightLeg.knee.rotation.x = pose.rShin;
+    const onRest = ride?.spec?.seat?.foot;
+    leftLeg.ankle.rotation.x = onRest ? -pose.lThigh - pose.lShin : 0;
+    rightLeg.ankle.rotation.x = onRest ? -pose.rThigh - pose.rShin : 0;
 
     headGroup.rotation.set(pose.headNod, 0, pose.headTilt);
     leftArm.shoulder.rotation.set(pose.lShPitch, pose.lShYaw, pose.lShRoll);
     leftArm.elbow.rotation.x = pose.lElbow;
     rightArm.shoulder.rotation.set(pose.rShPitch, pose.rShYaw, pose.rShRoll);
     rightArm.elbow.rotation.x = pose.rElbow;
+
+    if (onRest) {
+      const { grip, pivots } = ride.spec.seat;
+      // The avatar faces -Z, opposite to the steering assembly.
+      steerCentre.set(0, pivots.steer[1], -pivots.steer[2]);
+      steerAxis.set(0, Math.cos(pivots.rake), Math.sin(pivots.rake));
+      for (let side = -1; side <= 1; side += 2) {
+        gripTarget.set(side * grip.x, grip.y, grip.z).sub(steerCentre).applyAxisAngle(steerAxis, ride.steer).add(steerCentre);
+        avatar.reach(side < 0 ? 'left' : 'right', group.localToWorld(gripTarget));
+      }
+    }
 
     if (ponytail.visible) {
       ponytail.rotation.x = 0.16 + Math.abs(runS) * 0.26 * moveAmt;
@@ -609,7 +627,7 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     }
   }
 
-  return {
+  const avatar = {
     group,
     dizzyHalo,
     leafHalo,
@@ -645,4 +663,5 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
       return target.setFromMatrixPosition(hand.matrixWorld);
     },
   };
+  return avatar;
 }

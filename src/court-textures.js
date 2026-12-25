@@ -118,7 +118,7 @@ function paverPath(ctx, x, y, w, h, dog) {
 
 // Pavers with a tone of their own each, sand-and-dirt joints, algae in a few
 // joints and soft stains across the tile. Returns colour and bump maps.
-function pavers({ k = 1, size = 1024 * k, cols, rows, dog, base, seed, joint = [112, 102, 86], stain = .2, spread: tones }) {
+export function pavers({ k = 1, size = 1024 * k, cols, rows, dog, base, seed, joint = [112, 102, 86], stain = .2, spread: tones }) {
   const c = makeCanvas(size, size), ctx = c.getContext('2d'), h = makeCanvas(size, size), hx = h.getContext('2d'), r = rng(seed);
   const cw = size / cols, ch = size / rows, spread = tones ?? (dog ? .22 : .14);
   ctx.fillStyle = rgb(joint, .8); ctx.fillRect(0, 0, size, size);

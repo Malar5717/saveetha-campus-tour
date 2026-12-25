@@ -8,6 +8,13 @@ import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
 import { buildBenchPath } from './bench-path.js';
 import { buildHostelRoad } from './hostel-road.js';
+import { buildBrickHostel, BRICK_CARS } from './brick-hostel.js';
+import { buildSlopeFoot } from './slope-foot.js';
+import { buildSouthHostel } from './south-hostel.js';
+import { buildNoyyal } from './noyyal.js';
+import { buildStarGarden } from './star-garden.js';
+import { onStar } from './garden-site.js';
+import { buildLakeRoad } from './lake-road.js';
 import { campusFurniture } from './details.js';
 import { buildContext } from './context.js';
 import * as THREE from 'three';
@@ -18,10 +25,10 @@ import * as T from './textures.js';
 import { MeshBuilder, ringSolid, prism, cap } from './geometry.js';
 import { facadeMaterial, concreteMaterial, mesh, glowAtNight, finishAfterDay } from './materials.js';
 import {
-  RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, LOT, PALM_ISLAND, SOUTH_ROAD, FORK_END, southRoadPoint, inBusLot,
+  RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, LOT, PALM_ISLAND, SOUTH_ROAD, SIDE_ROAD, FOOTPATH, FORK_END, southRoadPoint, inBusLot,
   blockToWorld, worldToBlock, onRoadsideWalk, contextObb, onRoad, onPaved, ringWingObb, secCars,
-  WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach, besideHostelRoad,
-  PORCH_EXIT, roadEdgeAt, alongOutline, entranceBedOutline, inEntranceBed, porchDriveOutline,
+  WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach, besideHostelRoad, inNoyyalCourt,
+  PORCH_EXIT, roadEdgeAt, alongOutline, entranceBedOutline, inEntranceBed, onPorchDrive, porchDriveOutline, onLakeRoad,
 } from './site.js';
 
 function overlay(mat, units) {
@@ -247,7 +254,7 @@ function roadMeshes(scene, tex, kerbZones) {
     const l = worldToBlock(x, z);
     if (inEntranceBed(l.u, l.v, .5)) return; // The island has its own closed kerb.
     if (x>70 && x<82 && Math.abs(z+112)<1) return;
-    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || inBusLot(x, z, .5) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z) || besideHostelRoad(x, z)) return;
+    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || inBusLot(x, z, .5) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z) || besideHostelRoad(x, z) || inNoyyalCourt(x, z, .3) || onStar(x, z, .4) || onLakeRoad(x, z, .3)) return;
     kerbs.push({ x, z, rot, c: i % 2 ? (road.campus || road===ROADS[3] ? '#f8bf30' : '#efede6') : '#1c1d1e' });
   };
   for (const road of ROADS) {
@@ -275,12 +282,17 @@ function roadMeshes(scene, tex, kerbZones) {
     kerbs.push({ ...blockToWorld(u, v), rot: -BLOCK.a - h, c: i % 2 ? '#f8bf30' : '#1c1d1e' });
   });
   alongOutline(PALM_ISLAND.points, 1).forEach(({ u, v, h }, i) => kerbs.push({ x: u, z: v, rot: -h, c: i % 2 ? '#f8bf30' : '#1c1d1e' }));
-  // Far side of the south road, from the avenue to where the bus park opens on to it.
+  // Far side of the south road, from the avenue to where the buses drive in.
   const { a, b, w } = SOUTH_ROAD, length = Math.hypot(b.x - a.x, b.z - a.z), side = w / 2 + .12;
-  for (let s = Math.hypot(FORK_END.x - southRoadPoint(0, w / 2).x, FORK_END.z - southRoadPoint(0, w / 2).z) - .5, i = 0; s > 0; s--, i++) {
+  for (let s = Math.hypot(FORK_END.x - southRoadPoint(0, w / 2).x, FORK_END.z - southRoadPoint(0, w / 2).z) - .5, i = 0; s > FOOTPATH.from; s--, i++) {
     const p = southRoadPoint(s, side);
-    if (inBusLot(p.x, p.z, .5)) break;
     kerbs.push({ ...p, rot: -Math.atan2(b.z - a.z, b.x - a.x), c: i % 2 ? '#f8bf30' : '#1c1d1e' });
+  }
+  // The side road has plain pale kerbs (R04). The wall side is open along the sand.
+  for (const [k, line] of SIDE_ROAD.sides.entries()) for (const { x: px, z: pz, dx, dz } of line) {
+    const out = k ? -.12 : .12, x = px - dz * out, z = pz + dx * out, l = worldToBlock(x, z);
+    if (onPorchDrive(l.u, l.v, .6) || onRoad(x, z, .4) || inBusLot(x, z, .8)) continue;
+    kerbs.push({ x, z, rot: -Math.atan2(dz, dx), c: '#b9b3a3' });
   }
   const km = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.2, 0.24), new THREE.MeshStandardMaterial({ roughness: 0.8 }), kerbs.length);
   const m4 = new THREE.Matrix4();
@@ -345,7 +357,7 @@ function pavedMeshes(scene, tex) {
   const red = overlay(new THREE.MeshStandardMaterial({ ...base, color: '#d79c86' }), 6);
   const sets = { grey: [], red: [], block: [] };
   for (const s of PAVED) {
-    if(s.surface==='avenue')continue; // The gate mesh supplies its smooth surface.
+    if(s.surface)continue; // The grounds supply these smooth surfaces.
     let g;
     if (s.kind === 'rect') g = flatQuad((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, s.x1 - s.x0, s.z1 - s.z0, 0, 0.05);
     else if (s.kind === 'disc') g = new THREE.CircleGeometry(s.r, 48).rotateX(-Math.PI / 2).translate(s.x, 0.05, s.z);
@@ -423,16 +435,18 @@ function parking(scene, tex) {
   ];
 }
 
-function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
+export function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
   const palette = ['#f2f2ef', '#d9dadb', '#a8acb0', '#3a3d42', '#8c1f22', '#1f3a66', '#f2f2ef', '#c7c9cb', '#5c6168', '#efe9dc'];
   const boxes = [], places = { hatch: [], saloon: [] };
   parked.forEach((s, i) => {
     const kind = i % 3 === 1 ? 'hatch' : 'saloon', heading = (s.facing > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06 - (s.turn ?? 0);
     const spot = { x: s.x + (r() - 0.5) * jitter, y, z: s.z, heading };
-    places[kind].push({ ...spot, matrix: standMatrix(kind, spot).clone(), color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
+    // A spot may name its own colour. It still takes a draw, so the others keep theirs.
+    const pick = palette[Math.floor(r() * palette.length)];
+    places[kind].push({ ...spot, matrix: standMatrix(kind, spot).clone(), color: new THREE.Color(s.colour ?? pick) });
   });
   for (const kind of ['hatch', 'saloon']) {
-    const list = places[kind], levels = [false, true].map((far) => ({ within: 32 * vehicleReach.value, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
+    const list = places[kind], levels = [false, true].map((far) => ({ within: 24 * vehicleReach.value, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
     for (const { meshes } of levels) for (const m of meshes) m.castShadow = m.receiveShadow = true;
     const set = new NearbyDetail(scene, levels, list);
     list.forEach((spot, i) => {
@@ -520,8 +534,15 @@ export function buildLandscape(scene, tex, q) {
   const lamps = [...entranceLights(scene,obbs), ...campusDetails(scene,obbs,tex,kerbZones)];
   buildBenchPath(scene,obbs,kerbZones);
   buildHostelRoad(scene, tex, q, obbs, kerbZones);
+  buildSouthHostel(scene, tex, q);
+  buildNoyyal(scene, tex, q, obbs, kerbZones);
+  buildBrickHostel(scene, tex, q, obbs, kerbZones);
+  const brickCars = parkCars(scene, BRICK_CARS, rng(6141), { y: .03 });
+  lamps.push(...buildSlopeFoot(scene, q, obbs));
+  buildStarGarden(scene, tex, q, obbs, kerbZones);
+  buildLakeRoad(scene, tex, q, obbs, kerbZones);
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 
-  return { colliders: { boxes: [], obbs: [...carBoxes, ...obbs], polygons, kerbs: kerbZones }, kerbCount, furniture, lamps };
+  return { colliders: { boxes: [], obbs: [...carBoxes, ...brickCars, ...obbs], polygons, kerbs: kerbZones }, kerbCount, furniture, lamps };
 }

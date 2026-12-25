@@ -1,5 +1,5 @@
 import { addBusParking } from './buses.js';
-import { AVENUE_W, FORK, FORK_END, GATE, AVENUE_START, LOT, SEC_COURT, lotPoint, treeBeds, divider } from './site.js';
+import { AVENUE_W, FOOTPATH, FORK_END, GATE, AVENUE_START, LOT, PAVED, SEC_COURT, SIDE_WALL, lotPoint, southRoadPoint, treeBeds, divider, SLOPE_BENCHES } from './site.js';
 import {buildForecourt} from './route-landmarks.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -9,12 +9,11 @@ import { driveGrain } from './textures.js';
 
 // One continuous plastered wall with a rounded worn coping, grey plaster stained
 // by rain and a band of splashed sand at the foot. The sand band height is an estimate.
-function dividerWall(tex) {
-  const length = divider.hv * 2;
-  const body = new THREE.BoxGeometry(divider.hu * 2, divider.height, length, 1, 4, 1);
-  body.translate(0, divider.height / 2, 0);
-  const cap = new THREE.CylinderGeometry(divider.hu + 0.025, divider.hu + 0.025, length, 8, 1);
-  cap.scale(1, 1, 0.35).rotateX(Math.PI / 2).translate(0, divider.height, 0);
+function plasterWall({ x, z, half, height, length, yaw }) {
+  const body = new THREE.BoxGeometry(half * 2, height, length, 1, 4, 1);
+  body.translate(0, height / 2, 0);
+  const cap = new THREE.CylinderGeometry(half + 0.025, half + 0.025, length, 8, 1);
+  cap.scale(1, 1, 0.35).rotateX(Math.PI / 2).translate(0, height, 0);
   const geo = mergeGeometries([body.toNonIndexed(), cap.toNonIndexed()]);
   const p = geo.attributes.position, n = geo.attributes.normal;
   const uv = new Float32Array(p.count * 2), colour = new Float32Array(p.count * 3);
@@ -27,9 +26,32 @@ function dividerWall(tex) {
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+  return geo.rotateY(yaw).translate(x, 0, z);
+}
+
+function plasterMaterial(tex) {
   const mat = concreteMaterial({ concrete: tex.weathered }, '#ffffff', { roughness: 0.95, bumpScale: 0.2 });
   mat.vertexColors = true;
-  return mesh(geo.rotateY(-LOT.turn).translate(divider.x, 0, divider.z), mat, { name: 'bus-court-divider' });
+  return mat;
+}
+
+// The footpath beside the south road, with a joint between slabs and its painted kerb (R24).
+function footpath(scene, tex, piece, obbs) {
+  const { from, to, side, w } = FOOTPATH, a = southRoadPoint(from), b = southRoadPoint(to), angle = -Math.atan2(b.z - a.z, b.x - a.x);
+  const slab = new THREE.PlaneGeometry(to - from, w).rotateX(-Math.PI / 2), uv = slab.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (to - from) / 4, uv.getY(i) * w / 4);
+  const middle = southRoadPoint((from + to) / 2, side + w / 2), mat = concreteMaterial(tex, '#c9c6bc', { roughness: .95 });
+  Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -14 });
+  scene.add(mesh(slab.rotateY(angle).translate(middle.x, .06, middle.z), mat, { name: 'footpath', cast: false }));
+  for (let s = from + 2.4; s < to - 1; s += 2.4) {
+    const p = southRoadPoint(s, side + w / 2);
+    piece(p.x, .058, p.z, .035, .014, w - .1, '#77746b', angle);
+  }
+  // A pole with two small white boards stands by the kerb. R24 is too far off to read them.
+  const pole = southRoadPoint(31, side + .8);
+  piece(pole.x, 2.1, pole.z, .09, 4.2, .09, '#6d7270', angle);
+  for (const y of [2.1, 2.95]) piece(pole.x, y, pole.z, .06, .7, .55, '#e8e9e3', angle);
+  obbs.push({ ...pole, hu: .1, hv: .1, ux: 1, uz: 0 });
 }
 
 // Shared batches keep the park furniture and bus rows at a few draw calls.
@@ -200,9 +222,12 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   // surface. It starts at the edge of the drive.
   const from=3.6-roadLength;
   const outline=(line)=>line.points.map(([x,z])=>new THREE.Vector2(along({x,z}),-across({x,z})));
-  const fork=new THREE.Shape(outline(FORK));
-  fork.holes.push(new THREE.Path(outline(FORK.hole)));
-  const apron=mergeGeometries([new THREE.PlaneGeometry(25-from,AVENUE_W).translate((25+from)/2,0,0),new THREE.ShapeGeometry(fork)]).rotateX(-Math.PI/2);
+  const joined=PAVED.filter((s)=>s.kind==='area' && s.surface==='avenue').map((s)=>{
+    const shape=new THREE.Shape(outline(s));
+    if(s.hole) shape.holes.push(new THREE.Path(outline(s.hole)));
+    return new THREE.ShapeGeometry(shape);
+  });
+  const apron=mergeGeometries([new THREE.PlaneGeometry(25-from,AVENUE_W).translate((25+from)/2,0,0),...joined]).rotateX(-Math.PI/2);
   // Pale worn concrete, as in R21, R22 and R25. The road gaps on the March 2026 satellite view
   // are just as light.
   const grainMap=tex.avenue=new THREE.CanvasTexture(driveGrain(27,['#a8a498','#b3aea1','#9c988c','#918d82','#ada89b']));
@@ -213,17 +238,21 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   apron.rotateY(angle).translate(GATE.x,.058,GATE.z);
   scene.add(mesh(apron,weather(new THREE.MeshStandardMaterial({map:grainMap,color:'#ffefda',roughness:.96,
     polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-12})),{name:'gate-apron',cast:false}));
-  function bench(x,z,facing) {
+  // The benches along the lower road have cast concrete ends in place of the steel frame.
+  function bench(x,z,facing,frame=steel,thick=1) {
     for(let j=-2;j<=2;j++) piece(x,.5,z+j*.107,2.1,.07,.097,wood);
     for(const sign of [-1,1]) {
-      for(const dz of [-.19,.19]) piece(x+.79*sign,.27,z+dz,.085,.49,.09,steel);
-      piece(x+.79*sign,.74,z+.23*facing,.08,.75,.06,steel);
-      piece(x+.79*sign,.41,z,.1,.09,.57,steel);
+      for(const dz of [-.19,.19]) piece(x+.79*sign,.27,z+dz,.085*thick,.49,.09*thick,frame);
+      piece(x+.79*sign,.74,z+.23*facing,.08*thick,.75,.06*thick,frame);
+      piece(x+.79*sign,.41,z,.1*thick,.09,.57,frame);
+      // A knob tops each cast end behind the back.
+      if(thick>1) piece(x+.79*sign,1.15,z+.23*facing,.19,.1,.13,frame);
     }
     for(let j=0;j<3;j++) piece(x,.73+.15*j,z+.19*facing,2.1,.125,.055,wood);
     collision(x,z,2.1,.54);
   }
   for(const x of [-7,7]) bench(x,7,1);
+  for(const b of SLOPE_BENCHES) bench(b.x,b.z,1,'#9d978b',1.7);
   // R17, sheltered seating east of the university. The GPS fix is approximate.
   for(let x=135;x<=153;x+=4.5) for(const s of [-1,1]) {
     bench(x,-84+s*2.8,s);
@@ -290,7 +319,11 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   addBusParking(scene, obbs);
   // Low bus-stand divider (0.95 m) is jump-overable and sittable on top (both sides).
   obbs.push({ ...divider, maxY: divider.height, seat: { canTurn: true } });
-  scene.add(dividerWall(tex));
+  const plaster = plasterMaterial(tex);
+  scene.add(mesh(plasterWall({ ...divider, half: divider.hu, length: divider.hv * 2, yaw: -LOT.turn }), plaster, { name: 'bus-court-divider' }));
+  scene.add(mesh(mergeGeometries(SIDE_WALL.runs.map((run) => plasterWall({ ...run, ...SIDE_WALL, length: run.hu * 2 + SIDE_WALL.half * 2, yaw: Math.atan2(run.ux, run.uz) }))), plaster, { name: 'side-wall' }));
+  obbs.push(...SIDE_WALL.runs);
+  footpath(scene, tex, piece, obbs);
   for (const { a, b, x, z, hu, hv, ux, uz } of treeBeds) {
     piece(x, 0.14, z, hu * 2, 0.2, hv * 2, '#725a42', -LOT.turn);
     // Inner soil bed (0.24 m) and 4 perimeter curbs (0.46 m) are walkable around the center tree trunk.
