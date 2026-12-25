@@ -1109,6 +1109,11 @@ function boot() {
           const cameraKey = perspective.querySelector('kbd');
           document.body.dataset.cameraKey = String(switched && !walk.thirdPerson &&
             cam1stBtn.getAttribute('aria-pressed') === 'true' && cameraKey.textContent === 'V' && cameraKey.offsetWidth > 0);
+          femaleBtn.click();
+          const switchedFemale = femaleBtn.getAttribute('aria-pressed') === 'true' && maleBtn.getAttribute('aria-pressed') === 'false';
+          maleBtn.click();
+          document.body.dataset.avatarToggle = String(walkToggles.getClientRects().length > 0 && switchedFemale &&
+            maleBtn.getAttribute('aria-pressed') === 'true' && femaleBtn.getAttribute('aria-pressed') === 'false');
           // Synthetic clicks have no user activation for native pointer lock.
           const yaw = walk.yaw;
           canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
