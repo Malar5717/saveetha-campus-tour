@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { blocked, LAWNS } from './site.js';
+import { gardenHeight } from './garden-site.js';
 import { rng } from './rng.js';
 
 // Dry grass is a dull olive with straw-coloured patches a few metres wide. The sprinklers keep
@@ -30,6 +31,7 @@ float wateredAt(vec2 p) {
 }
 `;
 export function wateredAt(x, z) {
+  if (gardenHeight(x, z)) return .7;
   return Math.max(...LAWNS.map(({ a, b, full, end }) => {
     const lx = b.x - a.x, lz = b.z - a.z, dx = x - a.x, dz = z - a.z;
     const t = THREE.MathUtils.clamp((dx * lx + dz * lz) / (lx * lx + lz * lz), 0, 1);
@@ -119,7 +121,7 @@ export function updateLawn(eye) {
     if (wet < 0) continue;
     // Quarter turns by position hide the repeat.
     const turn = Math.abs(i * 7 + j * 13 + ((i * j) % 5)) % 4, c = [1, 0, -1, 0][turn], s = [0, 1, 0, -1][turn];
-    array.set([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, 0, z, 1], n * 16);
+    array.set([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, gardenHeight(x, z), z, 1], n * 16);
     watered.array[n++] = wet;
   }
   mesh.count = n;

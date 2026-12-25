@@ -1,5 +1,5 @@
 import { addBusParking } from './buses.js';
-import { AVENUE_W, FOOTPATH, FORK_END, GATE, AVENUE_START, LOT, PAVED, SEC_COURT, SIDE_WALL, lotPoint, southRoadPoint, treeBeds, divider } from './site.js';
+import { AVENUE_W, FOOTPATH, FORK_END, GATE, AVENUE_START, LOT, PAVED, SEC_COURT, SIDE_WALL, lotPoint, southRoadPoint, treeBeds, divider, SLOPE_BENCHES } from './site.js';
 import {buildForecourt} from './route-landmarks.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -238,17 +238,21 @@ export function campusDetails(scene, obbs, tex, kerbs = []) {
   apron.rotateY(angle).translate(GATE.x,.058,GATE.z);
   scene.add(mesh(apron,weather(new THREE.MeshStandardMaterial({map:grainMap,color:'#ffefda',roughness:.96,
     polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-12})),{name:'gate-apron',cast:false}));
-  function bench(x,z,facing) {
+  // The benches along the lower road have cast concrete ends in place of the steel frame.
+  function bench(x,z,facing,frame=steel,thick=1) {
     for(let j=-2;j<=2;j++) piece(x,.5,z+j*.107,2.1,.07,.097,wood);
     for(const sign of [-1,1]) {
-      for(const dz of [-.19,.19]) piece(x+.79*sign,.27,z+dz,.085,.49,.09,steel);
-      piece(x+.79*sign,.74,z+.23*facing,.08,.75,.06,steel);
-      piece(x+.79*sign,.41,z,.1,.09,.57,steel);
+      for(const dz of [-.19,.19]) piece(x+.79*sign,.27,z+dz,.085*thick,.49,.09*thick,frame);
+      piece(x+.79*sign,.74,z+.23*facing,.08*thick,.75,.06*thick,frame);
+      piece(x+.79*sign,.41,z,.1*thick,.09,.57,frame);
+      // A knob tops each cast end behind the back.
+      if(thick>1) piece(x+.79*sign,1.15,z+.23*facing,.19,.1,.13,frame);
     }
     for(let j=0;j<3;j++) piece(x,.73+.15*j,z+.19*facing,2.1,.125,.055,wood);
     collision(x,z,2.1,.54);
   }
   for(const x of [-7,7]) bench(x,7,1);
+  for(const b of SLOPE_BENCHES) bench(b.x,b.z,1,'#9d978b',1.7);
   // R17, sheltered seating east of the university. The GPS fix is approximate.
   for(let x=135;x<=153;x+=4.5) for(const s of [-1,1]) {
     bench(x,-84+s*2.8,s);

@@ -32,7 +32,7 @@ function zone(s0, s1, w0, w1, maxY) {
 
 // Fine grain for close views: the plaster photograph, multiplied over the drawn stains
 // and used as relief. `metres` is the size of one tile.
-function grained(material, tex, metres, { depth = 1.6, contrast = 2 } = {}) {
+export function grained(material, tex, metres, { depth = 1.6, contrast = 2 } = {}) {
   material.bumpMap = tex.concrete?.bump?.clone() ?? null;
   material.bumpScale = depth;
   if (material.bumpMap) material.bumpMap.repeat.set(1 / metres[0], 1 / metres[1]);
@@ -73,7 +73,7 @@ const press = (c, shape, color, alpha, x, y, w, h) => {
   c.drawImage(stamp(shape, color), x, y, w, h);
   c.globalAlpha = 1;
 };
-const soft = (c, x, y, rx, ry, color, alpha) => press(c, 'spot', color, alpha, x - rx, y - ry, rx * 2, ry * 2);
+export const soft = (c, x, y, rx, ry, color, alpha) => press(c, 'spot', color, alpha, x - rx, y - ry, rx * 2, ry * 2);
 const crack = (c, r, x, y, steps, dx, dy, width, alpha) => {
   c.strokeStyle = `rgba(38,34,30,${alpha})`;
   c.lineWidth = width;
@@ -85,7 +85,7 @@ const crack = (c, r, x, y, steps, dx, dy, width, alpha) => {
 
 // The whole road in one drawing, so no stain repeats: grey brushed concrete, thin saw
 // cuts, wheel paths, damp and dust along both edges, and a hand-painted line.
-function roadSurface(q, width, length) {
+export function roadSurface(q, width, length, { line = true } = {}) {
   const W = q.tier === 'low' ? 512 : 1024, H = W * 4, across = W / width, along = H / length;
   return canvasMap(W, H, (c, r, w, h) => {
     c.fillStyle = '#8b8170';
@@ -128,7 +128,7 @@ function roadSurface(q, width, length) {
     }
     // Tyres and feet have worn the yellow line down to the concrete in places.
     const x0 = .4 * across, thick = .15 * across;
-    for (let y = 0; y < h; y += 2) {
+    for (let y = 0; line && y < h; y += 2) {
       const worn = .5 + .3 * Math.sin(y * .011) + .2 * Math.sin(y * .047 + 1);
       for (let k = 0; k < 6; k++) if (r() < .62 + worn * .38) {
         c.fillStyle = `rgba(${196 + r() * 20},${144 + r() * 18},${52 + r() * 20},.85)`;
@@ -149,33 +149,44 @@ function surface(scene, tex, q) {
   scene.add(mesh(lay(cover), grained(new THREE.MeshStandardMaterial({ color: '#6b665d', roughness: .95 }), tex, [.6, .6], { contrast: 3 }), { name: 'hostel-road-manhole', cast: false }));
 }
 
-// Dry leaves, grit and a few loose blocks along the wall and the kerb.
-function litter(scene, tex, q) {
-  const random = rng(8841), up = new THREE.Vector3(0, 1, 0), at = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), size = new THREE.Vector3(), spot = new THREE.Vector3();
-  const scatter = (name, geometry, material, count, place) => {
-    const m = new THREE.InstancedMesh(geometry, material, count);
-    for (let i = 0; i < count; i++) {
-      const { s, w, y, scale, lean = 0, color } = place(i), p = hostelRoadPoint(s, w);
-      turn.setFromAxisAngle(up, random() * 6.283).multiply(tilt.setFromAxisAngle(size.set(1, 0, 0), lean));
-      m.setMatrixAt(i, at.compose(spot.set(p.x, y, p.z), turn, size.set(...scale)));
-      m.setColorAt(i, new THREE.Color(color));
-    }
-    m.receiveShadow = true;
-    m.castShadow = name === 'hostel-road-blocks';
-    m.name = name;
-    scene.add(m);
-  };
-  const { west, east } = R.edge, share = q.tier === 'low' ? .35 : 1;
-  // Most of it lies within a hand of the edge.
-  const edge = () => { const near = random() ** 2.6 * 1.3; return random() < .5 ? west + .06 + near : east - .05 - near; };
+// Loose things on the ground, each with its own turn. `place(i)` gives where and how big.
+export function strew(scene, random, name, geometry, material, count, place) {
+  const up = new THREE.Vector3(0, 1, 0), at = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), size = new THREE.Vector3(), spot = new THREE.Vector3();
+  const m = new THREE.InstancedMesh(geometry, material, count);
+  for (let i = 0; i < count; i++) {
+    const { x, z, y, scale, lean = 0, color } = place(i);
+    turn.setFromAxisAngle(up, random() * 6.283).multiply(tilt.setFromAxisAngle(size.set(1, 0, 0), lean));
+    m.setMatrixAt(i, at.compose(spot.set(x, y, z), turn, size.set(...scale)));
+    m.setColorAt(i, new THREE.Color(color));
+  }
+  m.receiveShadow = true;
+  m.name = name;
+  scene.add(m);
+  return m;
+}
+
+export function dryLeaf() {
   const leaf = new THREE.PlaneGeometry(.075, .034, 2, 1).rotateX(-Math.PI / 2);
   leaf.attributes.position.setY(1, .012);
   leaf.attributes.position.setY(4, .012);
   leaf.computeVertexNormals();
-  const tones = ['#8a6a3a', '#6e4f2c', '#a58845', '#59452c', '#7c7440'];
-  scatter('hostel-road-leaves', leaf, new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), Math.round(900 * share), () => {
+  return leaf;
+}
+export const LEAF_TONES = ['#8a6a3a', '#6e4f2c', '#a58845', '#59452c', '#7c7440'];
+
+// Dry leaves, grit and a few loose blocks along the wall and the kerb.
+function litter(scene, tex, q) {
+  const random = rng(8841);
+  const scatter = (name, geometry, material, count, place) => strew(scene, random, name, geometry, material, count, (i) => {
+    const { s, w, ...rest } = place(i);
+    return { ...hostelRoadPoint(s, w), ...rest };
+  });
+  const { west, east } = R.edge, share = q.tier === 'low' ? .35 : 1;
+  // Most of it lies within a hand of the edge.
+  const edge = () => { const near = random() ** 2.6 * 1.3; return random() < .5 ? west + .06 + near : east - .05 - near; };
+  scatter('hostel-road-leaves', dryLeaf(), new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), Math.round(900 * share), () => {
     const k = .6 + random() * .9;
-    return { s: R.from + random() * (R.to - R.from), w: random() < .8 ? edge() : west + random() * (east - west), y: .046, scale: [k, k, k], lean: (random() - .5) * .3, color: tones[Math.floor(random() * 5)] };
+    return { s: R.from + random() * (R.to - R.from), w: random() < .8 ? edge() : west + random() * (east - west), y: .046, scale: [k, k, k], lean: (random() - .5) * .3, color: LEAF_TONES[Math.floor(random() * 5)] };
   });
   scatter('hostel-road-grit', new THREE.DodecahedronGeometry(.016, 0), new THREE.MeshStandardMaterial({ roughness: 1 }), Math.round(700 * share), () => {
     const k = .4 + random() ** 3 * 2.2;
@@ -183,10 +194,11 @@ function litter(scene, tex, q) {
   });
   // The video shows broken blocks at a step in the wall base.
   const blocks = [[61.2, .3, 0], [61.65, .36, .3], [61.4, .28, 1], [62.3, .5, .6], [69.4, .24, 1.2]];
-  scatter('hostel-road-blocks', new THREE.BoxGeometry(.4, .19, .2), grained(new THREE.MeshStandardMaterial({ roughness: 1 }), tex, [.7, .7], { contrast: 3 }), blocks.length, (i) => {
+  const rubble = scatter('hostel-road-blocks', new THREE.BoxGeometry(.4, .19, .2), grained(new THREE.MeshStandardMaterial({ roughness: 1 }), tex, [.7, .7], { contrast: 3 }), blocks.length, (i) => {
     const [s, w, lean] = blocks[i], k = i === 2 ? .7 : 1;
     return { s, w: west + w, y: i === 2 ? .3 : .12, scale: [k, k, k], lean: lean * .2, color: i % 2 ? '#a2978a' : '#b3aa9b' };
   });
+  rubble.castShadow = true;
 }
 
 // Raw cement posts, a white base that steps up the climb, and cast panels with rows of
@@ -231,7 +243,7 @@ function lowWestSide(plaster, obbs) {
 // Pink-cream plaster on a wall of panels, drawn at full length. Rain has washed dirt
 // down from the coping, and brown damp stands in the lower half of many panels.
 const PANEL = 3.05;
-function compoundPlaster(q, length, height) {
+export function compoundPlaster(q, length, height) {
   const W = q.tier === 'low' ? 2048 : 4096, H = W / 8, metre = W / length;
   return canvasMap(W, H, (c, r, w, h) => {
     c.fillStyle = '#e6cdac';
@@ -344,7 +356,7 @@ function eastSide(scene, tex, q, obbs, kerbs) {
 
 // Kerb paint with worn corners, chips and road dirt at the foot. White, so the colour
 // of each stone tints it.
-function chippedPaint() {
+export function chippedPaint() {
   return canvasMap(128, 128, (c, r, w, h) => {
     c.fillStyle = '#f4f1ea';
     c.fillRect(0, 0, w, h);

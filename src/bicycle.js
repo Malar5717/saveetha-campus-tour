@@ -145,8 +145,9 @@ function reach(dy, dz, upper, lower, bend) {
 // Keeps the shoes on the pedals or footrests and the hands on the grips.
 export function riderPose({ crank, spec = BICYCLE }) {
   const { hip, grip, foot, tilt, nod, knees = 0, elbows = 0 } = spec.seat;
+  // Motor riders bend at the ankle, 63 mm above the sole.
   const leg = (phase) => (foot
-    ? reach(foot.y - hip.y, foot.z - hip.z, 0.4, 0.43, 1)
+    ? reach(foot.y + 0.063 - hip.y, foot.z - hip.z, 0.4, 0.37, 1)
     : reach(CRANK.y + Math.cos(phase) * CRANK.arm + 0.02 - hip.y, CRANK.z + 0.045 - Math.sin(phase) * CRANK.arm - hip.z, 0.4, 0.43, 1));
   const [lThigh, lShin] = leg(crank), [rThigh, rShin] = leg(crank + Math.PI);
   const shoulder = { y: hip.y + 0.45 * Math.cos(tilt), z: hip.z + 0.45 * Math.sin(tilt) };
@@ -253,7 +254,7 @@ export function createBicycle() {
       group.visible = true;
       stand.quaternion.copy(STAND_FOLDED);
       group.position.set(x, y + bikeBumpLift(ride), z);
-      group.rotation.set(bikeBumpPitch(ride), ride.heading, ride.lean + bikeBumpRoll(ride), 'YXZ');
+      group.rotation.set(ride.tilt + bikeBumpPitch(ride), ride.heading, ride.lean + bikeBumpRoll(ride), 'YXZ');
       steering.rotation.y = ride.steer;
       rearWheel.rotation.x = frontWheel.rotation.x = -ride.roll;
       // The left pedal is at the top when the rider's left foot is, crank angle 0.

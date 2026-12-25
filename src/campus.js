@@ -4,6 +4,7 @@ import { buildRing } from './ring.js';
 import { buildBlock } from './block.js';
 import { buildAhs } from './ahs.js';
 import { buildLandscape } from './landscape.js';
+import { plantLakeRoad } from './lake-road.js';
 import { buildFoodCourts } from './food-courts.js';
 import { buildCampusFeatures } from './campus-features.js';
 import { buildTemple, buildEntranceArch } from './temple.js';
@@ -62,6 +63,7 @@ export function buildCampus(scene, q, aniso) {
   }
   layout.trunks = layout.trunks.filter(p => !onRoadsideApproach(p.x, p.z));
   layout.trees.push(...food.trees);
+  plantLakeRoad(layout);
   const vegetation = buildVegetation(scene, tex, layout, q);
   drapeScene(scene);
   settleFinishes(scene);
