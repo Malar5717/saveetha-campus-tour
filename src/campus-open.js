@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NIGHT, nightGlow, finishes, bounce } from './materials.js';
-import { NearbyDetail } from './nearby.js';
+import { NearbyDetail, recheckNearby } from './nearby.js';
 import { parkVehicle } from './vehicles.js';
 import { createTurnstile } from './turnstile.js';
 import { createLeafBurst, foliageDisturb, leafGlow } from './vegetation.js';
@@ -10,7 +10,7 @@ import { rippleWater } from './campus-features.js';
 import { liftShade } from './drum.js';
 
 // Opens a campus that campus-save.js wrote. Everything the opening view shows sits in the
-// "near" files. The "far" files hold the shapes and surfaces of the rest.
+// "near" files. The rest arrives area by area, nearest first.
 
 // Shader values that the running tour changes. Saved materials join these again by name.
 export const LIVE = { wind: windTime, disturb: foliageDisturb, night: NIGHT, leaf: leafGlow };
@@ -24,19 +24,62 @@ const VALUES = { Vector2: THREE.Vector2, Vector3: THREE.Vector3, Vector4: THREE.
 
 const gunzip = (blob) => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 
+const STALLED = 10000, wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// Downloads one file. A connection that goes quiet is dropped and tried again.
+async function download(url, size, tries = 3) {
+  for (let left = tries; ; left--) {
+    const stop = new AbortController();
+    let quiet;
+    const alive = () => {
+      clearTimeout(quiet);
+      quiet = setTimeout(() => stop.abort(), STALLED);
+    };
+    try {
+      alive();
+      const response = await fetch(url, { signal: stop.signal });
+      // A missing file stays missing, so the page can go on without it at once.
+      if (!response.ok) left = 1;
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      const parts = [], reader = response.body.getReader();
+      for (let step; !(step = await reader.read()).done;) {
+        parts.push(step.value);
+        alive();
+      }
+      const blob = new Blob(parts);
+      if (size !== undefined && blob.size !== size) throw new Error(`${url}: ${blob.size} bytes, not ${size}`);
+      return blob;
+    } catch (error) {
+      if (left <= 1) throw error;
+      await wait(500);
+    } finally {
+      clearTimeout(quiet);
+    }
+  }
+}
+
 // Fetches the saved campus for `tier`, or gives null when the page has to build its own.
 export async function fetchCampus(tier, stamp, base = 'campus') {
   if (!stamp || typeof DecompressionStream === 'undefined' || typeof OffscreenCanvas === 'undefined') return null;
-  const get = (name) => fetch(`${base}/${tier}/${name}?${stamp}`).then((r) => {
-    if (!r.ok) throw new Error(`${name}: ${r.status}`);
-    return r.blob();
-  });
+  const get = (name, size) => download(`${base}/${tier}/${name}?${stamp}`, size);
   try {
     const paint = get('near.paint');
     paint.catch(() => {});
     const pack = readHead(await gunzip(await get('near.shape')));
     if (pack.head.stamp !== stamp) return null;
-    return { ...pack, paint, far: async () => new Uint8Array(await gunzip(await get('far.shape'))), farPaint: () => get('far.paint'), fine: () => get('fine.paint') };
+    const { files } = pack.head;
+    return {
+      ...pack,
+      paint: paint.then((blob) => {
+        if (blob.size !== files['near.paint']) throw new Error('The opening surfaces belong to another campus');
+        return blob;
+      }),
+      area: async (i) => {
+        const [shape, blob] = await Promise.all(['shape', 'paint'].map((kind) => get(`area${i}.${kind}`, files[`area${i}.${kind}`])));
+        return { bytes: new Uint8Array(await gunzip(shape)), blob };
+      },
+      fine: () => get('fine.paint', files['fine.paint']),
+    };
   } catch {
     return null;
   }
@@ -80,7 +123,7 @@ function fillInstances(mesh, bytes, d) {
   mesh.boundingSphere = null;
 }
 
-export function openCampus({ head, bytes, paint, far, farPaint, fine }, { scene, renderer, q, aniso }) {
+export function openCampus({ head, bytes, paint, area, fine }, { scene, renderer, q, aniso }) {
   const images = head.images.map((d) => ({ ...d, users: [] }));
   const textures = head.textures.map((d) => {
     if (d.probe) {
@@ -133,11 +176,11 @@ export function openCampus({ head, bytes, paint, far, farPaint, fine }, { scene,
   const geometries = head.geometries.map((d) => {
     const g = d.copies ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry();
     if (d.copies) g.instanceCount = d.copies;
-    if (!d.far) fillGeometry(g, bytes, d);
+    if (d.area === undefined) fillGeometry(g, bytes, d);
     return g;
   });
   const material = (m) => (Array.isArray(m) ? m.map((i) => materials[i]) : materials[m]);
-  const group = new THREE.Group(), waiting = [];
+  const group = new THREE.Group(), waiting = head.areas.map(() => []);
   const objects = [];
   for (const d of head.objects) {
     let o;
@@ -146,7 +189,7 @@ export function openCampus({ head, bytes, paint, far, farPaint, fine }, { scene,
     else {
       o = new THREE.InstancedMesh(geometries[d.g], material(d.m), d.room);
       o.count = d.n;
-      if (!d.far) fillInstances(o, bytes, d);
+      if (d.area === undefined) fillInstances(o, bytes, d);
     }
     objects.push(o);
     o.name = d.name || '';
@@ -165,9 +208,9 @@ export function openCampus({ head, bytes, paint, far, farPaint, fine }, { scene,
     Object.assign(o.userData, d.data);
     if (d.depth !== undefined) o.customDepthMaterial = materials[d.depth];
     // No camera or ray meets a mesh without layers, and "visible" stays free for the tour.
-    if (d.far) {
+    if (d.area !== undefined) {
       o.layers.mask = 0;
-      waiting.push([o, d]);
+      waiting[d.area].push([o, d]);
     }
     DRAW_HOOKS[d.name]?.(o);
     (d.p < 0 ? group : objects[d.p]).add(o);
@@ -192,12 +235,28 @@ export function openCampus({ head, bytes, paint, far, farPaint, fine }, { scene,
   }
   if (head.lawn) buildLawn(group, textures[head.lawn.grass], textures[head.lawn.macro], head.lawn.size, windTime, q);
 
-  const paintAll = async (blob, later) => {
-    for (const [i, d] of head.textures.entries()) if (d.probe && Boolean(d.far) === later) await fillProbe(renderer, textures[i], d, blob);
-    const mine = images.filter((e) => Boolean(e.far) === later);
+  const paintAll = async (blob, home) => {
+    for (const [i, d] of head.textures.entries()) if (d.probe && d.area === home) await fillProbe(renderer, textures[i], d, blob);
+    const mine = images.filter((e) => e.area === home);
     // The opening waits for every picture anyway. Later ones leave room for frames.
-    if (later) for (const e of mine) await paintImage(blob, e, e.small);
-    else await Promise.all(mine.map((e) => paintImage(blob, e, e.small)));
+    if (home === undefined) await Promise.all(mine.map((e) => paintImage(blob, e, e.small)));
+    else for (const e of mine) await paintImage(blob, e, e.small);
+  };
+  const missing = new Set(head.areas.keys());
+  const away = (i, { x, z }) => {
+    const [x0, z0, x1, z1] = head.areas[i];
+    return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+  };
+  // Nobody can go on without a missing part, so it is asked for until it comes.
+  const insist = async (i, trouble) => {
+    for (let pause = 2000; ; pause = Math.min(pause * 2, 30000)) {
+      try {
+        return await area(i);
+      } catch {
+        trouble();
+        await wait(pause);
+      }
+    }
   };
 
   return {
@@ -207,18 +266,33 @@ export function openCampus({ head, bytes, paint, far, farPaint, fine }, { scene,
     leafBurst: createLeafBurst(group),
     day: read(head.day), sky: textures[head.sky],
     // Resolves once the surfaces of the opening view are in place.
-    painted: () => paint.then((blob) => paintAll(blob, false)),
-    // Fills in the rest. `ready(meshes)` prepares them for drawing before they appear.
-    async whole(ready, pause) {
-      const [rest, blob] = await Promise.all([far(), farPaint()]);
-      for (const [i, d] of head.geometries.entries()) {
-        if (!d.far) continue;
-        fillGeometry(geometries[i], rest, d);
-        await pause();
+    painted: () => paint.then((blob) => paintAll(blob)),
+    // Tells whether everything within `reach` metres of a spot stands.
+    has: (spot, reach) => !missing.size || (!missing.has(0) && [...missing].every((i) => away(i, spot) > reach)),
+    // Brings the rest, always the area nearest to `focus()` next. `ready(meshes)` lets
+    // the meshes appear, and `trouble()` hears about failed downloads.
+    async whole({ focus, ready, pause, trouble }) {
+      const asked = new Set();
+      const ask = () => {
+        const spot = focus(), [i] = [...missing].filter((k) => !asked.has(k)).sort((a, b) => (a && b ? away(a, spot) - away(b, spot) : a - b));
+        if (i === undefined) return null;
+        asked.add(i);
+        return { i, parts: insist(i, trouble) };
+      };
+      // One area downloads while the one before it is put in place.
+      for (let now = ask(), next; now; now = next) {
+        next = ask();
+        const { i } = now, { bytes: rest, blob } = await now.parts;
+        for (const [k, d] of head.geometries.entries()) if (d.area === i) {
+          fillGeometry(geometries[k], rest, d);
+          await pause();
+        }
+        for (const [o, d] of waiting[i]) if (d.room !== undefined) fillInstances(o, rest, d);
+        await paintAll(blob, i);
+        await ready(waiting[i].map(([o]) => o));
+        missing.delete(i);
+        recheckNearby();
       }
-      for (const [o, d] of waiting) if (d.room !== undefined) fillInstances(o, rest, d);
-      await paintAll(blob, true);
-      await ready(waiting.map(([o]) => o));
     },
     // Swaps in the full-size surfaces, one a pause.
     async sharpen(pause) {

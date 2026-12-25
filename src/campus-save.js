@@ -10,6 +10,8 @@ import { LIVE, DRAW_HOOKS, REBUILT } from './campus-open.js';
 // cannot hold stops the save, so a new kind of object never goes missing in silence.
 
 const STEP = { position: 2048, uv: 8192, uv1: 8192 }, FINE = 4096, PLACED = 8192;
+// Distant parts are saved by area, in squares of CELL metres. Larger ones go together in area 0.
+const CELL = 90, WIDE = 65;
 const LIBRARY = { MeshStandardMaterial: 'physical', MeshPhysicalMaterial: 'physical', MeshBasicMaterial: 'basic', MeshLambertMaterial: 'lambert', MeshPhongMaterial: 'phong', MeshDepthMaterial: 'depth' };
 const TEXTURE = ['name', 'wrapS', 'wrapT', 'rotation', 'colorSpace', 'anisotropy', 'minFilter', 'magFilter', 'generateMipmaps', 'flipY', 'channel', 'matrixAutoUpdate'];
 const NOT_SAVED = new Set(['uuid', 'version', 'type', 'userData', 'onBeforeCompile', 'customProgramCacheKey', '_listeners']);
@@ -63,20 +65,29 @@ const all = (attribute) => Float64Array.from({ length: attribute.count * attribu
 export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stamp = '' }) {
   if (NIGHT.value !== 0) throw new Error('Save the campus by day');
   campus.group.updateMatrixWorld(true);
-  const bytes = { near: new Bytes(), far: new Bytes() };
+  const bytes = { near: new Bytes(), areas: [new Bytes()] };
   const head = { stamp, texts: [], images: [], textures: [], materials: [], geometries: [], objects: [] };
   const seen = { text: new Map(), image: new Map(), texture: new Map(), material: new Map(), geometry: new Map(), object: new Map() };
-  const pictures = [], probes = [];
-  let far = false;
+  const pictures = [], probes = [], areas = [{}];
+  // The area whose objects are being written, or null for the opening view.
+  let area = null;
+  const users = new Map(), making = [];
+  const use = (entry) => {
+    if (!users.has(entry)) users.set(entry, { areas: new Set(), parents: new Set() });
+    if (making.length) users.get(entry).parents.add(making.at(-1));
+    else users.get(entry).areas.add(area);
+  };
   const once = (map, key, list, make) => {
     if (!map.has(key)) {
       // The number is taken first, because making one entry can add others.
       map.set(key, list.length);
       const entry = {};
       list.push(entry);
-      if (far && typeof key !== 'string') entry.far = 1;
+      making.push(entry);
       Object.assign(entry, make(entry));
+      making.pop();
     }
+    use(list[map.get(key)]);
     return map.get(key);
   };
   const text = (s) => {
@@ -89,7 +100,7 @@ export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stam
       probes.push({ texture: t, entry });
       return {};
     }
-    const image = once(seen.image, t.source, head.images, (e) => {
+    const image = once(seen.image, t.mipmaps?.length ? t.source : t.source.data, head.images, (e) => {
       pictures.push({ texture: t, entry: e });
       return {};
     });
@@ -128,8 +139,9 @@ export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stam
   // Small shapes drawn large need finer steps, so each geometry knows its largest use.
   const largest = new Map(), scale = new THREE.Vector3(), matrix = new THREE.Matrix4();
   const note = (o, m) => largest.set(o.geometry, Math.max(largest.get(o.geometry) || 1, ...scale.setFromMatrixScale(m).toArray()));
+  const homes = new Map();
   const geometry = (g) => once(seen.geometry, g, head.geometries, () => {
-    const file = far ? bytes.far : bytes.near, names = [], each = {}, columns = [];
+    const home = homes.get(g), file = home === null ? bytes.near : bytes.areas[home], names = [], each = {}, columns = [];
     if (Object.keys(g.morphAttributes).length) throw new Error('Cannot save shapes that morph');
     for (const [name, a] of Object.entries(g.attributes)) {
       if (a.isInstancedBufferAttribute) each[name] = file.scaled(all(a), a.itemSize, FINE);
@@ -164,7 +176,7 @@ export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stam
     });
     const { start, count: some } = g.drawRange, ball = g.boundingSphere;
     return {
-      attrs, index: file.put(index, 1), ...(Object.keys(each).length && { each }),
+      ...(home !== null && { area: home }), attrs, index: file.put(index, 1), ...(Object.keys(each).length && { each }),
       ...(g.isInstancedBufferGeometry && { copies: g.instanceCount === Infinity ? '+inf' : g.instanceCount }),
       ...(g.groups.length && { groups: g.groups.map((x) => [x.start, x.count, x.materialIndex]) }),
       ...((start || some !== Infinity) && { range: [start, some === Infinity ? '+inf' : some] }),
@@ -202,7 +214,7 @@ export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stam
     if (data.length) d.data = Object.fromEntries(data);
     if (!o.isMesh) return d;
     Object.assign(d, { cast: o.castShadow ? 1 : undefined, receive: o.receiveShadow ? 1 : undefined, order: o.renderOrder || undefined, loose: o.frustumCulled ? undefined : 1 });
-    if (far) d.far = 1;
+    if (area !== null) d.area = area;
     d.g = geometry(o.geometry);
     d.m = Array.isArray(o.material) ? o.material.map(material) : material(o.material);
     if (o.customDepthMaterial) d.depth = material(o.customDepthMaterial);
@@ -211,20 +223,49 @@ export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stam
     d.n = o.count;
     // Sets of nearby detail place their own copies again.
     if (placed.has(o)) return d;
-    const file = far ? bytes.far : bytes.near;
+    const file = area === null ? bytes.near : bytes.areas[area];
     d.im = file.scaled(o.instanceMatrix.array, 16, PLACED);
     if (o.instanceColor) d.ic = file.scaled(o.instanceColor.array, o.instanceColor.itemSize, FINE);
     return d;
   };
-  for (far of [false, true]) list.forEach((entry, i) => {
-    if ((entry.o.isMesh ? !near(entry.o) : false) === far) head.objects[i] = object(entry);
+  // Every object finds its area first, so a shape that two areas share goes to area 0.
+  const cells = new Map(), ball = new THREE.Sphere(), setOf = new Map(sets.flatMap((s) => s.levels.flatMap((l) => l.meshes.map((m) => [m, s]))));
+  const areaOf = (o) => {
+    if (!o.isMesh || near(o)) return null;
+    if (setOf.has(o)) ball.copy(setOf.get(o).bounds);
+    else {
+      const owner = o.isInstancedMesh ? o : o.geometry, field = owner.boundingSphere;
+      if (!field) owner.computeBoundingSphere();
+      ball.copy(owner.boundingSphere).applyMatrix4(o.matrixWorld);
+      owner.boundingSphere = field;
+    }
+    if (!(ball.radius < WIDE)) return 0;
+    const key = `${Math.floor(ball.center.x / CELL)},${Math.floor(ball.center.z / CELL)}`;
+    if (!cells.has(key)) {
+      cells.set(key, areas.push({ box: new THREE.Box2() }) - 1);
+      bytes.areas.push(new Bytes());
+    }
+    const at = cells.get(key), { x, z } = ball.center, r = ball.radius;
+    areas[at].box.expandByPoint(new THREE.Vector2(x - r, z - r)).expandByPoint(new THREE.Vector2(x + r, z + r));
+    return at;
+  };
+  const areaBy = list.map(({ o }) => areaOf(o));
+  list.forEach(({ o }, i) => {
+    if (!o.isMesh) return;
+    const g = o.geometry, now = areaBy[i];
+    if (!homes.has(g)) homes.set(g, now);
+    else if (homes.get(g) !== now) homes.set(g, homes.get(g) === null || now === null ? null : 0);
+  });
+  // Shapes that the opening shares are written with it, so it goes first.
+  for (area of [null, ...areas.keys()]) list.forEach((entry, i) => {
+    if (areaBy[i] === area) head.objects[i] = object(entry);
   });
 
   // The opening light needs its reflections and sky at once. Later finishes can wait.
-  far = false;
+  area = null;
   head.day = value(savedDay(), 'day');
   head.sky = texture(sky);
-  far = true;
+  area = 0;
   const id = (o) => {
     if (!seen.object.has(o)) throw new Error(`Not part of the campus: ${o.name}`);
     return seen.object.get(o);
@@ -254,6 +295,18 @@ export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stam
     bounce: bounce.filter(used).map(({ mat, intensity }) => [material(mat), intensity]),
     finishes: finishes.filter(used).map(({ mat, props, day }) => ({ m: material(mat), props: side(props), day: side(day), ...(props.onBeforeCompile && { shaders: [shader(mat, props.onBeforeCompile), shader(mat, day.onBeforeCompile)] }) })),
   };
+  // A picture goes where its finishes go, or to area 0 when several areas need it.
+  const homeOf = (entry, met = new Set()) => {
+    const { areas: direct, parents } = users.get(entry);
+    for (const a of direct) met.add(a);
+    for (const p of parents) homeOf(p, met);
+    return met.has(null) ? null : met.size > 1 ? 0 : [...met][0];
+  };
+  for (const entry of [...head.materials, ...head.textures, ...head.images]) {
+    const home = homeOf(entry);
+    if (home !== null) entry.area = home;
+  }
+  head.areas = areas.map(({ box }) => (box ? [box.min.x, box.min.y, box.max.x, box.max.y] : null));
   return { head, bytes, pictures, probes };
 }
 

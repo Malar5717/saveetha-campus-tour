@@ -35,11 +35,16 @@ test('a saved campus opens with the same shapes, places, finishes and obstacles'
   const before = { sets: sets.splice(0), parked: parked.splice(0), glow: nightGlow.splice(0), finishes: finishes.splice(0), bounce: bounce.splice(0) };
   assert.ok(pictures.length > 20);
 
-  const near = await file(head, bytes.near), far = await file({}, bytes.far);
+  const near = await file(head, bytes.near), rest = await Promise.all(bytes.areas.map((b) => file({}, b)));
   assert.deepEqual(Object.keys(near.head), Object.keys(head));
   for (const e of near.head.images) e.small = { rgb: [0, 0] };
-  const again = new THREE.Scene();
-  const opened = openCampus({ ...near, far: async () => far.bytes, farPaint: async () => new Blob([]) }, { scene: again, renderer: null, q, aniso: 2 });
+  const again = new THREE.Scene(), order = [], given = [], spot = built.lamps[0];
+  let failed = 0, troubles = 0;
+  const opened = openCampus({ ...near, area: async (i) => {
+    order.push(i);
+    if (i === 2 && !failed++) throw new Error('offline');
+    return { bytes: rest[i].bytes, blob: new Blob([]) };
+  } }, { scene: again, renderer: null, q, aniso: 2 });
 
   // What has not arrived stays out of sight without touching "visible".
   const late = [];
@@ -47,9 +52,15 @@ test('a saved campus opens with the same shapes, places, finishes and obstacles'
   assert.ok(late.length > 20);
   assert.ok(late.some((o) => !Object.keys(o.geometry.attributes).length));
 
-  let given;
-  await opened.whole(async (meshes) => { given = meshes; for (const m of meshes) m.layers.mask = 1; }, () => {});
+  assert.ok(!opened.has(spot, 0));
+  await opened.whole({ focus: () => spot, ready: async (meshes) => { given.push(...meshes); for (const m of meshes) m.layers.mask = 1; }, pause: () => {}, trouble: () => { troubles++; } });
   assert.equal(given.length, late.length);
+  // Shared parts come first, then the nearest area. A failed download is tried again.
+  const away = (i) => { const [x0, z0, x1, z1] = head.areas[i]; return Math.hypot(Math.max(x0 - spot.x, 0, spot.x - x1), Math.max(z0 - spot.z, 0, spot.z - z1)); };
+  assert.equal(order[0], 0);
+  assert.equal(away(order[1]), Math.min(...head.areas.keys().filter((i) => i).map(away)));
+  assert.deepEqual([troubles, order.filter((i) => i === 2).length, new Set(order).size], [1, 2, head.areas.length]);
+  assert.ok(opened.has(spot, 1000));
 
   const rebuilt = ['foliage-leaf-burst', 'lawn-blades'], flat = (group) => {
     const out = [];

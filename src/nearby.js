@@ -73,6 +73,8 @@ export class NearbyDetail {
       if (away < this.levels[last - 1]?.within) {
         const d = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z);
         level = this.levels.findIndex((l, k) => k === last || d < l.within);
+        // A level that is still on its way leaves the simpler one in place.
+        while (level < last && this.levels[level].meshes.some((m) => !m.layers.mask)) level++;
       }
       if (this.at[i] === level) return;
       this.at[i] = level;
@@ -81,6 +83,11 @@ export class NearbyDetail {
     if (changed) this.fill();
     return changed;
   }
+}
+
+// Looks at every copy again on the next update, for when more levels have arrived.
+export function recheckNearby() {
+  for (const set of sets) set.seen.set(1e9, 0, 0);
 }
 
 export function updateNearby(eye) {

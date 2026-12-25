@@ -9,7 +9,7 @@ export const TIERS = ['low', 'mid', 'high'];
 // Names a state of the source. Saved campus files carry it, and the page takes only
 // files with its own stamp.
 export function campusStamp(tier, root = ROOT) {
-  const hash = createHash('sha256');
+  const hash = createHash('sha256').update(tier);
   function add(name) {
     const content = readFileSync(join(root, name), 'utf8').replace(/\r\n/g, '\n');
     hash.update(`${Buffer.byteLength(name)}:${name}:${Buffer.byteLength(content)}:`).update(content);

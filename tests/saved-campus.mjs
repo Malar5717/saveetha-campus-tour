@@ -15,7 +15,7 @@ const script = (saved) => `
   const wait = (ready) => new Promise((done) => { const t = setInterval(() => { if (window.__campus?.errors.length || ready()) { clearInterval(t); done(); } }, 50); });
   await wait(() => document.body.dataset.ready === '1');
   const first = performance.now();
-  await wait(() => ${saved ? "document.body.dataset.whole === '1'" : 'window.__campus.photos'});
+  await wait(() => ${saved ? "document.body.dataset.sharp === '1'" : 'window.__campus.photos'});
   const whole = performance.now(), { frames } = window.__campus;
   await wait(() => window.__campus.frames > frames + 4);
   const picture = await new Promise((done) => document.getElementById('scene').toBlob(done));

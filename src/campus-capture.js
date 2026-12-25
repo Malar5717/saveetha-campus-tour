@@ -155,7 +155,7 @@ async function savePicture(texture, entry, first, fine) {
     // Coverage has to survive in the distance, so these keep levels of their own.
     if (!made && texture.generateMipmaps) for (let l = levels[0]; l.width > 1 && l.height > 1;) levels.push(l = halve(l));
     const cut = levels.length > 3 ? Math.max(0, Math.ceil(Math.log2(levels[0].width / FIRST))) : 0;
-    const save = async (to, some, quality) => ({ levels: some.map((l) => [l.width, l.height]), rgb: to.add(await webp(stack(some, colour), quality)), ...(clear && { a: to.add(await webp(stack(some, cover), 1)) }) });
+    const save = async (to, some, quality) => ({ levels: some.map((l) => [l.width, l.height]), rgb: to.add(await webp(stack(some, colour), quality)), ...(clear && { a: to.add(await webp(stack(some, cover), .9)) }) });
     entry.small = await save(first, levels.slice(cut), cut ? .85 : .92);
     if (cut) entry.full = await save(fine, levels, .92);
     return;
@@ -184,18 +184,25 @@ export async function captureCampus({ campus, scene, renderer, sky, stamp, send 
   if (meshes.length > 65535) throw new Error('Too many meshes to tell apart');
   const shown = shownFirst(renderer, scene, meshes, VIEWS.block);
   const { head, bytes, pictures, probes } = freezeCampus(campus, { near: (o) => shown.get(o) > SHOWN, isProbe: (t) => t.isRenderTargetTexture || t.isCubeTexture, sky, renderer, stamp });
-  const near = new Pictures(), far = new Pictures(), fine = new Pictures();
-  for (const { texture, entry } of pictures) await savePicture(texture, entry, entry.far ? far : near, fine);
+  const near = new Pictures(), areas = head.areas.map(() => new Pictures()), fine = new Pictures(), home = ({ area }) => (area === undefined ? near : areas[area]);
+  for (const { texture, entry } of pictures) await savePicture(texture, entry, home(entry), fine);
   const generator = new THREE.PMREMGenerator(renderer);
   for (const { texture, entry } of probes) {
     const { probe, levels, parts } = readProbe(renderer, generator, texture);
-    Object.assign(entry, { probe, levels, at: (entry.far ? far : near).add(await gzip(new Blob(parts))) });
+    Object.assign(entry, { probe, levels, at: home(entry).add(await gzip(new Blob(parts))) });
   }
   generator.dispose();
-  const files = { 'near.shape': await gzip(packShape(head, bytes.near)), 'near.paint': new Blob(near.blobs), 'far.shape': await gzip(new Blob(bytes.far.parts)), 'far.paint': new Blob(far.blobs), 'fine.paint': new Blob(fine.blobs) };
+  const files = { 'near.paint': new Blob(near.blobs), 'fine.paint': new Blob(fine.blobs) };
+  for (const i of head.areas.keys()) {
+    files[`area${i}.shape`] = await gzip(new Blob(bytes.areas[i].parts));
+    files[`area${i}.paint`] = new Blob(areas[i].blobs);
+  }
+  // The page checks every file against these sizes, so parts of two releases never mix.
+  head.files = Object.fromEntries(Object.entries(files).map(([name, { size }]) => [name, size]));
+  files['near.shape'] = await gzip(packShape(head, bytes.near));
   for (const [name, blob] of Object.entries(files)) await send(name, blob);
   return JSON.stringify({
     files: Object.entries(files).map(([name, { size }]) => ({ name, bytes: size })),
-    notes: [`${shown.size} of ${meshes.length} meshes in the opening view`, `${head.materials.length} finishes, ${head.materials.filter((m) => !m.far).length} in the opening view`, ...Object.entries(files).map(([name, { size }]) => `${name} ${(size / 1e6).toFixed(2)} MB`)],
+    notes: [`${shown.size} of ${meshes.length} meshes in the opening view`, `${head.materials.length} finishes, ${head.materials.filter((m) => m.area === undefined).length} in the opening view`, ...['near', 'area', 'fine'].map((kind) => `${kind} ${(Object.entries(files).reduce((sum, [name, { size }]) => sum + (name.startsWith(kind) ? size : 0), 0) / 1e6).toFixed(2)} MB`), `${head.areas.length} areas, the shared one ${((files['area0.shape'].size + files['area0.paint'].size) / 1e6).toFixed(2)} MB`],
   });
 }
