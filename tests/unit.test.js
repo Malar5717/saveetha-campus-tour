@@ -22,6 +22,8 @@ import { buildBenchPath, shadeNetGeometry, NET_RUNS, BENCH, PORCH_SEAT, BENCH_S,
 import { roadsideApproachGeometry } from '../src/landscape.js';
 import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS, WORKS_TAPE } from '../src/bench-works.js';
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, BED_PALMS, BED_BORDER, onRoadsideApproach, DOOR_ROUTE, entranceBedOutline, inEntranceBed, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
+import { BEDS, BED_RIM, HEDGE, HEDGES, STAR, gardenHeight, inside, onStar, toEdge } from '../src/garden-site.js';
+import { gardenColliders } from '../src/star-garden.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
@@ -1239,7 +1241,7 @@ const PLANT_HASHES = {
     grass: '36b13165c2883401',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '4e961185f4b69eb3',
+    trunks: '0cdf4629d9f78057',
   },
   mid: {
     palms: '6b727c651a19cf99',
@@ -1249,7 +1251,7 @@ const PLANT_HASHES = {
     grass: '8ea534809d41cf35',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: 'e0a4bab859136856',
+    trunks: 'd301f2b8c7828534',
   },
   high: {
     palms: '4e7bb4539830c6fa',
@@ -1259,7 +1261,7 @@ const PLANT_HASHES = {
     grass: 'ee04e61c4ed1dad8',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: '210f2be5c8e39186',
+    trunks: 'f30421cab043990f',
   },
 };
 
@@ -3274,4 +3276,39 @@ test('the sky light bake keeps its flat box', () => {
   assert.match(THREE.ShaderChunk.project_vertex, /groundRise/);
   assert.match(THREE.ShaderChunk.cube_vert, /gl_Position = projectionMatrix \* mvPosition/);
   assert.doesNotMatch(THREE.ShaderChunk.cube_vert, /project_vertex|groundRise/);
+});
+
+test('the star garden paths are open and stay off the ring road', () => {
+  const { trunks } = planSite(pickQuality({ override: 'high' }));
+  for (const t of trunks) assert.ok(!onStar(t.x, t.z, .3) || gardenHeight(t.x, t.z) > 0, `trunk on the paving at ${t.x.toFixed(1)},${t.z.toFixed(1)}`);
+  for (const [x, z] of STAR) assert.ok(!onRoad(x, z, -.05) && !inFoodSite(x, z), `paving at ${x},${z} meets a road or a kiosk`);
+  // The round island splits the way in from the road, with a path on both sides.
+  for (const [x, z] of [[-107, 74], [-126, 63], [-126, 50], [-133, 37], [-131, 18], [-155, 50], [-174, 18]]) {
+    assert.ok(onStar(x, z), `no paving at ${x},${z}`);
+    assert.equal(floorAt(x, z), 0);
+  }
+});
+
+test('the star garden lawns rise from their kerbs and carry the walker', () => {
+  for (const bed of BEDS) {
+    const [x, z] = bed.points[0], xs = bed.points.map((p) => p[0]), zs = bed.points.map((p) => p[1]);
+    let top = 0;
+    for (let i = 0; i < 400; i++) {
+      const px = Math.min(...xs) + (i % 20 + .5) / 20 * (Math.max(...xs) - Math.min(...xs)), pz = Math.min(...zs) + (Math.floor(i / 20) + .5) / 20 * (Math.max(...zs) - Math.min(...zs));
+      if (!inside(bed.points, px, pz)) continue;
+      const h = gardenHeight(px, pz);
+      assert.ok(h >= BED_RIM && h <= BED_RIM + bed.rise);
+      top = Math.max(top, h);
+      assert.equal(floorAt(px, pz), h);
+    }
+    assert.ok(top > BED_RIM + bed.rise * .4, `${bed.id} is flat`);
+    assert.ok(toEdge(bed.points, x, z) < 1e-9);
+  }
+});
+
+test('the hedges of the star garden stop a walker', () => {
+  const { obbs } = gardenColliders();
+  const [a, b] = HEDGES[2], x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+  const stop = move({ x: x - 4, z }, 8, 0, .35, { circles: [], boxes: [], obbs });
+  assert.ok(stop.x < x - HEDGE.half);
 });

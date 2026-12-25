@@ -1,3 +1,4 @@
+import { BEDS, STAR } from './garden-site.js';
 import { AHS, BANK, BLOCK, BOUND, CONTEXT, PARKING, PAVED, porchDriveOutline, entranceBedOutline, RING, ROADS, ROAD_W, SPAWN, headOutline, blockObb, blockToWorld, contextObb, ringWingObb } from './site.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
 
@@ -114,6 +115,12 @@ function drawCampus() {
   g.beginPath();
   for (const outline of [porchDriveOutline(), entranceBedOutline()]) {
     outline.forEach(([u, v], i) => { const { x, z } = blockToWorld(u, v); if (i) g.lineTo(x, z); else g.moveTo(x, z); });
+    g.closePath();
+  }
+  g.fill('evenodd');
+  g.beginPath();
+  for (const outline of [STAR, ...BEDS.map((bed) => bed.points)]) {
+    outline.forEach(([x, z], i) => { if (i) g.lineTo(x, z); else g.moveTo(x, z); });
     g.closePath();
   }
   g.fill('evenodd');
