@@ -251,20 +251,47 @@ export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
 export function moveLongAndDetect(p, dx, dz, { ux, uz, reach, radius }, world, maxStep = 0.25, span) {
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / maxStep)), probe = { x: 0, z: 0 };
   let hit = false;
+  let hitKind = null;
+  let hitEnd = 0;
   for (let i = 0; i < steps; i++) {
     p.x += dx / steps;
     p.z += dz / steps;
     for (const end of [reach, -reach, 0]) {
       const x = probe.x = p.x + ux * end, z = probe.z = p.z + uz * end;
-      let touched = resolveHit(probe, radius, world, span);
-      if (world.rotors) for (const { cage } of world.rotors) touched = pushOutOfCircle(probe, radius, cage) || touched;
-      if (!touched) continue;
+      let smallHit = false;
+      let largeHit = false;
+      for (const c of world.circles || []) {
+        if (overlapsHeight(c, span) && pushOutOfCircle(probe, radius, c)) smallHit = true;
+      }
+      if (world.rotors) for (const { cage } of world.rotors) if (pushOutOfCircle(probe, radius, cage)) smallHit = true;
+      for (const b of world.boxes || []) {
+        if (overlapsHeight(b, span) && pushOutOfBox(probe, radius, b)) largeHit = true;
+      }
+      for (const o of world.obbs || []) {
+        if (overlapsHeight(o, span) && pushOutOfObb(probe, radius, o)) largeHit = true;
+      }
+      for (const a of world.arcs || []) {
+        if (overlapsHeight(a, span) && pushOutOfArc(probe, radius, a)) largeHit = true;
+      }
+      for (const poly of world.polygons || []) {
+        if (overlapsHeight(poly, span) && pushOutOfPolygon(probe, radius, poly)) largeHit = true;
+      }
+      if (world.bound) {
+        const bx = probe.x, bz = probe.z;
+        probe.x = Math.max(world.bound.minX + radius, Math.min(world.bound.maxX - radius, probe.x));
+        probe.z = Math.max(world.bound.minZ + radius, Math.min(world.bound.maxZ - radius, probe.z));
+        if (probe.x !== bx || probe.z !== bz) largeHit = true;
+      }
+      if (!smallHit && !largeHit) continue;
       p.x += probe.x - x;
       p.z += probe.z - z;
       hit = true;
+      if (largeHit) hitKind = 'large';
+      else if (!hitKind) hitKind = 'small';
+      if (!hitEnd && end !== 0) hitEnd = Math.sign(end);
     }
   }
-  return { hit, headHit: false, rotorTurned: false };
+  return { hit, headHit: false, rotorTurned: false, hitKind, hitEnd };
 }
 
 export function move(p, dx, dz, radius, world, maxStep = 0.25, span) {

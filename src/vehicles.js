@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bikeBumpLift, bikeBumpPitch, bikeBumpRoll } from './bicycle.js';
+import { bikeBumpLift, bikeBumpPitch, bikeBumpRoll, carCrashPitch, carCrashRoll } from './bicycle.js';
 import { gripArm } from './hands.js';
 import { Parts, fittingsMaterial } from './loft.js';
 import { bikePieces, BIKE_PIVOTS } from './bikes.js';
@@ -129,15 +129,110 @@ function carRig(kind) {
   }));
   add(body, hull);
   body.add(...cabin);
+
+  // Snapshot the clean painted shell vertices so cumulative front/flank dents deform smoothly
+  // on impact and reset cleanly when switching to an undamaged car.
+  const shellPos = hull[0].geometry.attributes.position;
+  const basePos = new Float32Array(shellPos.array);
+  let appliedDamage = 0;
+  function applyDents(damage) {
+    if (Math.abs(damage - appliedDamage) < 0.004) return;
+    appliedDamage = damage;
+    const arr = shellPos.array;
+    if (damage <= 0.004) {
+      arr.set(basePos);
+      shellPos.needsUpdate = true;
+      return;
+    }
+    for (let i = 0; i < arr.length; i += 3) {
+      const bx = basePos[i], by = basePos[i + 1], bz = basePos[i + 2];
+      let x = bx, y = by, z = bz;
+      // Front bumper, nose and fenders crumple inward and ripple progressively with damage.
+      if (bz > 1.05 && by < 0.94) {
+        const frontW = THREE.MathUtils.smoothstep(bz, 1.05, 1.84);
+        const ripple = Math.sin(bx * 11.5 + by * 7.2) * 0.55 + Math.cos(bx * 19.3 - bz * 9.4) * 0.45;
+        z -= frontW * damage * (0.14 + 0.06 * Math.abs(ripple));
+        y += frontW * damage * ripple * 0.032;
+        x += frontW * damage * ripple * 0.025 * Math.sign(bx || 1);
+      }
+      // At heavier damage, add side-panel dents along the flanks.
+      if (damage > 0.42 && Math.abs(bx) > 0.72 && by > 0.25 && by < 0.9 && bz > -1.35 && bz < 1.35) {
+        const sideD = (damage - 0.42) / 0.58;
+        const dent = Math.max(0, Math.sin(bz * 5.2 + by * 6.4) * Math.cos(bz * 2.9));
+        x -= Math.sign(bx) * sideD * dent * 0.055;
+      }
+      arr[i] = x;
+      arr[i + 1] = y;
+      arr[i + 2] = z;
+    }
+    shellPos.needsUpdate = true;
+  }
+
+  // Articulated hood panel hinged at the windscreen base; pops open progressively on impacts.
+  const hoodMat = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.22 });
+  const bayMat = new THREE.MeshStandardMaterial({ color: 0x1a1d20, roughness: 0.9, metalness: 0.15 });
+  const hoodPivot = new THREE.Group();
+  hoodPivot.position.set(0, 0.9, 1.04);
+  hoodPivot.visible = false;
+  const hoodPanel = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.026, 0.72), hoodMat);
+  hoodPanel.position.set(0, 0.005, 0.36);
+  hoodPanel.rotation.x = 0.095;
+  hoodPivot.add(hoodPanel);
+  const engineBay = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.05, 0.66), bayMat);
+  engineBay.position.set(0, 0.85, 1.4);
+  engineBay.visible = false;
+  body.add(hoodPivot, engineBay);
+
+  // Pooled engine smoke puffs rising from under the front hood.
+  const smokeGroup = new THREE.Group();
+  smokeGroup.position.set(0, 0.88, 1.52);
+  smokeGroup.visible = false;
+  const smokeGeo = new THREE.IcosahedronGeometry(0.16, 1);
+  const smokeMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.45, depthWrite: false });
+  const puffs = Array.from({ length: 14 }, (_, i) => {
+    const m = new THREE.Mesh(smokeGeo, smokeMat);
+    m.userData = { phase: i / 14, driftX: Math.sin(i * 2.3) * 0.24, driftZ: Math.cos(i * 1.9) * 0.18 };
+    smokeGroup.add(m);
+    return m;
+  });
+  body.add(smokeGroup);
+  let smokeClock = 0;
+
   return {
     group,
     painted: [hull[0]],
-    update(ride) {
-      group.rotation.set(ride.tilt + bikeBumpPitch(ride), ride.heading, 0, 'YXZ');
+    hoodMat,
+    update(ride, dt = 1 / 60) {
+      group.rotation.set(ride.tilt + bikeBumpPitch(ride) + carCrashPitch(ride), ride.heading, carCrashRoll(ride), 'YXZ');
       // The body leans out of a bend and dips under braking. The wheels do not.
       body.rotation.set(-THREE.MathUtils.clamp(ride.surge * 0.0055, -0.045, 0.03), 0, -ride.lean, 'YXZ');
       for (const { mesh, steers } of wheels) mesh.rotation.set(ride.roll, steers ? THREE.MathUtils.clamp(ride.steer, -0.62, 0.62) : 0, 0);
       drive(ride.steer, ride.speed);
+
+      applyDents(ride.damage || 0);
+      const popped = (ride.hoodAngle || 0) > 0.015;
+      hoodPivot.visible = engineBay.visible = popped;
+      if (popped) {
+        const rattle = ride.stalled ? Math.sin(smokeClock * 18) * 0.012 : 0;
+        hoodPivot.rotation.x = -(ride.hoodAngle + rattle);
+      }
+
+      const smoke = ride.smokeLevel || 0;
+      smokeGroup.visible = smoke > 0.02;
+      if (smokeGroup.visible) {
+        smokeClock += Math.max(0, dt) * (0.65 + smoke * 0.85);
+        // Light steam on small bumps darkens to thick charcoal engine smoke at high damage.
+        const shade = THREE.MathUtils.lerp(0.84, 0.2, Math.min(1, ride.damage * 1.05));
+        smokeMat.color.setRGB(shade, shade, shade + 0.03 * (1 - ride.damage));
+        smokeMat.opacity = Math.min(0.68, smoke * 0.62);
+        const speedBack = THREE.MathUtils.clamp(ride.speed * 0.08, -0.5, 1.1);
+        for (const p of puffs) {
+          const { phase, driftX, driftZ } = p.userData;
+          const u = (smokeClock + phase) % 1;
+          p.position.set(driftX * u * 1.4, u * (0.9 + smoke * 0.9), driftZ * u - speedBack * u);
+          p.scale.setScalar((0.45 + u * 1.55) * (0.6 + smoke * 0.6));
+        }
+      }
     },
     inside(on) { arms.visible = on; },
     spec,
@@ -168,14 +263,15 @@ export function createGarage(parent, { onChange } = {}) {
         mesh.setColorAt(0, v.color);
         mesh.instanceColor.needsUpdate = true;
       }
+      if (rig.hoodMat) rig.hoodMat.color.copy(v.color);
       onChange?.();
       return {
         group: rig.group,
         inside: rig.inside,
-        update(x, y, z, ride) {
+        update(x, y, z, ride, dt) {
           rig.group.visible = true;
           rig.group.position.set(x, y + bikeBumpLift(ride), z);
-          rig.update(ride);
+          rig.update(ride, dt);
         },
         park() { rig.group.visible = false; },
       };
