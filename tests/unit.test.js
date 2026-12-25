@@ -62,7 +62,8 @@ import { DROP, RISE_GLSL, bendGround, drape, groundRise, hitOnGround, projectOnG
 import { createMovingShadow } from '../src/moving-shadow.js';
 import { buildHostelRoad } from '../src/hostel-road.js';
 import { buildSouthHostel, strips } from '../src/south-hostel.js';
-import { HOSTEL_ROAD, hostelRoadLocal, hostelRoadPoint, besideHostelRoad } from '../src/site.js';
+import { buildNoyyal } from '../src/noyyal.js';
+import { HOSTEL_ROAD, NOYYAL, hostelRoadLocal, hostelRoadPoint, besideHostelRoad, inNoyyalCourt, noyyalSand } from '../src/site.js';
 
 test('SEC car mirrors and bumpers fit their collision boxes at both parking angles', () => {
   for (const hatch of [false, true]) {
@@ -1211,7 +1212,7 @@ const PLANT_HASHES = {
     grass: 'a06206571cbaf5c2',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: 'ef2710c36345e512',
+    trunks: '59f22c0d12a2fcec',
   },
   mid: {
     palms: 'f84aa038c3b859ea',
@@ -1221,7 +1222,7 @@ const PLANT_HASHES = {
     grass: '9c11c5f009a9bbd1',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '1faaefe016f964e9',
+    trunks: '086ef65e7ef8bdfd',
   },
   high: {
     palms: '8632de2618349731',
@@ -1231,7 +1232,7 @@ const PLANT_HASHES = {
     grass: '97cbb363b7b09152',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: '684eb0753ebd2593',
+    trunks: '1d3ef0b80b61ef65',
   },
 };
 
@@ -3072,7 +3073,7 @@ test('the tall hostel fills its footprint and stops the walker', () => {
   const [slab, tower] = ['5b', '5m'].map((id) => CONTEXT.find((b) => b.id === id));
   const size = new THREE.Box3().setFromObject(scene.getObjectByName('south-hostel-walls'));
   assert.ok(size.min.x > slab.x - slab.w / 2 - .5 && size.max.x < slab.x + slab.w / 2 + .5);
-  assert.ok(size.min.z > slab.z - slab.d / 2 - 1 && size.max.z < tower.z + tower.d / 2 + .5);
+  assert.ok(size.min.z > slab.z - slab.d / 2 - 1 && size.max.z < tower.z + tower.d / 2 + 1.5, 'only the canopy over the door stands out');
   assert.ok(tower.h > slab.h && size.max.y > tower.h, 'the stair tower rises above the roof');
   for (const [from, to] of [[13, 36], [49, 88]]) {
     const wall = strips('PsB|P', from, to);
@@ -3082,6 +3083,25 @@ test('the tall hostel fills its footprint and stops the walker', () => {
   const p = { x: 42, z: -140 };
   move(p, 0, -40, .35, { circles: [], boxes: [], obbs: CONTEXT.map(contextObb), arcs: [], kerbs: [] });
   assert.ok(p.z > tower.z + tower.d / 2, `stopped at ${p.z}`);
+});
+
+test('the path to the Noyyal door is clear and its steps lead up to it', () => {
+  const scene = new THREE.Scene(), obbs = [], kerbs = [], { trunks, palms, trees } = planSite(pickQuality({ override: 'high' }));
+  buildNoyyal(scene, { paint: {}, concrete: {} }, pickQuality({ override: 'low' }), obbs, kerbs);
+  const world = { circles: trunks, boxes: [], obbs: [...obbs, ...CONTEXT.map(contextObb)], arcs: [], kerbs }, { door, front, court, bed } = NOYYAL;
+  const p = { x: 41.1, z: -116 };
+  for (const [x, z] of [[41.1, -153.4], [door, front + 2]]) {
+    move(p, x - p.x, z - p.z, .35, world);
+    assert.ok(Math.hypot(p.x - x, p.z - z) < .01, `stopped at ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+  }
+  assert.equal(surfaceHeightAt({ x: door, z: front + 1.45 }, .05, world, .4), .15);
+  assert.equal(surfaceHeightAt({ x: door, z: front + 1 }, .05, world, .4), .3);
+  move(p, 0, -6, .35, world, .25, { minY: .3, maxY: 2 });
+  assert.ok(p.z > front && p.z < front + .5, `stopped at ${p.z}`);
+  for (const t of [...palms, ...trees, ...trunks]) assert.ok(t.hidden || !inNoyyalCourt(t.x, t.z, .4), `tree on the paving at ${t.x},${t.z}`);
+  for (const [x, z] of bed.points) assert.ok(x > court.x0 && x < court.x1 && z > court.z0 && z < court.z1);
+  assert.equal(noyyalSand(NOYYAL.yard.x0 - 1, -140), 0);
+  assert.equal(noyyalSand(30, -140), 1);
 });
 
 test('picking and labels follow the bent ground', () => {

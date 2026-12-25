@@ -7,11 +7,12 @@ import { paneWindows } from './window-depth.js';
 import { standLevel } from './terrain.js';
 import { rng } from './rng.js';
 import { CONTEXT } from './site.js';
+import { noyyalFront } from './noyyal.js';
 
 // The tall hostel south of the pond, with a stair tower on its south side. The south
 // front follows a September 2026 aerial video, the pond side and the west end one from
 // July 2025. Ten floors were counted. The floor height is typical, not measured. No
-// photo shows the east end or the ground floor.
+// photo shows the east end. Only the tower's ground floor is known, from its door.
 const FLOOR = 3.3;
 const SLAB = CONTEXT.find((b) => b.id === '5b'), TOWER = CONTEXT.find((b) => b.id === '5m');
 const edges = (b) => ({ west: b.x - b.w / 2, east: b.x + b.w / 2, north: b.z - b.d / 2, south: b.z + b.d / 2, h: b.h, floors: Math.floor(b.h / FLOOR) });
@@ -178,9 +179,9 @@ function stairTower(parts, detail) {
     const y = f * FLOOR;
     // The landings of the stair show in the open slot, floor by floor.
     box(white, ...slot, y - .25, y, back, W.south - .1);
-    box(white, ...slot, y + FLOOR / 2 - .2, y + FLOOR / 2, back, back + 1.1);
+    if (f > 1) box(white, ...slot, y + FLOOR / 2 - .2, y + FLOOR / 2, back, back + 1.1);
     front.bit((slot[0] + slot[1]) / 2, y + FLOOR / 2, -2.38, slot[1] - slot[0], FLOOR, .03, '#4a4845');
-    if (f) for (const up of [.4, .75, 1.1]) front.bit((slot[0] + slot[1]) / 2, y + up, -.2, slot[1] - slot[0], .05, .05, '#5a5d5f');
+    if (f > 1) for (const up of [.4, .75, 1.1]) front.bit((slot[0] + slot[1]) / 2, y + up, -.2, slot[1] - slot[0], .05, .05, '#5a5d5f');
     if (f > 1) {
       box(brick, W.west + .9, slot[0] - .35, y + .16, y + FLOOR - .16, W.south, W.south + .07);
       box(brick, slot[1] + .45, slot[1] + 1.9, y + .16, y + FLOOR - .16, W.south, W.south + .07);
@@ -190,6 +191,7 @@ function stairTower(parts, detail) {
     for (const u of [W.north + 2.9, W.south - 2.9]) smallWindow(west, u, y + 1.6, .95, 1.05);
     for (const u of [W.north + 4, W.south - 3]) smallWindow(east, u, y + 1.6, .8, .9);
   }
+  noyyalFront(parts, front, FLOOR, detail);
   // Only the floor above the hostel roof shows on this side.
   for (const u of [38.5, 41.5, 46]) smallWindow(north, u, S.h + 2, .8, .9);
 }

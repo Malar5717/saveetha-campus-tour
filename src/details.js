@@ -25,7 +25,12 @@ function twoWheelers(scene, obbs) {
     court[kind].push({ ...bay, yaw: Math.PI + (r() - 0.5) * 0.26 - LOT.turn, colour: colours[Math.floor(r() * colours.length)] });
   }
   // Separate batches keep each site's bounding sphere small enough to cull.
-  for (const bays of [row, court]) for (const kind of ['motorcycle', 'scooter']) {
+  for (const bays of [row, court]) parkTwoWheelers(scene, obbs, bays);
+  return row.motorcycle.length + row.scooter.length + court.motorcycle.length + court.scooter.length;
+}
+
+export function parkTwoWheelers(scene, obbs, bays) {
+  for (const kind of ['motorcycle', 'scooter']) {
     const list = bays[kind];
     if (!list.length) continue;
     const spots = list.map(({ x, z, yaw }) => ({ x, y: 0.05, z, heading: yaw - Math.PI }));
@@ -43,7 +48,6 @@ function twoWheelers(scene, obbs) {
       parkVehicle(kind, set, i, { ...spot, box });
     });
   }
-  return row.motorcycle.length + row.scooter.length + court.motorcycle.length + court.scooter.length;
 }
 
 function drawArrow(ctx, x, y, s, angle) {

@@ -594,6 +594,34 @@ export function besideHostelRoad(x, z, pad = 0) {
   return (s > h.from - pad && s < h.end + pad && w > -5.6 - pad && w < h.wall.side + .4 + pad) ||
     CONTEXT.some((b) => b.late && inObb(x, z, contextObb(b), pad)) || (Math.abs(x - t.x) < t.half + .5 + pad && Math.abs(z - t.z) < t.half + .5 + pad);
 }
+
+// The ground in front of the Noyyal hostel door. A March 2023 video walks the paved path
+// between a sandy yard and the door. A July 2023 video shows the paved court, the clipped
+// hedge and the new garden bed. The trees and the sand follow the February 2023 satellite
+// photo, moved so that its stair tower meets ours. Sizes are estimated from the people in the
+// videos. Allow 2 m.
+export const NOYYAL = {
+  door: 43.65, front: -157, hedge: -156.2,
+  court: closedLine([[35.6, -155.6], [51.4, -155.6], [57.4, -153.4], [57.4, -143.6], [42.8, -143.6], [42.8, -119.8], [39.4, -119.8], [39.4, -146.5], [35.6, -146.5]]),
+  bed: closedLine(roundCorners([[43.4, -151.6], [56, -151.6], [56, -147], [43.4, -147]].map(([x, z]) => ({ x, z, r: 1.8 })))),
+  yard: { x0: 7, x1: 79, z0: -168.6, z1: -120.2 },
+};
+export const inNoyyalCourt = (x, z, pad = 0) => depthIn(NOYYAL.court, x, z) > -pad;
+// How much sand covers the grass, from 0 to 1. It thins out along a ragged edge.
+export function noyyalSand(x, z) {
+  const { x0, x1, z0, z1 } = NOYYAL.yard, inside = Math.min(x - x0, x1 - x, z - z0, z1 - z);
+  if (inside <= 0) return 0;
+  const ragged = 1.6 + 1.1 * Math.sin(x * .9 + z * .4) + .8 * Math.sin(z * 1.3 - x * .5) + .5 * Math.sin(x * 2.9 + 1) * Math.sin(z * 3.1);
+  return Math.min(1, Math.max(0, (inside - Math.max(0, ragged)) / 1.6));
+}
+const NOYYAL_TREES = [
+  [34.5, -148.6, 1.15], [24, -149, 1.35], [11.5, -150, .85], [11, -139, 1.2], [23, -133, .85], [36.4, -134.6, 1.25],
+  [47.8, -132, 1.25], [55, -128, 1.15], [66, -129.5, 1.2], [71, -146, 1.35], [59.8, -148.6, 1.1],
+].map(([x, z, s], i) => ({ x, z, s, r: .4, rot: i * 2.3, open: i % 3 === 0 }));
+// Clipped hedge along the front, one clump a metre, with a gap for the steps.
+const NOYYAL_HEDGE = Array.from({ length: 15 }, (_, i) => 36.5 + i * 1.02).filter((x) => x < 41.2 || x > 46)
+  .map((x, i) => ({ x, z: NOYYAL.hedge, s: 1.12 + .05 * Math.sin(i * 2.2), rot: i % 2 * Math.PI }));
+
 // Two small feathery trees stand in the bed near the top.
 const BED_TREES = [[65.5, 5.2, .4], [70.4, 5.3, .46]].map(([s, w, scale]) =>
   ({ ...hostelRoadPoint(s, w), s: scale, r: .2, rot: s }));
@@ -1147,7 +1175,7 @@ function onEntranceFeature(u, v, pad) {
 
 export function blocked(x, z, pad = 0) {
   const { u, v } = worldToBlock(x, z);
-  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || unavailable(x, z, pad);
+  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || noyyalSand(x, z) > .4 || unavailable(x, z, pad);
 }
 
 function unavailable(x, z, pad, seeding = false) {
@@ -1547,6 +1575,10 @@ export function planSite(q) {
   Object.assign(courtPlants, { ...BED_SHRUBS, border: BED_BORDER });
   for (const [name, list] of Object.entries(ISLAND_SHRUBS)) courtPlants[name] = [...courtPlants[name], ...list];
   courtPlants.shrubs.push(...WALL_BUSHES);
+  for (const list of [palms, trees, shrubs, grass, flowers, trunks]) for (const p of list) if (inNoyyalCourt(p.x, p.z, .6)) p.hidden = true;
+  courtPlants.trees.push(...NOYYAL_TREES);
+  courtPlants.trunks.push(...NOYYAL_TREES);
+  courtPlants.hedge = [...courtPlants.hedge, ...NOYYAL_HEDGE];
   for (const [s, w, scale] of [[7.6, -2, 1.4], [8.4, -2.4, 1.1], [12.7, -2, 1.3], [14, -2.5, .8]]) {
     const p = walkPoint(s, w);
     courtPlants.shrubs.push({ ...blockToWorld(p.u, p.v), s: scale, rot: s });
