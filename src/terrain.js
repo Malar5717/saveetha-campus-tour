@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BANK, BLOCK, hostelRoadLocal } from './site.js';
+import { BANK, BLOCK, hostelRoadLocal, LAKE_ROAD, onLakeRoad } from './site.js';
 
 // The college stands higher than the SIMATS side. The road beside the pink hostel
 // starts gently, then climbs about 1 in 7 to a clear edge at the college junction. The
@@ -59,6 +59,14 @@ export function groundRise(x, z) {
   if (d >= LENGTH + BEND) return -DROP;
   return (G1 - G2) * bendAt(d - STEEP) + G2 * bendAt(d - LENGTH) - G1 * bendAt(d);
 }
+
+// The lake road is a causeway. It keeps the level of the college and then ramps down evenly to
+// the low ground, so its height above the ground beside it grows where that ground falls away.
+export function deckHeight(x, z) {
+  const [foot, top] = LAKE_ROAD.ramp;
+  return Math.max(0, -DROP * Math.min(1, Math.max(0, (top - x) / (top - foot))) - groundRise(x, z));
+}
+export const lakeRoadHeight = (x, z) => (onLakeRoad(x, z) ? deckHeight(x, z) : 0);
 
 const f = (n) => n.toFixed(6);
 const ORIGIN = hostelRoadLocal(0, 0), EAST = hostelRoadLocal(1, 0), NORTH = hostelRoadLocal(0, 1);

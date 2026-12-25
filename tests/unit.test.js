@@ -62,6 +62,9 @@ import { DROP, RISE_GLSL, bendGround, drape, groundRise, hitOnGround, projectOnG
 import { createMovingShadow } from '../src/moving-shadow.js';
 import { buildHostelRoad } from '../src/hostel-road.js';
 import { HOSTEL_ROAD, hostelRoadLocal, hostelRoadPoint, besideHostelRoad } from '../src/site.js';
+import { buildLakeRoad, plantLakeRoad } from '../src/lake-road.js';
+import { lakeRoadHeight } from '../src/terrain.js';
+import { LAKE_ROAD, LAKE_ROAD_LENGTH, lakeRoadPoint, onLakeRoad } from '../src/site.js';
 
 test('SEC car mirrors and bumpers fit their collision boxes at both parking angles', () => {
   for (const hatch of [false, true]) {
@@ -3133,6 +3136,112 @@ test('the shadow of a walker on the slope starts at the feet', () => {
   createMovingShadow(new THREE.Scene(), new THREE.DirectionalLight(), sunDir).update(renderer, [walker], feet, 0);
   assert.ok(Math.abs(groundRise(feet.x + sunDir.x * 20, feet.z + sunDir.z * 20) - groundRise(feet.x, feet.z)) > .2, 'the eye must stand on other ground');
   assert.ok(Math.abs(height - (.9 + 20 * sunDir.y + groundRise(feet.x, feet.z))) < 1e-6);
+});
+
+function lakeRoadWorld(tier) {
+  const q = pickQuality({ override: tier }), scene = new THREE.Scene(), obbs = [], kerbs = [], layout = planSite(q);
+  plantLakeRoad(layout);
+  buildHostelRoad(scene, { paint: {}, concrete: {} }, q, obbs, kerbs);
+  const own = [];
+  buildLakeRoad(scene, { paint: {}, concrete: {} }, q, own, kerbs);
+  return { layout, own, world: { circles: layout.trunks, boxes: [], obbs: [...obbs, ...own, ...CONTEXT.map(contextObb)], arcs: [], kerbs } };
+}
+// The walker's line: the lane beside the parked row, then the middle of the track.
+const lakeLane = (s) => lakeRoadPoint(s, lakeRoadPoint(s).x < LAKE_ROAD.ramp[0] ? 0 : -1);
+const lakeSpan = (p, lift = 0) => ({ minY: floorAt(p.x, p.z) + lift, maxY: floorAt(p.x, p.z) + STANDING_HEIGHT });
+
+test('the lake road walks from the slope top to the west bank without a block or a step', () => {
+  const { world } = lakeRoadWorld('high'), walker = lakeLane(0), drawn = (p) => floorAt(p.x, p.z) + groundRise(p.x, p.z);
+  let height = drawn(walker);
+  for (let s = .5; s <= LAKE_ROAD_LENGTH; s += .5) {
+    const next = lakeLane(s);
+    move(walker, next.x - walker.x, next.z - walker.z, .35, world, .25, lakeSpan(walker));
+    assert.ok(Math.hypot(walker.x - next.x, walker.z - next.z) < .01, `blocked at ${s} m`);
+    assert.ok(Math.abs(drawn(walker) - height) < .12, `step of ${drawn(walker) - height} at ${s} m`);
+    height = drawn(walker);
+  }
+  assert.ok(lakeRoadHeight(100, -227.5) > 3, 'a causeway over the low ground');
+  assert.equal(floorAt(100, -227.5), lakeRoadHeight(100, -227.5));
+});
+
+test('the lake road walls hold a walker on the deck and keep one out from below', () => {
+  const { world } = lakeRoadWorld('mid'), { half } = LAKE_ROAD;
+  for (const x of [160, 130, 100, 60, 45]) {
+    let s = 0;
+    while (lakeRoadPoint(s).x > x) s += .25;
+    for (const w of [-12, 9]) {
+      const from = lakeLane(s), to = lakeRoadPoint(s, w), p = { ...from };
+      move(p, to.x - from.x, to.z - from.z, .35, world, .25, lakeSpan(from, 1));
+      assert.ok(onLakeRoad(p.x, p.z), `jumped off at x ${x} toward ${w}`);
+    }
+    for (const w of [half + 4, -half - 8]) {
+      const from = lakeRoadPoint(s, w), to = lakeRoadPoint(s, 0), p = { ...from };
+      move(p, to.x - from.x, to.z - from.z, .35, world, .25, { minY: 1, maxY: STANDING_HEIGHT });
+      assert.ok(!onLakeRoad(p.x, p.z), `stepped up at x ${x} from ${w}`);
+    }
+  }
+});
+
+test('the lake road lane is free of trunks, bikes and buildings, clear of the pond and hostels', () => {
+  const { own, world } = lakeRoadWorld('high'), { half, track, ramp: [foot] } = LAKE_ROAD;
+  const buildings = { circles: [], boxes: [], obbs: CONTEXT.map(contextObb), arcs: [] };
+  for (let s = 0; s <= LAKE_ROAD_LENGTH; s += .5) {
+    const west = lakeRoadPoint(s).x < foot, edge = west ? track : half;
+    for (const w of [-edge, 0, edge]) {
+      const p = lakeRoadPoint(s, w);
+      assert.ok(!inPond(p.x, p.z), `wet at ${s} m`);
+      const clear = resolve(p, .5, buildings);
+      assert.ok(Math.hypot(clear.x - p.x, clear.z - p.z) < 1e-6, `in a building at ${s} m`);
+    }
+    for (const w of west ? [-1.4, 0, 1.4] : [-half + .4, -1, .8]) {
+      const p = lakeRoadPoint(s, w), free = resolve(p, .35, world);
+      assert.ok(Math.hypot(free.x - p.x, free.z - p.z) < 1e-6, `something on the lane at ${s} m, ${w}`);
+    }
+  }
+  const bikes = own.filter((o) => onLakeRoad(o.x, o.z));
+  assert.ok(bikes.length >= 45 && bikes.length <= 60, `${bikes.length} bikes`);
+  for (const o of bikes) assert.ok(Math.abs(o.maxY - lakeRoadHeight(o.x, o.z)) < 2 && groundRise(o.x, o.z) === -DROP, 'bikes stand on the deck over flat ground');
+  const thinned = lakeRoadWorld('low').own.filter((o) => onLakeRoad(o.x, o.z)).length;
+  assert.ok(thinned < bikes.length * .75, `low tier keeps ${thinned}`);
+});
+
+test('seeded plants give way to the lake road on every tier', () => {
+  for (const tier of ['low', 'mid', 'high']) {
+    const { layout } = lakeRoadWorld(tier);
+    for (const name of ['palms', 'trees', 'shrubs', 'flowers', 'grass']) {
+      assert.equal(layout[name].filter((p) => !p.hidden && onLakeRoad(p.x, p.z, .5)).length, 0, `${tier} ${name}`);
+    }
+    assert.equal(layout.trunks.filter((t) => onLakeRoad(t.x, t.z, t.r)).length, 0, `${tier} trunks`);
+  }
+});
+
+test('walking and riding cross the top of the slope without a fall or a stop', () => {
+  class Walker extends WalkControls { bind() {} }
+  const { world } = lakeRoadWorld('mid');
+  const at = (x) => { let s = 0; while (lakeRoadPoint(s).x > x) s += .25; return lakeRoadPoint(s, -1); };
+  const start = at(186), end = at(160), yaw = Math.atan2(start.x - end.x, start.z - end.z);
+  for (const riding of [false, true]) {
+    const camera = new PerspectiveCamera();
+    camera.position.set(start.x, 1.65 + floorAt(start.x, start.z), start.z);
+    const walker = new Walker(camera, null, world, { stick: { classList: { remove() {} } } });
+    walker.enable();
+    walker.yaw = yaw;
+    if (riding) {
+      walker.bicycle = fakeBicycle();
+      assert.equal(walker.toggleRide(), true);
+    }
+    walker.held.add('f');
+    let drawn = walker.ground + groundRise(walker.pos.x, walker.pos.z);
+    for (let i = 0; i < 900 && walker.pos.x > end.x; i++) {
+      walker.update(1 / 60);
+      assert.equal(walker.flight, null, `${riding ? 'ride' : 'walk'} left the deck at x ${walker.pos.x}`);
+      const now = walker.ground + groundRise(walker.pos.x, walker.pos.z);
+      assert.ok(Math.abs(now - drawn) < .05, `${riding ? 'ride' : 'walk'} jumped at x ${walker.pos.x}`);
+      drawn = now;
+    }
+    assert.ok(walker.pos.x <= end.x, `${riding ? 'ride' : 'walk'} stopped at x ${walker.pos.x}`);
+    assert.ok(Math.abs(walker.ground - floorAt(walker.pos.x, walker.pos.z)) < .05);
+  }
 });
 
 // Last, because it changes the shared shader text.

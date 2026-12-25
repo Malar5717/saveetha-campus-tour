@@ -603,6 +603,39 @@ const BED_TREES = [[65.5, 5.2, .4], [70.4, 5.3, .46]].map(([s, w, scale]) =>
 const SHADE_TREES = [[31, 9.6, 1.25], [40.5, 9.9, 1.35], [50, 10.2, 1.2]].map(([s, w, scale], i) =>
   ({ ...hostelRoadPoint(s, w), s: scale, r: .45, rot: i * 2.1, open: true }));
 
+// The tree-lined two-wheeler parking road on the south bank of the pond. It leaves the college
+// road near the top of the slope, runs west above the water and turns north up the west bank.
+// The line follows an April 2025 overhead drone view. No ground photo exists, so widths, walls
+// and levels are estimates.
+export const LAKE_ROAD = {
+  line: [[222, -213], [205, -215.5], [182, -222], [165, -224.5], [140, -227], [96, -227.5], [18, -229],
+    [12, -229.8], [8, -232], [6.2, -235.5], [5.5, -240], [4.5, -298]],
+  // Half widths of the causeway deck and of the sandy track on the west bank.
+  half: 3.4, track: 1.8,
+  // The deck is level with the college east of the second x and meets the low ground at the first.
+  ramp: [22, 62],
+};
+const lakeLegs = [];
+export const LAKE_ROAD_LENGTH = LAKE_ROAD.line.slice(1).reduce((from, [x, z], i) => {
+  const [ax, az] = LAKE_ROAD.line[i], length = Math.hypot(x - ax, z - az);
+  lakeLegs.push({ from, length, a: { x: ax, z: az }, b: { x, z } });
+  return from + length;
+}, 0);
+function onLakeLine(s) {
+  const { from, length, a, b } = lakeLegs.findLast((leg) => leg.from <= s) ?? lakeLegs[0], t = (s - from) / length;
+  return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+}
+// `s` metres along the route and `w` across it, positive to the land side: south, then west.
+export function lakeRoadPoint(s, w = 0) {
+  const p = onLakeLine(s), a = onLakeLine(s - 1), b = onLakeLine(s + 1), length = Math.hypot(b.x - a.x, b.z - a.z);
+  return { x: p.x + (b.z - a.z) / length * w, z: p.z - (b.x - a.x) / length * w };
+}
+export function onLakeRoad(x, z, pad = 0) {
+  if (x < -pad || x > 226 + pad || z > -209 + pad || z < -302 - pad) return false;
+  const reach = (x < LAKE_ROAD.ramp[0] ? LAKE_ROAD.track : LAKE_ROAD.half) + pad;
+  return lakeLegs.some(({ a, b }) => segDist(x, z, a, b) < reach);
+}
+
 export const JUNCTIONS = [
   {x:44,z:227,dir:0}, {x:44,z:251,dir:0},
   { ...turn, dir:0 }, { ...corner, dir:0 },
@@ -1145,7 +1178,7 @@ function onEntranceFeature(u, v, pad) {
 
 export function blocked(x, z, pad = 0) {
   const { u, v } = worldToBlock(x, z);
-  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || unavailable(x, z, pad);
+  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || onLakeRoad(x, z, pad) || unavailable(x, z, pad);
 }
 
 function unavailable(x, z, pad, seeding = false) {
