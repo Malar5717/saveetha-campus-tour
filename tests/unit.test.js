@@ -24,6 +24,7 @@ import { GRATE_S, benchLane, CONCRETE_RING, RING_STACKS, INSPECTION_BOXES, HEAPS
 import { blocked, WALK, WALK_BANDS, WALK_LIFT, CROSS_DRIVE, FACTORY_WALL, FORECOURT_EDGE, GARDEN_TREES, BED_PALMS, BED_BORDER, onRoadsideApproach, DOOR_ROUTE, entranceBedOutline, inEntranceBed, walkPoint, walkLocal, walkObb, onRoadsideWalk } from '../src/site.js';
 import { BEDS, BED_RIM, HEDGE, HEDGES, STAR, gardenHeight, inside, onStar, toEdge } from '../src/garden-site.js';
 import { gardenColliders } from '../src/star-garden.js';
+import { STRIP_TABLES, ROUND_TABLE, roundTableColliders, roundTableSet } from '../src/round-tables.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
@@ -3329,6 +3330,48 @@ test('the ground steps down from the college to the SIMATS side', () => {
   for (const s of [70, 74, 78, 82]) assert.ok(Math.abs(along(s + 2) - along(s) - .274) < .01, `grade at ${s}`);
   assert.ok(Math.abs(along(87.6)) < 1e-9);
   for (const s of [50, 60, 70, 80]) assert.ok(Math.abs(along(s, 3.3) - along(s, -4)) < 1e-6, `tilt at ${s}`);
+});
+
+test('Tree Canteen, its table strip and the shed beside it stand on level ground', () => {
+  for (let x = -17; x <= 18; x += .5) for (let z = -19; z <= 22; z += .5) {
+    const p = treePoint(x, z);
+    assert.ok(Math.abs(groundRise(p.x, p.z)) < 1e-9, `canteen at ${x}, ${z}`);
+  }
+  const shed = contextObb(CONTEXT.find(b => b.id === '6'));
+  for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) {
+    const x = shed.x + a * shed.hu * shed.ux - b * shed.hv * shed.uz, z = shed.z + a * shed.hu * shed.uz + b * shed.hv * shed.ux;
+    assert.ok(Math.abs(groundRise(x, z)) < .02, `shed at ${a}, ${b}`);
+  }
+});
+
+test('four yellow and white tables stand on the strip, each with four chairs to sit on', () => {
+  const colours = new Set(roundTableSet().map(([colour]) => colour));
+  assert.deepEqual([...colours].sort(), ['milk', 'sunny']);
+  for (const [, g] of roundTableSet()) {
+    g.computeBoundingBox();
+    assert.ok(g.boundingBox.min.y > -.01 && g.boundingBox.max.y < .9);
+    assert.ok(Math.max(...[g.boundingBox.min, g.boundingBox.max].flatMap(p => [Math.abs(p.x), Math.abs(p.z)])) < 1.3);
+  }
+  assert.equal(STRIP_TABLES.length, 4);
+  const court = FOOD_FOOTPRINTS.find(f => f.id === 'treeCanteen');
+  for (const spot of STRIP_TABLES) {
+    const p = treePoint(spot.x, spot.z), { obbs, circles } = roundTableColliders(court, spot);
+    assert.ok(Math.hypot(circles[0].x - p.x, circles[0].z - p.z) < 1e-9 && circles[0].r === ROUND_TABLE.r);
+    const chairs = obbs.filter(o => o.seat);
+    assert.equal(chairs.length, 4);
+    for (const o of chairs) {
+      const { faceX, faceZ } = o.seat, d = Math.hypot(p.x - o.x, p.z - o.z);
+      assert.ok(((p.x - o.x) * faceX + (p.z - o.z) * faceZ) / d > .999, 'the chair faces its table');
+      const from = { x: o.x - faceX * .7, z: o.z - faceZ * .7 };
+      const w = seatedWalker(obbs, from, { circles }).w;
+      assert.equal(w.sit(), true);
+      assert.ok(Math.hypot(w.seated.x - o.x, w.seated.z - o.z) < .01);
+      assert.ok(-Math.sin(w.seated.yaw) * faceX - Math.cos(w.seated.yaw) * faceZ > .999, 'the walker faces the table');
+      assert.equal(w.seated.canTurn, false, 'the back of the chair stops a turn');
+      for (let i = 0; i < 120; i++) w.update(1 / 60);
+      assert.ok(Math.hypot(w.pos.x - p.x, w.pos.z - p.z) > ROUND_TABLE.r + .17, 'the walker sits clear of the table');
+    }
+  }
 });
 
 test('shaders and scripts share one ground height', () => {
