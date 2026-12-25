@@ -71,6 +71,7 @@ const parts = {
     check(ring['controls-ok'] === 'true', 'FP and TP switch cameras and W hides the walking controls');
     check(ring.restored === 'true', 'Controls stay hidden through brief pauses and return promptly after movement');
     check(ring['camera-key'] === 'true', 'The displayed V shortcut switches between FP and TP');
+    check(ring['avatar-toggle'] === 'true', 'Top-bar character toggle switches between male and female avatars');
     check(ring['mouse-ok'] === 'true', 'Mouse look survives button release without pointer lock and Escape restores the cursor');
     check(ring['jump-ok']==='true','Space and touch jump and land in walk mode');
     const [rx, rz] = (ring.walked || 'NaN,NaN').split(',').map(Number);
