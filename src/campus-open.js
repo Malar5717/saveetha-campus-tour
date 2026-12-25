@@ -332,11 +332,12 @@ export function openCampus({ head, bytes, paint, area, fine }, { scene, renderer
       shared = bring(0);
       await Promise.all([shared, worker(), worker()]);
     },
-    // Swaps in the full-size surfaces, one a pause.
+    // Swaps in the full-size surfaces, one a pause. Each goes to the graphics card at once.
     async sharpen(pause) {
       const blob = await fine();
       for (const e of images) if (e.full) {
         await paintImage(blob, e, e.full);
+        for (const t of e.users) renderer.initTexture(t);
         await pause();
       }
     },

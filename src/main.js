@@ -11,7 +11,7 @@ import { diningPoint } from './food-sites.js';
 import { buildCampus } from './campus.js';
 import { EDGE, fetchCampus, liveFiles, openCampus } from './campus-open.js';
 import { captureCampus } from './campus-capture.js';
-import { breathe, compileAhead, revealInSteps } from './warm-up.js';
+import { breathe, compileAhead, idle, uploadAhead } from './warm-up.js';
 import { foliageDisturb } from './vegetation.js';
 import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
@@ -1354,9 +1354,11 @@ async function boot() {
     drawn.turn.copy(camera.quaternion);
     return false;
   };
+  // A hidden tab draws nothing, and its campus still arrives.
   const nextDraw = () => new Promise((done) => {
     redraw = 1;
     requestAnimationFrame(() => setTimeout(done));
+    setTimeout(done, 500);
   });
   async function openingView() {
     const first = [];
@@ -1376,7 +1378,13 @@ async function boot() {
       ready: async (meshes) => {
         // Shaders depend on what a mesh carries, so they wait for the shapes.
         await compileAhead(renderer, scene, camera, detail, meshes);
-        await revealInSteps(renderer, meshes, nextDraw);
+        await uploadAhead(renderer, scene, camera, detail, meshes);
+        for (const o of meshes) {
+          o.layers.set(0);
+          // A shadow comes with its mesh, not after it.
+          if (o.castShadow) renderer.shadowMap.needsUpdate = true;
+        }
+        await nextDraw();
       },
       pause: breathe,
       trouble: () => { if (goal && !startingOver && !offline()) showHint('The connection is slow. Still trying to load this place.', 60000); },
@@ -1387,7 +1395,12 @@ async function boot() {
     document.body.dataset.whole = '1';
     // Full-size surfaces are the largest download, so phones and saved data go without.
     if (!mobile && !navigator.connection?.saveData) {
-      await opened.sharpen(nextDraw).catch((error) => console.warn('Full-size surfaces unavailable', error));
+      // Once they are here, the still picture waits again, so the swap takes a moment only.
+      await opened.sharpen(() => {
+        arriving = true;
+        return idle(renderer);
+      }).catch((error) => console.warn('Full-size surfaces unavailable', error));
+      arriving = false;
     }
     document.body.dataset.sharp = '1';
   }

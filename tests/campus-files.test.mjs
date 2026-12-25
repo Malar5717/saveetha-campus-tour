@@ -23,6 +23,7 @@ const { pickQuality } = await import('../src/quality.js');
 const { photoSky } = await import('../src/surface-photos.js');
 const { sets, vehicleReach } = await import('../src/nearby.js');
 const { parked } = await import('../src/vehicles.js');
+const { batches } = await import('../src/warm-up.js');
 const { nightGlow, finishes, bounce, setNight } = await import('../src/materials.js');
 
 const file = async (head, bytes) => readHead(await packShape(head, bytes).arrayBuffer());
@@ -164,4 +165,12 @@ test('a saved campus opens with the same shapes, places, finishes and obstacles'
   setNight(0);
   assert.deepEqual([nightGlow.map((g) => g.mat.emissiveIntensity), finishes.map((f) => f.mat.customProgramCacheKey())], [glow, keys]);
 
+});
+
+test('meshes go to the graphics card in batches by size, and shared parts count once', () => {
+  const shape = (bytes) => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(bytes / 4), 3));
+  const finish = new THREE.MeshBasicMaterial(), shared = shape(1200), mesh = (g) => new THREE.Mesh(g, finish);
+  const small = Array.from({ length: 5 }, () => mesh(shared)), large = [mesh(shape(2400)), mesh(shape(12000)), mesh(shape(600))];
+  assert.deepEqual(batches([...small, ...large], 3600).map((b) => b.length), [6, 1, 1]);
+  assert.deepEqual(batches([], 3600), []);
 });
