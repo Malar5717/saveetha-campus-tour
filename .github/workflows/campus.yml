@@ -60,3 +60,34 @@ jobs:
           SMOKE_GL: swiftshader
           SMOKE_PART: ${{ matrix.part }}
         run: npm run smoke
+
+  saved:
+    name: Saved campus (${{ matrix.tier }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [low, high]
+    env:
+      SMOKE_GL: swiftshader
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Save the finished campus
+        run: npm run save-campus -- ${{ matrix.tier }}
+      - name: Compare the saved campus with a built one
+        run: npm run smoke:saved -- ${{ matrix.tier }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saved-campus-${{ matrix.tier }}
+          path: |
+            campus/
+            tests/out/saved/
+          retention-days: 3

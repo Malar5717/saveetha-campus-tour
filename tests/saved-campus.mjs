@@ -1,0 +1,43 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import sharp from 'sharp';
+import { buildPage } from '../tools/page.mjs';
+import { runPage } from '../tools/run-page.mjs';
+
+// Opens the saved campus beside a freshly built one and compares the pictures.
+// Run `npm run save-campus` first.
+const VIEWS = { opening: 'look=day', night: 'look=night', walk: 'look=day&mode=walk', gate: 'look=day&focus=ring' };
+const OUT = 'tests/out/saved', LIMIT = 6;
+const tiers = process.argv.slice(2).length ? process.argv.slice(2) : ['high'];
+const html = await buildPage();
+mkdirSync(OUT, { recursive: true });
+
+const script = (saved) => `
+  const wait = (ready) => new Promise((done) => { const t = setInterval(() => { if (window.__campus?.errors.length || ready()) { clearInterval(t); done(); } }, 50); });
+  await wait(() => document.body.dataset.ready === '1');
+  const first = performance.now();
+  await wait(() => ${saved ? "document.body.dataset.whole === '1'" : 'window.__campus.photos'});
+  const whole = performance.now(), { frames } = window.__campus;
+  await wait(() => window.__campus.frames > frames + 4);
+  const picture = await new Promise((done) => document.getElementById('scene').toBlob(done));
+  await fetch('/save/picture', { method: 'POST', body: picture });
+  const { colliders, calls, triangles } = window.__campus;
+  return { first, whole, colliders, calls, triangles };`;
+
+let failed = false;
+for (const tier of tiers) for (const [name, query] of Object.entries(VIEWS)) {
+  const pictures = [], results = [];
+  for (const saved of [false, true]) {
+    let png;
+    results.push(await runPage({ html, query: `q=${tier}&intro=0&capture=100000000&${query}${saved ? '' : '&saved=0'}`, script: script(saved), store: (_, body) => { png = body; } }));
+    writeFileSync(`${OUT}/${tier}-${name}-${saved ? 'saved' : 'built'}.png`, png);
+    pictures.push(await sharp(png).removeAlpha().raw().toBuffer());
+  }
+  const [a, b] = pictures;
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  const off = a.length === b.length ? sum / a.length : Infinity, seconds = results.map(({ first, whole }) => `${(first / 1000).toFixed(1)} s, whole ${(whole / 1000).toFixed(1)} s`);
+  const ok = off < LIMIT && results[0].colliders === results[1].colliders;
+  failed ||= !ok;
+  console.log(`${ok ? 'ok' : 'NOT OK'} ${tier} ${name}: difference ${off.toFixed(2)} of 255; built ${seconds[0]}; saved ${seconds[1]}; draws ${results.map((r) => r.calls).join(' and ')}; triangles ${results.map((r) => r.triangles).join(' and ')}`);
+}
+if (failed) process.exitCode = 1;
