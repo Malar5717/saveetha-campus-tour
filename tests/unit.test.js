@@ -2653,6 +2653,57 @@ test('crossing road kerbs causes a light/strong micro-stumble, while jumping or 
   assert.ok(STUMBLE_DURATION > 0 && STRIDE_DURATION > 0);
 });
 
+test('forward and backward kerb stumbles pitch the camera and torso in opposite directions', () => {
+  class Walker extends WalkControls { bind() {} }
+  const kerb = { x: 0, z: -1.4, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
+  const world = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs: [kerb] };
+
+  const runStumble = (dirKey, startZ, thirdPerson) => {
+    const camera = new PerspectiveCamera();
+    const avatar = createWalkerAvatar('male');
+    const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } }, avatar });
+    camera.position.set(0, 1.65, startZ);
+    w.enable();
+    if (thirdPerson) w.setThirdPerson(true);
+    w.held.add(dirKey);
+    let minCamPitch = Infinity, maxCamPitch = -Infinity;
+    let minTorsoTilt = Infinity, maxTorsoTilt = -Infinity;
+    let stumbleDir = 0;
+    const torso = avatar.group.children[0].children[0].children[0];
+    for (let i = 0; i < 55; i++) {
+      w.update(1 / 60);
+      if (w.stumbleTimer > 0) {
+        stumbleDir = w.stumbleDir;
+        minCamPitch = Math.min(minCamPitch, camera.rotation.x);
+        maxCamPitch = Math.max(maxCamPitch, camera.rotation.x);
+        minTorsoTilt = Math.min(minTorsoTilt, torso.rotation.x);
+        maxTorsoTilt = Math.max(maxTorsoTilt, torso.rotation.x);
+      }
+    }
+    w.held.clear();
+    return { stumbleDir, minCamPitch, maxCamPitch, minTorsoTilt, maxTorsoTilt, endZ: w.pos.z };
+  };
+
+  // First-person camera pitches down on a forward toe-catch and up on a backward heel-catch.
+  const fwdFp = runStumble('f', -0.6, false);
+  const backFp = runStumble('b', -2.2, false);
+  assert.equal(fwdFp.stumbleDir, 1);
+  assert.equal(backFp.stumbleDir, -1);
+  assert.ok(fwdFp.minCamPitch < -0.03, `forward stumble should pitch camera down, got ${fwdFp.minCamPitch}`);
+  assert.ok(backFp.maxCamPitch > 0.03, `backward stumble should pitch camera up, got ${backFp.maxCamPitch}`);
+
+  // Third-person avatar leans forward on a forward trip and rocks back on a backward heel-catch.
+  const fwdTp = runStumble('f', -0.6, true);
+  const backTp = runStumble('b', -2.2, true);
+  assert.ok(fwdTp.minTorsoTilt < -0.15, `forward stumble should lean torso forward, got ${fwdTp.minTorsoTilt}`);
+  assert.ok(backTp.maxTorsoTilt > 0.15, `backward stumble should rock torso back, got ${backTp.maxTorsoTilt}`);
+
+  // Backward heel-catch checks momentum harder than a forward toe-catch.
+  const fwdDist = Math.abs(fwdFp.endZ - (-0.6));
+  const backDist = Math.abs(backFp.endZ - (-2.2));
+  assert.ok(backDist < fwdDist, `backward stumble should slow the walker more (${backDist.toFixed(2)} vs ${fwdDist.toFixed(2)})`);
+});
+
 const kerbWalker = (kerbs, at, towards, lift = 0) => {
   class Walker extends WalkControls { bind() {} }
   const camera = new PerspectiveCamera();
