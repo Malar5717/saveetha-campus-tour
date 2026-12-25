@@ -3,7 +3,7 @@ import { windTime } from './wind.js';
 import { NearbyDetail, vehicleReach } from './nearby.js';
 import { weather } from './weather.js';
 import { parkVehicle, standMatrix, vehicleBox } from './vehicles.js';
-import { buildLawn, TURF_TONE } from './lawn.js';
+import { buildLawn, TURF_TONE, WATERED_AT } from './lawn.js';
 import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
 import { buildBenchPath } from './bench-path.js';
@@ -18,7 +18,7 @@ import * as T from './textures.js';
 import { MeshBuilder, ringSolid, prism, cap } from './geometry.js';
 import { facadeMaterial, concreteMaterial, mesh, glowAtNight, finishAfterDay } from './materials.js';
 import {
-  RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, AVENUE_START, GATE, LAWN,
+  RING, BLOCK, headOutline, ROADS, ROAD_W, JUNCTIONS, PARKING, PAVED, CONTEXT, BOUND, BANK, LOT, PALM_ISLAND, SOUTH_ROAD, FORK_END, southRoadPoint, inBusLot,
   blockToWorld, worldToBlock, onRoadsideWalk, contextObb, onRoad, onPaved, ringWingObb, secCars,
   WALK, WALK_BANDS, walkPoint, roadsideRoadEdge, onRoadsideApproach, besideHostelRoad,
   PORCH_EXIT, roadEdgeAt, alongOutline, entranceBedOutline, inEntranceBed, porchDriveOutline,
@@ -55,15 +55,13 @@ export const groundPhotos = { soil: { value: null } };
 
 function macroGround(mat, macro, size) {
   mat.onBeforeCompile = (sh) => {
-    const axis=new THREE.Vector2(GATE.x-AVENUE_START.x,GATE.z-AVENUE_START.z);
-    sh.uniforms.uDrive={value:new THREE.Vector4(AVENUE_START.x,AVENUE_START.z,axis.x,axis.y)};
     sh.uniforms.uMacro = { value: macro };
     sh.uniforms.uSoil = groundPhotos.soil;
     sh.vertexShader = 'varying vec2 vWorldXZ;\n' + sh.vertexShader.replace(
       '#include <project_vertex>',
       '#include <project_vertex>\nvWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
     );
-    sh.fragmentShader = 'uniform sampler2D uMacro, uSoil;\nuniform vec4 uDrive;\nvarying vec2 vWorldXZ;\n' + TURF_TONE + sh.fragmentShader.replace(
+    sh.fragmentShader = 'uniform sampler2D uMacro, uSoil;\nvarying vec2 vWorldXZ;\n' + TURF_TONE + WATERED_AT + sh.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       vec3 macro = texture2D(uMacro, vWorldXZ / ${size.toFixed(1)} + 0.5).rgb;
@@ -73,11 +71,9 @@ function macroGround(mat, macro, size) {
       diffuseColor.rgb = mix(diffuseColor.rgb,second,0.48) * mix(vec3(1.),macro*2.,.65) * mix(vec3(1.0), macro2 * 2.0, 0.28);
       #endif
       // The maintained palm lawns are greener than the dry perimeter plots.
-      vec2 delta=vWorldXZ-uDrive.xy;
-      float along=clamp(dot(delta,uDrive.zw)/dot(uDrive.zw,uDrive.zw),0.,1.);
-      float lawn=1.-smoothstep(${LAWN.full.toFixed(1)},${LAWN.end.toFixed(1)},length(delta-uDrive.zw*along));
+      float lawn=wateredAt(vWorldXZ);
       #ifdef PHOTO_GROUND
-        // Watered lawn along the avenue. Elsewhere the grass dries out and bare soil shows through.
+        // Watered lawn along the avenue and on the palm island. Elsewhere the grass dries out and bare soil shows through.
         float worn = macro.r - macro.g * .84 + (macro2.r - .47) * .5;
         float height = dot(second, vec3(.33));
         float bare = smoothstep(.02, .16, worn - height * .25 - lawn * .6 + .03);
@@ -251,7 +247,7 @@ function roadMeshes(scene, tex, kerbZones) {
     const l = worldToBlock(x, z);
     if (inEntranceBed(l.u, l.v, .5)) return; // The island has its own closed kerb.
     if (x>70 && x<82 && Math.abs(z+112)<1) return;
-    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z) || besideHostelRoad(x, z)) return;
+    if (near(x, z) || onRoad(x, z, -0.3, road) || onPaved(x, z, 0.4) || inBusLot(x, z, .5) || walkKerb(x, z) || onRoadsideApproach(x, z) || onParkingEdge(x, z) || besideHostelRoad(x, z)) return;
     kerbs.push({ x, z, rot, c: i % 2 ? (road.campus || road===ROADS[3] ? '#f8bf30' : '#efede6') : '#1c1d1e' });
   };
   for (const road of ROADS) {
@@ -278,6 +274,14 @@ function roadMeshes(scene, tex, kerbZones) {
   for (const line of [alongOutline(entranceBedOutline(), 1), exitKerb]) line.forEach(({ u, v, h }, i) => {
     kerbs.push({ ...blockToWorld(u, v), rot: -BLOCK.a - h, c: i % 2 ? '#f8bf30' : '#1c1d1e' });
   });
+  alongOutline(PALM_ISLAND.points, 1).forEach(({ u, v, h }, i) => kerbs.push({ x: u, z: v, rot: -h, c: i % 2 ? '#f8bf30' : '#1c1d1e' }));
+  // Far side of the south road, from the avenue to where the bus park opens on to it.
+  const { a, b, w } = SOUTH_ROAD, length = Math.hypot(b.x - a.x, b.z - a.z), side = w / 2 + .12;
+  for (let s = Math.hypot(FORK_END.x - southRoadPoint(0, w / 2).x, FORK_END.z - southRoadPoint(0, w / 2).z) - .5, i = 0; s > 0; s--, i++) {
+    const p = southRoadPoint(s, side);
+    if (inBusLot(p.x, p.z, .5)) break;
+    kerbs.push({ ...p, rot: -Math.atan2(b.z - a.z, b.x - a.x), c: i % 2 ? '#f8bf30' : '#1c1d1e' });
+  }
   const km = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.2, 0.24), new THREE.MeshStandardMaterial({ roughness: 0.8 }), kerbs.length);
   const m4 = new THREE.Matrix4();
   const qq = new THREE.Quaternion();
@@ -354,6 +358,8 @@ function pavedMeshes(scene, tex) {
     } else if (s.kind === 'block') {
       const c = blockToWorld((s.u0 + s.u1) / 2, (s.v0 + s.v1) / 2);
       g = flatQuad(c.x, c.z, s.u1 - s.u0, s.v1 - s.v0, -BLOCK.a, 0.05);
+    } else if (s.kind === 'area') {
+      g = new THREE.ShapeGeometry(new THREE.Shape(s.points.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2).translate(0, 0.05, 0);
     }
     worldUV(g, 2.9);
     if (g.index) g = g.toNonIndexed();
@@ -421,7 +427,7 @@ function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
   const palette = ['#f2f2ef', '#d9dadb', '#a8acb0', '#3a3d42', '#8c1f22', '#1f3a66', '#f2f2ef', '#c7c9cb', '#5c6168', '#efe9dc'];
   const boxes = [], places = { hatch: [], saloon: [] };
   parked.forEach((s, i) => {
-    const kind = i % 3 === 1 ? 'hatch' : 'saloon', heading = (s.facing > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06;
+    const kind = i % 3 === 1 ? 'hatch' : 'saloon', heading = (s.facing > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06 - (s.turn ?? 0);
     const spot = { x: s.x + (r() - 0.5) * jitter, y, z: s.z, heading };
     places[kind].push({ ...spot, matrix: standMatrix(kind, spot).clone(), color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
   });

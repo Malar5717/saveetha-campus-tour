@@ -102,6 +102,14 @@ function drawCampus() {
     else if (p.kind === 'annulus') sector(p);
     else if (p.kind === 'strip') strip(p.a, p.b, p.w);
     else if (p.kind === 'block') obb(blockObb(p.u0, p.u1, p.v0, p.v1));
+    else if (p.kind === 'area') {
+      g.beginPath();
+      for (const line of [p, p.hole]) {
+        line?.points.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
+        g.closePath();
+      }
+      g.fill('evenodd');
+    }
   }
   g.beginPath();
   for (const outline of [porchDriveOutline(), entranceBedOutline()]) {
