@@ -8,6 +8,8 @@ import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
 import { buildBenchPath } from './bench-path.js';
 import { buildHostelRoad } from './hostel-road.js';
+import { buildBrickHostel, BRICK_CARS } from './brick-hostel.js';
+import { buildSlopeFoot } from './slope-foot.js';
 import { buildSouthHostel } from './south-hostel.js';
 import { campusFurniture } from './details.js';
 import { buildContext } from './context.js';
@@ -424,13 +426,15 @@ function parking(scene, tex) {
   ];
 }
 
-function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
+export function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
   const palette = ['#f2f2ef', '#d9dadb', '#a8acb0', '#3a3d42', '#8c1f22', '#1f3a66', '#f2f2ef', '#c7c9cb', '#5c6168', '#efe9dc'];
   const boxes = [], places = { hatch: [], saloon: [] };
   parked.forEach((s, i) => {
     const kind = i % 3 === 1 ? 'hatch' : 'saloon', heading = (s.facing > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06 - (s.turn ?? 0);
     const spot = { x: s.x + (r() - 0.5) * jitter, y, z: s.z, heading };
-    places[kind].push({ ...spot, matrix: standMatrix(kind, spot).clone(), color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
+    // A spot may name its own colour. It still takes a draw, so the others keep theirs.
+    const pick = palette[Math.floor(r() * palette.length)];
+    places[kind].push({ ...spot, matrix: standMatrix(kind, spot).clone(), color: new THREE.Color(s.colour ?? pick) });
   });
   for (const kind of ['hatch', 'saloon']) {
     const list = places[kind], levels = [false, true].map((far) => ({ within: 32 * vehicleReach.value, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
@@ -522,8 +526,11 @@ export function buildLandscape(scene, tex, q) {
   buildBenchPath(scene,obbs,kerbZones);
   buildHostelRoad(scene, tex, q, obbs, kerbZones);
   buildSouthHostel(scene, tex, q);
+  buildBrickHostel(scene, tex, q, obbs, kerbZones);
+  const brickCars = parkCars(scene, BRICK_CARS, rng(6141), { y: .03 });
+  lamps.push(...buildSlopeFoot(scene, q, obbs));
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 
-  return { colliders: { boxes: [], obbs: [...carBoxes, ...obbs], polygons, kerbs: kerbZones }, kerbCount, furniture, lamps };
+  return { colliders: { boxes: [], obbs: [...carBoxes, ...brickCars, ...obbs], polygons, kerbs: kerbZones }, kerbCount, furniture, lamps };
 }

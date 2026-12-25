@@ -63,6 +63,10 @@ import { createMovingShadow } from '../src/moving-shadow.js';
 import { buildHostelRoad } from '../src/hostel-road.js';
 import { buildSouthHostel, strips } from '../src/south-hostel.js';
 import { HOSTEL_ROAD, hostelRoadLocal, hostelRoadPoint, besideHostelRoad } from '../src/site.js';
+import { buildBrickHostel, BRICK_CARS } from '../src/brick-hostel.js';
+import { buildSlopeFoot, FENCE } from '../src/slope-foot.js';
+import { parkCars } from '../src/landscape.js';
+import { lowRoadZ, onSlopeFoot, SLOPE_BENCHES, SLOPE_TREES } from '../src/site.js';
 
 test('SEC car mirrors and bumpers fit their collision boxes at both parking angles', () => {
   for (const hatch of [false, true]) {
@@ -3152,6 +3156,59 @@ test('the shadow of a walker on the slope starts at the feet', () => {
   createMovingShadow(new THREE.Scene(), new THREE.DirectionalLight(), sunDir).update(renderer, [walker], feet, 0);
   assert.ok(Math.abs(groundRise(feet.x + sunDir.x * 20, feet.z + sunDir.z * 20) - groundRise(feet.x, feet.z)) > .2, 'the eye must stand on other ground');
   assert.ok(Math.abs(height - (.9 + 20 * sunDir.y + groundRise(feet.x, feet.z))) < 1e-6);
+});
+
+// The brick hostel and the road in front of it, with every collider they add.
+function slopeFoot() {
+  const scene = new THREE.Scene(), tex = { paint: {}, concrete: {} }, q = pickQuality({ override: 'low' }), block = [], road = [], kerbs = [];
+  buildBrickHostel(scene, tex, q, block, kerbs);
+  const cars = parkCars(scene, BRICK_CARS, rng(6141), { y: .03 });
+  buildSlopeFoot(scene, q, road);
+  const benches = SLOPE_BENCHES.map((b) => ({ ...b, hu: 1.05, hv: .27, ux: 1, uz: 0 }));
+  const world = { circles: SLOPE_TREES, boxes: [], obbs: [...CONTEXT.map(contextObb), ...block, ...cars, ...road, ...benches], arcs: [], kerbs };
+  return { scene, world, block, cars, road, benches };
+}
+
+test('the brick hostel fills its footprint and stops the walker', () => {
+  const { scene, world } = slopeFoot(), plot = CONTEXT.find((b) => b.id === '5k');
+  const [west, east, north, south] = [plot.x - plot.w / 2, plot.x + plot.w / 2, plot.z - plot.d / 2, plot.z + plot.d / 2];
+  const walls = new THREE.Box3().setFromObject(scene.getObjectByName('brick-hostel-walls'));
+  assert.ok(walls.min.x > west - .2 && walls.max.x < east + .2 && walls.min.z > north - .2);
+  assert.ok(walls.max.z < lowRoadZ(125) - 4, 'the porch stops short of the road');
+  assert.ok(walls.max.y > plot.h && new THREE.Box3().setFromObject(scene.getObjectByName('brick-hostel-brick')).max.y > 13);
+  // Where the walker starts, and how far north the hedge, steps, a column, the fence and a car let them get.
+  for (const [what, x, from, limit] of [['hedge', 107, -122, south + .8], ['steps', 125, -119.6, -123], ['column', 120, -118, -121], ['fence', 164, -126], ['car', 137.5, -119.6, -124]]) {
+    const p = { x, z: from };
+    move(p, 0, -25, .35, world);
+    // The fence runs aslant, so the walker slides along it and stays on its near side.
+    const [[x0, z0], [x1, z1]] = FENCE;
+    if (what === 'fence') assert.ok((p.x - x0) * (z0 - z1) + (p.z - z0) * (x1 - x0) > 0, `through the fence to ${p.x}, ${p.z}`);
+    else assert.ok(p.z > limit, `${what} stopped the walker at ${p.z}`);
+  }
+});
+
+test('the lower road stays clear and everything planted stands off it', () => {
+  const { world, block, cars, road, benches } = slopeFoot();
+  const p = { x: 238, z: lowRoadZ(238) };
+  while (p.x > 92) {
+    const x = Math.max(92, p.x - 2), before = p.x;
+    move(p, x - p.x, lowRoadZ(x) - p.z, .35, world);
+    assert.ok(p.x < before - .5 && Math.abs(p.z - lowRoadZ(p.x)) < .3, `held up at ${p.x}, ${p.z}`);
+  }
+  for (const o of [...block, ...cars, ...road, ...benches]) {
+    const reach = Math.abs(o.hu * o.uz) + Math.abs(o.hv * o.ux);
+    assert.ok(Math.abs(o.z - lowRoadZ(o.x)) - reach > 4, `something stands on the road at ${o.x}, ${o.z}`);
+  }
+  for (const t of SLOPE_TREES) assert.ok(t.z - lowRoadZ(t.x) - t.r > 4);
+});
+
+test('no seeded plant stands on the ground in front of the brick hostel', () => {
+  const layout = planSite(pickQuality({ override: 'high' }));
+  for (const list of [layout.palms, layout.trees, layout.shrubs, layout.flowers, layout.grass]) {
+    for (const p of list) assert.ok(p.hidden || !onSlopeFoot(p.x, p.z), `${p.x}, ${p.z}`);
+  }
+  for (const t of layout.trunks) assert.ok(t.cleared || !onSlopeFoot(t.x, t.z), `${t.x}, ${t.z}`);
+  assert.ok(SLOPE_TREES.every((t) => layout.courtPlants.trees.includes(t)));
 });
 
 // Last, because it changes the shared shader text.

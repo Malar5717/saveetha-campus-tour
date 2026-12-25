@@ -45,7 +45,7 @@ const FACES = {
   west: { yaw: -Math.PI / 2, at: (u, out, b) => [b.west - out, u] },
   east: { yaw: Math.PI / 2, at: (u, out, b) => [b.east + out, u] },
 };
-function face(name, b, bits, panes) {
+export function face(name, b, bits, panes) {
   const { yaw, at } = FACES[name];
   const piece = (list) => (u, y, out, w, h, d, color) => {
     const [x, z] = at(u, out, b);
@@ -91,7 +91,7 @@ function southFront(parts, detail) {
 }
 
 // A small two-leaf window in a pale surround with a sill.
-function smallWindow({ bit, pane }, u, y, w, h, on = 0) {
+export function smallWindow({ bit, pane }, u, y, w, h, on = 0) {
   bit(u, y, on + .03, w + .16, h + .16, .06, PALE);
   pane(u, y, on + .055, w, h, .02, DARK);
   bit(u, y, on + .07, .05, h, .03, GREY);
@@ -154,14 +154,14 @@ function roof(parts) {
   for (const x of [37, 59]) for (const at of [0, 2]) bits.push({ at: [x + at, S.h + .7, S.north + .8], size: [1.1, 1.4, 1], yaw: 0, color: PALE });
 }
 
-function tanks() {
+export function tanks(list, y) {
   const tint = (g, color) => {
     const c = new THREE.Color(color), n = g.attributes.position.count;
     return g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
   };
-  return mergeGeometries([[31, -184.5, '#222426'], [34.2, -183.6, '#e8e8e4'], [77.5, -175, '#222426']].flatMap(([x, z, color]) => [
-    tint(new THREE.CylinderGeometry(1.15, 1.15, 2, 20).translate(x, S.h + 1.4, z), color),
-    tint(new THREE.CylinderGeometry(.4, 1.1, .4, 20).translate(x, S.h + 2.6, z), color),
+  return mergeGeometries(list.flatMap(([x, z, color]) => [
+    tint(new THREE.CylinderGeometry(1.15, 1.15, 2, 20).translate(x, y + 1.4, z), color),
+    tint(new THREE.CylinderGeometry(.4, 1.1, .4, 20).translate(x, y + 2.6, z), color),
   ]));
 }
 
@@ -196,7 +196,7 @@ function stairTower(parts, detail) {
 
 // Dusty brick in running bond, ten bricks by twenty-four courses.
 const BRICKS = [2.3, 1.82];
-function brickwork() {
+export function brickwork() {
   const draw = (mortar, shade) => (c, random, w, h) => {
     const bw = w / 10, bh = h / 24;
     c.fillStyle = mortar;
@@ -214,7 +214,7 @@ function brickwork() {
 }
 
 // The photos show newer paint here than on the older blocks, so the rain stains are fainter.
-function cleanPaint(tex) {
+export function cleanPaint(tex) {
   const mat = concreteMaterial(tex, new THREE.Color('#e9e7e1').multiplyScalar(1.2), { paint: true });
   const before = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, renderer) => {
@@ -226,7 +226,7 @@ function cleanPaint(tex) {
   return mat;
 }
 
-function boxes(list, material, name) {
+export function boxes(list, material, name) {
   const m = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, list.length), at = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   list.forEach((p, i) => {
     m.setMatrixAt(i, at.compose(new THREE.Vector3(...p.at), turn.setFromAxisAngle(up, p.yaw), new THREE.Vector3(...p.size)));
@@ -252,7 +252,7 @@ export function buildSouthHostel(scene, tex, q) {
   add(mesh(level(parts.white.build()), cleanPaint(tex), { name: 'south-hostel-walls' }));
   add(mesh(level(parts.brick.build()), brickwork(), { name: 'south-hostel-brick' }));
   add(mesh(level(parts.top.build()), concreteMaterial(tex, new THREE.Color('#efebe2').multiplyScalar(1.7), { paint: true }), { name: 'south-hostel-roof', cast: false }));
-  add(mesh(level(tanks()), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55 }), { name: 'south-hostel-tanks' }));
+  add(mesh(level(tanks([[31, -184.5, '#222426'], [34.2, -183.6, '#e8e8e4'], [77.5, -175, '#222426']], S.h)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55 }), { name: 'south-hostel-tanks' }));
   const glass = new THREE.MeshStandardMaterial({ roughness: .3 });
   paneWindows(glass);
   scene.add(boxes(parts.panes, glass, 'south-hostel-windows'));

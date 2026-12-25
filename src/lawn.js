@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { blocked, LAWNS } from './site.js';
+import { blocked, LAWNS, onSlopeFoot, underSlopeTrees } from './site.js';
 import { rng } from './rng.js';
 
 // Dry grass is a dull olive with straw-coloured patches a few metres wide. The sprinklers keep
@@ -115,7 +115,7 @@ export function updateLawn(eye) {
     if ((x - eye.x) ** 2 + (z - eye.z) ** 2 > r2) continue;
     const id = i * 65536 + j;
     let wet = seen.get(id);
-    if (wet === undefined) seen.set(id, wet = blocked(x, z, 0.32) ? -1 : wateredAt(x, z));
+    if (wet === undefined) seen.set(id, wet = blocked(x, z, 0.32) || onSlopeFoot(x, z) || underSlopeTrees(x, z) ? -1 : wateredAt(x, z));
     if (wet < 0) continue;
     // Quarter turns by position hide the repeat.
     const turn = Math.abs(i * 7 + j * 13 + ((i * j) % 5)) % 4, c = [1, 0, -1, 0][turn], s = [0, 1, 0, -1][turn];

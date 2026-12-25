@@ -164,7 +164,7 @@ function boot() {
   for (const kind of ['palms', 'trees', 'shrubs', 'flowers', 'grass']) {
     layout[kind] = layout[kind].map(p => onRoadsideApproach(p.x, p.z) ? { ...p, hidden: true } : p);
   }
-  layout.trunks = layout.trunks.filter(p => !onRoadsideApproach(p.x, p.z));
+  layout.trunks = layout.trunks.filter(p => !p.cleared && !onRoadsideApproach(p.x, p.z));
   layout.trees.push(...food.trees);
   const vegetation = buildVegetation(scene, tex, layout, q);
   drapeScene(scene);
