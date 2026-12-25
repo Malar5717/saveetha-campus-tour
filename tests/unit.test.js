@@ -4,7 +4,7 @@ import { SMALL_COURTS } from '../src/court-small.js';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
+import { pushOutOfCircle, pushOutOfBox, pushOutOfPolygon, pushOutOfArc, move, resolve, hasOverhead, ceilingHeightAt, surfaceHeightAt, foliageAt, sprinklerAt, kerbAt, seatAt, cameraClearDistance } from '../src/collision.js';
 import { arcLattice, footprint } from '../src/geometry.js';
 import { frontColumns } from '../src/drum.js';
 import { BLOCK, headOutline, inHead, RING, SPAWN, blockToWorld, worldToBlock, BANK, inPond, planSite, CONTEXT, contextObb, ROADS, onRoad, onPaved, onParking, inYard, inBound, AHS, GALLERY, blockObb, SEC_SIGN, signPoint, signLocal, SEC_FOUNTAIN, fountainPoint } from '../src/site.js';
@@ -2798,6 +2798,167 @@ test('crossing road kerbs causes a light/strong micro-stumble, while jumping or 
   w.held.clear();
   assert.equal(jumpStumbled, false, 'Jump should clear kerb without stumbling');
   assert.ok(STUMBLE_DURATION > 0 && STRIDE_DURATION > 0);
+});
+
+test('ornamental clipped plants resist movement, bend the walker sideways around the core, and straighten once clear', () => {
+  class Walker extends WalkControls { bind() {} }
+  const plant = { x: 0, z: -2.0, y: 0, r: 0.49, coreR: 0.26, maxY: 1.825, kind: 'leaf', tall: true, bend: true };
+  const world = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs: [], foliage: [plant] };
+  const camera = new PerspectiveCamera();
+  const avatar = createWalkerAvatar('male');
+  const bursts = [];
+  const w = new Walker(camera, null, world, {
+    stick: { classList: { remove() {} } },
+    avatar,
+    onFoliage: (evt) => { if (evt.type === 'burst') bursts.push(evt); },
+  });
+  camera.position.set(0.05, 1.65, -0.8);
+  w.enable();
+  w.setThirdPerson(true);
+  w.held.add('f');
+
+  const torso = avatar.group.children[0].children[0].children[2];
+  let minCoreDist = Infinity;
+  let maxBend = 0;
+  let maxTorsoRoll = 0;
+  for (let i = 0; i < 120; i++) {
+    w.update(1 / 60);
+    minCoreDist = Math.min(minCoreDist, Math.hypot(w.pos.x - plant.x, w.pos.z - plant.z));
+    maxBend = Math.max(maxBend, Math.abs(w.bushBend));
+    maxTorsoRoll = Math.max(maxTorsoRoll, Math.abs(torso.rotation.z));
+  }
+  w.held.clear();
+
+  const coreReach = plant.coreR + w.radius;
+  assert.ok(bursts.length > 0, 'brushing the plant should scatter foliage leaves');
+  assert.ok(minCoreDist >= coreReach - 0.02, `walker penetrated plant core (${minCoreDist.toFixed(3)} < ${coreReach.toFixed(3)})`);
+  assert.ok(maxBend > 0.35, `expected sideways bend while passing plant, got ${maxBend.toFixed(2)}`);
+  assert.ok(maxTorsoRoll > 0.12, `expected avatar torso to roll sideways, got ${maxTorsoRoll.toFixed(2)}`);
+  assert.ok(w.pos.z < plant.z - 0.9, `walker should clear past the plant and keep walking, ended at z=${w.pos.z.toFixed(2)}`);
+  assert.ok(Math.abs(w.bushBend) < 0.08, `walker should straighten back up once clear, bend=${w.bushBend.toFixed(2)}`);
+
+  // Jumping into the shrub while overlapping it vertically also keeps the walker outside the core with no landing snap.
+  camera.position.set(0, 1.65, plant.z + 0.85);
+  w.enable();
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  let minJumpCoreDist = Infinity;
+  let maxStep = 0;
+  for (let i = 0; i < 90; i++) {
+    const px = w.pos.x, pz = w.pos.z;
+    w.update(1 / 60);
+    maxStep = Math.max(maxStep, Math.hypot(w.pos.x - px, w.pos.z - pz));
+    minJumpCoreDist = Math.min(minJumpCoreDist, Math.hypot(w.pos.x - plant.x, w.pos.z - plant.z));
+  }
+  w.held.clear();
+  assert.ok(minJumpCoreDist >= coreReach - 0.02, `jumping penetrated plant core (${minJumpCoreDist.toFixed(3)} < ${coreReach.toFixed(3)})`);
+  assert.ok(maxStep < 0.25, `unexpected single-frame snap while jumping past plant (${maxStep.toFixed(3)} m)`);
+});
+
+test('forward and backward kerb stumbles pitch the camera and torso in opposite directions', () => {
+  class Walker extends WalkControls { bind() {} }
+  const kerb = { x: 0, z: -1.4, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
+  const world = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs: [kerb] };
+
+  const runStumble = (dirKey, startZ, thirdPerson) => {
+    const camera = new PerspectiveCamera();
+    const avatar = createWalkerAvatar('male');
+    const w = new Walker(camera, null, world, { stick: { classList: { remove() {} } }, avatar });
+    camera.position.set(0, 1.65, startZ);
+    w.enable();
+    if (thirdPerson) w.setThirdPerson(true);
+    w.held.add(dirKey);
+    let minCamPitch = Infinity, maxCamPitch = -Infinity;
+    let minTorsoTilt = Infinity, maxTorsoTilt = -Infinity;
+    let stumbleDir = 0;
+    const torso = avatar.group.children[0].children[0].children[0];
+    for (let i = 0; i < 55; i++) {
+      w.update(1 / 60);
+      if (w.stumbleTimer > 0) {
+        stumbleDir = w.stumbleDir;
+        minCamPitch = Math.min(minCamPitch, camera.rotation.x);
+        maxCamPitch = Math.max(maxCamPitch, camera.rotation.x);
+        minTorsoTilt = Math.min(minTorsoTilt, torso.rotation.x);
+        maxTorsoTilt = Math.max(maxTorsoTilt, torso.rotation.x);
+      }
+    }
+    w.held.clear();
+    return { stumbleDir, minCamPitch, maxCamPitch, minTorsoTilt, maxTorsoTilt, endZ: w.pos.z };
+  };
+
+  // First-person camera pitches down on a forward toe-catch and up on a backward heel-catch.
+  const fwdFp = runStumble('f', -0.6, false);
+  const backFp = runStumble('b', -2.2, false);
+  assert.equal(fwdFp.stumbleDir, 1);
+  assert.equal(backFp.stumbleDir, -1);
+  assert.ok(fwdFp.minCamPitch < -0.03, `forward stumble should pitch camera down, got ${fwdFp.minCamPitch}`);
+  assert.ok(backFp.maxCamPitch > 0.03, `backward stumble should pitch camera up, got ${backFp.maxCamPitch}`);
+
+  // Third-person avatar leans forward on a forward trip and rocks back on a backward heel-catch.
+  const fwdTp = runStumble('f', -0.6, true);
+  const backTp = runStumble('b', -2.2, true);
+  assert.ok(fwdTp.minTorsoTilt < -0.15, `forward stumble should lean torso forward, got ${fwdTp.minTorsoTilt}`);
+  assert.ok(backTp.maxTorsoTilt > 0.15, `backward stumble should rock torso back, got ${backTp.maxTorsoTilt}`);
+
+  // Backward heel-catch checks momentum harder than a forward toe-catch.
+  const fwdDist = Math.abs(fwdFp.endZ - (-0.6));
+  const backDist = Math.abs(backFp.endZ - (-2.2));
+  assert.ok(backDist < fwdDist, `backward stumble should slow the walker more (${backDist.toFixed(2)} vs ${fwdDist.toFixed(2)})`);
+});
+
+test('lawn sprinklers trigger an instinct dodge and quick dry on brief pass, and deeper exposure-based wetness when lingering', () => {
+  class Walker extends WalkControls { bind() {} }
+  const sprinkler = { x: 0, z: 0, aim: { x: 0, z: -1 } };
+  const world = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs: [], sprinklers: [sprinkler] };
+
+  // sprinklerAt detects hits along the water arc and misses outside the jet width.
+  assert.ok(sprinklerAt({ x: 0, z: -3.0 }, 0.35, world, { minY: 0, maxY: 1.72 }) !== null);
+  assert.equal(sprinklerAt({ x: 3.0, z: -3.0 }, 0.35, world, { minY: 0, maxY: 1.72 }), null);
+
+  // Brief walk past the jet triggers an instinct flinch/dodge, light wetness, and dries within 3 s.
+  const cam1 = new PerspectiveCamera();
+  const av1 = createWalkerAvatar('female');
+  const w1 = new Walker(cam1, null, world, { stick: { classList: { remove() {} } }, avatar: av1 });
+  cam1.position.set(0.15, 1.65, -3.0);
+  w1.enable();
+  w1.setThirdPerson(true);
+  let maxFlinch = 0;
+  for (let i = 0; i < 25; i++) {
+    w1.update(1 / 60);
+    maxFlinch = Math.max(maxFlinch, Math.abs(w1.sprayFlinch));
+  }
+  const briefWet = w1.wetness;
+  const shiftedAway = Math.abs(w1.pos.x - 0.15) > 0.12;
+  assert.ok(maxFlinch > 0.4, `expected instinct flinch on first splash, got ${maxFlinch.toFixed(2)}`);
+  assert.ok(shiftedAway, `expected instinct sidestep away from jet, ended at x=${w1.pos.x.toFixed(2)}`);
+  assert.ok(briefWet > 0.08 && briefWet < 0.4, `expected light splash wetness, got ${briefWet.toFixed(2)}`);
+
+  // Step out of the spray and confirm light dampness dries within 3 seconds.
+  w1.pos.x = 4.0;
+  for (let i = 0; i < 180; i++) w1.update(1 / 60);
+  assert.equal(w1.wetness, 0, `light splash should dry within 3 s, left ${w1.wetness.toFixed(3)}`);
+
+  // Standing/staying in the spray settles the flinch and builds much heavier wetness that dries slowly.
+  const cam2 = new PerspectiveCamera();
+  const av2 = createWalkerAvatar('female');
+  const w2 = new Walker(cam2, null, world, { stick: { classList: { remove() {} } }, avatar: av2 });
+  cam2.position.set(0, 1.65, -3.0);
+  w2.enable();
+  w2.setThirdPerson(true);
+  for (let i = 0; i < 240; i++) {
+    // Keep walker in the stream as if standing/chasing the water.
+    w2.pos.x = 0;
+    w2.pos.z = -3.0;
+    w2.update(1 / 60);
+  }
+  const soakedWet = w2.wetness;
+  assert.ok(soakedWet > 0.85, `staying in spray should soak avatar, got ${soakedWet.toFixed(2)}`);
+  assert.ok(Math.abs(w2.sprayFlinch) < 0.05, `flinch should settle once staying in spray, got ${w2.sprayFlinch.toFixed(2)}`);
+
+  // After 3 seconds out of the spray, a soaked walker is still clearly wet (proportional drying).
+  w2.pos.x = 4.0;
+  for (let i = 0; i < 180; i++) w2.update(1 / 60);
+  assert.ok(w2.wetness > 0.5, `soaked avatar should still be wet after 3 s, got ${w2.wetness.toFixed(2)}`);
 });
 
 const kerbWalker = (kerbs, at, towards, lift = 0) => {

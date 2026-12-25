@@ -11,7 +11,7 @@ import { buildTemple, buildEntranceArch } from './temple.js';
 import { buildVegetation } from './vegetation.js';
 import { settleFinishes, findBounceGlow } from './materials.js';
 import { weatherAll } from './weather.js';
-import { BOUND, planSite, onRoadsideApproach } from './site.js';
+import { BOUND, SPRINKLERS, planSite, onRoadsideApproach } from './site.js';
 import { drapeScene } from './terrain.js';
 import { placeSquirrels } from './animals.js';
 
@@ -86,6 +86,7 @@ export function buildCampus(scene, q, aniso) {
     polygons: [...(land.colliders.polygons || [])],
     kerbs: [...(land.colliders.kerbs || [])],
     foliage: vegetation.foliage,
+    sprinklers: SPRINKLERS,
     bound: BOUND,
   };
   return {

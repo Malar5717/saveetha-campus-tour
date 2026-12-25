@@ -86,7 +86,18 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     shoe: new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0.05 }),
     star: new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide }),
     leaf: new THREE.MeshBasicMaterial({ color: 0x52a33a, side: THREE.DoubleSide }),
+    drop: new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.72, depthWrite: false }),
   };
+  const baseColors = {
+    skin: new THREE.Color(),
+    top: new THREE.Color(),
+    sleeveInner: new THREE.Color(),
+    accent: new THREE.Color(),
+    bottom: new THREE.Color(),
+    shoe: new THREE.Color(),
+  };
+  const wetTint = new THREE.Color(0x5f7384);
+  const workColor = new THREE.Color();
 
   const shape = figureShapes();
   const place = (parent, geometry, material, x = 0, y = 0, z = 0) => {
@@ -204,18 +215,39 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
   }
   headGroup.add(leafHalo);
 
+  // Subtle falling water droplets shown on the avatar while wet from lawn sprinklers.
+  const dropGroup = new THREE.Group();
+  dropGroup.visible = false;
+  let dropClock = 0;
+  const dropGeo = new THREE.OctahedronGeometry(0.014, 0);
+  dropGeo.scale(0.65, 1.5, 0.65);
+  const drops = Array.from({ length: 10 }, (_, i) => {
+    const m = new THREE.Mesh(dropGeo, mats.drop);
+    const a = (i / 10) * Math.PI * 2;
+    m.userData = { a, r: 0.14 + (i % 3) * 0.045, phase: i * 0.37, band: i % 3 };
+    dropGroup.add(m);
+    return m;
+  });
+  body.add(dropGroup);
+
   let gender = 'male';
   function setGender(next) {
     gender = next === 'female' ? 'female' : 'male';
     const pal = palette || PALETTES[gender];
-    mats.skin.color.setHex(pal.skin);
-    mats.face.color.setHex(pal.skin);
+    baseColors.skin.setHex(pal.skin);
+    baseColors.top.setHex(pal.top);
+    baseColors.sleeveInner.setHex(pal.sleeveInner);
+    baseColors.accent.setHex(pal.accent);
+    baseColors.bottom.setHex(pal.bottom);
+    baseColors.shoe.setHex(pal.shoe);
+    mats.skin.color.copy(baseColors.skin);
+    mats.face.color.copy(baseColors.skin);
     mats.hair.color.setHex(pal.hair);
-    mats.top.color.setHex(pal.top);
-    mats.sleeveInner.color.setHex(pal.sleeveInner);
-    mats.accent.color.setHex(pal.accent);
-    mats.bottom.color.setHex(pal.bottom);
-    mats.shoe.color.setHex(pal.shoe);
+    mats.top.color.copy(baseColors.top);
+    mats.sleeveInner.color.copy(baseColors.sleeveInner);
+    mats.accent.color.copy(baseColors.accent);
+    mats.bottom.color.copy(baseColors.bottom);
+    mats.shoe.color.copy(baseColors.shoe);
 
     const isFemale = gender === 'female';
     ponytail.visible = isFemale;
@@ -285,6 +317,14 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
       stumbleFrac = 0,
       stumbleStrength = 0,
       stumbleSide = 1,
+      stumbleDir = 1,
+      bushBend = 0,
+      sprayFlinch = 0,
+      wetness = 0,
+      wetLegs = 0,
+      wetTorso = 0,
+      wetHead = 0,
+      inSpray = false,
       turnstilePush = 0,
       sitBlend = 0,
       sitPose = 'lap',
@@ -383,27 +423,91 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
 
     let stumbleRoll = 0;
     if (stumbleFrac > 0 && !flight && !rolling && sitBlend < 0.05) {
-      // Expressive toe-catch forward lurch, arm balance-flare and recovery step readable from behind.
       const arc = Math.sin(stumbleFrac * Math.PI) * stumbleStrength;
       stumbleRoll = Math.sin(stumbleFrac * Math.PI * 3) * 0.24 * stumbleStrength * stumbleSide;
-      hipY -= arc * 0.16;
       hipX += arc * 0.09 * stumbleSide;
-      torsoTilt -= arc * 0.52;
-      torsoYaw += arc * 0.3 * stumbleSide;
-      lShPitch += arc * 0.85;
-      rShPitch += arc * 0.65;
-      lShRoll -= arc * 0.68;
-      rShRoll += arc * 0.68;
-      lElbow += arc * 0.45;
-      rElbow += arc * 0.45;
-      if (stumbleSide > 0) {
-        lThigh -= arc * 0.75;
-        lShin -= arc * 1.05;
-        rThigh += arc * 0.65;
+      if (stumbleDir < 0) {
+        // Backward heel-catch: rock torso back, throw arms forward/up for balance, catch leg steps back.
+        hipY -= arc * 0.19;
+        torsoTilt += arc * 0.44;
+        torsoYaw -= arc * 0.26 * stumbleSide;
+        lShPitch += arc * 1.15;
+        rShPitch += arc * 0.95;
+        lShRoll -= arc * 0.52;
+        rShRoll += arc * 0.52;
+        lElbow += arc * 0.3;
+        rElbow += arc * 0.3;
+        if (stumbleSide > 0) {
+          lThigh += arc * 0.58;
+          lShin -= arc * 0.78;
+          rThigh -= arc * 0.55;
+          rShin -= arc * 0.35;
+        } else {
+          rThigh += arc * 0.58;
+          rShin -= arc * 0.78;
+          lThigh -= arc * 0.55;
+          lShin -= arc * 0.35;
+        }
       } else {
-        rThigh -= arc * 0.75;
-        rShin -= arc * 1.05;
-        lThigh += arc * 0.65;
+        // Expressive toe-catch forward lurch, arm balance-flare and recovery step readable from behind.
+        hipY -= arc * 0.16;
+        torsoTilt -= arc * 0.52;
+        torsoYaw += arc * 0.3 * stumbleSide;
+        lShPitch += arc * 0.85;
+        rShPitch += arc * 0.65;
+        lShRoll -= arc * 0.68;
+        rShRoll += arc * 0.68;
+        lElbow += arc * 0.45;
+        rElbow += arc * 0.45;
+        if (stumbleSide > 0) {
+          lThigh -= arc * 0.75;
+          lShin -= arc * 1.05;
+          rThigh += arc * 0.65;
+        } else {
+          rThigh -= arc * 0.75;
+          rShin -= arc * 1.05;
+          lThigh += arc * 0.65;
+        }
+      }
+    }
+
+    if (Math.abs(bushBend) > 0.01 && !flight && !rolling && sitBlend < 0.05) {
+      // Smoothly lean sideways away from an ornamental plant while brushing leaves aside.
+      const absBend = Math.abs(bushBend);
+      stumbleRoll -= bushBend * 0.38;
+      hipX += bushBend * 0.08;
+      hipY -= absBend * 0.06;
+      torsoTilt -= absBend * 0.14;
+      torsoYaw += bushBend * 0.28;
+      if (bushBend > 0) {
+        // Bending right (plant on left): left arm shields/brushes leaves, right arm balances.
+        lShPitch += absBend * 0.72;
+        lElbow += absBend * 0.65;
+        lShRoll -= absBend * 0.25;
+        rShRoll += absBend * 0.35;
+      } else {
+        // Bending left (plant on right): right arm shields/brushes leaves, left arm balances.
+        rShPitch += absBend * 0.72;
+        rElbow += absBend * 0.65;
+        rShRoll += absBend * 0.25;
+        lShRoll -= absBend * 0.35;
+      }
+    }
+
+    if (Math.abs(sprayFlinch) > 0.01 && !flight && !rolling && sitBlend < 0.05) {
+      // Quick instinct recoil and arm shield away from a sudden sprinkler splash.
+      const absF = Math.abs(sprayFlinch);
+      stumbleRoll -= sprayFlinch * 0.22;
+      torsoTilt += absF * 0.14;
+      torsoYaw += sprayFlinch * 0.24;
+      if (sprayFlinch > 0) {
+        lShPitch += absF * 1.15;
+        lElbow += absF * 1.25;
+        lShRoll -= absF * 0.2;
+      } else {
+        rShPitch += absF * 1.15;
+        rElbow += absF * 1.25;
+        rShRoll += absF * 0.2;
       }
     }
 
@@ -567,6 +671,47 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     if (ponytail.visible) {
       ponytail.rotation.x = 0.16 + Math.abs(runS) * 0.26 * moveAmt;
       ponytail.rotation.z = -runS * 0.14 * moveAmt;
+    }
+
+    // Exposure-based wet look: damp fabric darkens noticeably and picks up sheen, hair/skin turn glossy.
+    const dampColor = (mat, base, w, darken, cool) => {
+      const k = w > 0 ? Math.pow(Math.min(1, w), 0.72) : 0;
+      workColor.copy(base).multiplyScalar(1 - k * darken);
+      if (cool > 0) workColor.lerp(wetTint, k * cool);
+      mat.color.copy(workColor);
+    };
+    dampColor(mats.top, baseColors.top, wetTorso, 0.5, 0.14);
+    dampColor(mats.sleeveInner, baseColors.sleeveInner, wetTorso, 0.48, 0.14);
+    dampColor(mats.accent, baseColors.accent, wetTorso, 0.48, 0.12);
+    dampColor(mats.bottom, baseColors.bottom, wetLegs, 0.52, 0);
+    dampColor(mats.shoe, baseColors.shoe, wetLegs, 0.44, 0.1);
+    dampColor(mats.skin, baseColors.skin, wetHead, 0.14, 0);
+    mats.face.color.copy(mats.skin.color);
+    mats.top.roughness = 0.82 - wetTorso * 0.58;
+    mats.sleeveInner.roughness = 0.78 - wetTorso * 0.54;
+    mats.accent.roughness = 0.72 - wetTorso * 0.48;
+    mats.bottom.roughness = 0.85 - wetLegs * 0.58;
+    mats.shoe.roughness = 0.68 - wetLegs * 0.44;
+    mats.hair.roughness = 0.48 - wetHead * 0.36;
+    mats.skin.roughness = 0.58 - wetHead * 0.36;
+    mats.face.roughness = 0.56 - wetHead * 0.36;
+
+    dropGroup.visible = wetness > 0.14;
+    if (dropGroup.visible) {
+      mats.drop.opacity = Math.min(0.82, (wetness - 0.14) * 0.85 + (inSpray ? 0.2 : 0));
+      const fallRate = inSpray ? 2.4 : 1.15 + wetness * 0.9;
+      dropClock += Math.max(0, dt) * fallRate;
+      for (const d of drops) {
+        const { a, r, phase, band } = d.userData;
+        const bandWet = band === 0 ? wetHead : band === 1 ? wetTorso : wetLegs;
+        d.visible = bandWet > 0.14;
+        if (!d.visible) continue;
+        const cycle = (dropClock + phase) % 1;
+        const topY = band === 0 ? 0.62 : band === 1 ? 0.38 : -0.05;
+        d.position.set(Math.cos(a) * r, topY - cycle * 0.55, Math.sin(a) * r);
+        const s = 0.6 + bandWet * 0.65;
+        d.scale.setScalar(s);
+      }
     }
 
     // 0.5 s spinning dizzy stars halo right above the head (head hits only).
