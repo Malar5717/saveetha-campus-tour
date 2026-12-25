@@ -51,7 +51,7 @@ test('the tour form starts without public credit, image sharing or GitHub handof
 test('the public tour preview rejects a substituted GitHub image', async (t) => {
   const page = readFileSync('src/index.html', 'utf8');
   const url = page.match(/property="og:image" content="([^"]+)"/)?.[1];
-  assert.equal(url, 'https://campus.visalan.me/api/cover');
+  assert.equal(url, 'https://campus.visalan.me/api/cover?v=2');
   const { default: cover } = await import('../api/cover.js');
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('other image'));
   fetch.mock.mockImplementationOnce(async () =>

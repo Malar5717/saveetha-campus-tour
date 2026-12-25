@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
-const asset = 'https://github.com/user-attachments/assets/bff65d46-45ba-4a10-8323-9bdd96109d1b';
-const digest = '1be2aa1dbee6ac67fe79539dccccd83db8091d1357a7f16d0bdb24067f59b3a6';
+const asset = 'https://github.com/user-attachments/assets/7edd0144-9e70-47a3-8cfc-ca672d434990';
+const digest = '25c12f9dc335c22e8739b46267dc53769b366355f158ed6052e11f419304a498';
 
 // GitHub signs the README image URL temporarily. Cache the verified render instead.
 async function loadCover() {
