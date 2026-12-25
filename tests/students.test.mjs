@@ -8,7 +8,7 @@ import { floorAt } from '../src/walk.js';
 
 const context = new Proxy({}, { get: (o, key) => o[key] ?? ((...a) => (key === 'measureText' ? { width: 10 } : key === 'getImageData' || key === 'createImageData' ? { data: new Uint8ClampedArray(a.at(-2) * a.at(-1) * 4) } : { addColorStop() {} })), set: (o, key, value) => { o[key] = value; return true; } });
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => context }) };
-const { benchRoute, createCrowd } = await import('../src/students.js');
+const { benchRoute, createCrowd, letPast } = await import('../src/students.js');
 
 const world = { boxes: [], circles: [], arcs: [], obbs: [] };
 buildBenchPath({ add() {}, environment: null }, world.obbs);
@@ -63,6 +63,25 @@ test('the visitor cannot walk through a student', () => {
     closest = Math.min(closest, Math.hypot(p.x - person.x, p.z - person.z));
   }
   assert.ok(closest > 0.499);
+});
+
+test('a student who will not move lets the visitor squeeze past, then turns solid again', () => {
+  const p = { x: 0, z: 0 }, person = { x: 0, z: 1, r: 0.15, pressed: 0 };
+  const open = { boxes: [], circles: [], people: [person] };
+  const push = (seconds) => {
+    for (let t = 0; t < seconds; t += 0.05) {
+      moveAndDetect(p, 0, 0.08, 0.35, open);
+      letPast([person], p, 0.05);
+    }
+  };
+  push(1);
+  assert.ok(p.z < 0.51, 'solid at first');
+  push(2);
+  assert.ok(p.z > 2, 'past after a moment');
+  assert.equal(person.r, 0.15);
+  person.pressed = 9;
+  letPast([person], null, 0.05);
+  assert.equal(person.r, 0.15, 'solid again once the visitor has gone');
 });
 
 test('each device gets its number of students, each with their own id and no twins in one place', () => {

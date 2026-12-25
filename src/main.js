@@ -1180,6 +1180,8 @@ function boot() {
       }
       if (params.get('flow') === '1') {
         // Exercise the physical route using the same collision world as the player.
+        // Students are left out, because they move and these checks jump along a fixed line.
+        world.people = [];
         const p = {...SPAWN.ring};
         const path = [{x:0,z:93},{x:21,z:93},{x:21,z:102},{x:102,z:102},{x:102,z:0}];
         for(let i=1;i<=28;i++) {

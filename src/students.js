@@ -16,6 +16,8 @@ const FULL = { walk: 5, gate: 5, groups: 5, canteen: 10 }, FEW = { walk: 2, gate
 const RADIUS = 0.25;
 // The visitor stops this far from the middle of a student, plus their own radius.
 const SOLID = 0.15;
+// After this many seconds within TOUCH metres, the visitor may squeeze past until they are APART.
+const PATIENCE = 1, TOUCH = 0.6, APART = 0.8;
 // Footprint of a ridden two-wheeler, which has no box of its own.
 const TWO_WHEELER = { hu: 0.35, hv: 0.95 };
 
@@ -51,6 +53,16 @@ export function createCrowd(tier, rotors) {
   return places;
 }
 
+// Students are solid, but on a narrow path one could pin the visitor for good. This lets them by.
+export function letPast(students, visitor, dt) {
+  for (const student of students) {
+    const far = visitor ? Math.hypot(student.x - visitor.x, student.z - visitor.z) : Infinity;
+    if (far > APART) student.pressed = 0;
+    else if (far < TOUCH) student.pressed += dt;
+    student.r = student.pressed > PATIENCE ? 0 : SOLID;
+  }
+}
+
 // Invented students. They are not a count of real people.
 export function createStudents({ scene, q, world, camera, canvas, button, bubble }) {
   const places = createCrowd(q.tier, world.rotors), students = places.flatMap((place) => place.students);
@@ -74,7 +86,7 @@ export function createStudents({ scene, q, world, camera, canvas, button, bubble
     canStand: (x, z) => canStand(x, z, floorAt(x, z), world, RADIUS),
   };
 
-  for (const student of students) student.r = SOLID;
+  for (const student of students) Object.assign(student, { r: SOLID, pressed: 0 });
   const nobody = [];
 
   return {
@@ -100,6 +112,7 @@ export function createStudents({ scene, q, world, camera, canvas, button, bubble
         car.hv = hv;
       }
       for (const place of places) place.step(dt, around);
+      letPast(students, visitor, dt);
       bodies ??= createStudentBodies(scene, q);
       bodies.update(dt, students, camera);
       talk.update(dt, students, canTalk ? around.visitor : null);
