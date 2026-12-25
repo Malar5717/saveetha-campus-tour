@@ -4,19 +4,36 @@ import { createMinds } from '../src/student-minds.js';
 import { createGroupMinds, gateRoute } from '../src/student-places.js';
 import {
   AVENUE_LENGTH, DOOR_ROUTE, GATE, avenuePoint, collegeEntryHeight, inEntranceBed, onPorchDrive,
-  onRoadsideApproach, worldToBlock,
+  onRoadsideApproach, planSite, worldToBlock,
 } from '../src/site.js';
 
 const context = new Proxy({}, { get: (o, key) => o[key] ?? ((...a) => (key === 'measureText' ? { width: 10 } : key === 'getImageData' || key === 'createImageData' ? { data: new Uint8ClampedArray(a.at(-2) * a.at(-1) * 4) } : { addColorStop() {} })), set: (o, key, value) => { o[key] = value; return true; } });
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => context }) };
 globalThis.Path2D ??= class { moveTo() {} lineTo() {} closePath() {} rect() {} arc() {} ellipse() {} quadraticCurveTo() {} bezierCurveTo() {} };
 const { Scene } = await import('three');
-const { buildCampus } = await import('../src/campus.js');
+const T = await import('../src/textures.js');
+const { blockColliders } = await import('../src/block.js');
+const { buildLandscape } = await import('../src/landscape.js');
+const { buildCampusFeatures } = await import('../src/campus-features.js');
+const { buildEntranceArch } = await import('../src/temple.js');
 const { pickQuality } = await import('../src/quality.js');
 const { canStand } = await import('../src/stand.js');
 const { floorAt } = await import('../src/walk.js');
 
-const built = buildCampus(new Scene(), pickQuality({ override: 'low' }), 1).world;
+// Everything solid along the palm road and round the doors, gathered as the tour does.
+const q = pickQuality({ override: 'low' }), leaf = T.leafCluster(71, false);
+const tex = {
+  concrete: T.concrete(64, 1), paint: T.concrete(64, 1), weathered: T.concrete(64, 1), paving: T.paving(64, 1), courtPavers: T.canvasTexture(T.interlockingPavers()),
+  grass: T.grass(64, 1), road: T.road(1), glass: T.glass(), frond: T.palmFrond(), leaves: leaf, flowers: leaf, creeper: leaf, palmBark: T.palmBark(), royalBark: T.royalBark(), treeBark: T.treeBark(), blob: T.blob(),
+};
+const block = blockColliders(), land = buildLandscape(new Scene(), tex, q).colliders, features = buildCampusFeatures(tex, q).colliders;
+const built = {
+  circles: [...block.circles, ...features.circles, ...planSite(q).trunks.filter((p) => !onRoadsideApproach(p.x, p.z))],
+  boxes: land.boxes,
+  obbs: [...block.obbs, ...land.obbs, ...features.obbs, ...buildEntranceArch(tex).obbs],
+  arcs: [...(block.arcs ?? []), ...(features.arcs ?? [])],
+  polygons: land.polygons ?? [],
+};
 // Only what stands near the students, so that ten minutes of them stay quick to check.
 const places = [...gateRoute(), ...createGroupMinds({ count: 5, seed: 1 }).students];
 for (let d = 0; d < AVENUE_LENGTH + 10; d += 5) places.push(avenuePoint(d));

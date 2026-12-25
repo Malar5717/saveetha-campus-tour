@@ -27,7 +27,8 @@ const local = (p) => ({
 const make = (count, rotors = gates()) => createCanteenMinds({ count, seed: 134, firstId: 20, rotors });
 // Fresh turnstiles each time, since a rotor keeps its angle.
 function gates() {
-  return world.turnstiles.map((t) => createTurnstile(t.cage, t.angle, { rotation: {} }));
+  const angle = Math.atan2(along.z - origin.z, along.x - origin.x) + Math.PI;
+  return TURNSTILES.map((x) => createTurnstile(diningPoint(x, GATE.z), angle, { rotation: {} }));
 }
 function run(minds, seconds, around = {}, each = () => {}) {
   const calm = { visitor: null, vehicle: null, canStand: free, groundAt: floorAt, ...around };
