@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Color, Scene } from 'three';
-import { newRide, stepRide } from '../src/bicycle.js';
+import { BICYCLE, newRide, stepRide } from '../src/bicycle.js';
 import { moveAndDetect, moveLongAndDetect } from '../src/collision.js';
 import { rng } from '../src/rng.js';
 import { BOUND, bikeSlots, LOT, busBays, divider, secBikes, secCars, treeBeds } from '../src/site.js';
@@ -179,4 +179,19 @@ test('parked vehicle collision boxes start without overlaps', () => {
       assert.ok(!boxesOverlap(a.box, b.box), `${a.spot.label} overlaps ${b.spot.label}`);
     }
   }
+});
+
+test('releasing throttle brings cars to a smooth stop while bicycles keep coasting with momentum', () => {
+  const car = newRide(0, VEHICLES.saloon);
+  const bike = newRide(0, BICYCLE);
+  car.speed = VEHICLES.saloon.cruise;
+  bike.speed = BICYCLE.cruise;
+
+  // Release throttle for 2 seconds.
+  for (let i = 0; i < 120; i++) {
+    stepRide(car, { throttle: 0, steer: 0, sprint: false }, 1 / 60);
+    stepRide(bike, { throttle: 0, steer: 0, sprint: false }, 1 / 60);
+  }
+  assert.equal(car.speed, 0, `car should come to a stop within 2 s of releasing throttle, got ${car.speed.toFixed(2)}`);
+  assert.ok(bike.speed > 5, `bicycle should keep coasting with momentum, got ${bike.speed.toFixed(2)}`);
 });
