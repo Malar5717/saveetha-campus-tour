@@ -10,8 +10,11 @@ import { LIVE, DRAW_HOOKS, REBUILT } from './campus-open.js';
 // cannot hold stops the save, so a new kind of object never goes missing in silence.
 
 const STEP = { position: 2048, uv: 8192, uv1: 8192 }, FINE = 4096, PLACED = 8192;
-// Distant parts are saved by area, in squares of CELL metres. Larger ones go together in area 0.
-const CELL = 90, WIDE = 65;
+// Shapes with this many corners are piles of leaves. Two millimetres and a shade less do for them.
+const PILE = 100000, ROUGH = { position: 512, normal: 128, color: 256 };
+// Distant parts are saved by area, in squares of CELL metres. Larger ones go together in
+// area 0, and so does all from squares with only a FEW corners to draw.
+const CELL = 90, WIDE = 65, FEW = 4000;
 const LIBRARY = { MeshStandardMaterial: 'physical', MeshPhysicalMaterial: 'physical', MeshBasicMaterial: 'basic', MeshLambertMaterial: 'lambert', MeshPhongMaterial: 'phong', MeshDepthMaterial: 'depth' };
 const TEXTURE = ['name', 'wrapS', 'wrapT', 'rotation', 'colorSpace', 'anisotropy', 'minFilter', 'magFilter', 'generateMipmaps', 'flipY', 'channel', 'matrixAutoUpdate'];
 const NOT_SAVED = new Set(['uuid', 'version', 'type', 'userData', 'onBeforeCompile', 'customProgramCacheKey', '_listeners']);
@@ -148,7 +151,8 @@ export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stam
       else names.push(name);
     }
     const finer = 2 ** Math.ceil(Math.log2(largest.get(g) || 1));
-    const steps = names.map((n) => (n === 'position' ? STEP.position * finer : STEP[n] || FINE)), sizes = names.map((n) => g.attributes[n].itemSize);
+    const step = g.attributes.position.count > PILE ? { ...STEP, ...ROUGH } : STEP;
+    const steps = names.map((n) => (n === 'position' ? step.position * finer : step[n] || FINE)), sizes = names.map((n) => g.attributes[n].itemSize);
     names.forEach((n, a) => {
       const from = all(g.attributes[n]);
       for (let c = 0; c < sizes[a]; c++) columns.push(Int32Array.from({ length: g.attributes[n].count }, (_, i) => Math.round(from[i * sizes[a] + c] * steps[a])));
@@ -241,15 +245,21 @@ export function freezeCampus(campus, { near, isProbe, sky, renderer = null, stam
     }
     if (!(ball.radius < WIDE)) return 0;
     const key = `${Math.floor(ball.center.x / CELL)},${Math.floor(ball.center.z / CELL)}`;
-    if (!cells.has(key)) {
-      cells.set(key, areas.push({ box: new THREE.Box2() }) - 1);
-      bytes.areas.push(new Bytes());
-    }
-    const at = cells.get(key), { x, z } = ball.center, r = ball.radius;
-    areas[at].box.expandByPoint(new THREE.Vector2(x - r, z - r)).expandByPoint(new THREE.Vector2(x + r, z + r));
-    return at;
+    if (!cells.has(key)) cells.set(key, { box: new THREE.Box2(), shapes: new Set() });
+    const cell = cells.get(key), { x, z } = ball.center, r = ball.radius;
+    cell.box.expandByPoint(new THREE.Vector2(x - r, z - r)).expandByPoint(new THREE.Vector2(x + r, z + r));
+    cell.shapes.add(o.geometry);
+    return cell;
   };
-  const areaBy = list.map(({ o }) => areaOf(o));
+  const found = list.map(({ o }) => areaOf(o));
+  const uses = new Map();
+  for (const { shapes } of cells.values()) for (const g of shapes) uses.set(g, (uses.get(g) || 0) + 1);
+  for (const cell of cells.values()) {
+    const corners = [...cell.shapes].reduce((sum, g) => sum + (uses.get(g) > 1 ? 0 : g.attributes.position.count), 0);
+    cell.at = corners < FEW ? 0 : areas.push(cell) - 1;
+    if (cell.at) bytes.areas.push(new Bytes());
+  }
+  const areaBy = found.map((cell) => cell?.at ?? cell);
   list.forEach(({ o }, i) => {
     if (!o.isMesh) return;
     const g = o.geometry, now = areaBy[i];
