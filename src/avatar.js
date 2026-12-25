@@ -96,7 +96,7 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
     bottom: new THREE.Color(),
     shoe: new THREE.Color(),
   };
-  const wetTint = new THREE.Color(0x9fb8c9);
+  const wetTint = new THREE.Color(0x5f7384);
   const workColor = new THREE.Color();
 
   const shape = figureShapes();
@@ -624,27 +624,28 @@ export function createWalkerAvatar(initialGender = 'male', palette = null) {
       ponytail.rotation.z = -runS * 0.14 * moveAmt;
     }
 
-    // Exposure-based wet look: damp fabric darkens and picks up sheen, hair/skin turn glossy.
+    // Exposure-based wet look: damp fabric darkens noticeably and picks up sheen, hair/skin turn glossy.
     const dampColor = (mat, base, w, darken, cool) => {
-      workColor.copy(base).multiplyScalar(1 - w * darken);
-      if (cool > 0) workColor.lerp(wetTint, w * cool);
+      const k = w > 0 ? Math.pow(Math.min(1, w), 0.72) : 0;
+      workColor.copy(base).multiplyScalar(1 - k * darken);
+      if (cool > 0) workColor.lerp(wetTint, k * cool);
       mat.color.copy(workColor);
     };
-    dampColor(mats.top, baseColors.top, wetTorso, 0.28, 0.18);
-    dampColor(mats.sleeveInner, baseColors.sleeveInner, wetTorso, 0.24, 0.18);
-    dampColor(mats.accent, baseColors.accent, wetTorso, 0.26, 0.14);
-    dampColor(mats.bottom, baseColors.bottom, wetLegs, 0.3, 0.08);
-    dampColor(mats.shoe, baseColors.shoe, wetLegs, 0.24, 0.12);
-    dampColor(mats.skin, baseColors.skin, wetHead, 0.09, 0);
+    dampColor(mats.top, baseColors.top, wetTorso, 0.5, 0.14);
+    dampColor(mats.sleeveInner, baseColors.sleeveInner, wetTorso, 0.48, 0.14);
+    dampColor(mats.accent, baseColors.accent, wetTorso, 0.48, 0.12);
+    dampColor(mats.bottom, baseColors.bottom, wetLegs, 0.52, 0);
+    dampColor(mats.shoe, baseColors.shoe, wetLegs, 0.44, 0.1);
+    dampColor(mats.skin, baseColors.skin, wetHead, 0.14, 0);
     mats.face.color.copy(mats.skin.color);
-    mats.top.roughness = 0.82 - wetTorso * 0.46;
-    mats.sleeveInner.roughness = 0.78 - wetTorso * 0.44;
-    mats.accent.roughness = 0.72 - wetTorso * 0.4;
-    mats.bottom.roughness = 0.85 - wetLegs * 0.5;
-    mats.shoe.roughness = 0.68 - wetLegs * 0.38;
-    mats.hair.roughness = 0.48 - wetHead * 0.34;
-    mats.skin.roughness = 0.58 - wetHead * 0.32;
-    mats.face.roughness = 0.56 - wetHead * 0.32;
+    mats.top.roughness = 0.82 - wetTorso * 0.58;
+    mats.sleeveInner.roughness = 0.78 - wetTorso * 0.54;
+    mats.accent.roughness = 0.72 - wetTorso * 0.48;
+    mats.bottom.roughness = 0.85 - wetLegs * 0.58;
+    mats.shoe.roughness = 0.68 - wetLegs * 0.44;
+    mats.hair.roughness = 0.48 - wetHead * 0.36;
+    mats.skin.roughness = 0.58 - wetHead * 0.36;
+    mats.face.roughness = 0.56 - wetHead * 0.36;
 
     dropGroup.visible = wetness > 0.14;
     if (dropGroup.visible) {
