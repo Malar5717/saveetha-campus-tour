@@ -181,9 +181,19 @@ function carRig(kind) {
   const engineBay = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.05, 0.66), bayMat);
   engineBay.position.set(0, 0.85, 1.4);
   engineBay.visible = false;
-  body.add(hoodPivot, engineBay);
+  const sootMat = new THREE.MeshBasicMaterial({ color: 0x0b0c0e, transparent: true, opacity: 0.72, depthWrite: false });
+  const sootPatch = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.56), sootMat);
+  sootPatch.rotation.x = -Math.PI / 2;
+  sootPatch.position.set(0, 0.885, 1.46);
+  sootPatch.visible = false;
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xff5a14, transparent: true, opacity: 0, depthWrite: false });
+  const fireGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.42), glowMat);
+  fireGlow.rotation.x = -Math.PI / 2;
+  fireGlow.position.set(0, 0.892, 1.46);
+  fireGlow.visible = false;
+  body.add(hoodPivot, engineBay, sootPatch, fireGlow);
 
-  // Pooled engine smoke puffs rising from under the front hood.
+  // Pooled engine smoke puffs and fiery sparks rising from under the front hood.
   const smokeGroup = new THREE.Group();
   smokeGroup.position.set(0, 0.88, 1.52);
   smokeGroup.visible = false;
@@ -195,7 +205,18 @@ function carRig(kind) {
     smokeGroup.add(m);
     return m;
   });
-  body.add(smokeGroup);
+  const emberGroup = new THREE.Group();
+  emberGroup.position.set(0, 0.9, 1.48);
+  emberGroup.visible = false;
+  const emberGeo = new THREE.OctahedronGeometry(0.05, 0);
+  const emberMat = new THREE.MeshBasicMaterial({ color: 0xff7b1c, transparent: true, opacity: 0.9, depthWrite: false });
+  const embers = Array.from({ length: 10 }, (_, i) => {
+    const m = new THREE.Mesh(emberGeo, emberMat);
+    m.userData = { phase: i / 10, driftX: Math.sin(i * 3.1) * 0.34, driftZ: Math.cos(i * 2.7) * 0.26 };
+    emberGroup.add(m);
+    return m;
+  });
+  body.add(smokeGroup, emberGroup);
   let smokeClock = 0;
 
   return {
@@ -210,27 +231,45 @@ function carRig(kind) {
       drive(ride.steer, ride.speed);
 
       applyDents(ride.damage || 0);
+      const flare = ride.stallFlare || 0;
       const popped = (ride.hoodAngle || 0) > 0.015;
       hoodPivot.visible = engineBay.visible = popped;
+      sootPatch.visible = Boolean(ride.stalled);
+      if (sootPatch.visible) sootMat.opacity = 0.68 + flare * 0.24;
       if (popped) {
-        const rattle = ride.stalled ? Math.sin(smokeClock * 18) * 0.012 : 0;
+        const rattle = ride.stalled ? Math.sin(smokeClock * (18 + flare * 20)) * (0.012 + flare * 0.025) : 0;
         hoodPivot.rotation.x = -(ride.hoodAngle + rattle);
       }
 
       const smoke = ride.smokeLevel || 0;
       smokeGroup.visible = smoke > 0.02;
       if (smokeGroup.visible) {
-        smokeClock += Math.max(0, dt) * (0.65 + smoke * 0.85);
-        // Light steam on small bumps darkens to thick charcoal engine smoke at high damage.
-        const shade = THREE.MathUtils.lerp(0.84, 0.2, Math.min(1, ride.damage * 1.05));
-        smokeMat.color.setRGB(shade, shade, shade + 0.03 * (1 - ride.damage));
-        smokeMat.opacity = Math.min(0.68, smoke * 0.62);
+        smokeClock += Math.max(0, dt) * (0.65 + smoke * 0.85 + flare * 0.9);
+        // Light steam on small bumps darkens to thick soot-black engine smoke when stalled/cranked.
+        const shade = THREE.MathUtils.lerp(0.84, 0.2, Math.min(1, ride.damage * 1.05)) * (1 - flare * 0.68);
+        smokeMat.color.setRGB(shade + flare * 0.09, shade + flare * 0.02, shade + 0.03 * (1 - ride.damage) * (1 - flare));
+        smokeMat.opacity = Math.min(0.86, smoke * 0.62 + flare * 0.24);
         const speedBack = THREE.MathUtils.clamp(ride.speed * 0.08, -0.5, 1.1);
         for (const p of puffs) {
           const { phase, driftX, driftZ } = p.userData;
           const u = (smokeClock + phase) % 1;
-          p.position.set(driftX * u * 1.4, u * (0.9 + smoke * 0.9), driftZ * u - speedBack * u);
-          p.scale.setScalar((0.45 + u * 1.55) * (0.6 + smoke * 0.6));
+          p.position.set(driftX * u * (1.4 + flare * 0.4), u * (0.9 + smoke * 0.9 + flare * 0.55), driftZ * u - speedBack * u);
+          p.scale.setScalar((0.45 + u * 1.55) * (0.6 + smoke * 0.6 + flare * 0.38));
+        }
+      }
+
+      // Trying to drive a stalled car sputters fiery embers and orange glow from the engine bay.
+      const fiery = Boolean(ride.stalled) && flare > 0.04;
+      fireGlow.visible = emberGroup.visible = fiery;
+      if (fiery) {
+        const pulse = 0.72 + 0.28 * Math.sin(smokeClock * 26);
+        glowMat.opacity = flare * 0.75 * pulse;
+        emberMat.opacity = Math.min(0.95, flare * 0.95);
+        for (const e of embers) {
+          const { phase, driftX, driftZ } = e.userData;
+          const u = (smokeClock * 1.7 + phase) % 1;
+          e.position.set(driftX * u * 1.3, u * (0.55 + flare * 0.75), driftZ * u);
+          e.scale.setScalar(Math.max(0.15, (1 - u * 0.75) * (0.7 + flare * 0.85)));
         }
       }
     },

@@ -219,6 +219,9 @@ test('car impacts scale by obstacle size and speed, accumulate damage/hood lift/
   assert.equal(wallCar.stalled, true);
   for (let i = 0; i < 40; i++) stepRide(wallCar, { throttle: 1, steer: 0, sprint: true }, 1 / 60);
   assert.equal(wallCar.speed, 0, 'stalled car should no longer drive under throttle');
+  assert.ok(wallCar.stallFlare > 0.7, `trying to drive a stalled car should flare fiery smoke/soot, got ${wallCar.stallFlare}`);
+  for (let i = 0; i < 90; i++) stepRide(wallCar, { throttle: 0, steer: 0, sprint: false }, 1 / 60);
+  assert.equal(wallCar.stallFlare, 0, 'stall flare should settle once throttle is released');
   assert.ok(wallCar.hoodAngle > 0.65, `stalled car hood should be fully popped open, got ${wallCar.hoodAngle}`);
   assert.equal(wallCar.smokeLevel, 1);
 });

@@ -34,7 +34,7 @@ export const newRide = (heading, spec = BICYCLE) => ({
   spec, heading, speed: 0, surge: 0, stopping: false, tilt: 0, steer: 0, lean: 0, crank: 0, roll: 0, rise: 0, pedalling: false,
   bump: 0, bumpDuration: BIKE_BUMP_DURATION, bumpStrength: 0, bumpDir: 1, bumpSide: 1,
   bumpKind: 'low', bumpCooldown: 0, climbOffset: 0,
-  damage: 0, stalled: false, crash: 0, crashDuration: 0.48, crashStrength: 0, crashDir: 1, crashSide: 1,
+  damage: 0, stalled: false, stallFlare: 0, crash: 0, crashDuration: 0.48, crashStrength: 0, crashDir: 1, crashSide: 1,
   crashCooldown: 0, hoodAngle: 0, smokeLevel: 0,
 });
 
@@ -160,6 +160,12 @@ export function stepRide(ride, { throttle, steer, sprint }, dt) {
       ride.smokeLevel = Math.max(baseSmoke, ride.smokeLevel - dt * 0.14);
     } else if (ride.smokeLevel < baseSmoke) {
       ride.smokeLevel = baseSmoke;
+    }
+    const cranking = ride.stalled && !ride.stopping && Math.abs(throttle) > 0.1;
+    if (dt > 0) {
+      ride.stallFlare = cranking
+        ? Math.min(1, ride.stallFlare + dt * 2.8)
+        : Math.max(0, ride.stallFlare - dt * 0.85);
     }
   }
   if (ride.climbOffset) {
