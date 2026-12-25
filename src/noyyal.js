@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { concreteMaterial, mesh } from './materials.js';
 import { canvasMap, gardenSoil, SOIL_TILE } from './roadside-textures.js';
 import { pavers } from './court-textures.js';
-import { parkTwoWheelers } from './details.js';
+import { standBikes } from './details.js';
 import { box, MeshBuilder } from './geometry.js';
 import { NOYYAL, alongOutline, noyyalSand } from './site.js';
 import { rng } from './rng.js';
@@ -230,12 +230,9 @@ function fittings(scene) {
   scene.add(mesh(board, new THREE.MeshStandardMaterial({ map: signBoard(), roughness: .45 }), { name: 'noyyal-sign' }));
 }
 
-function steps(scene, tex, obbs) {
-  const b = new MeshBuilder(), treads = [[41.95, 45.35, .3, front, front + 1.25], [41.75, 45.55, .15, front, front + 1.6]];
-  for (const [x0, x1, top, z0, z1] of treads) {
-    box(b, x0, x1, 0, top, z0, z1, { su: 2 });
-    obbs.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hu: (x1 - x0) / 2, hv: (z1 - z0) / 2, ux: 1, uz: 0, maxY: top, surface: true });
-  }
+function steps(scene, tex) {
+  const b = new MeshBuilder();
+  for (const s of NOYYAL.steps) box(b, s.west, s.east, 0, s.top, front, s.front, { su: 2 });
   scene.add(mesh(b.build(), concreteMaterial(tex, '#c3bcae'), { name: 'noyyal-steps' }));
 }
 
@@ -245,7 +242,7 @@ function bikes(scene, obbs) {
   const spots = [[37.9, -124.2], [38, -125.2], [37.7, -126.1], [37.8, -138.2], [37.6, -139.1], [37.9, -140.1], [37.5, -141], [37.7, -143.4], [36.4, -145.2]];
   const colours = ['#1b1c1e', '#8f1d1f', '#1b1c1e', '#24406e', '#1b1c1e', '#8f1d1f', '#5b5f63', '#1b1c1e', '#c7c8c6'];
   spots.forEach(([x, z], i) => bays[i % 4 === 3 ? 'scooter' : 'motorcycle'].push({ x, z, yaw: Math.PI / 2 + (random() - .5) * .5, colour: colours[i] }));
-  parkTwoWheelers(scene, obbs, bays);
+  standBikes(scene, bays, obbs, .03);
 }
 
 export function buildNoyyal(scene, tex, q, obbs, kerbs) {
@@ -253,7 +250,7 @@ export function buildNoyyal(scene, tex, q, obbs, kerbs) {
   paving(scene, q);
   kerbStones(scene, tex, kerbs);
   garden(scene, q);
-  steps(scene, tex, obbs);
+  steps(scene, tex);
   fittings(scene);
   bikes(scene, obbs);
 }

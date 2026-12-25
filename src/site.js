@@ -603,6 +603,7 @@ export function besideHostelRoad(x, z, pad = 0) {
 export const NOYYAL = {
   door: 43.65, front: -157, hedge: -156.2,
   court: closedLine([[35.6, -155.6], [51.4, -155.6], [57.4, -153.4], [57.4, -143.6], [42.8, -143.6], [42.8, -119.8], [39.4, -119.8], [39.4, -146.5], [35.6, -146.5]]),
+  steps: [{ west: 41.95, east: 45.35, front: -155.75, top: .3 }, { west: 41.75, east: 45.55, front: -155.4, top: .15 }],
   bed: closedLine(roundCorners([[43.4, -151.6], [56, -151.6], [56, -147], [43.4, -147]].map(([x, z]) => ({ x, z, r: 1.8 })))),
   yard: { x0: 7, x1: 79, z0: -168.6, z1: -120.2 },
 };
@@ -630,6 +631,35 @@ const BED_TREES = [[65.5, 5.2, .4], [70.4, 5.3, .46]].map(([s, w, scale]) =>
 // trees themselves are out of view, so their places are a guess.
 const SHADE_TREES = [[31, 9.6, 1.25], [40.5, 9.9, 1.35], [50, 10.2, 1.2]].map(([s, w, scale], i) =>
   ({ ...hostelRoadPoint(s, w), s: scale, r: .45, rot: i * 2.1, open: true }));
+
+// The granite steps and the ramp to the doors of the brick hostel (5k), whose front stands at `back`.
+export const PORCH_STEPS = { west: 121, east: 129, back: -129, front: -122.6, tread: .32, rise: .15, count: 6, top: .9 };
+export const PORCH_RAMP = { west: 113.4, east: PORCH_STEPS.west, back: -128.9, front: -127.5 };
+// Height of the floor on the steps at the hostel doors, and 0 on the ground.
+export function hostelStepHeight(x, z) {
+  const s = PORCH_STEPS, r = PORCH_RAMP;
+  if (x >= s.west && x <= s.east && z >= s.back && z < s.front) return Math.min(s.count, Math.ceil((s.front - z) / s.tread)) * s.rise;
+  if (x >= r.west && x < r.east && z >= r.back && z <= r.front) return s.top * (x - r.west) / (r.east - r.west);
+  return NOYYAL.steps.find((t) => x >= t.west && x <= t.east && z >= NOYYAL.front && z <= t.front)?.top ?? 0;
+}
+
+// The road below the hostel road passes the brick hostel block (5k). The block's parked cars
+// stand on its north side, and a May 2026 walk shows leaning trees, two-wheelers and red
+// benches along its south side. Positions come from that walk and a March 2026 satellite
+// photo. Allow 2 m.
+const LOW_ROAD = ROADS[18];
+export const lowRoadZ = (x) => LOW_ROAD.a.z + (LOW_ROAD.b.z - LOW_ROAD.a.z) * (x - LOW_ROAD.a.x) / (LOW_ROAD.b.x - LOW_ROAD.a.x);
+// True on the ground north of the road that the forecourt, the red fence and the dry verge
+// take. No seeded plant is drawn there.
+export const onSlopeFoot = (x, z) => x > 92 && x < 225 && z < lowRoadZ(x) - 4 && z > (x < 158 ? -129.5 : x < 178 ? -141 : -127);
+// The sandy strip under the trees across the road.
+export const underSlopeTrees = (x, z) => x > 103 && x < 231 && z > lowRoadZ(x) + 4 && z < lowRoadZ(x) + 8.6;
+// Thin leaning trunks just behind the kerb. Their crowns meet over the road. The gap is
+// the court path and its sign.
+export const SLOPE_TREES = [106, 112.5, 119, 125.5, 132, 147, 154, 160.5, 168, 180, 186, 194, 204, 214, 221, 229]
+  .map((x, i) => ({ x, z: lowRoadZ(x) + 6.85 + .2 * Math.sin(i * 2.7), s: 1.2 + .15 * Math.sin(i * 1.9), r: .22, rot: i * 2.3, open: true }));
+// Slat benches behind the two-wheelers, facing the road.
+export const SLOPE_BENCHES = [109.5, 122.5, 129, 144, 157, 171, 183, 192, 217].map((x) => ({ x, z: lowRoadZ(x) + 7.8 }));
 
 export const JUNCTIONS = [
   {x:44,z:227,dir:0}, {x:44,z:251,dir:0},
@@ -868,7 +898,7 @@ export const CONTEXT = [
   rect('5h', 189, 221, -188, -172, 20, 'grey'),
   rect('5i', 161, 221, -170, -147, 24, 'concrete'),
   rect('5j', 221, 239, -192, -166, 26, 'pink'),
-  rect('5k', 92, 158, -149, -129, 5, 'grey'),
+  rect('5k', 92, 158, -149, -129, 13.6, 'grey', { own: true }),
   // 6. Light-blue roofed hall on the north-east bank of the pond.
   turned('6', 144, -304, 66, 20, 9, -0.585, 'blueshed'),
   // 7. Long grey sheds and the bus yard west of the pond.
@@ -1175,7 +1205,7 @@ function onEntranceFeature(u, v, pad) {
 
 export function blocked(x, z, pad = 0) {
   const { u, v } = worldToBlock(x, z);
-  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || noyyalSand(x, z) > .4 || unavailable(x, z, pad);
+  return onEntranceFeature(u, v, pad) || onPorchDrive(u, v, pad) || onRoadsideApproach(x, z) || noyyalSand(x, z) > .4 || onSlopeFoot(x, z) || underSlopeTrees(x, z) || unavailable(x, z, pad);
 }
 
 function unavailable(x, z, pad, seeding = false) {
@@ -1559,7 +1589,7 @@ export function planSite(q) {
     if (besideHostelRoad(p.x, p.z, .8) || (s > 40 && s < 82 && w > 0 && w < 20)) p.hidden = true;
   }
   // Use explicit rotations so the yard does not shift plants elsewhere.
-  courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES, ...BED_TREES, ...SHADE_TREES);
+  courtPlants.trees.push(...GARDEN_TREES, ...VERGE_TREES, ...BED_TREES, ...SHADE_TREES, ...SLOPE_TREES);
   courtPlants.trunks.push(...GARDEN_TREES, ...VERGE_TREES, ...ROW_PALMS, ...BED_PALMS, ...BED_TREES, ...SHADE_TREES);
   // The entrance island is planted by hand. The pots on the steps stay.
   const byDoors = (p) => {
@@ -1572,6 +1602,7 @@ export function planSite(q) {
   for (const list of [palms, trees, shrubs, grass, flowers, trunks]) for (const p of list) if (inPalmIsland(p.x, p.z, .5)) p.hidden = true;
   courtPlants.palms.push(...ISLAND_PALMS);
   courtPlants.trunks.push(...ISLAND_PALMS);
+  for (const list of [palms, trees, shrubs, grass, flowers, trunks]) for (const p of list) if (onSlopeFoot(p.x, p.z)) p.hidden = true;
   Object.assign(courtPlants, { ...BED_SHRUBS, border: BED_BORDER });
   for (const [name, list] of Object.entries(ISLAND_SHRUBS)) courtPlants[name] = [...courtPlants[name], ...list];
   courtPlants.shrubs.push(...WALL_BUSHES);

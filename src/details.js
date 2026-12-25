@@ -25,15 +25,17 @@ function twoWheelers(scene, obbs) {
     court[kind].push({ ...bay, yaw: Math.PI + (r() - 0.5) * 0.26 - LOT.turn, colour: colours[Math.floor(r() * colours.length)] });
   }
   // Separate batches keep each site's bounding sphere small enough to cull.
-  for (const bays of [row, court]) parkTwoWheelers(scene, obbs, bays);
+  for (const bays of [row, court]) standBikes(scene, bays, obbs);
   return row.motorcycle.length + row.scooter.length + court.motorcycle.length + court.scooter.length;
 }
 
-export function parkTwoWheelers(scene, obbs, bays) {
+// Draws one site's parked two-wheelers, `bays` being { motorcycle, scooter } lists of
+// { x, z, yaw, colour }, and adds their colliders.
+export function standBikes(scene, bays, obbs, y = 0.05) {
   for (const kind of ['motorcycle', 'scooter']) {
     const list = bays[kind];
     if (!list.length) continue;
-    const spots = list.map(({ x, z, yaw }) => ({ x, y: 0.05, z, heading: yaw - Math.PI }));
+    const spots = list.map(({ x, z, yaw }) => ({ x, y, z, heading: yaw - Math.PI }));
     const places = list.map((b, i) => ({
       // Parked on the side stand, each bike leans a little to its left.
       matrix: standMatrix(kind, spots[i], -0.095 - 0.038 * Math.sin(i * 3.7)).clone(),
