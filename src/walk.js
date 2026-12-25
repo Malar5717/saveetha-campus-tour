@@ -150,6 +150,9 @@ export class WalkControls {
     this.bushBurstCooldown = 0;
     this.leafHaloTimer = 0;
     this.bushRustle = 0;
+    this.bushBend = 0;
+    this.bushBendSide = 1;
+    this.bushBendPlant = null;
     this.resetSeat();
     this.avatarYaw = 0;
     this.bind();
@@ -348,6 +351,9 @@ export class WalkControls {
     this.bushBurstCooldown = 0;
     this.leafHaloTimer = 0;
     this.bushRustle = 0;
+    this.bushBend = 0;
+    this.bushBendSide = 1;
+    this.bushBendPlant = null;
     this.resetSeat();
     this.avatarYaw = this.yaw;
     this.ground = this.camera.position.y - this.eye;
@@ -657,6 +663,9 @@ export class WalkControls {
     this.bushBurstCooldown = 0;
     this.leafHaloTimer = 0;
     this.bushRustle = 0;
+    this.bushBend = 0;
+    this.bushBendSide = 1;
+    this.bushBendPlant = null;
     this.resetSeat();
     this.run = false;
     this.held.clear();
@@ -768,8 +777,44 @@ export class WalkControls {
 
     // Brief micro-pause right after colliding with an obstacle before continuing forward.
     const paused = this.hitPauseTimer > 0 || Boolean(this.seated);
-    const dx = paused ? 0 : moveDirX * speed * bushDrag * dt;
-    const dz = paused ? 0 : moveDirZ * speed * bushDrag * dt;
+    let dx = paused ? 0 : moveDirX * speed * bushDrag * dt;
+    let dz = paused ? 0 : moveDirZ * speed * bushDrag * dt;
+    const corePlant = bushHit?.bush.bend && !this.ride && !this.seated ? bushHit : null;
+    const bendPlant = corePlant && !this.flight ? corePlant : null;
+    let targetBushBend = 0;
+    if (bendPlant) {
+      const bush = bendPlant.bush;
+      const mLen = Math.hypot(moveDirX, moveDirZ);
+      const px = mLen > 1e-4 ? -moveDirZ / mLen : cos;
+      const pz = mLen > 1e-4 ? moveDirX / mLen : -sin;
+      if (this.bushBendPlant !== bush) {
+        this.bushBendPlant = bush;
+        this.bushBendSide = (bendPlant.nx * px + bendPlant.nz * pz) >= 0 ? 1 : -1;
+      }
+      // Steer smoothly sideways around the clipped plant while pushing through its outer leaves.
+      if (dx || dz) {
+        const moveLen = Math.hypot(dx, dz);
+        const inward = -(dx * bendPlant.nx + dz * bendPlant.nz);
+        if (inward > 0 || bendPlant.depth > 0.12) {
+          const steer = Math.min(1.15, 0.45 + bendPlant.depth * 1.1);
+          const sx = dx + px * this.bushBendSide * moveLen * steer;
+          const sz = dz + pz * this.bushBendSide * moveLen * steer;
+          const sLen = Math.hypot(sx, sz);
+          if (sLen > 1e-5) {
+            dx = (sx / sLen) * moveLen;
+            dz = (sz / sLen) * moveLen;
+          }
+        }
+      }
+      const plantOnRight = (bush.x - this.pos.x) * cos - (bush.z - this.pos.z) * sin;
+      const leanSign = Math.abs(plantOnRight) > 0.05 ? (plantOnRight > 0 ? -1 : 1) : this.bushBendSide;
+      targetBushBend = Math.min(1, 0.35 + bendPlant.depth * 1.15) * leanSign;
+    } else {
+      this.bushBendPlant = null;
+    }
+    this.bushBend = dt > 0
+      ? this.bushBend + (targetBushBend - this.bushBend) * (1 - Math.exp(-(targetBushBend ? 9 : 6.5) * dt))
+      : targetBushBend;
     let pushedRotor = false;
     if (this.seated) {
       this.sitTime += dt > 0 ? dt : 0;
@@ -800,6 +845,23 @@ export class WalkControls {
         ? moveLongAndDetect(this.pos, dx, dz, { ux: -Math.sin(this.ride.heading), uz: -Math.cos(this.ride.heading), reach, radius }, this.world, 0.25, span)
         : moveAndDetect(this.pos, dx, dz, radius, this.world, 0.25, span);
       pushedRotor = rotorTurned;
+      if (!this.ride && !this.seated) {
+        // Keep the solid inner core active on the ground and during jumps while vertically overlapping.
+        const hitAfter = foliageAt(this.pos, this.radius, this.world, span);
+        const solidPlant = hitAfter?.bush.bend ? hitAfter.bush : corePlant?.bush;
+        if (solidPlant) {
+          const coreReach = (solidPlant.coreR || 0) + this.radius;
+          const rx = this.pos.x - solidPlant.x;
+          const rz = this.pos.z - solidPlant.z;
+          const dist = Math.hypot(rx, rz);
+          if (dist < coreReach) {
+            const nx = dist > 1e-5 ? rx / dist : cos * this.bushBendSide;
+            const nz = dist > 1e-5 ? rz / dist : -sin * this.bushBendSide;
+            this.pos.x = solidPlant.x + nx * coreReach;
+            this.pos.z = solidPlant.z + nz * coreReach;
+          }
+        }
+      }
       if (this.ride) this.holdBicycle(prevX, prevZ);
       const intended = Math.hypot(dx, dz);
       const actual = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
@@ -1005,6 +1067,7 @@ export class WalkControls {
       const wobbleFrac = this.wobbleTimer / STUN_DURATION;
       const headRoll = (wobbleFrac > 0 ? Math.sin(wobbleFrac * Math.PI * 5) * 0.045 * wobbleFrac : 0)
         + (stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI * 2) * (this.stumbleDir < 0 ? 0.038 : 0.032) * this.stumbleStrength * this.stumbleSide : 0)
+        - this.bushBend * 0.075
         + (this.ride?.lean ?? 0) * 0.35 + bikeRoll * 0.4;
       // The seat is off the centre of a car and behind the bars of a bike.
       const { x: right, z: back } = spec?.eye ?? { x: 0, z: 0 }, turned = this.ride?.heading ?? 0;
@@ -1013,7 +1076,7 @@ export class WalkControls {
       const sway = this.flight ? 0 : bobY * (1 - this.rollBlend) * (1 - this.sitBlend);
       // Forward toe-catch pitches the view down; backward heel-catch tilts it up.
       const stumblePitch = -stumbleDip * this.stumbleDir * (this.stumbleDir < 0 ? 0.075 : 0.065);
-      this.camera.position.set(seenX + eyeX, eyeH + currentFeet + sway - stumbleDip * (this.stumbleDir < 0 ? 0.11 : 0.09) + bikeLift * 0.85, seenZ + eyeZ);
+      this.camera.position.set(seenX + eyeX, eyeH + currentFeet + sway - stumbleDip * (this.stumbleDir < 0 ? 0.11 : 0.09) - Math.abs(this.bushBend) * 0.04 + bikeLift * 0.85, seenZ + eyeZ);
       this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod + stumblePitch + bikePitch * 0.5, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
     }
 
@@ -1055,6 +1118,7 @@ export class WalkControls {
           stumbleStrength: this.stumbleStrength,
           stumbleSide: this.stumbleSide,
           stumbleDir: this.stumbleDir,
+          bushBend: this.bushBend,
           turnstilePush: this.turnstilePush,
           sitBlend: this.sitBlend,
           sitPose: this.sitPose,

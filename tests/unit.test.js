@@ -2764,6 +2764,61 @@ test('crossing road kerbs causes a light/strong micro-stumble, while jumping or 
   assert.ok(STUMBLE_DURATION > 0 && STRIDE_DURATION > 0);
 });
 
+test('ornamental clipped plants resist movement, bend the walker sideways around the core, and straighten once clear', () => {
+  class Walker extends WalkControls { bind() {} }
+  const plant = { x: 0, z: -2.0, y: 0, r: 0.49, coreR: 0.26, maxY: 1.825, kind: 'leaf', tall: true, bend: true };
+  const world = { circles: [], boxes: [], obbs: [], arcs: [], polygons: [], kerbs: [], foliage: [plant] };
+  const camera = new PerspectiveCamera();
+  const avatar = createWalkerAvatar('male');
+  const bursts = [];
+  const w = new Walker(camera, null, world, {
+    stick: { classList: { remove() {} } },
+    avatar,
+    onFoliage: (evt) => { if (evt.type === 'burst') bursts.push(evt); },
+  });
+  camera.position.set(0.05, 1.65, -0.8);
+  w.enable();
+  w.setThirdPerson(true);
+  w.held.add('f');
+
+  const torso = avatar.group.children[0].children[0].children[2];
+  let minCoreDist = Infinity;
+  let maxBend = 0;
+  let maxTorsoRoll = 0;
+  for (let i = 0; i < 120; i++) {
+    w.update(1 / 60);
+    minCoreDist = Math.min(minCoreDist, Math.hypot(w.pos.x - plant.x, w.pos.z - plant.z));
+    maxBend = Math.max(maxBend, Math.abs(w.bushBend));
+    maxTorsoRoll = Math.max(maxTorsoRoll, Math.abs(torso.rotation.z));
+  }
+  w.held.clear();
+
+  const coreReach = plant.coreR + w.radius;
+  assert.ok(bursts.length > 0, 'brushing the plant should scatter foliage leaves');
+  assert.ok(minCoreDist >= coreReach - 0.02, `walker penetrated plant core (${minCoreDist.toFixed(3)} < ${coreReach.toFixed(3)})`);
+  assert.ok(maxBend > 0.35, `expected sideways bend while passing plant, got ${maxBend.toFixed(2)}`);
+  assert.ok(maxTorsoRoll > 0.12, `expected avatar torso to roll sideways, got ${maxTorsoRoll.toFixed(2)}`);
+  assert.ok(w.pos.z < plant.z - 0.9, `walker should clear past the plant and keep walking, ended at z=${w.pos.z.toFixed(2)}`);
+  assert.ok(Math.abs(w.bushBend) < 0.08, `walker should straighten back up once clear, bend=${w.bushBend.toFixed(2)}`);
+
+  // Jumping into the shrub while overlapping it vertically also keeps the walker outside the core with no landing snap.
+  camera.position.set(0, 1.65, plant.z + 0.85);
+  w.enable();
+  w.held.add('f');
+  assert.equal(w.jump(), true);
+  let minJumpCoreDist = Infinity;
+  let maxStep = 0;
+  for (let i = 0; i < 90; i++) {
+    const px = w.pos.x, pz = w.pos.z;
+    w.update(1 / 60);
+    maxStep = Math.max(maxStep, Math.hypot(w.pos.x - px, w.pos.z - pz));
+    minJumpCoreDist = Math.min(minJumpCoreDist, Math.hypot(w.pos.x - plant.x, w.pos.z - plant.z));
+  }
+  w.held.clear();
+  assert.ok(minJumpCoreDist >= coreReach - 0.02, `jumping penetrated plant core (${minJumpCoreDist.toFixed(3)} < ${coreReach.toFixed(3)})`);
+  assert.ok(maxStep < 0.25, `unexpected single-frame snap while jumping past plant (${maxStep.toFixed(3)} m)`);
+});
+
 test('forward and backward kerb stumbles pitch the camera and torso in opposite directions', () => {
   class Walker extends WalkControls { bind() {} }
   const kerb = { x: 0, z: -1.4, hu: 3, hv: 0.12, ux: 1, uz: 0, maxY: 0.22 };
