@@ -40,7 +40,7 @@ import { TOUR_STOPS, createGuidedTour } from './guided-tour.js';
 import { benchLane } from './bench-works.js';
 import { canStand } from './stand.js';
 import { pickQuality, FrameGovernor } from './quality.js';
-import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, SIDE_ROAD, onRoadsideApproach, WALK, walkPoint, pavingRise } from './site.js';
+import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, planSite, blockToWorld, worldToBlock, interiorAt, ROADS, SIDE_ROAD, onRoadsideApproach, WALK, walkPoint, pavingRise, SPRINKLERS } from './site.js';
 import { move, resolve } from './collision.js';
 import { bendGround, drapeScene, hitOnGround, projectOnGround } from './terrain.js';
 import { VIEWS, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
@@ -207,6 +207,7 @@ function boot() {
     polygons: [...(land.colliders.polygons || [])],
     kerbs: [...(land.colliders.kerbs || [])],
     foliage: vegetation.foliage,
+    sprinklers: SPRINKLERS,
     bound: BOUND,
   };
   const animals = buildAnimals(world, layout.trees, q, vegetation.meshes.filter((m) => m.material.map === tex.treeBark));
