@@ -1306,7 +1306,7 @@ export function planSite(q) {
       const p=drivePoint(a,42.9);
       shrubs.push({...p,s:.68+r()*.08});
     }
-    // Flower row on the north verge of the avenue, just past the crossing. Leave
+    // Flower row on the north verge at the college end of the avenue. Leave
     // the lamp post at 13 m clear. Both random draws happen
     // for every slot, so planting elsewhere keeps its random sequence.
     for(let i=0;i<16;i++){
