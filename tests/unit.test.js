@@ -2212,6 +2212,24 @@ test('riders of motorcycles and scooters reach the grips', () => {
   }
 });
 
+test('two-wheeler speedometers follow road speed and reset at rest', () => {
+  const garage = createGarage(new THREE.Scene());
+  for (const kind of ['motorcycle', 'scooter']) {
+    const spec = VEHICLES[kind], ride = newRide(0, spec);
+    const mount = garage.take({ kind, spec, set: { take() {} }, box: {}, color: new THREE.Color() });
+    const needle = mount.group.getObjectByName('speedometer');
+    const angle = (speed) => {
+      ride.speed = speed;
+      mount.update(0, 0, 0, ride);
+      return needle.rotation.z;
+    };
+    const rest = angle(0), moving = angle(6);
+    assert.notEqual(rest, moving);
+    assert.equal(moving, angle(-6));
+    assert.equal(rest, angle(0));
+  }
+});
+
 test('engine revs climb with speed and drop at each gear change', () => {
   const gears = [4, 8, 12];
   assert.equal(revsAt(0, gears), 0);
