@@ -1007,13 +1007,14 @@ export class WalkControls {
       this.mount.update(x, currentFeet - trail.y + this.ride.rise, z, this.ride);
     }
     if (this.avatar) {
-      this.avatar.group.visible = this.thirdPerson && !spec?.cabin;
+      const drives = spec?.cabin ? spec.eye.x : 0, facing = this.ride?.heading ?? 0;
+      this.avatar.group.visible = this.thirdPerson;
       // A hidden rider still casts a shadow.
-      if (!spec?.cabin) {
+      if (!drives || this.thirdPerson) {
         this.avatar.update({
-          x: seenX,
+          x: seenX + Math.cos(facing) * drives,
           y: currentFeet + (this.ride?.rise ?? 0),
-          z: seenZ,
+          z: seenZ - Math.sin(facing) * drives,
           yaw: this.ride ? this.ride.heading : this.avatarYaw,
           ride: this.ride,
           gesture: this.gesture,

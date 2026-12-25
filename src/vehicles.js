@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { bikeBumpLift, bikeBumpPitch, bikeBumpRoll } from './bicycle.js';
-import { bikePieces } from './bikes.js';
+import { gripArm } from './hands.js';
+import { Parts, fittingsMaterial } from './loft.js';
+import { bikePieces, BIKE_PIVOTS } from './bikes.js';
 import { carPieces } from './cars.js';
 import { pushOutOfObb } from './collision.js';
 import { SEC_CAR_WHEELS } from './site.js';
@@ -9,7 +11,7 @@ import { SEC_CAR_WHEELS } from './site.js';
 // handling are chosen for the size of the campus and match no real model.
 const TWO_WHEELER = {
   fade: 0.6, brake: 8, coast: 1.4, back: 1.2, grip: 7.5, lock: 0.6, turn: 6, lean: 0.95,
-  radius: 0.42, reach: 0.55, kerb: 0.5, bounce: 0.7, side: -0.8, look: -0.12, follow: { distance: 4.1, height: 2.3 },
+  radius: 0.42, reach: 0.55, kerb: 0.5, bounce: 0.7, side: -0.8, look: -0.33, follow: { distance: 4.1, height: 2.3 },
   box: { hu: 0.36, hv: 1, maxY: 1.1 }, stand: -0.11, motor: { idle: 34, top: 150, gears: [4, 7.5, 12, 20], volume: 0.16 },
 };
 const CAR = {
@@ -18,18 +20,20 @@ const CAR = {
   grip: 6, wheelbase: SEC_CAR_WHEELS.halfWheelbase * 2, lock: 1, turn: 4.5, lean: -0.1, wheel: 0.312,
   radius: 0.85, reach: 1.2, kerb: 1.4, bounce: 0.4, side: 1.4, look: -0.09, follow: { distance: 6.4, height: 2.6 },
   eye: { x: 0.36, y: 1.23, z: 0.13 }, lamps: { x: 0.62, r: 0.05, front: [0.6, 2], rear: [0.76, 2.06] }, box: { hu: 0.95, hv: 2.1, maxY: 1.55, noHeadHit: true }, stand: 0,
+  // Seen from the driver's own seat, which `eye.x` moves to the right.
+  seat: { pivots: { steer: [0, 0.86, 0.44], rake: 1.15 }, hip: { y: 0.6, z: 0.13 }, grip: { x: 0.17, y: 0.91, z: -0.42 }, foot: { y: 0.36, z: -0.55 }, tilt: 0.2, nod: -0.16, knees: 0.1 },
   motor: { idle: 26, top: 105, gears: [5, 9, 14, 22], volume: 0.11 },
 };
 export const VEHICLES = {
   motorcycle: {
-    ...TWO_WHEELER, name: 'motorcycle', cruise: 11, sprint: 17, push: 4.4, wheelbase: 1.32, wheel: 0.3, eye: { x: 0, y: 1.52, z: 0.25 },
+    ...TWO_WHEELER, name: 'motorcycle', cruise: 11, sprint: 17, push: 4.4, wheelbase: 1.32, wheel: 0.3, eye: { x: 0, y: 1.49, z: 0.32 },
     lamps: { x: 0, r: 0.06, front: [0.88, 0.78], rear: [0.775, 0.91] },
-    seat: { hip: { y: 0.935, z: 0.15 }, grip: { y: 1.05, z: -0.345 }, foot: { y: 0.365, z: 0.13 }, tilt: -0.3, nod: 0.22, knees: 0.26, elbows: 0.12 },
+    seat: { pivots: BIKE_PIVOTS.motorcycle, hip: { y: 0.923, z: 0.165 }, grip: { x: 0.3, y: 1.032, z: -0.345, sweep: 0.05 }, foot: { y: 0.343, z: 0.145 }, tilt: -0.34, nod: 0.31, knees: 0.34 },
   },
   scooter: {
-    ...TWO_WHEELER, name: 'scooter', cruise: 9.5, sprint: 14, push: 3.6, wheelbase: 1.19, wheel: 0.225, eye: { x: 0, y: 1.5, z: 0.3 },
+    ...TWO_WHEELER, name: 'scooter', cruise: 9.5, sprint: 14, push: 3.6, wheelbase: 1.19, wheel: 0.225, eye: { x: 0, y: 1.48, z: 0.32 },
     lamps: { x: 0, r: 0.05, front: [0.98, 0.58], rear: [0.685, 0.91] },
-    seat: { hip: { y: 0.925, z: 0.1 }, grip: { y: 1.015, z: -0.38 }, foot: { y: 0.335, z: -0.17 }, tilt: -0.24, nod: 0.16, knees: 0.05, elbows: 0.12 },
+    seat: { pivots: BIKE_PIVOTS.scooter, hip: { y: 0.903, z: 0.115 }, grip: { x: 0.285, y: 0.997, z: -0.395, sweep: 0.03 }, foot: { y: 0.33, z: -0.13 }, tilt: -0.32, nod: 0.29, knees: 0.06 },
   },
   hatch: CAR,
   saloon: CAR,
@@ -72,7 +76,7 @@ export function clearOfVehicles(p, radius) {
 const add = (parent, meshes) => { for (const m of meshes) { m.receiveShadow = true; parent.add(m); } };
 
 function bikeRig(kind) {
-  const spec = VEHICLES[kind], { pieces, pivots } = bikePieces(kind), group = new THREE.Group(), body = new THREE.Group();
+  const spec = VEHICLES[kind], { pieces, pivots, panel, needle } = bikePieces(kind), group = new THREE.Group(), body = new THREE.Group();
   // Shapes face +Z and riders face -Z.
   body.rotation.y = Math.PI;
   group.add(body);
@@ -84,6 +88,17 @@ function bikeRig(kind) {
     add(at[name], pieces[name]);
   }
   add(body, pieces.frame);
+  const arms = new Parts(), { grip } = spec.seat;
+  for (const side of [-1, 1]) {
+    gripArm(arms, {
+      hand: [side * grip.x, grip.y, -grip.z], along: [1, 0, -side * grip.sweep / 0.12],
+      elbow: [side * 0.36, grip.y - 0.175, -grip.z - 0.54], side, skin: '#b8835c', sleeve: '#f8fafc',
+    });
+  }
+  const sleeves = new THREE.Mesh(arms.build(), fittingsMaterial());
+  sleeves.position.copy(at.steer.position).negate();
+  sleeves.visible = false;
+  at.steer.add(panel, sleeves);
   at.front.position.sub(at.steer.position);
   const axis = new THREE.Vector3(0, Math.cos(pivots.rake), -Math.sin(pivots.rake));
   return {
@@ -94,13 +109,15 @@ function bikeRig(kind) {
       at.steer.quaternion.setFromAxisAngle(axis, ride.steer);
       at.front.rotation.x = at.rear.rotation.x = ride.roll;
       at.stand.rotation.x = 1.35;
+      needle.rotation.z = 2.2 - 4.4 * Math.min(1, Math.abs(ride.speed) * 3.6 / 100);
     },
+    inside(on) { sleeves.visible = on; },
     spec,
   };
 }
 
 function carRig(kind) {
-  const spec = VEHICLES[kind], { hull, wheels, cabin, drive } = carPieces(kind), group = new THREE.Group();
+  const spec = VEHICLES[kind], { hull, wheels, cabin, arms, drive } = carPieces(kind), group = new THREE.Group();
   const chassis = new THREE.Group(), body = new THREE.Group();
   chassis.rotation.y = Math.PI;
   group.add(chassis);
@@ -122,8 +139,7 @@ function carRig(kind) {
       for (const { mesh, steers } of wheels) mesh.rotation.set(ride.roll, steers ? THREE.MathUtils.clamp(ride.steer, -0.62, 0.62) : 0, 0);
       drive(ride.steer, ride.speed);
     },
-    // From outside, the painted glass hides the cabin.
-    inside(on) { for (const part of cabin) part.visible = on; },
+    inside(on) { arms.visible = on; },
     spec,
   };
 }

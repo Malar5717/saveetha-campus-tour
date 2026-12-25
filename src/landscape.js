@@ -437,7 +437,7 @@ function parkCars(scene, parked, r, { y = 0, jitter = 0 }) {
     places[kind].push({ ...spot, matrix: standMatrix(kind, spot).clone(), color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
   });
   for (const kind of ['hatch', 'saloon']) {
-    const list = places[kind], levels = [false, true].map((far) => ({ within: 32 * vehicleReach.value, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
+    const list = places[kind], levels = [false, true].map((far) => ({ within: 24 * vehicleReach.value, meshes: carMeshes(list.length, kind === 'hatch', { far }) }));
     for (const { meshes } of levels) for (const m of meshes) m.castShadow = m.receiveShadow = true;
     const set = new NearbyDetail(scene, levels, list);
     list.forEach((spot, i) => {
