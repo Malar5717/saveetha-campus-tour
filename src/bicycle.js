@@ -254,7 +254,7 @@ export function createBicycle() {
       group.visible = true;
       stand.quaternion.copy(STAND_FOLDED);
       group.position.set(x, y + bikeBumpLift(ride), z);
-      group.rotation.set(bikeBumpPitch(ride), ride.heading, ride.lean + bikeBumpRoll(ride), 'YXZ');
+      group.rotation.set(ride.tilt + bikeBumpPitch(ride), ride.heading, ride.lean + bikeBumpRoll(ride), 'YXZ');
       steering.rotation.y = ride.steer;
       rearWheel.rotation.x = frontWheel.rotation.x = -ride.roll;
       // The left pedal is at the top when the rider's left foot is, crank angle 0.

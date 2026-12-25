@@ -13,6 +13,7 @@ import { buildBlock } from './block.js';
 import { buildAhs } from './ahs.js';
 import { captureParking } from './buses.js';
 import { buildLandscape } from './landscape.js';
+import { plantLakeRoad } from './lake-road.js';
 import { diningPoint } from './food-sites.js';
 import { buildFoodCourts } from './food-courts.js';
 import { buildCampusFeatures } from './campus-features.js';
@@ -166,6 +167,7 @@ function boot() {
   }
   layout.trunks = layout.trunks.filter(p => !onRoadsideApproach(p.x, p.z));
   layout.trees.push(...food.trees);
+  plantLakeRoad(layout);
   const vegetation = buildVegetation(scene, tex, layout, q);
   drapeScene(scene);
   settleFinishes(scene);

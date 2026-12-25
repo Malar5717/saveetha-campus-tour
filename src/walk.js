@@ -1,5 +1,7 @@
-import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight, onRoadsideWalk, WALK_LIFT, pavingRise } from './site.js';
+import { RING, LOBBY, worldToBlock, interiorAt, inUpperGallery, GALLERY_FLOOR, collegeEntryHeight, templeHeight, hostelStepHeight, onRoadsideWalk, WALK_LIFT, pavingRise, onLakeRoad } from './site.js';
+import { groundRise, lakeRoadHeight } from './terrain.js';
 import * as THREE from 'three';
+import { gardenHeight } from './garden-site.js';
 import { moveAndDetect, moveLongAndDetect, resolve, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, kerbAt, seatAt, resolveHit } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 import { MOVES } from './moves.js';
@@ -47,7 +49,7 @@ const ON_FOOT = { distance: THIRD_PERSON_DIST, height: THIRD_PERSON_HEIGHT };
 export function floorAt(x, z, upper = false) {
   const {u,v} = worldToBlock(x,z);
   let rise = upper ? GALLERY_FLOOR : 0;
-  rise = Math.max(rise, collegeEntryHeight(u,v), templeHeight(x,z), upper ? 0 : middleCourtHeight(u,v));
+  rise = Math.max(rise, collegeEntryHeight(u,v), templeHeight(x,z), hostelStepHeight(x,z), gardenHeight(x,z), lakeRoadHeight(x,z), upper ? 0 : middleCourtHeight(u,v));
   if (!upper && onRoadsideWalk(u, v)) rise = Math.max(rise, WALK_LIFT);
   if (interiorAt(u, v)) rise = LOBBY.floor;
   for(let i=0;i<3;i++) {
@@ -708,6 +710,7 @@ export class WalkControls {
     const speed = this.ride ? Math.abs(this.ride.speed) : baseSpeed * strideBoost * stumbleDrag;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
+    const from = { x: this.pos.x, z: this.pos.z };
     const feetBefore = this.flight ? this.flight.height : this.ground;
     // Airborne knee-tuck or Long Stride lifts feet cleanly over low kerbs.
     const airLift = this.flight?.jumped && (feetBefore - this.flight.takeoffY) > 0.16 ? JUMP_TUCK_CLEARANCE : 0;
@@ -861,8 +864,15 @@ export class WalkControls {
     const rise = this.seated
       ? this.seated.y
       : Math.max(baseRise, surfaceHeightAt(this.pos, 0.12, this.world, surfaceCap));
+    // The lake road deck looks level while its height above the ground changes, so that
+    // change is no step: a jump moves with it and nothing falls.
+    const deck = onLakeRoad(from.x, from.z) && onLakeRoad(x, z);
+    if (deck && this.flight) {
+      this.flight.height += rise - prevGround;
+      this.flight.takeoffY += rise - prevGround;
+    }
     // Stepping off an elevated bench or tabletop lets gravity drop the walker smoothly.
-    if (!this.seated && !this.flight && dt > 0 && prevGround - rise > 0.08) {
+    if (!deck && !this.seated && !this.flight && dt > 0 && prevGround - rise > 0.08) {
       this.flight = { height: prevGround, takeoffY: prevGround, speed: 0, style: 'tucked', jumped: false };
     }
     // Use world height so floor changes do not lift the player in midair.
@@ -977,6 +987,8 @@ export class WalkControls {
         ? targetCamY
         : this.camY + (targetCamY - this.camY) * (1 - Math.exp(-12 * dt));
       this.camera.position.set(seenX + sin * this.camDist, this.camY, seenZ + cos * this.camDist);
+      // The picture stands the camera on the ground below it, which may lie under the deck.
+      if (deck) this.camera.position.y += groundRise(x, z) - groundRise(this.camera.position.x, this.camera.position.z);
       this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - 0.14 + this.rollBlend * 0.04, -1.2, 1.15), this.yaw, 0, 'YXZ');
     } else {
       this.camY = null;
@@ -989,7 +1001,7 @@ export class WalkControls {
       // The seat is off the centre of a car and behind the bars of a bike.
       const { x: right, z: back } = spec?.eye ?? { x: 0, z: 0 }, turned = this.ride?.heading ?? 0;
       const eyeX = Math.cos(turned) * right + Math.sin(turned) * back, eyeZ = Math.cos(turned) * back - Math.sin(turned) * right;
-      const nod = spec ? (spec.look ?? 0) + this.ride.tilt * Math.cos(this.yaw - turned) : 0;
+      const nod = spec ? (spec.look ?? 0) + (deck ? 0 : this.ride.tilt * Math.cos(this.yaw - turned)) : 0;
       const sway = this.flight ? 0 : bobY * (1 - this.rollBlend) * (1 - this.sitBlend);
       this.camera.position.set(seenX + eyeX, eyeH + currentFeet + sway - stumbleDip * 0.09 + bikeLift * 0.85, seenZ + eyeZ);
       this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod - stumbleDip * 0.065 + bikePitch * 0.5, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
@@ -997,11 +1009,13 @@ export class WalkControls {
 
     if (this.ride) {
       this.ride.rise += (pavingRise(x, z) - this.ride.rise) * (1 - Math.exp(-14 * dt));
-      if (spec.cabin) {
-        // A long body follows the slope between its axles.
+      if (spec.cabin || deck || this.ride.tilt) {
+        // A long body follows the slope between its axles. On the lake road every vehicle
+        // does, which keeps it level in the picture where the ground drops away.
         const half = spec.wheelbase / 2, dx = -Math.sin(this.ride.heading) * half, dz = -Math.cos(this.ride.heading) * half;
-        const slope = Math.atan((floorAt(x + dx, z + dz) - floorAt(x - dx, z - dz)) / spec.wheelbase);
-        this.ride.tilt += (THREE.MathUtils.clamp(slope, -0.16, 0.16) - this.ride.tilt) * (1 - Math.exp(-9 * dt));
+        const slope = spec.cabin || deck ? Math.atan((floorAt(x + dx, z + dz) - floorAt(x - dx, z - dz)) / spec.wheelbase) : 0;
+        const most = deck ? 0.4 : 0.16;
+        this.ride.tilt += (THREE.MathUtils.clamp(slope, -most, most) - this.ride.tilt) * (1 - Math.exp(-9 * dt));
       }
       this.mount.inside?.(!this.thirdPerson);
       this.mount.update(x, currentFeet - trail.y + this.ride.rise, z, this.ride);
@@ -1058,19 +1072,21 @@ export class WalkControls {
       return;
     }
     const { box, cabin } = this.ride.spec;
+    // Along the lake road a change of height is no step, as for a walker.
+    const stepTo = (px, pz) => (onLakeRoad(prevX, prevZ) && onLakeRoad(px, pz) ? 0 : floorAt(px, pz) - this.ground);
     if (box) {
       // Vehicles stop with their front at a doorway or a step, not halfway through
       // it. Two-wheelers can climb the raised pavement, and nothing higher.
       const nose = (box.hv - 0.15) * Math.sign(this.ride.speed), nx = x - Math.sin(this.ride.heading) * nose, nz = z - Math.cos(this.ride.heading) * nose;
       const ahead = worldToBlock(nx, nz);
-      if (interiorAt(ahead.u, ahead.v) || floorAt(nx, nz) - this.ground > WALK_LIFT + (cabin ? -0.05 : 0.02)) {
+      if (interiorAt(ahead.u, ahead.v) || stepTo(nx, nz) > WALK_LIFT + (cabin ? -0.05 : 0.02)) {
         this.pos.x = prevX;
         this.pos.z = prevZ;
         this.ride.speed = 0;
         return;
       }
     }
-    const step = floorAt(x, z) - this.ground;
+    const step = stepTo(x, z);
     if (step <= BIKE_CLIMB) return;
     if (!cabin && onRoadsideWalk(u, v) && step <= WALK_LIFT + 0.02) {
       if (Math.abs(this.ride.speed) >= BIKE_HIGH_KERB_SPEED) {

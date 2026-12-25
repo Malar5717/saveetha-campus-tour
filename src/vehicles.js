@@ -105,7 +105,7 @@ function bikeRig(kind) {
     group,
     painted: [pieces.frame[0], pieces.steer[0]],
     update(ride) {
-      group.rotation.set(bikeBumpPitch(ride), ride.heading, ride.lean + bikeBumpRoll(ride), 'YXZ');
+      group.rotation.set(ride.tilt + bikeBumpPitch(ride), ride.heading, ride.lean + bikeBumpRoll(ride), 'YXZ');
       at.steer.quaternion.setFromAxisAngle(axis, ride.steer);
       at.front.rotation.x = at.rear.rotation.x = ride.roll;
       at.stand.rotation.x = 1.35;

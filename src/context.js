@@ -66,6 +66,7 @@ export function buildContext(scene, tex) {
     const o = contextObb(b);
     const hu = b.w / 2, hv = b.d / 2;
     obbs.push(o);
+    if (b.own) continue;
     if (b.style === 'shed' || b.style === 'blueshed') {
       shed(b, put, b.style === 'blueshed' ? 'shedRoofBlue' : 'shedRoof');
       continue;
