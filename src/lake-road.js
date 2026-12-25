@@ -16,6 +16,8 @@ import { LAKE_ROAD, LAKE_ROAD_LENGTH, lakeRoadPoint, onLakeRoad, inPond } from '
 const { half, track, ramp: [FOOT, TOP] } = LAKE_ROAD;
 // Across the deck, positive to the land side: a concrete lane, then the strip where bikes stand.
 const STRIP = 1.2;
+// Metres of lane one drawing covers.
+const LANE_MAP = 28;
 const WALL = .3, PARAPET = .25, CAP = .9, GROUND = null, LIFT = .024;
 
 // Metres along the route where its westward run first reaches x.
@@ -97,18 +99,34 @@ function drySoil() {
   }, 2232);
 }
 
+// Soil that thins out from the right edge to the left.
+function spilledSoil() {
+  return canvasMap(128, 1024, (c, r, w, h) => {
+    for (let i = 0; i < 900; i++) {
+      const near = r() ** 1.8, size = 4 + r() * 22 * (1.1 - near);
+      soft(c, w * (1 - near), r() * h, size, size * (1 + r() * 2.4), i % 3 ? '140,120,86' : '112,94,64', .3 * (1.1 - near));
+    }
+    for (let i = 0; i < 1600; i++) {
+      c.fillStyle = i % 3 ? 'rgba(96,80,56,.6)' : 'rgba(176,158,120,.6)';
+      c.fillRect(w * (1 - r() ** 2.2), r() * h, 1 + r() * 2, 1 + r() * 2);
+    }
+  }, 2236);
+}
+
 function surfaces(scene, tex, q) {
-  const narrows = along(70), concrete = roadSurface(q, STRIP + half, 55, { line: false });
+  const narrows = along(70), concrete = roadSurface(q, STRIP + half, LANE_MAP, { line: false });
   if (concrete) concrete.wrapT = THREE.MirroredRepeatWrapping;
   const lane = new THREE.MeshStandardMaterial({ map: concrete, color: new THREE.Color().setScalar(1.3), roughness: .95 });
-  add(scene, bent(0, narrows, -half, STRIP, LIFT, LIFT, (s, w) => [(w + half) / (STRIP + half), s / 55]),
-    grained(flatOn(lane, 2), tex, [2.4 / (STRIP + half), 2.4 / 55], { depth: .15 }), 'lake-road-lane', false);
-  // Two-wheelers stand on worn pavers beside the lane, from just past the mouth.
-  const pavers = new THREE.MeshStandardMaterial({ map: tex.paving?.map ?? null, bumpMap: tex.paving?.bump ?? null, bumpScale: .18, color: '#c4ad8c', roughness: .94 });
-  add(scene, bent(along(210), narrows, STRIP, half, LIFT, LIFT, (s, w) => [s / 2.9, w / 2.9]), flatOn(pavers, 2), 'lake-road-strip', false);
-  // Down the ramp the concrete ends and a sandy track runs on between verges of packed soil.
+  add(scene, bent(0, narrows, -half, STRIP, LIFT, LIFT, (s, w) => [(w + half) / (STRIP + half), s / LANE_MAP]),
+    grained(flatOn(lane, 2), tex, [2.4 / (STRIP + half), 2.4 / LANE_MAP], { depth: .15 }), 'lake-road-lane', false);
+  // Two-wheelers stand on packed soil beside the lane. Down the ramp the concrete ends and a
+  // sandy track runs on between verges of the same soil.
   const soil = new THREE.MeshStandardMaterial({ map: drySoil(), color: '#e4d6bc', roughness: 1 });
-  add(scene, bent(narrows, along(FOOT), -half, half, LIFT, LIFT, (s, w) => [s / 4, w / 4]), flatOn(soil, 2), 'lake-road-verge', false);
+  const ground = (s0, s1, w0) => bent(s0, s1, w0, half, LIFT, LIFT, (s, w) => [s / 4, w / 4]);
+  add(scene, [ground(along(210), narrows, STRIP), ground(narrows, along(FOOT), -half)], grained(flatOn(soil, 2), tex, [.6, .6], { depth: .5 }), 'lake-road-soil', false);
+  // Wheels carry the soil over the edge of the concrete.
+  const dust = new THREE.MeshStandardMaterial({ map: spilledSoil(), color: '#e4d6bc', roughness: 1, transparent: true, depthWrite: false });
+  add(scene, bent(along(210), narrows, STRIP - .8, STRIP + .02, LIFT + .006, LIFT + .006, (s, w) => [(w - STRIP + .8) / .82, s / 13]), flatOn(dust, 4), 'lake-road-dust', false);
   const sand = new THREE.MeshStandardMaterial({ map: sandTrack(), alphaTest: .5, roughness: 1 });
   add(scene, bent(narrows - 1.5, LAKE_ROAD_LENGTH, -track, track, LIFT + .008, LIFT + .008, (s, w) => [(w + track) / (2 * track), s / 14.4]),
     grained(flatOn(sand, 4), tex, [2.4 / 3.6, 2.4 / 14.4], { depth: .3 }), 'lake-road-track', false);
