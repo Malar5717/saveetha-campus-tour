@@ -739,7 +739,8 @@ export const CONTEXT = [
   // service block west, pink east end (photos from October 2023).
   rect('5a', 18, 96, -217, -197, 26, 'cream'),
   ...[26, 44, 62, 80].map((x, i) => rect(`5a.${i + 1}`, x - 2.5, x + 2.5, -218.4, -216.6, 26, 'mustard')),
-  rect('5b', 13, 88, -189, -169, 14, 'grey'),
+  // Drawn in south-hostel.js, with its stair tower 5m.
+  rect('5b', 13, 88, -189, -169, 33, 'white', { own: true }),
   rect('5c', 96, 124, -210, -149, 30, 'white'),
   rect('5d', 124, 163, -206, -190, 26, 'white'),
   rect('5e', 124, 146, -190, -163, 22, 'white'),
@@ -803,6 +804,7 @@ export const CONTEXT = [
   // 2023 video. It comes out to the hostel road. Its height is a guess. Seeded
   // planting ignores a `late` block and hides what overlaps it, so nothing else moves.
   rect('5l', 221, 237.6, -165.4, -147, 24, 'concrete', { late: true }),
+  rect('5m', 36, 49, -169, -157, 37, 'white', { own: true, late: true }),
 ];
 
 export function contextObb(b) {

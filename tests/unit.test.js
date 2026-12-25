@@ -60,6 +60,7 @@ import { TOUR_STOPS, createTourRun } from '../src/guided-tour.js';
 import { DROP, RISE_GLSL, bendGround, drape, groundRise, hitOnGround, projectOnGround, standLevel } from '../src/terrain.js';
 import { createMovingShadow } from '../src/moving-shadow.js';
 import { buildHostelRoad } from '../src/hostel-road.js';
+import { buildSouthHostel, strips } from '../src/south-hostel.js';
 import { HOSTEL_ROAD, hostelRoadLocal, hostelRoadPoint, besideHostelRoad } from '../src/site.js';
 
 test('SEC car mirrors and bumpers fit their collision boxes at both parking angles', () => {
@@ -3032,6 +3033,24 @@ test('a building stands level on the slope', () => {
   standLevel(walls, corners);
   const lowest = Math.min(...corners.map(([x, z]) => groundRise(x, z)));
   for (let i = 0; i < walls.length; i += 3) assert.ok(Math.abs(walls[i + 1] + groundRise(walls[i], walls[i + 2]) - lowest) < 1e-6);
+});
+
+test('the tall hostel fills its footprint and stops the walker', () => {
+  const scene = new THREE.Scene();
+  buildSouthHostel(scene, { paint: {}, concrete: {} }, pickQuality({ override: 'low' }));
+  const [slab, tower] = ['5b', '5m'].map((id) => CONTEXT.find((b) => b.id === id));
+  const size = new THREE.Box3().setFromObject(scene.getObjectByName('south-hostel-walls'));
+  assert.ok(size.min.x > slab.x - slab.w / 2 - .5 && size.max.x < slab.x + slab.w / 2 + .5);
+  assert.ok(size.min.z > slab.z - slab.d / 2 - 1 && size.max.z < tower.z + tower.d / 2 + .5);
+  assert.ok(tower.h > slab.h && size.max.y > tower.h, 'the stair tower rises above the roof');
+  for (const [from, to] of [[13, 36], [49, 88]]) {
+    const wall = strips('PsB|P', from, to);
+    assert.ok(wall[0].from > from && wall.at(-1).to < to);
+    for (let i = 1; i < wall.length; i++) assert.ok(wall[i].from > wall[i - 1].to, 'a column stands between two strips');
+  }
+  const p = { x: 42, z: -140 };
+  move(p, 0, -40, .35, { circles: [], boxes: [], obbs: CONTEXT.map(contextObb), arcs: [], kerbs: [] });
+  assert.ok(p.z > tower.z + tower.d / 2, `stopped at ${p.z}`);
 });
 
 test('picking and labels follow the bent ground', () => {

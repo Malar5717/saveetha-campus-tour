@@ -8,6 +8,7 @@ import { inFoodSite } from './food-sites.js';
 import { campusDetails } from './grounds.js';
 import { buildBenchPath } from './bench-path.js';
 import { buildHostelRoad } from './hostel-road.js';
+import { buildSouthHostel } from './south-hostel.js';
 import { campusFurniture } from './details.js';
 import { buildContext } from './context.js';
 import * as THREE from 'three';
@@ -514,6 +515,7 @@ export function buildLandscape(scene, tex, q) {
   const lamps = [...entranceLights(scene,obbs), ...campusDetails(scene,obbs,tex,kerbZones)];
   buildBenchPath(scene,obbs,kerbZones);
   buildHostelRoad(scene, tex, q, obbs, kerbZones);
+  buildSouthHostel(scene, tex, q);
   const furniture = campusFurniture(scene, obbs);
   aoDecal(scene, q);
 
