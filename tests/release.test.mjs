@@ -60,6 +60,9 @@ test('the public tour preview rejects a substituted GitHub image', async (t) => 
   assert.equal(fetch.mock.callCount(), 2);
   assert.equal(response.status, 502);
   assert.equal(response.headers.get('cache-control'), 'no-store');
+  const unknown = await cover.fetch(new Request('https://campus.visalan.me/api/cover?sign=other'));
+  assert.equal(unknown.status, 404);
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 test('the aerial tour links to the student disclaimer and a close control', () => {
@@ -70,12 +73,20 @@ test('the aerial tour links to the student disclaimer and a close control', () =
   assert.match(info, /not officially affiliated with or endorsed by Saveetha Engineering College or SIMATS/);
 });
 
-test('the tour loader keeps the walker decorative and the startup status readable', () => {
+test('the tour loader draws the sign without an outside picture and offers a start button', () => {
   const page = readFileSync('src/index.html', 'utf8');
-  const loader = page.match(/<div id="loader" role="status">([\s\S]*?)<\/footer>/)?.[1];
+  const loader = page.match(/<div id="loader">([\s\S]*?)<\/footer>/)?.[1];
   assert.ok(loader);
   assert.match(loader, /<strong>Saveetha Campus Tour<\/strong>/);
-  assert.match(loader, /<p>Loading&hellip;<\/p>/);
-  assert.match(loader, /<svg aria-hidden="true"/);
+  assert.match(loader, /<p role="status">Loading&hellip;<\/p>/);
+  assert.match(loader, /<button id="start-walk"[^>]* hidden>Start walking<\/button>/);
+  assert.match(loader, /<div class="word" aria-hidden="true">/);
+  assert.doesNotMatch(page, /--campus-cover|drive-walk\.png/);
   assert.match(page, /@media \(prefers-reduced-motion: no-preference\)\s*{\s*#loader/);
+
+  // The loader repeats the outlines of the sign in the tour. Both must stay the same.
+  const outlines = readFileSync('src/campus-features.js', 'utf8').replaceAll('\r', '').match(/const WHITE_LETTERS[^]*?\];\nconst RED_LETTERS[^]*?\];/)[0];
+  const drawn = [...loader.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]).sort();
+  const sign = [...outlines.matchAll(/[`'](M[^`']+)[`']/g)].map((m) => m[1].replace(/\s+/g, ' ')).sort();
+  assert.deepEqual(drawn, sign);
 });
