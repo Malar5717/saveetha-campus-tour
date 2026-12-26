@@ -181,10 +181,15 @@ export function stepRide(ride, { throttle, steer, sprint }, dt) {
   ride.pedalling = !ride.stopping && !ride.stalled && throttle > 0.1 && ride.speed < top + 0.2;
   if (ride.stopping || ride.stalled) ride.speed = slow(spec.brake);
   else if (throttle > 0.1) {
-    const goal = top * throttle;
-    // An engine pulls less as it nears its top speed.
-    const push = spec.push * (1 - spec.fade * Math.max(0, ride.speed) / top);
-    ride.speed = ride.speed < goal ? Math.min(goal, ride.speed + push * bumpClimb * dt) : Math.max(goal, ride.speed - spec.coast * 2 * dt);
+    if (ride.speed < 0) ride.speed = Math.min(0, ride.speed + spec.brake * dt);
+    else {
+      const goal = top * throttle;
+      // An engine pulls less as it nears its top speed.
+      const push = spec.push * (1 - spec.fade * Math.max(0, ride.speed) / top);
+      ride.speed = ride.speed < goal
+        ? Math.min(goal, ride.speed + push * bumpClimb * dt)
+        : Math.max(goal, ride.speed - (spec.drag ?? spec.coast) * 2 * dt);
+    }
   } else if (throttle < -0.1) {
     ride.speed = ride.speed > 0 ? Math.max(0, ride.speed - spec.brake * dt) : Math.max(-spec.back, ride.speed - spec.push * dt);
   } else ride.speed = slow(spec.coast);
