@@ -13,7 +13,9 @@ const prepare = args.includes('--prepare'), compare = args.includes('--compare')
 if (prepare && compare) throw new Error('Choose either --prepare or --compare');
 const named = args.filter((arg) => !['--every', '--prepare', '--compare'].includes(arg));
 const tiers = named.length ? named : ['high'];
-const html = prepare ? null : await buildPage();
+// Four opening frames and five more with all areas present.
+const compareFrame = 9;
+const html = prepare ? null : await buildPage({ compareFrame });
 mkdirSync(OUT, { recursive: true });
 
 const script = (saved) => `
@@ -29,8 +31,8 @@ const script = (saved) => `
   await wait(() => document.body.dataset.ready === '1');
   const first = performance.now();
   await wait(() => ${saved ? "document.body.dataset.sharp === '1'" : 'window.__campus.photos'});
-  const whole = performance.now(), { frames } = window.__campus;
-  await wait(() => window.__campus.frames > frames + 4);
+  const whole = performance.now();
+  await wait(() => window.__campus.frames === ${compareFrame});
   const picture = await new Promise((done) => document.getElementById('scene').toBlob(done));
   await fetch('/save/picture', { method: 'POST', body: picture });
   const { colliders, calls, triangles } = window.__campus;
@@ -49,6 +51,7 @@ for (const tier of tiers) for (const [name, query] of Object.entries(VIEWS).slic
       png = readFileSync(path);
       results.push(JSON.parse(readFileSync(baseline, 'utf8')));
     } else if (name === 'opening' && !saved) await saveTier(tier, {
+      compareFrame,
       before: `await fetch('/save/result', { method: 'POST', body: JSON.stringify(await (async () => { ${script(false)} })()) });`,
       keep: (file, body) => {
         if (file === 'picture') png = body;

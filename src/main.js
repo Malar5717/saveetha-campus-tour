@@ -1050,7 +1050,9 @@ async function boot() {
   }
 
   function frame() {
-    const dt = Math.min(clock.getDelta(), 0.1);
+    // Compare the same instant even if a download spans hundreds of animation ticks.
+    if (COMPARE_FRAME && opened && status.frames >= 4 && document.body.dataset.sharp !== '1') return;
+    const dt = COMPARE_FRAME ? 1 / 60 : Math.min(clock.getDelta(), 0.1);
     windTime.value += dt;
     nightSky.material.uniforms.time.value = windTime.value;
     pool.update(mode === 'aerial' ? orbit.target : camera.position);
@@ -1358,7 +1360,7 @@ async function boot() {
       });
       if (status.errors.length) document.body.dataset.firstError = status.errors[0].slice(0, 300);
     }
-    if (status.frames === stopAt) renderer.setAnimationLoop(null);
+    if (status.frames === (COMPARE_FRAME || stopAt)) renderer.setAnimationLoop(null);
   }
   const autowalk = Number(params.get('autowalk')) || 0;
   const walkBack = Number(params.get('back')) || 0;

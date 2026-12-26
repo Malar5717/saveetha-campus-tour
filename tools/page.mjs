@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { campusStamp, TIERS } from './campus-stamp.mjs';
 
 // The standalone page. With `save` it can also write the campus to files.
-export async function buildPage({ save = false } = {}) {
+export async function buildPage({ save = false, compareFrame = 0 } = {}) {
   const result = await esbuild.build({
     entryPoints: ['src/main.js'],
     bundle: true,
@@ -12,7 +12,7 @@ export async function buildPage({ save = false } = {}) {
     target: ['chrome90', 'safari15', 'firefox90'],
     write: false,
     legalComments: 'eof',
-    define: { SAVE_CAMPUS: String(save), CAMPUS_STAMPS: JSON.stringify(Object.fromEntries(TIERS.map((tier) => [tier, campusStamp(tier)]))) },
+    define: { COMPARE_FRAME: String(compareFrame), SAVE_CAMPUS: String(save), CAMPUS_STAMPS: JSON.stringify(Object.fromEntries(TIERS.map((tier) => [tier, campusStamp(tier)]))) },
   });
 
   const js = result.outputFiles[0].text.replaceAll('</script', '<\\/script');

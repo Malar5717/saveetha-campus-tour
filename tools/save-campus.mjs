@@ -57,13 +57,13 @@ export function installTier(root, tier, temporary, files, stamp) {
 
 // Saves one tier. `before` runs in the finished page first, and `keep(name, body)` may
 // take what it posts by returning true.
-export async function saveTier(tier, { before = '', keep = () => false } = {}) {
+export async function saveTier(tier, { before = '', compareFrame = 0, keep = () => false } = {}) {
   const campus = join(ROOT, 'campus'), stamp = campusStamp(tier);
   mkdirSync(campus, { recursive: true });
   const temporary = mkdtempSync(join(campus, `.save-${tier}-`));
   try {
     const { files, notes } = await runPage({
-      html: await buildPage({ save: true }),
+      html: await buildPage({ save: true, compareFrame }),
       query: `save=1&q=${tier}&intro=0&look=day${before && '&capture=100000000'}`,
       script: `while (typeof window.__saveCampus !== 'function') await new Promise((r) => setTimeout(r, 100)); ${before} return JSON.parse(await window.__saveCampus());`,
       store: (name, body) => { if (!keep(name, body)) writeFileSync(safeFile(temporary, name), body, { flag: 'wx' }); },
