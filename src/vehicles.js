@@ -15,7 +15,7 @@ const TWO_WHEELER = {
   box: { hu: 0.36, hv: 1, maxY: 1.1 }, stand: -0.11, motor: { idle: 34, top: 150, gears: [4, 7.5, 12, 20], volume: 0.16 },
 };
 const CAR = {
-  name: 'car', cabin: true, cruise: 11, sprint: 18, push: 3.8, fade: 0.6, brake: 8, coast: 6.8, back: 3.5,
+  name: 'car', cabin: true, cruise: 11, sprint: 18, push: 3.8, fade: 0.6, brake: 8, coast: 6.8, drag: 1.2, back: 3.5,
   // Tighter than a real car at walking pace, so every one can leave its bay.
   grip: 6, wheelbase: SEC_CAR_WHEELS.halfWheelbase * 2, lock: 1, turn: 4.5, lean: -0.1, wheel: 0.312,
   radius: 0.85, reach: 1.2, kerb: 1.4, bounce: 0.4, side: 1.4, look: -0.09, follow: { distance: 6.4, height: 2.6 },
@@ -40,7 +40,7 @@ export const VEHICLES = {
 };
 
 const HAND_REACH = 1.25;
-const parked = [];
+export const parked = [];
 
 // The collision box of a vehicle that stands at height `y` with its nose along
 // `heading`, where 0 is -Z.

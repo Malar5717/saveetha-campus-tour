@@ -194,4 +194,21 @@ test('releasing throttle brings cars to a smooth stop while bicycles keep coasti
   }
   assert.equal(car.speed, 0, `car should come to a stop within 2 s of releasing throttle, got ${car.speed.toFixed(2)}`);
   assert.ok(bike.speed > 5, `bicycle should keep coasting with momentum, got ${bike.speed.toFixed(2)}`);
+
+  // Adding steering (W + A) while cruising does not brake the car sharply.
+  const turning = newRide(0, VEHICLES.saloon);
+  turning.speed = VEHICLES.saloon.cruise;
+  const diag = Math.SQRT1_2;
+  for (let i = 0; i < 15; i++) stepRide(turning, { throttle: diag, steer: -diag, sprint: false }, 1 / 60);
+  assert.ok(turning.speed > 10.2, `W + A should ease gently rather than brake hard, got ${turning.speed.toFixed(2)}`);
+
+  // Pressing W while reversing stops faster than letting go of S.
+  const revBrake = newRide(0, VEHICLES.saloon);
+  const revCoast = newRide(0, VEHICLES.saloon);
+  revBrake.speed = revCoast.speed = -VEHICLES.saloon.back;
+  for (let i = 0; i < 15; i++) {
+    stepRide(revBrake, { throttle: 1, steer: 0, sprint: false }, 1 / 60);
+    stepRide(revCoast, { throttle: 0, steer: 0, sprint: false }, 1 / 60);
+  }
+  assert.ok(Math.abs(revBrake.speed) < Math.abs(revCoast.speed), 'pressing W in reverse should brake faster than coasting');
 });
