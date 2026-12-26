@@ -234,6 +234,8 @@ export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
       rotor.push(p, fromX, fromZ);
       if (rotor.turned) rotorTurned = true;
     }
+    // Bumping into a person only stops the walker. Walls come after, so nobody is pushed into one.
+    if (world.people) for (const person of world.people) if (person.r) pushOutOfCircle(p, radius, person);
     const impact = resolveImpact(p, radius, world, span);
     if (rotors && impact.hit) for (const rotor of rotors) {
       rotor.push(p, p.x, p.z);
@@ -243,6 +245,20 @@ export function moveAndDetect(p, dx, dz, radius, world, maxStep = 0.25, span) {
     if (impact.headHit) headHit = true;
   }
   return { hit, headHit, rotorTurned };
+}
+
+// Classifies whether a probe overlaps a large obstacle (walls, buildings, vehicles,
+// world bounds) or only a small circular obstacle (trees, poles, turnstile cages).
+function obstacleKindAt(p, radius, world, span) {
+  const probe = { x: p.x, z: p.z };
+  for (const b of world.boxes || []) if (overlapsHeight(b, span) && pushOutOfBox(probe, radius, b)) return 'large';
+  for (const o of world.obbs || []) if (overlapsHeight(o, span) && pushOutOfObb(probe, radius, o)) return 'large';
+  for (const a of world.arcs || []) if (overlapsHeight(a, span) && pushOutOfArc(probe, radius, a)) return 'large';
+  for (const poly of world.polygons || []) if (overlapsHeight(poly, span) && pushOutOfPolygon(probe, radius, poly)) return 'large';
+  if (world.bound && (p.x < world.bound.minX + radius || p.x > world.bound.maxX - radius || p.z < world.bound.minZ + radius || p.z > world.bound.maxZ - radius)) return 'large';
+  for (const c of world.circles || []) if (overlapsHeight(c, span) && pushOutOfCircle(probe, radius, c)) return 'small';
+  if (world.rotors) for (const { cage } of world.rotors) if (pushOutOfCircle(probe, radius, cage)) return 'small';
+  return null;
 }
 
 // Moves something long, such as a car, whose nose points along (ux, uz). Circles
@@ -258,36 +274,15 @@ export function moveLongAndDetect(p, dx, dz, { ux, uz, reach, radius }, world, m
     p.z += dz / steps;
     for (const end of [reach, -reach, 0]) {
       const x = probe.x = p.x + ux * end, z = probe.z = p.z + uz * end;
-      let smallHit = false;
-      let largeHit = false;
-      for (const c of world.circles || []) {
-        if (overlapsHeight(c, span) && pushOutOfCircle(probe, radius, c)) smallHit = true;
-      }
-      if (world.rotors) for (const { cage } of world.rotors) if (pushOutOfCircle(probe, radius, cage)) smallHit = true;
-      for (const b of world.boxes || []) {
-        if (overlapsHeight(b, span) && pushOutOfBox(probe, radius, b)) largeHit = true;
-      }
-      for (const o of world.obbs || []) {
-        if (overlapsHeight(o, span) && pushOutOfObb(probe, radius, o)) largeHit = true;
-      }
-      for (const a of world.arcs || []) {
-        if (overlapsHeight(a, span) && pushOutOfArc(probe, radius, a)) largeHit = true;
-      }
-      for (const poly of world.polygons || []) {
-        if (overlapsHeight(poly, span) && pushOutOfPolygon(probe, radius, poly)) largeHit = true;
-      }
-      if (world.bound) {
-        const bx = probe.x, bz = probe.z;
-        probe.x = Math.max(world.bound.minX + radius, Math.min(world.bound.maxX - radius, probe.x));
-        probe.z = Math.max(world.bound.minZ + radius, Math.min(world.bound.maxZ - radius, probe.z));
-        if (probe.x !== bx || probe.z !== bz) largeHit = true;
-      }
-      if (!smallHit && !largeHit) continue;
+      const kind = obstacleKindAt(probe, radius, world, span);
+      let touched = resolveHit(probe, radius, world, span);
+      if (world.rotors) for (const { cage } of world.rotors) touched = pushOutOfCircle(probe, radius, cage) || touched;
+      if (!touched) continue;
       p.x += probe.x - x;
       p.z += probe.z - z;
       hit = true;
-      if (largeHit) hitKind = 'large';
-      else if (!hitKind) hitKind = 'small';
+      if (kind === 'large') hitKind = 'large';
+      else if (kind && !hitKind) hitKind = kind;
       if (!hitEnd && end !== 0) hitEnd = Math.sign(end);
     }
   }

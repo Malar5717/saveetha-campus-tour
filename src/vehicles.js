@@ -40,7 +40,7 @@ export const VEHICLES = {
 };
 
 const HAND_REACH = 1.25;
-const parked = [];
+export const parked = [];
 
 // The collision box of a vehicle that stands at height `y` with its nose along
 // `heading`, where 0 is -Z.
@@ -130,8 +130,8 @@ function carRig(kind) {
   add(body, hull);
   body.add(...cabin);
 
-  // Snapshot the clean painted shell vertices so cumulative front/flank dents deform smoothly
-  // on impact and reset cleanly when switching to an undamaged car.
+  // Clone the painted shell geometry so dents only deform the driven car, never parked cars of the same model.
+  hull[0].geometry = hull[0].geometry.clone();
   const shellPos = hull[0].geometry.attributes.position;
   const basePos = new Float32Array(shellPos.array);
   let appliedDamage = 0;

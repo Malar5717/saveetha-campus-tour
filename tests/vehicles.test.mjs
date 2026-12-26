@@ -6,6 +6,7 @@ import { moveAndDetect, moveLongAndDetect } from '../src/collision.js';
 import { rng } from '../src/rng.js';
 import { BOUND, bikeSlots, LOT, busBays, divider, secBikes, secCars, treeBeds } from '../src/site.js';
 import { createGarage, parkVehicle, vehicleBox, VEHICLES } from '../src/vehicles.js';
+import { carPieces } from '../src/cars.js';
 
 const EXIT_DISTANCE = 15;
 const MAX_REVERSALS = 2;
@@ -224,4 +225,28 @@ test('car impacts scale by obstacle size and speed, accumulate damage/hood lift/
   assert.equal(wallCar.stallFlare, 0, 'stall flare should settle once throttle is released');
   assert.ok(wallCar.hoodAngle > 0.65, `stalled car hood should be fully popped open, got ${wallCar.hoodAngle}`);
   assert.equal(wallCar.smokeLevel, 1);
+
+  // Denting a driven saloon must not mutate the shared geometry used by parked saloons.
+  const parkedSnapshot = new Float32Array(carPieces('saloon').hull[0].geometry.attributes.position.array);
+  const garage = createGarage(new Scene());
+  const set = { places: [{ color: new Color(0xcccccc) }], take() {}, put() {} };
+  const spot = { ...cars[0], y: 0 };
+  const box = vehicleBox('saloon', spot);
+  parkVehicle('saloon', set, 0, { ...spot, box });
+  const vehicle = garage.near(spot);
+  const mount = garage.take(vehicle);
+  mount.update(spot.x, 0, spot.z, wallCar, 1 / 60);
+  const afterParked = carPieces('saloon').hull[0].geometry.attributes.position.array;
+  assert.deepEqual(Array.from(afterParked), Array.from(parkedSnapshot), 'parked car geometry should stay untouched');
+
+  // Near a tree beside a wall corner, moveLongAndDetect keeps using multi-pass resolveHit so the car does not sink in.
+  const cornerWorld = {
+    circles: [{ x: 0.9, z: -2.2, r: 0.45, maxY: 5 }],
+    boxes: [{ minX: -4, maxX: 0.3, minZ: -3.5, maxZ: -2.0, maxY: 6 }],
+    obbs: [], arcs: [], polygons: [], foliage: [],
+  };
+  const pos = { x: 0.2, z: -0.5 };
+  moveLongAndDetect(pos, 0, -2.0, { ux: 0, uz: -1, reach: spec.reach, radius: spec.radius }, cornerWorld);
+  const noseZ = pos.z - spec.reach;
+  assert.ok(noseZ >= -2.0 + spec.radius - 0.05, `car nose sank into wall corner (noseZ=${noseZ.toFixed(2)})`);
 });
