@@ -110,3 +110,9 @@ export function clampCamera(pos, obstacles, minY = 4) {
   }
   return moved;
 }
+
+export function startsOnFoot(params, mobile, view) {
+  if (params.has('mode')) return params.get('mode') === 'walk';
+  if (VIEWS[view].walkFirst) return true;
+  return mobile && view === 'block' && !['focus', 'tour', 'cam', 'report', 'save', 'capture'].some((key) => params.has(key));
+}
