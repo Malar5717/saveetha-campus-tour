@@ -952,13 +952,13 @@ async function boot() {
   };
   // Every light needs its own shaders. Made at the moment of the switch, they would freeze the page.
   const blank = blankReflection();
-  const compiled = () => {
+  const arrived = () => {
     const meshes = [];
     scene.traverse((o) => { if (o.material && o.layers.mask) meshes.push(o); });
     return meshes;
   };
   const prepareLook = (key) => {
-    const meshes = compiled(), own = new Map();
+    const meshes = arrived(), own = new Map();
     let sky;
     if (key !== 'day') meshes.push(...renderCampus.passes());
     return compileInLight(renderer, scene, camera, detail, meshes, (on) => {
@@ -1550,7 +1550,9 @@ async function boot() {
   // Gets the things ready that nobody sees at first, so their first use freezes nothing.
   async function prepareRides() {
     for (const { mirrorMat } of await garage.prepare(breathe)) if (mirrorMat) hangMirror(mirrorMat);
-    await compileAhead(renderer, scene, camera, detail, compiled());
+    // What the visitor sees has its shaders already.
+    const fresh = arrived().filter((o) => [].concat(o.material).some((m) => !renderer.properties.get(m).currentProgram));
+    await compileAhead(renderer, scene, camera, detail, fresh);
   }
   // Phones prepare another light when it is asked for, to spare their memory.
   async function prepareLooks() {

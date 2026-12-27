@@ -23,7 +23,7 @@ const { car, night } = await runPage({
         const over = performance.now() > late, broken = window.__campus.errors.length;
         if (!over && !broken && !ready()) return;
         clearInterval(t);
-        if (over || broken) fail(Error('Stuck at ' + what + ': ' + JSON.stringify({ ...document.body.dataset, errors: window.__campus.errors })));
+        if (over || broken) fail(Error('Stuck at ' + what + ': ' + JSON.stringify({ ...document.body.dataset, shaders: window.__campus.programs?.length, errors: window.__campus.errors })));
         else done();
       }, 50);
     });
@@ -36,7 +36,14 @@ const { car, night } = await runPage({
       await wait(what + ', drawn', () => tour.frames > from + 3);
       return tour.programs.filter((p) => !before.has(p)).map((p) => p.name || p.type);
     };
+    // Without a graphics card a picture takes seconds, and the preparation lets each one go
+    // first. Nothing here depends on the pictures in between, so they wait.
+    await wait('the campus', () => document.body.dataset.whole === '1');
+    const draw = window.requestAnimationFrame, held = [];
+    window.requestAnimationFrame = (step) => held.push(step);
     await wait('preparing', () => document.body.dataset.prepared === '1');
+    window.requestAnimationFrame = draw;
+    for (const step of held) draw.call(window, step);
     const car = await made('the car', () => press('ride').click(), () => press('ride').getAttribute('aria-pressed') === 'true' && press('ride-title').textContent === 'Car keys');
     const night = await made('night', () => document.querySelector('[data-look=night]').click(), () => document.body.dataset.look === 'night');
     return { car, night };`,
