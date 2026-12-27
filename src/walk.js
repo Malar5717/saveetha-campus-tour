@@ -124,7 +124,7 @@ export class WalkControls {
     this.held = new Set();
     this.run = false;
     this.joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-    this.pedals = { go: false, brake: false, left: false, right: false };
+    this.pedals = { go: false, brake: false, drift: false, left: false, right: false };
     this.running = false;
     this.look = { id: null, x: 0, y: 0 };
     this.bob = 0;
@@ -762,7 +762,9 @@ export class WalkControls {
 
   update(dt) {
     if (!this.enabled) return;
-    const { go, brake, left, right } = this.pedals;
+    const { brake, drift, left, right } = this.pedals;
+    // One thumb cannot hold Go and Drift, so Drift keeps a moving car pulling.
+    const go = this.pedals.go || (drift && this.ride.speed > 3.2);
     // A vehicle has its own buttons, so the stick is for walking only.
     const stick = this.ride ? { x: 0, y: 0 } : this.joy;
     let f = (this.held.has('f') ? 1 : 0) - (this.held.has('b') ? 1 : 0) - stick.y;
@@ -792,7 +794,7 @@ export class WalkControls {
     if (this.ride) {
       // Looking around stays free, and the view turns along with the vehicle.
       const surface = this.ride.spec.cabin ? carSurfaceAt(this.pos.x, this.pos.z) : 'asphalt';
-      this.yaw += stepRide(this.ride, { throttle: f, steer: s, sprint, handbrake: Boolean(this.handbrake), surface }, dt);
+      this.yaw += stepRide(this.ride, { throttle: f, steer: s, sprint, handbrake: Boolean(this.handbrake || drift), surface }, dt);
       if (!this.drag && this.look.id === null) {
         const off = Math.atan2(Math.sin(this.ride.heading - this.yaw), Math.cos(this.ride.heading - this.yaw));
         const followRate = this.ride.spec.cabin && (this.ride.driftIntensity || 0) > 0.1 ? 0.22 : 0.35;

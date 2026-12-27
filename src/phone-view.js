@@ -25,9 +25,9 @@ function turnPointer(e) {
   for (const [key, value] of Object.entries({ clientX: x, clientY: y, pageX: x, pageY: y })) Object.defineProperty(e, key, { value });
 }
 
-// Two buttons that a thumb holds down. The last press wins. With `slide` the thumb can move
-// onto the other button. The pedals go without, or a drifting thumb would brake.
-export function holdPair(buttons, { slide, onPress }) {
+// Buttons that a thumb holds down, one at a time. The last press wins. With `slide` the thumb
+// can move onto the next button. The pedals go without, or a drifting thumb would brake.
+export function holdButtons(buttons, { slide, onPress }) {
   let thumb = null;
   const press = (index) => {
     buttons.forEach((button, i) => button.classList.toggle('down', i === index));

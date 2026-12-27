@@ -40,7 +40,7 @@ import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, blockToWorld, worldToBlock, interiorAt, ROADS, SIDE_ROAD, WALK, walkPoint, pavingRise } from './site.js';
 import { move, resolve } from './collision.js';
 import { bendGround, hitOnGround, projectOnGround } from './terrain.js';
-import { createPhoneView, holdPair, viewBox, viewSize } from './phone-view.js';
+import { createPhoneView, holdButtons, viewBox, viewSize } from './phone-view.js';
 import { VIEWS, startsOnFoot, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
 
 const $ = (id) => document.getElementById(id);
@@ -330,6 +330,7 @@ async function boot() {
       if (mobile) {
         jumpBtn.hidden = riding || mode !== 'walk';
         for (const id of ['go', 'brake', 'horn', 'steer', 'speed']) $(id).hidden = !riding;
+        $('drift').hidden = !spec?.cabin;
         rideBtn.toggleAttribute('data-cabin', Boolean(spec?.cabin));
         $('run').hidden = riding;
         setRunning(false);
@@ -392,8 +393,8 @@ async function boot() {
     walk.toggleRide();
     canvas.focus({ preventScroll: true });
   });
-  for (const [names, slide] of [[['left', 'right'], true], [['brake', 'go'], false]]) {
-    holdPair(names.map($), { slide, onPress: (index) => names.forEach((name, i) => walk.pedal(name, i === index)) });
+  for (const [names, slide] of [[['left', 'right'], true], [['brake', 'go'], false], [['drift'], false]]) {
+    holdButtons(names.map($), { slide, onPress: (index) => names.forEach((name, i) => walk.pedal(name, i === index)) });
   }
   const setRunning = (on) => {
     walk.running = on;

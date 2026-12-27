@@ -28,7 +28,7 @@ import { gardenColliders } from '../src/star-garden.js';
 import { STRIP_TABLES, ROUND_TABLE, roundTableColliders, roundTableSet } from '../src/round-tables.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
-import { holdPair } from '../src/phone-view.js';
+import { holdButtons } from '../src/phone-view.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
@@ -2159,7 +2159,7 @@ test('a drifting thumb never swaps the pedals but can slide between the arrows',
         getBoundingClientRect: () => ({ left, right: left + 70, top: 0, bottom: 70, width: 70, height: 70 }),
       };
     });
-    holdPair(buttons, { slide, onPress: (index) => { held = index; } });
+    holdButtons(buttons, { slide, onPress: (index) => { held = index; } });
     return (index, type, clientX, pointerId = 1) => {
       buttons[index].on[type]?.({ clientX, pointerId, button: 0, preventDefault() {} });
       return held;
@@ -2201,6 +2201,24 @@ test('touch pedals drive at full speed, brake first and never move the walker on
   steps(walker, 4);
   assert.equal(walker.ride, null);
   assert.ok(Object.values(walker.pedals).every((down) => !down), 'getting out lifts every pedal');
+});
+
+test('the touch Drift button slides a moving car until the thumb lifts', () => {
+  const { walker } = parkedVehicle('hatch');
+  walker.toggleRide();
+  walker.ride.speed = 7;
+  walker.pedal('left', true);
+  walker.pedal('drift', true);
+  steps(walker, 2);
+  assert.ok(walker.ride.driftIntensity > 0.3, 'the car keeps sliding without a thumb on Go');
+  walker.pedal('drift', false);
+  walker.pedal('left', false);
+  steps(walker, 3);
+  assert.ok(!walker.ride.handbrake && walker.ride.driftIntensity === 0, 'the slide ends');
+  walker.ride.speed = 0;
+  walker.pedal('drift', true);
+  steps(walker, 1);
+  assert.equal(walker.ride.speed, 0, 'Drift alone does not start a parked car');
 });
 
 test('a visitor takes each parked vehicle and leaves it where the ride ends', () => {
