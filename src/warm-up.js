@@ -18,35 +18,82 @@ export function breathe() {
   });
 }
 
+// three.js builds other shaders for a target than for the screen. Marked this way, a
+// target takes the shaders of the screen, and holds colours as the screen shows them.
+export function likeScreen(renderer, target) {
+  target.isXRRenderTarget = true;
+  target.texture.colorSpace = renderer.outputColorSpace;
+  return target;
+}
+
 // The detail path draws into a linear target and the others to the screen.
-// three.js builds screen shaders only for a target marked this way.
 function onePixel(renderer, detail) {
   const pixel = new THREE.WebGLRenderTarget(1, 1);
-  if (!detail) {
-    pixel.isXRRenderTarget = true;
-    pixel.texture.colorSpace = renderer.outputColorSpace;
+  return detail ? pixel : likeScreen(renderer, pixel);
+}
+
+// One mesh for each kind of shader that `meshes` need.
+function kinds(meshes) {
+  const seen = new Map();
+  for (const o of meshes) {
+    const key = [[].concat(o.material).map((m) => m.uuid), Boolean(o.isInstancedMesh), Boolean(o.instanceColor), o.receiveShadow].join();
+    if (!seen.has(key)) seen.set(key, o);
   }
-  return pixel;
+  return [...seen.values()];
+}
+
+// Runs `compile` with the mesh alone, without the children it may carry. A pass that ends
+// on the screen says so.
+function alone(renderer, pixel, o, compile) {
+  const { children } = o;
+  o.children = [];
+  renderer.setRenderTarget(o.userData.onScreen ? null : pixel);
+  try {
+    return compile();
+  } finally {
+    renderer.setRenderTarget(null);
+    o.children = children;
+  }
 }
 
 // Compiles what `meshes` need while the page stays free. The driver works on many
 // shaders side by side, as long as nothing asks for one before it is done.
 export async function compileAhead(renderer, scene, camera, detail, meshes) {
-  const pixel = onePixel(renderer, detail), seen = new Set(), waits = [];
-  for (const o of meshes) {
-    const key = [[].concat(o.material).map((m) => m.uuid), Boolean(o.isInstancedMesh), Boolean(o.instanceColor), o.receiveShadow].join();
-    if (seen.has(key)) continue;
-    seen.add(key);
+  const pixel = onePixel(renderer, detail), waits = [];
+  for (const o of kinds(meshes)) {
     await breathe();
-    // The mesh alone, without the children it may carry.
-    const { children } = o;
-    o.children = [];
-    renderer.setRenderTarget(pixel);
-    waits.push(renderer.compileAsync(o, camera, scene));
-    renderer.setRenderTarget(null);
-    o.children = children;
+    waits.push(alone(renderer, pixel, o, () => renderer.compileAsync(o, camera, scene)));
   }
   await Promise.all(waits);
+  pixel.dispose();
+}
+
+// Compiles what `meshes` need in another light, while the page goes on in its own.
+// `dress(true)` sets the other light and `dress(false)` brings the own one back. Both run
+// within one step, so no picture shows it. A few shaders at a time leave the driver room.
+const FEW = 8;
+export async function compileInLight(renderer, scene, camera, detail, meshes, dress) {
+  const pixel = onePixel(renderer, detail), left = kinds(meshes);
+  while (left.length) {
+    const programs = new Set(), until = performance.now() + STEP / 2;
+    dress(true);
+    try {
+      do {
+        const o = left.pop();
+        const materials = alone(renderer, pixel, o, () => renderer.compile(o, camera, scene));
+        for (const m of materials) programs.add(renderer.properties.get(m).currentProgram);
+      } while (left.length && programs.size < FEW && performance.now() < until);
+    } finally {
+      dress(false);
+    }
+    for (const program of programs) {
+      while (!program.isReady()) await new Promise((done) => setTimeout(done, 10));
+      // three.js asks for these on first use, and that takes a moment for each.
+      program.getUniforms();
+      await breathe();
+    }
+    await new Promise((done) => setTimeout(done));
+  }
   pixel.dispose();
 }
 

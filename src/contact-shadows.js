@@ -69,7 +69,7 @@ function contactPass(depth, projection, resolution) {
     `,
   }));
   return {
-    target,
+    target, material: quad.material,
     render(renderer, size) {
       target.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
       renderer.setRenderTarget(target);
@@ -99,6 +99,7 @@ export function campusRenderer(renderer, scene, camera, enabled) {
   if (!enabled) {
     const direct = () => renderOnGround(renderer, scene, camera);
     direct.setLook = () => {};
+    direct.passes = () => [];
     return direct;
   }
 
@@ -184,6 +185,8 @@ export function campusRenderer(renderer, scene, camera, enabled) {
     photo ??= photographic(renderer, scene, camera);
     photo.setLook(post);
   };
+  // One mesh for each step that only golden hour and night draw, to compile ahead.
+  render.passes = () => (photo ??= photographic(renderer, scene, camera)).passes();
   return render;
 }
 
@@ -336,5 +339,10 @@ function photographic(renderer, scene, camera) {
     graded.vignette.value = look.vignette;
     graded.grain.value = look.grain;
   };
-  return { render, setLook };
+  const passes = () => [contact.material, composite.material, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial, grade.material].map((material) => {
+    const pass = new THREE.Mesh(undefined, material);
+    pass.userData.onScreen = material === grade.material;
+    return pass;
+  });
+  return { render, setLook, passes };
 }

@@ -386,20 +386,37 @@ export function standMatrix(kind, { x, y, z, heading }, lean = VEHICLES[kind].st
 // Hands out vehicles. One moving copy of each kind is built on first use.
 export function createGarage(parent, { onChange } = {}) {
   const rigs = {};
+  const rigOf = (kind) => {
+    if (rigs[kind]) return rigs[kind];
+    const rig = rigs[kind] = (VEHICLES[kind].cabin ? carRig : bikeRig)(kind);
+    rig.group.visible = false;
+    parent.add(rig.group);
+    return rig;
+  };
+  const paint = ({ painted, hoodMat }, color) => {
+    for (const mesh of painted) {
+      mesh.setColorAt(0, color);
+      mesh.instanceColor.needsUpdate = true;
+    }
+    hoodMat?.color.copy(color);
+  };
   return {
+    // Builds the moving copies before anyone asks for one, out of sight.
+    async prepare(pause) {
+      for (const kind of new Set(parked.map((v) => v.kind))) {
+        await pause();
+        if (!rigs[kind]) paint(rigOf(kind), parked.find((v) => v.kind === kind).color);
+      }
+      return Object.values(rigs);
+    },
     near: vehicleNear,
     clear: clearOfVehicles,
     take(v) {
       v.taken = true;
       v.set.take(v.index);
       v.box.maxY = -Infinity;
-      const rig = rigs[v.kind] ??= (v.spec.cabin ? carRig : bikeRig)(v.kind);
-      if (!rig.group.parent) parent.add(rig.group);
-      for (const mesh of rig.painted) {
-        mesh.setColorAt(0, v.color);
-        mesh.instanceColor.needsUpdate = true;
-      }
-      if (rig.hoodMat) rig.hoodMat.color.copy(v.color);
+      const rig = rigOf(v.kind);
+      paint(rig, v.color);
       onChange?.();
       return {
         group: rig.group,

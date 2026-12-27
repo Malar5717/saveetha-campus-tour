@@ -1,0 +1,49 @@
+import { buildPage } from '../tools/page.mjs';
+import { runPage } from '../tools/run-page.mjs';
+import { staleTiers } from '../tools/save-campus.mjs';
+import { secCars } from '../src/site.js';
+
+// Gets into a car and switches to night in a saved campus. Shaders made at that moment
+// freeze the page, so nearly all of them have to be there before.
+const tier = process.argv[2] || 'low';
+// The first ride needs one for the outline of its shadow. Night bakes its own sky, with
+// five small ones that do not grow with the campus.
+const MOST = { car: 2, night: 6 };
+if (staleTiers([tier]).length) throw new Error(`Missing or stale saved campus: ${tier}`);
+
+// Between the first two cars of the parking court.
+const [a, b] = secCars, x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
+const at = [x, z, x - 4 * a.uz, 1.6, z + 4 * a.ux].map((n) => n.toFixed(2)).join();
+const { car, night } = await runPage({
+  html: await buildPage(),
+  query: `q=${tier}&intro=0&look=day&mode=walk&at=${at}`,
+  script: `
+    const wait = (what, ready) => new Promise((done, fail) => {
+      const late = performance.now() + 600000, t = setInterval(() => {
+        const over = performance.now() > late, broken = window.__campus.errors.length;
+        if (!over && !broken && !ready()) return;
+        clearInterval(t);
+        if (over || broken) fail(Error('Stuck at ' + what + ': ' + JSON.stringify({ ...document.body.dataset, errors: window.__campus.errors })));
+        else done();
+      }, 50);
+    });
+    const { __campus: tour } = window, press = (id) => document.getElementById(id);
+    const made = async (what, act, ready) => {
+      const before = new Set(tour.programs);
+      act();
+      await wait(what, ready);
+      const from = tour.frames;
+      await wait(what + ', drawn', () => tour.frames > from + 3);
+      return tour.programs.filter((p) => !before.has(p)).map((p) => p.name || p.type);
+    };
+    await wait('preparing', () => document.body.dataset.prepared === '1');
+    const car = await made('the car', () => press('ride').click(), () => press('ride').getAttribute('aria-pressed') === 'true' && press('ride-title').textContent === 'Car keys');
+    const night = await made('night', () => document.querySelector('[data-look=night]').click(), () => document.body.dataset.look === 'night');
+    return { car, night };`,
+  store: () => {},
+});
+for (const [what, made] of Object.entries({ car, night })) {
+  const ok = made.length <= MOST[what];
+  console.log(`${ok ? 'ok' : 'NOT OK'} ${tier} ${what}: ${made.length} shaders made on first use${made.length ? ` (${made.join(', ')})` : ''}`);
+  if (!ok) process.exitCode = 1;
+}

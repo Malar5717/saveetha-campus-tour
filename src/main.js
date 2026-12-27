@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { campusRenderer } from './contact-shadows.js';
 import { setupDaylight, capturePorch } from './daylight.js';
 import { loadSurfacePhotos, applySurfacePhotos, photoSky } from './surface-photos.js';
-import { LOOKS, LOOK_KEYS, applyLook, photographDay, restoreDay } from './looks.js';
+import { LOOKS, LOOK_KEYS, applyLook, blankReflection, photographDay, restoreDay, savedDay } from './looks.js';
 import { buildNightSky, interiorBulbs, createLightPool, createHeadlight } from './night.js';
 import { buildSolai } from './solai.js';
 import { captureParking } from './buses.js';
@@ -11,7 +11,7 @@ import { diningPoint } from './food-sites.js';
 import { buildCampus } from './campus.js';
 import { EDGE, fetchCampus, liveFiles, openCampus } from './campus-open.js';
 import { captureCampus } from './campus-capture.js';
-import { breathe, compileAhead, idle, uploadAhead } from './warm-up.js';
+import { breathe, compileAhead, compileInLight, idle, likeScreen, uploadAhead } from './warm-up.js';
 import { foliageDisturb } from './vegetation.js';
 import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
@@ -97,6 +97,7 @@ async function boot() {
   smoothShadows();
   bendGround();
   renderer.shadowMap.enabled = true;
+  status.programs = renderer.info.programs;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = params.get('live') === '1';
   const aniso = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy());
@@ -949,8 +950,46 @@ async function boot() {
     showLook();
     try { localStorage.setItem('campus-look', key); } catch { /* storage blocked */ }
   };
-  const setLook = (key) => {
-    if (!LOOKS[key] || key === look || fade.classList.contains('on')) return;
+  // Every light needs its own shaders. Made at the moment of the switch, they would freeze the page.
+  const blank = blankReflection();
+  const compiled = () => {
+    const meshes = [];
+    scene.traverse((o) => { if (o.material && o.layers.mask) meshes.push(o); });
+    return meshes;
+  };
+  const prepareLook = (key) => {
+    const meshes = compiled(), own = new Map();
+    let sky;
+    if (key !== 'day') meshes.push(...renderCampus.passes());
+    return compileInLight(renderer, scene, camera, detail, meshes, (on) => {
+      if (on) {
+        sky = scene.environment;
+        for (const { material } of meshes) if (material.isMeshStandardMaterial && material.envMap) own.set(material, material.envMap);
+      }
+      applyLook(on ? key : view === 'solai' ? 'day' : look, lookCtx, !on ? sky : key === 'day' ? savedDay().environment : blank);
+      for (const [material, map] of own) material.envMap = on ? blank : map;
+      if (!on) own.clear();
+    });
+  };
+  let wanted = look;
+  const setLook = async (key) => {
+    if (!LOOKS[key] || key === wanted || fade.classList.contains('on')) return;
+    wanted = key;
+    if (key === look) return hint.classList.remove('show');
+    let told = false;
+    const slow = setTimeout(() => {
+      told = true;
+      showHint(`Getting ${LOOKS[key].label.toLowerCase()} ready. One moment.`, 60000);
+    }, 400);
+    try {
+      await prepareLook(key);
+    } catch (error) {
+      console.warn('The light could not be prepared', error);
+    }
+    clearTimeout(slow);
+    if (told && wanted === key) hint.classList.remove('show');
+    // Another choice may have come in the meantime.
+    if (wanted !== key || key === look) return;
     if (reduceMotion) return switchLook(key);
     fade.classList.add('on');
     setTimeout(() => {
@@ -961,7 +1000,7 @@ async function boot() {
   for (const b of lookButtons) b.addEventListener('click', () => setLook(b.dataset.look));
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'KeyL' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]') || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
-    setLook(LOOK_KEYS[(LOOK_KEYS.indexOf(look) + 1) % LOOK_KEYS.length]);
+    setLook(LOOK_KEYS[(LOOK_KEYS.indexOf(wanted) + 1) % LOOK_KEYS.length]);
   });
   showLook();
   const governor = new FrameGovernor(q);
@@ -1081,32 +1120,42 @@ async function boot() {
   };
 
   // Live rear-view mirror pass for 1st-person car driving (center + side mirrors share one light 256x112 target).
-  let mirrorTarget = null, mirrorCam = null;
+  let mirrorCam = null;
+  const mirrorTarget = new THREE.WebGLRenderTarget(256, 112, { depthBuffer: true, stencilBuffer: false });
+  // The mirror has to draw with the shaders of the main view. Any other kind of target
+  // makes the whole campus compile again, which froze the page on getting in.
+  if (!detail) likeScreen(renderer, mirrorTarget);
+  const hangMirror = (mat) => {
+    if (mat.map === mirrorTarget.texture) return;
+    mat.map = mirrorTarget.texture;
+    if (!detail) {
+      mat.toneMapped = false;
+      mat.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= sRGBTransferEOTF(texture2D(map, vMapUv));');
+      };
+    }
+    mat.needsUpdate = true;
+  };
   const updateCarMirrors = () => {
     const ride = mode === 'walk' && walk.ride?.spec.cabin && !walk.thirdPerson ? walk.ride : null;
     if (ride) walk.mount?.setDriverGender?.(avatar.gender);
     const mat = ride && walk.mount?.mirrorMat;
     if (!mat) return;
-    if (!mirrorTarget) {
-      mirrorTarget = new THREE.WebGLRenderTarget(256, 112, { depthBuffer: true, stencilBuffer: false });
-      mirrorCam = new THREE.PerspectiveCamera(56, 256 / 112, 0.25, 220);
-    }
-    if (mat.map !== mirrorTarget.texture) {
-      mat.map = mirrorTarget.texture;
-      mat.needsUpdate = true;
-    }
+    mirrorCam ??= new THREE.PerspectiveCamera(56, 256 / 112, 0.25, 220);
+    hangMirror(mat);
     const sin = Math.sin(ride.heading), cos = Math.cos(ride.heading);
     const carGroup = walk.mount.group, pos = carGroup.position;
     const px = pos.x + sin * 2.05, py = pos.y + 1.28, pz = pos.z + cos * 2.05;
     mirrorCam.position.set(px, py, pz);
     mirrorCam.lookAt(px + sin * 30, py - 0.35, pz + cos * 30);
-    const prevVis = carGroup.visible, prevShadow = renderer.shadowMap.enabled, prevTarget = renderer.getRenderTarget();
+    const prevVis = carGroup.visible, prevShadow = renderer.shadowMap.needsUpdate, prevTarget = renderer.getRenderTarget();
     carGroup.visible = false;
-    renderer.shadowMap.enabled = false;
+    // Without shadows the shaders would differ too, so the last shadows stay.
+    renderer.shadowMap.needsUpdate = false;
     renderer.setRenderTarget(mirrorTarget);
     renderer.render(scene, mirrorCam);
     renderer.setRenderTarget(prevTarget);
-    renderer.shadowMap.enabled = prevShadow;
+    renderer.shadowMap.needsUpdate = prevShadow;
     carGroup.visible = prevVis;
   };
 
@@ -1484,6 +1533,8 @@ async function boot() {
     arriving = false;
     if (!opened.has(orbit.target, Infinity)) console.error('Parts of the saved campus could not be loaded');
     document.body.dataset.whole = '1';
+    // A capture compares fixed frames and must not change meanwhile.
+    if (captureAt < 0) await prepareRides();
     // Full-size surfaces are the largest download, so phones and saved data go without.
     if (!mobile && !navigator.connection?.saveData) {
       // Once they are here, the still picture waits again, so the swap takes a moment only.
@@ -1494,6 +1545,17 @@ async function boot() {
       arriving = false;
     }
     document.body.dataset.sharp = '1';
+    if (captureAt < 0) await prepareLooks();
+  }
+  // Gets the things ready that nobody sees at first, so their first use freezes nothing.
+  async function prepareRides() {
+    for (const { mirrorMat } of await garage.prepare(breathe)) if (mirrorMat) hangMirror(mirrorMat);
+    await compileAhead(renderer, scene, camera, detail, compiled());
+  }
+  // Phones prepare another light when it is asked for, to spare their memory.
+  async function prepareLooks() {
+    if (!mobile) for (const key of LOOK_KEYS) if (key !== look) await prepareLook(key);
+    document.body.dataset.prepared = '1';
   }
   // Photographed surfaces arrive after the first view. The generated ones stay if they cannot load.
   const photographed = opened || params.get('photos') === '0' ? Promise.resolve() : loadSurfacePhotos(q.tier).then((photos) => {
