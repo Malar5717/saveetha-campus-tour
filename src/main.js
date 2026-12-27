@@ -23,6 +23,7 @@ import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
 import { createWalkerAvatar } from './avatar.js';
 import { createDropWalker } from './drop.js';
 import { createBicycle } from './bicycle.js';
+import { createDriftEffects } from './car-drift.js';
 import { createDashCard } from './dash-card.js';
 import { createGarage } from './vehicles.js';
 import { createMovingShadow } from './moving-shadow.js';
@@ -163,6 +164,7 @@ async function boot() {
   const fixedCircles = [...world.circles];
   const animals = buildAnimals(world, q, built.squirrels);
   const bicycle = createBicycle();
+  const driftEffects = createDriftEffects(campus, { groundAt: (x, z) => floorAt(x, z) + pavingRise(x, z) });
   campus.add(animals.group, bicycle.group);
   const garage = createGarage(campus, { onChange: () => { renderer.shadowMap.needsUpdate = true; } });
   const movingShadow = createMovingShadow(campus, sun, sunDir);
@@ -266,7 +268,9 @@ async function boot() {
 
   const sounds = createSounds($('sound'));
   const rideBtn = $('ride');
-  const jumpLabel = $('jump').querySelector('span');
+  const jumpBtnEl = $('jump');
+  const jumpKey = jumpBtnEl.querySelector('kbd');
+  const jumpLabel = jumpBtnEl.querySelector('span');
   const syncSeatUi = ({ near, seated, canTurn, facingTable }) => {
     sitBtn.hidden = !(near || seated);
     sitLabel.textContent = seated ? 'Stand' : 'Sit';
@@ -310,7 +314,11 @@ async function boot() {
         $('ride-stop').textContent = engine ? 'Brake, then reverse' : 'Brake';
         $('ride-off').textContent = rideLabel.textContent;
       }
+      const driving = Boolean(riding && spec?.cabin);
       jumpLabel.textContent = riding ? 'Horn' : 'Jump';
+      jumpKey.textContent = driving ? 'H' : 'Space';
+      jumpBtnEl.setAttribute('aria-keyshortcuts', driving ? 'KeyH' : 'Space');
+      jumpBtnEl.title = driving ? 'Horn (H)' : riding ? 'Horn (Space)' : 'Jump (Space)';
       strideBtn.hidden = rollBtn.hidden = movesBtn.hidden = riding || mode !== 'walk';
       closeMoves();
       $('ride-keys').hidden = !riding || mobile || Boolean(spec?.cabin);
@@ -1155,6 +1163,7 @@ async function boot() {
     if (mode === 'walk') for (const turn of world.rotors) turn.update(dt, walk.pos);
     updateTourControls();
     leafBurst.update(dt);
+    driftEffects.update(dt, mode === 'walk' ? walk.ride : null, walk.mount?.group.position, look);
     if (mode === 'walk' && walk.room !== lastRoom) {
       if (walk.room === 'lobby' && !lastRoom) showHint('Walk around reception to explore the modelled corridor. Room locations are approximate.', 7500);
       if (walk.room === 'corridor' && lastRoom==='lobby') showHint('Computer lab on your right. Classroom farther along on your left.', 5500);
