@@ -1,6 +1,7 @@
 import { BEDS, STAR } from './garden-site.js';
 import { AHS, BANK, BLOCK, BOUND, CONTEXT, LAKE_ROAD, PARKING, PAVED, HOSPITAL, hospitalRoad, porchDriveOutline, entranceBedOutline, MEDICAL, RING, ROADS, ROAD_W, SPAWN, headOutline, blockObb, blockToWorld, contextObb, ringWingObb } from './site.js';
 import { FOOD_FOOTPRINTS } from './food-sites.js';
+import { toView, viewBox } from './phone-view.js';
 
 export const MAP_WIDTH = BOUND.maxX - BOUND.minX;
 export const MAP_DEPTH = BOUND.maxZ - BOUND.minZ;
@@ -227,8 +228,8 @@ export function createCampusMap({ button, dialog, onJump, onMiss }) {
   button.addEventListener('click', open);
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
   far.addEventListener('click', (e) => {
-    const r = far.getBoundingClientRect();
-    const spot = mapToWorld((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    const box = viewBox(far), { x, y } = toView(e.clientX, e.clientY);
+    const spot = mapToWorld((x - box.left) / box.width, (y - box.top) / box.height);
     dialog.close();
     if (!onJump(spot)) onMiss();
   });
