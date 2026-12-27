@@ -1,7 +1,8 @@
 name: Campus files
 
 # Makes the ready-made campus that the live tour downloads, and puts it on the project's
-# GitHub page. Until it is there, visitors get a page that builds its own campus.
+# GitHub page. The release of a new page waits for these files (tools/live-files.mjs).
+# The files of the page that is still live go up again beside them.
 on:
   push:
     branches: [main]
@@ -64,19 +65,30 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       # The older page on this address stays as it is.
       - uses: actions/checkout@v4
         with:
           ref: gh-pages
+          path: site
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: campus-files-*
           merge-multiple: true
+          path: site
       - name: Require at least one finished campus
-        run: ls campus/*/*/stamp.json
+        run: ls site/campus/*/*/stamp.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Keep the files of the live page
+        run: node tools/live-files.mjs keep site
+      # The upload leaves out .git folders.
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: site
       - id: deploy
         uses: actions/deploy-pages@v4
