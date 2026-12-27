@@ -940,6 +940,8 @@ async function boot() {
   relight = (inside) => {
     applyLook(inside ? 'day' : look, lookCtx);
     refreshShadow();
+    // The captures see the glass too. Until it has its new reflections it shows the new sky.
+    if (detail && !inside) for (const { material } of arrived()) if (material.isMeshStandardMaterial && material.envMap) material.envMap = scene.environment;
     if (!inside) reflect();
     if (arriving) relit = true;
   };

@@ -42,12 +42,12 @@ function kinds(meshes) {
   return [...seen.values()];
 }
 
-// Runs `compile` with the mesh alone, without the children it may carry. A pass that ends
-// on the screen says so.
+// Runs `compile` with the mesh alone, without the children it may carry. A step of the
+// picture effects names its own target here.
 function alone(renderer, pixel, o, compile) {
   const { children } = o;
   o.children = [];
-  renderer.setRenderTarget(o.userData.onScreen ? null : pixel);
+  renderer.setRenderTarget(o.userData.pass === 'screen' ? null : pixel);
   try {
     return compile();
   } finally {
@@ -80,7 +80,8 @@ export async function compileInLight(renderer, scene, camera, detail, meshes, dr
     try {
       do {
         const o = left.pop();
-        const materials = alone(renderer, pixel, o, () => renderer.compile(o, camera, scene));
+        // Picture effects are drawn outside the scene, so its lights stay out of their shaders.
+        const materials = alone(renderer, pixel, o, () => renderer.compile(o, camera, o.userData.pass ? null : scene));
         for (const m of materials) programs.add(renderer.properties.get(m).currentProgram);
       } while (left.length && programs.size < FEW && performance.now() < until);
     } finally {

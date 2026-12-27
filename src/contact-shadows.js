@@ -341,7 +341,7 @@ function photographic(renderer, scene, camera) {
   };
   const passes = () => [contact.material, composite.material, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial, grade.material].map((material) => {
     const pass = new THREE.Mesh(undefined, material);
-    pass.userData.onScreen = material === grade.material;
+    pass.userData.pass = material === grade.material ? 'screen' : 'target';
     return pass;
   });
   return { render, setLook, passes };
