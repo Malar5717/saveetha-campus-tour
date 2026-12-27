@@ -85,11 +85,11 @@ export function createDriftEffects(scene, { groundAt }) {
   const dummy = new THREE.Object3D();
   const zeroScale = new THREE.Matrix4().makeScale(0, 0, 0);
 
-  // Feathered ground skid / thinned-turf scuff mark ring buffer.
+  // Feathered ground skid / thinned-turf scuff mark ring buffer (Lambert so marks follow scene lighting).
   const markGeo = new THREE.PlaneGeometry(0.38, 0.78);
   markGeo.rotateX(-Math.PI / 2);
   const markTex = makeMarkTexture();
-  const markMat = new THREE.MeshBasicMaterial({
+  const markMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     ...(markTex ? { map: markTex } : {}),
     transparent: true,
@@ -135,9 +135,9 @@ export function createDriftEffects(scene, { groundAt }) {
   if (puffs.instanceColor) puffs.instanceColor.needsUpdate = true;
   scene.add(puffs);
 
-  // Dedicated slender grass blades/tufts that ONLY spawn when drifting on green grass.
+  // Dedicated slender grass blades/tufts that ONLY spawn when drifting on green grass (Lambert for scene lighting).
   const bladeGeo = makeGrassTuftGeometry();
-  const bladeMat = new THREE.MeshBasicMaterial({
+  const bladeMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     side: THREE.DoubleSide,
     transparent: true,
@@ -161,7 +161,8 @@ export function createDriftEffects(scene, { groundAt }) {
 
   let markCursor = 0, markCount = 0, puffCursor = 0, bladeCursor = 0;
   let lastMarkX = 1e9, lastMarkZ = 1e9, emitCarry = 0, bladeCarry = 0;
-  let activePuffs = 0, activeBlades = 0;
+  let activePuffs = 0, activeBlades = 0, lastLook = '';
+  const LOOK_TINT = { day: 0xffffff, golden: 0xecd2b4, night: 0x2a313d };
 
   const stampMark = (x, z, yaw, surface, intensity) => {
     const y = groundAt(x, z) + 0.018;
@@ -232,7 +233,11 @@ export function createDriftEffects(scene, { groundAt }) {
   };
 
   return {
-    update(dt, ride, pos) {
+    update(dt, ride, pos, look = 'day') {
+      if (look !== lastLook) {
+        lastLook = look;
+        puffMat.color.setHex(LOOK_TINT[look] ?? LOOK_TINT.day);
+      }
       if (ride?.spec.cabin && !ride.stalled && (ride.driftIntensity || 0) > 0.08 && pos) {
         const intensity = ride.driftIntensity;
         const speed = Math.abs(ride.speed);

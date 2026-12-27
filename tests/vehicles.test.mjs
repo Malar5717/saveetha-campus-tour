@@ -405,7 +405,13 @@ test('handbrake drifting builds slip angle, varies by surface grip, recovers smo
   for (let i = 0; i < bladeMesh.count; i++) if (bladeMesh.instanceMatrix.array[i * 16] !== 0) nonZeroOnGrass++;
   assert.ok(nonZeroOnGrass > 0, 'grass drifts should spawn grass blade tufts');
   const markMesh = scene.getObjectByName('car-drift-marks');
+  const puffMesh = scene.getObjectByName('car-drift-particles');
   assert.ok(markMesh && markMesh.count >= 12, `expected drift tire marks stamped, got ${markMesh?.count}`);
+  assert.equal(markMesh.material.type, 'MeshLambertMaterial', 'marks should use MeshLambertMaterial for scene lighting');
+  assert.equal(bladeMesh.material.type, 'MeshLambertMaterial', 'grass blades should use MeshLambertMaterial for scene lighting');
+  assert.equal(puffMesh.material.type, 'MeshBasicMaterial', 'dust puffs should keep flat MeshBasicMaterial');
+  effects.update(1 / 60, null, null, 'night');
+  assert.ok(puffMesh.material.color.r < 0.3 && puffMesh.material.color.g < 0.3, 'dust puffs should darken at night');
 });
 
 test('side scrapes bend left and right car mirrors independently and break them off cumulatively', () => {
