@@ -6,7 +6,7 @@ import { gardenHeight } from './garden-site.js';
 import { moveAndDetect, moveLongAndDetect, resolve, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, sprinklerAt, kerbAt, seatAt, resolveHit } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 import { MOVES } from './moves.js';
-import { BIKE_CLIMB, BIKE_HIGH_KERB_SPEED, newRide, stepRide, triggerBikeBump, bikeBumpLift, bikeBumpPitch, bikeBumpRoll, triggerCarCrash, carCrashPitch, carCrashRoll, carCrashShake } from './bicycle.js';
+import { BIKE_CLIMB, BIKE_HIGH_KERB_SPEED, newRide, stepRide, triggerBikeBump, bikeBumpLift, bikeBumpPitch, bikeBumpRoll, carBrakeJerkPitch, triggerCarCrash, triggerMirrorHit, carCrashPitch, carCrashRoll, carCrashShake } from './bicycle.js';
 import { carSurfaceAt } from './car-drift.js';
 
 const KEYS = {
@@ -552,9 +552,14 @@ export class WalkControls {
       this.mount = this.garage.take(this.vehicle);
       this.ride = newRide(heading, spec);
       this.ride.damage = this.vehicle.damage || 0;
+      this.ride.frontDamage = this.vehicle.frontDamage || 0;
+      this.ride.rearDamage = this.vehicle.rearDamage || 0;
       this.ride.stalled = Boolean(this.vehicle.stalled);
       this.ride.hoodAngle = this.vehicle.hoodAngle || 0;
-      this.ride.smokeLevel = this.ride.stalled ? 1 : (this.ride.damage > 0.3 ? (this.ride.damage - 0.25) * 0.95 : 0);
+      this.ride.bootAngle = this.vehicle.bootAngle || 0;
+      this.ride.mirrorL = this.vehicle.mirrorL || 0;
+      this.ride.mirrorR = this.vehicle.mirrorR || 0;
+      this.ride.smokeLevel = this.ride.stalled ? 1 : (this.ride.frontDamage > 0.3 ? (this.ride.frontDamage - 0.25) * 0.95 : 0);
       this.ride.rise = pavingRise(x, z);
       this.glideTo(x, floorAt(x, z), z);
       this.yawGoal = heading;
@@ -577,7 +582,7 @@ export class WalkControls {
   getOff() {
     if (!this.ride) return false;
     this.handbrake = false;
-    const { heading, spec, rise, damage, stalled, hoodAngle } = this.ride, { x, z } = this.pos;
+    const { heading, spec, rise, damage, frontDamage, rearDamage, stalled, hoodAngle, bootAngle, mirrorL, mirrorR } = this.ride, { x, z } = this.pos;
     const exit = this.enabled ? this.exitSpot(heading, spec) : null;
     if (this.enabled && !exit) {
       this.ride.stopping = false;
@@ -592,8 +597,13 @@ export class WalkControls {
     else if (exit) Object.assign(this.pos, exit);
     if (this.vehicle) {
       this.vehicle.damage = damage || 0;
+      this.vehicle.frontDamage = frontDamage || 0;
+      this.vehicle.rearDamage = rearDamage || 0;
       this.vehicle.stalled = Boolean(stalled);
       this.vehicle.hoodAngle = hoodAngle || 0;
+      this.vehicle.bootAngle = bootAngle || 0;
+      this.vehicle.mirrorL = mirrorL || 0;
+      this.vehicle.mirrorR = mirrorR || 0;
       this.garage.leave(this.vehicle, { x, y: floorAt(x, z) + rise, z, heading });
       this.vehicle = null;
     }
@@ -998,6 +1008,18 @@ export class WalkControls {
           this.ride.speed *= Math.min(1, actual / intended);
         }
       }
+      // Side wing mirrors project past the doors; brushing an obstacle bends and eventually breaks that mirror.
+      if (this.ride?.spec.cabin && Math.abs(this.ride.speed) >= 1.1) {
+        const h = this.ride.heading, fwdX = -Math.sin(h), fwdZ = -Math.cos(h), leftX = -Math.cos(h), leftZ = Math.sin(h);
+        const mirrorSpan = { minY: this.ground + 0.85, maxY: this.ground + 1.25 };
+        for (const [side, s] of [['L', 1], ['R', -1]]) {
+          if ((side === 'L' ? this.ride.mirrorL : this.ride.mirrorR) >= 1) continue;
+          const probe = { x: this.pos.x + fwdX * 0.66 + leftX * s * 0.96, z: this.pos.z + fwdZ * 0.66 + leftZ * s * 0.96 };
+          if (resolveHit(probe, 0.16, this.world, mirrorSpan).hit) {
+            triggerMirrorHit(this.ride, side, Math.abs(this.ride.speed));
+          }
+        }
+      }
       const strides = Math.floor(this.bob / Math.PI);
       if (!this.ride) this.bob += intended * 2.2;
       if (!this.flight && !this.rolling && Math.floor(this.bob / Math.PI) > strides) this.onStep?.(speed > 4);
@@ -1162,6 +1184,7 @@ export class WalkControls {
     const bikeLift = this.ride ? bikeBumpLift(this.ride) : 0;
     const bikePitch = this.ride ? bikeBumpPitch(this.ride) : 0;
     const bikeRoll = this.ride ? bikeBumpRoll(this.ride) : 0;
+    const brakePitch = this.ride?.spec.cabin ? carBrakeJerkPitch(this.ride) : 0;
     const crashPitch = this.ride ? carCrashPitch(this.ride) : 0;
     const crashRoll = this.ride ? carCrashRoll(this.ride) : 0;
     const crashShake = this.ride ? carCrashShake(this.ride) : 0;
@@ -1188,7 +1211,7 @@ export class WalkControls {
       this.camera.position.set(seenX + sin * this.camDist + crashShake * cos, this.camY + crashShake * 0.6, seenZ + cos * this.camDist - crashShake * sin);
       // The picture stands the camera on the ground below it, which may lie under the deck.
       if (deck) this.camera.position.y += groundRise(x, z) - groundRise(this.camera.position.x, this.camera.position.z);
-      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - 0.14 + this.rollBlend * 0.04 + crashPitch * 0.5, -1.2, 1.15), this.yaw, crashRoll * 0.45, 'YXZ');
+      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch - 0.14 + this.rollBlend * 0.04 + brakePitch * 0.25 + crashPitch * 0.5, -1.2, 1.15), this.yaw, crashRoll * 0.45, 'YXZ');
     } else {
       this.camY = null;
       const baseEye = spec ? spec.eye.y : this.eye + (SEATED_EYE - this.eye) * this.sitBlend;
@@ -1207,7 +1230,7 @@ export class WalkControls {
       // Forward toe-catch pitches the view down; backward heel-catch tilts it up.
       const stumblePitch = -stumbleDip * this.stumbleDir * (this.stumbleDir < 0 ? 0.075 : 0.065);
       this.camera.position.set(seenX + eyeX + crashShake * 0.5 * cos, eyeH + currentFeet + sway - stumbleDip * (this.stumbleDir < 0 ? 0.11 : 0.09) - Math.abs(this.bushBend) * 0.04 + bikeLift * 0.85 + crashShake * 0.4, seenZ + eyeZ - crashShake * 0.5 * sin);
-      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod + stumblePitch + Math.abs(this.sprayFlinch) * 0.04 + bikePitch * 0.5 + crashPitch * 0.85, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
+      this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod + stumblePitch + Math.abs(this.sprayFlinch) * 0.04 + bikePitch * 0.5 + brakePitch * 0.45 + crashPitch * 0.85, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
     }
 
     if (this.ride) {

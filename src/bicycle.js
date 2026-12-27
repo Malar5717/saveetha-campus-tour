@@ -18,6 +18,7 @@ export const BIKE_BUMP_DURATION = 0.46;
 export const BIKE_BUMP_COOLDOWN = 0.65;
 export const BIKE_HIGH_KERB_SPEED = 2.2;
 export const CAR_CRASH_COOLDOWN = 0.42;
+export const MIRROR_HIT_COOLDOWN = 0.55;
 
 // How the bicycle rides. Every other vehicle fills in the same fields. Speeds
 // are m/s, pushes m/s2 and lengths metres. Rider positions have -Z in front.
@@ -34,10 +35,53 @@ export const newRide = (heading, spec = BICYCLE) => ({
   spec, heading, speed: 0, surge: 0, stopping: false, tilt: 0, steer: 0, lean: 0, crank: 0, roll: 0, rise: 0, pedalling: false,
   bump: 0, bumpDuration: BIKE_BUMP_DURATION, bumpStrength: 0, bumpDir: 1, bumpSide: 1,
   bumpKind: 'low', bumpCooldown: 0, climbOffset: 0,
-  damage: 0, stalled: false, stallFlare: 0, crash: 0, crashDuration: 0.48, crashStrength: 0, crashDir: 1, crashSide: 1,
-  crashCooldown: 0, hoodAngle: 0, smokeLevel: 0,
+  braking: false, reversing: false, brakeJerk: 0, brakeJerkStrength: 0, brakeSpeed: 0,
+  throttle: 0, boosting: false, hornUntil: 0,
+  damage: 0, frontDamage: 0, rearDamage: 0, stalled: false, stallFlare: 0, crash: 0, crashDuration: 0.48, crashStrength: 0, crashDir: 1, crashSide: 1,
+  crashCooldown: 0, hoodAngle: 0, bootAngle: 0, smokeLevel: 0,
+  mirrorL: 0, mirrorR: 0, mirrorCooldownL: 0, mirrorCooldownR: 0, mirrorJoltL: 0, mirrorJoltR: 0,
   driftAngle: 0, driftIntensity: 0, handbrake: false,
 });
+
+// Records a glancing scrape on the left ('L') or right ('R') side wing mirror.
+// Light hits bend the mirror inward; cumulative damage >= 1 breaks it off.
+export function triggerMirrorHit(ride, side, impactSpeed) {
+  if (!ride?.spec.cabin || impactSpeed < 1.1) return false;
+  const isLeft = side === 'L';
+  const dmgKey = isLeft ? 'mirrorL' : 'mirrorR';
+  const cdKey = isLeft ? 'mirrorCooldownL' : 'mirrorCooldownR';
+  const joltKey = isLeft ? 'mirrorJoltL' : 'mirrorJoltR';
+  if ((ride[dmgKey] || 0) >= 1 || (ride[cdKey] || 0) > 0) return false;
+  const speedNorm = THREE.MathUtils.clamp((impactSpeed - 1) / 11, 0.15, 1);
+  const delta = 0.28 + speedNorm * 0.34;
+  ride[dmgKey] = Math.min(1, (ride[dmgKey] || 0) + delta);
+  ride[cdKey] = MIRROR_HIT_COOLDOWN;
+  ride[joltKey] = 0.38;
+  return true;
+}
+
+// Smooth damped nose-dip and rebound pitch (rad) when a car brakes hard to a sudden halt.
+export function carBrakeJerkPitch(ride) {
+  if (!ride || ride.brakeJerk <= 0) return 0;
+  const u = 1 - ride.brakeJerk / 0.42;
+  return -Math.sin(u * Math.PI * 2) * Math.exp(-u * 3.4) * 0.058 * ride.brakeJerkStrength;
+}
+
+// Speed (km/h), gear label and normalized RPM (0..1) for the third-person car HUD.
+export function carTelemetry(ride) {
+  if (!ride) return { kmh: 0, gear: 'N', rpm: 0.14 };
+  const abs = Math.abs(ride.speed);
+  const kmh = Math.round(abs * 3.6);
+  if (ride.speed < -0.15) return { kmh, gear: 'R', rpm: Math.min(1, 0.22 + (abs / (ride.spec.back || 3.5)) * 0.65) };
+  if (abs < 0.18) return { kmh: 0, gear: 'N', rpm: 0.14 };
+  const gears = ride.spec.motor?.gears ?? [5, 9, 14, 22];
+  let idx = gears.findIndex((g) => abs < g);
+  if (idx < 0) idx = gears.length - 1;
+  const low = idx > 0 ? gears[idx - 1] * 0.78 : 0;
+  const high = gears[idx];
+  const rpm = THREE.MathUtils.clamp(0.18 + ((abs - low) / Math.max(1, high - low)) * 0.78, 0.16, 1);
+  return { kmh, gear: String(idx + 1), rpm };
+}
 
 // Records a car collision against a tree/pole ('small') or wall/building ('large').
 // Scales recoil, suspension jolt, cumulative body damage, hood lift and smoke by speed and obstacle size.
@@ -47,7 +91,9 @@ export function triggerCarCrash(ride, impactSpeed, hitKind = 'large', hitEnd = 1
   const speedFactor = THREE.MathUtils.clamp((impactSpeed - 1.1) / 13.5, 0.14, 1.35);
   const severity = THREE.MathUtils.clamp(speedFactor * surfaceScale, 0.12, 1);
   const deltaDamage = THREE.MathUtils.clamp(severity * 0.62, 0.12, 0.72);
-  ride.damage = Math.min(1, ride.damage + deltaDamage);
+  if (hitEnd < 0) ride.rearDamage = Math.min(1, (ride.rearDamage || 0) + deltaDamage);
+  else ride.frontDamage = Math.min(1, (ride.frontDamage || 0) + deltaDamage);
+  ride.damage = Math.min(1, (ride.frontDamage || 0) + (ride.rearDamage || 0));
   if (ride.damage >= 1) ride.stalled = true;
   const duration = 0.36 + severity * 0.26;
   ride.crash = duration;
@@ -61,8 +107,12 @@ export function triggerCarCrash(ride, impactSpeed, hitKind = 'large', hitEnd = 1
   ride.driftAngle = 0;
   ride.driftIntensity = 0;
   ride.handbrake = false;
-  // Brief steam puff on light bumps, thicker persistent engine smoke as damage accumulates.
-  ride.smokeLevel = Math.min(1, Math.max(ride.smokeLevel, 0.28 + severity * 0.45, ride.damage * 0.9));
+  // Front hits puff engine steam/smoke; rear hits only add exhaust smoke once heavily damaged.
+  if (hitEnd >= 0) {
+    ride.smokeLevel = Math.min(1, Math.max(ride.smokeLevel, 0.28 + severity * 0.45, ride.frontDamage * 0.9));
+  } else if (ride.stalled || ride.rearDamage > 0.55) {
+    ride.smokeLevel = Math.min(1, Math.max(ride.smokeLevel, 0.25 + ride.rearDamage * 0.45));
+  }
   return true;
 }
 
@@ -152,14 +202,25 @@ export function stepRide(ride, { throttle, steer, sprint, handbrake = false, sur
   const { spec, speed: before } = ride;
   if (ride.bump > 0) ride.bump = Math.max(0, ride.bump - dt);
   if (ride.bumpCooldown > 0) ride.bumpCooldown = Math.max(0, ride.bumpCooldown - dt);
+  if (ride.brakeJerk > 0) ride.brakeJerk = Math.max(0, ride.brakeJerk - dt);
   if (ride.crash > 0) ride.crash = Math.max(0, ride.crash - dt);
   if (ride.crashCooldown > 0) ride.crashCooldown = Math.max(0, ride.crashCooldown - dt);
+  if (ride.mirrorCooldownL > 0) ride.mirrorCooldownL = Math.max(0, ride.mirrorCooldownL - dt);
+  if (ride.mirrorCooldownR > 0) ride.mirrorCooldownR = Math.max(0, ride.mirrorCooldownR - dt);
+  if (ride.mirrorJoltL > 0) ride.mirrorJoltL = Math.max(0, ride.mirrorJoltL - dt);
+  if (ride.mirrorJoltR > 0) ride.mirrorJoltR = Math.max(0, ride.mirrorJoltR - dt);
   if (spec.cabin) {
-    const baseHood = ride.stalled ? 0.72 : (ride.damage > 0.08 ? 0.05 + ride.damage * 0.46 : 0);
+    const front = ride.frontDamage || 0;
+    const rear = ride.rearDamage || 0;
     const crashPop = ride.crash > 0 ? Math.sin((1 - ride.crash / (ride.crashDuration || 0.48)) * Math.PI) * 0.14 * ride.crashStrength : 0;
-    const targetHood = Math.min(0.82, baseHood + crashPop);
+    // Front hood only lifts from front damage; rear hits pop the rear boot lid instead.
+    const baseHood = front > 0.08 ? (ride.stalled && front >= 0.45 ? 0.72 : 0.05 + front * 0.52) : 0;
+    const targetHood = Math.min(0.82, baseHood + (front > 0 && ride.crashDir > 0 ? crashPop : 0));
     ride.hoodAngle = dt > 0 ? ride.hoodAngle + (targetHood - ride.hoodAngle) * (1 - Math.exp(-10 * dt)) : targetHood;
-    const baseSmoke = ride.stalled ? 1 : (ride.damage > 0.3 ? (ride.damage - 0.25) * 0.95 : 0);
+    const baseBoot = rear > 0.08 ? (ride.stalled && rear >= 0.45 ? 0.68 : 0.06 + rear * 0.48) : 0;
+    const targetBoot = Math.min(0.76, baseBoot + (rear > 0 && ride.crashDir < 0 ? crashPop : 0));
+    ride.bootAngle = dt > 0 ? ride.bootAngle + (targetBoot - ride.bootAngle) * (1 - Math.exp(-10 * dt)) : targetBoot;
+    const baseSmoke = ride.stalled ? 1 : (front > 0.3 ? (front - 0.25) * 0.95 : 0);
     if (ride.smokeLevel > baseSmoke && dt > 0) {
       ride.smokeLevel = Math.max(baseSmoke, ride.smokeLevel - dt * 0.14);
     } else if (ride.smokeLevel < baseSmoke) {
@@ -181,9 +242,12 @@ export function stepRide(ride, { throttle, steer, sprint, handbrake = false, sur
     ? 0.2
     : ride.bump > dur * 0.65 ? 0.35 : 1;
   const top = sprint ? spec.sprint : spec.cruise;
+  ride.throttle = throttle;
+  ride.boosting = Boolean(sprint);
   const slow = (rate) => (Math.sign(ride.speed) * Math.max(0, Math.abs(ride.speed) - rate * dt)) || 0;
   const ebrake = Boolean(spec.cabin && handbrake && !ride.stalled && !ride.stopping);
   ride.handbrake = ebrake;
+  ride.braking = Boolean((ride.stopping && ride.speed > 0.25) || (throttle < -0.1 && ride.speed > 0.25) || (throttle > 0.1 && ride.speed < -0.25) || (ebrake && ride.speed > 0.25));
   ride.pedalling = !ride.stopping && !ride.stalled && throttle > 0.1 && ride.speed < top + 0.2;
   if (ride.stopping || ride.stalled) ride.speed = slow(spec.brake);
   else if (ebrake && Math.abs(steer) < 0.15) ride.speed = slow(spec.brake * 1.15);
@@ -201,6 +265,16 @@ export function stepRide(ride, { throttle, steer, sprint, handbrake = false, sur
   } else if (throttle < -0.1) {
     ride.speed = ride.speed > 0 ? Math.max(0, ride.speed - spec.brake * dt) : Math.max(-spec.back, ride.speed - spec.push * dt);
   } else ride.speed = slow(ebrake ? spec.brake * 0.75 : spec.coast);
+  ride.reversing = ride.speed < -0.15 || (throttle < -0.1 && ride.speed <= 0.1);
+  if (spec.cabin) {
+    if (ride.braking) ride.brakeSpeed = Math.max(ride.brakeSpeed, Math.abs(before));
+    else if (Math.abs(ride.speed) > 0.6) ride.brakeSpeed = 0;
+    if (before > 0.02 && ride.speed <= 0.02 && ride.brakeSpeed >= 2.2) {
+      ride.brakeJerk = 0.42;
+      ride.brakeJerkStrength = THREE.MathUtils.clamp(ride.brakeSpeed / 11, 0.35, 1);
+      ride.brakeSpeed = 0;
+    }
+  }
   if (dt > 0) ride.surge += ((ride.speed - before) / dt - ride.surge) * (1 - Math.exp(-7 * dt));
 
   // Surface-aware car drifting: handbrake kicks the rear out easily; fast cornering on sand/grass also slides.
