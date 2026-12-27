@@ -6,9 +6,10 @@ import { secCars } from '../src/site.js';
 // Gets into a car and switches to night in a saved campus. Shaders made at that moment
 // freeze the page, so nearly all of them have to be there before.
 const tier = process.argv[2] || 'low';
-// The first ride needs one for the outline of its shadow. Night bakes its own sky
-// and draws its shadows with about six small ones, however large the campus is.
-const MOST = { car: 2, night: 10 };
+// The first ride needs one for the outline of its shadow, and two small ones for shadows
+// that the held pictures below would have drawn. Night bakes its own sky and draws its
+// shadows with about six small ones, however large the campus is.
+const MOST = { car: 4, night: 10 };
 if (staleTiers([tier]).length) throw new Error(`Missing or stale saved campus: ${tier}`);
 
 // Between the first two cars of the parking court.
