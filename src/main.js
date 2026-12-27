@@ -39,7 +39,7 @@ import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, blockToWorld, worldToBlock, interiorAt, ROADS, SIDE_ROAD, WALK, walkPoint, pavingRise } from './site.js';
 import { move, resolve } from './collision.js';
 import { bendGround, hitOnGround, projectOnGround } from './terrain.js';
-import { createPhoneView, viewBox, viewSize } from './phone-view.js';
+import { createPhoneView, holdPair, viewBox, viewSize } from './phone-view.js';
 import { VIEWS, startsOnFoot, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
 
 const $ = (id) => document.getElementById(id);
@@ -384,30 +384,8 @@ async function boot() {
     walk.toggleRide();
     canvas.focus({ preventScroll: true });
   });
-  // A thumb can slide from one button of a pair to the other without lifting.
-  for (const pair of [['left', 'right'], ['brake', 'go']]) {
-    const buttons = pair.map($);
-    let thumb = null;
-    const press = (index) => buttons.forEach((button, i) => {
-      walk.pedal(pair[i], i === index);
-      button.classList.toggle('down', i === index);
-    });
-    const under = (e) => Number(e.clientX > (viewBox(buttons[0]).right + viewBox(buttons[1]).left) / 2);
-    for (const button of buttons) {
-      button.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        thumb = e.pointerId;
-        press(under(e));
-        button.setPointerCapture(e.pointerId);
-      });
-      button.addEventListener('pointermove', (e) => { if (e.pointerId === thumb) press(under(e)); });
-      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, (e) => {
-        if (e.pointerId !== thumb) return;
-        thumb = null;
-        press(-1);
-      });
-    }
+  for (const [names, slide] of [[['left', 'right'], true], [['brake', 'go'], false]]) {
+    holdPair(names.map($), { slide, onPress: (index) => names.forEach((name, i) => walk.pedal(name, i === index)) });
   }
   const setRunning = (on) => {
     walk.running = on;

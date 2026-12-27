@@ -28,6 +28,7 @@ import { gardenColliders } from '../src/star-garden.js';
 import { STRIP_TABLES, ROUND_TABLE, roundTableColliders, roundTableSet } from '../src/round-tables.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
+import { holdPair } from '../src/phone-view.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
@@ -2146,6 +2147,34 @@ function parkedVehicle(kind, { x = 440, z = -222, heading = 0, ...options } = {}
   steps(walker, 0.1);
   return { world, box, walker, drawn: () => set.levels.reduce((n, { meshes }) => n + meshes[0].count, 0), vehicle: vehicleNear(walker.pos) };
 }
+
+test('a drifting thumb never swaps the pedals but can slide between the arrows', () => {
+  const pair = (slide) => {
+    let held = -1;
+    const buttons = [0, 86].map((left) => {
+      const on = {};
+      return {
+        on, classList: { toggle() {} }, setPointerCapture() {},
+        addEventListener: (type, run) => { on[type] = run; },
+        getBoundingClientRect: () => ({ left, right: left + 70, top: 0, bottom: 70, width: 70, height: 70 }),
+      };
+    });
+    holdPair(buttons, { slide, onPress: (index) => { held = index; } });
+    return (index, type, clientX, pointerId = 1) => {
+      buttons[index].on[type]?.({ clientX, pointerId, button: 0, preventDefault() {} });
+      return held;
+    };
+  };
+  const pedals = pair(false), arrows = pair(true);
+  assert.equal(pedals(1, 'pointerdown', 88), 1, 'Go is pressed near its edge');
+  assert.equal(pedals(1, 'pointermove', 30), 1, 'Go stays down when the thumb drifts over Brake');
+  assert.equal(pedals(0, 'pointerdown', 30, 2), 0, 'a second thumb can still brake');
+  assert.equal(pedals(1, 'pointerup', 88), 0, 'lifting the first thumb keeps the brake');
+  assert.equal(pedals(0, 'pointerup', 30, 2), -1, 'lifting the brake releases it');
+  arrows(1, 'pointerdown', 100);
+  assert.equal(arrows(1, 'pointermove', 78), 1, 'the gap changes nothing');
+  assert.equal(arrows(1, 'pointermove', 40), 0, 'the thumb slides onto the other arrow');
+});
 
 test('touch pedals drive at full speed, brake first and never move the walker on foot', () => {
   const { walker } = parkedVehicle('hatch');

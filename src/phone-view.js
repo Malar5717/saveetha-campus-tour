@@ -25,6 +25,39 @@ function turnPointer(e) {
   for (const [key, value] of Object.entries({ clientX: x, clientY: y, pageX: x, pageY: y })) Object.defineProperty(e, key, { value });
 }
 
+// Two buttons that a thumb holds down. The last press wins. With `slide` the thumb can move
+// onto the other button. The pedals go without, or a drifting thumb would brake.
+export function holdPair(buttons, { slide, onPress }) {
+  let thumb = null;
+  const press = (index) => {
+    buttons.forEach((button, i) => button.classList.toggle('down', i === index));
+    onPress(index);
+  };
+  const isOver = (button, x) => {
+    const { left, right } = viewBox(button);
+    return x >= left && x <= right;
+  };
+  buttons.forEach((button, index) => {
+    button.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      thumb = e.pointerId;
+      press(index);
+      button.setPointerCapture(e.pointerId);
+    });
+    if (slide) button.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== thumb) return;
+      const over = buttons.findIndex((other) => isOver(other, e.clientX));
+      if (over >= 0) press(over);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, (e) => {
+      if (e.pointerId !== thumb) return;
+      thumb = null;
+      press(-1);
+    });
+  });
+}
+
 export function createPhoneView({ touch, onChange }) {
   const phone = touch && Math.min(window.screen.width, window.screen.height) < PHONE_WIDTH;
   const installed = navigator.standalone === true || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
