@@ -1004,7 +1004,8 @@
       const dark = show('--dark', sign + '-dark');
       dark.catch(() => {});
       window.signPicture = show('--sign', sign).catch(() => dark).catch(() => loader.classList.remove('lit'));
-      matchMedia('(max-aspect-ratio: 1/1)').addEventListener('change', () => loader.classList.remove('lit'));
+      // A phone turns to landscape while the sign fades out, so the photo stays for that.
+      matchMedia('(max-aspect-ratio: 1/1)').addEventListener('change', () => { if (!loader.classList.contains('done')) loader.classList.remove('lit'); });
     })();
   </script>
   <!--APP-->
