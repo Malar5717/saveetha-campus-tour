@@ -2147,6 +2147,33 @@ function parkedVehicle(kind, { x = 440, z = -222, heading = 0, ...options } = {}
   return { world, box, walker, drawn: () => set.levels.reduce((n, { meshes }) => n + meshes[0].count, 0), vehicle: vehicleNear(walker.pos) };
 }
 
+test('touch pedals drive at full speed, brake first and never move the walker on foot', () => {
+  const { walker } = parkedVehicle('hatch');
+  walker.pedal('go', true);
+  assert.equal(walker.pedals.go, false, 'no pedals on foot');
+  walker.toggleRide();
+  walker.joy.y = -1;
+  walker.joy.x = 1;
+  steps(walker, 1);
+  assert.ok(walker.ride.speed === 0 && Math.abs(walker.ride.steer) < 1e-6, 'the walking stick does not drive');
+  walker.pedal('go', true);
+  walker.pedal('left', true);
+  steps(walker, 1);
+  assert.ok(walker.ride.throttle === 1 && walker.ride.boosting, 'the pedal stays fully down in a bend');
+  assert.ok(walker.ride.steer > 0, 'the left arrow turns left');
+  const { speed } = walker.ride;
+  walker.pedal('brake', true);
+  steps(walker, 0.2);
+  assert.ok(walker.ride.speed < speed, 'the brake wins over the other pedal');
+  walker.joy.x = walker.joy.y = 0;
+  steps(walker, 3);
+  assert.ok(walker.ride.speed < 0, 'a held brake reverses');
+  walker.toggleRide();
+  steps(walker, 4);
+  assert.equal(walker.ride, null);
+  assert.ok(Object.values(walker.pedals).every((down) => !down), 'getting out lifts every pedal');
+});
+
 test('a visitor takes each parked vehicle and leaves it where the ride ends', () => {
   for (const kind of Object.keys(VEHICLES)) {
     const { box, walker, drawn, vehicle } = parkedVehicle(kind);
