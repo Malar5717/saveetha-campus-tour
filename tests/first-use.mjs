@@ -36,14 +36,18 @@ const { car, night, shown, ready } = await runPage({
       await wait(what + ', drawn', () => tour.frames > from + 3);
       return tour.programs.filter((p) => !before.has(p)).map((p) => p.name || p.type);
     };
-    // Without a graphics card a picture takes seconds, and the preparation lets each one go
+    // Without a graphics card a picture takes seconds, and the loading lets each one go
     // first. Nothing here depends on the pictures in between, so they wait.
-    await wait('the campus', () => document.body.dataset.whole === '1');
-    const shown = tour.programs.length, draw = window.requestAnimationFrame, held = [];
+    await wait('the first picture', () => document.body.dataset.ready === '1');
+    const draw = window.requestAnimationFrame, held = [];
     window.requestAnimationFrame = (step) => held.push(step);
+    await wait('the campus', () => document.body.dataset.whole === '1');
+    const shown = tour.programs.length;
     await wait('preparing', () => document.body.dataset.prepared === '1');
     window.requestAnimationFrame = draw;
+    const from = tour.frames;
     for (const step of held) draw.call(window, step);
+    await wait('the whole campus, drawn', () => tour.frames > from + 3);
     const ready = tour.programs.length;
     const car = await made('the car', () => press('ride').click(), () => press('ride').getAttribute('aria-pressed') === 'true' && press('ride-title').textContent === 'Car keys');
     const night = await made('night', () => document.querySelector('[data-look=night]').click(), () => document.body.dataset.look === 'night');
