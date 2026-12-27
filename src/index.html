@@ -539,13 +539,12 @@
   .touch #walk-actions #moves { order: 5; margin-right: 9px; }
   .touch #walk-actions #ride { order: 9; width: 56px; height: 56px; margin-right: 7px; }
   .touch body[data-riding] #walk-actions #ride { order: 5; width: 52px; height: 52px; margin-right: 9px; }
-  .touch body[data-riding] #walk-actions #ride[data-cabin] { order: 9; }
+  .touch body[data-riding] #walk-actions #ride[data-kind="car"] { order: 9; }
   .touch #walk-actions #drift { order: 5; margin-right: 9px; }
   .touch body[data-riding] #walk-actions #horn { margin-right: 18px; }
-  .touch :is(#ride .car, #ride[data-cabin] .bike) { display: none; }
-  .touch #ride[data-cabin] .car { display: block; }
+  .touch :is(#ride:not([data-kind="car"]) .car, #ride:not([data-kind="bike"]) .bike, #ride:not([data-kind="cycle"]) .cycle) { display: none; }
   /* White means pressed, or something near that can be used. */
-  .touch #walk-actions :is(.down, #run[aria-pressed="true"], #ride[aria-pressed="false"], #sit, #turn-seat, #greet, #order, #wash), .touch #steer .down { background: #eceeeed9; color: #2b3133; text-shadow: none; }
+  .touch #walk-actions :is(.down, #run[aria-pressed="true"], #ride[data-near], #sit, #turn-seat, #greet, #order, #wash), .touch #steer .down { background: #eceeeed9; color: #2b3133; text-shadow: none; }
   .touch #steer { position: absolute; left: calc(var(--inset-x) + 4px); bottom: var(--inset-bottom); gap: 16px; }
   .touch #steer:not([hidden]) { display: flex; }
   .touch #steer button { touch-action: none; }
@@ -656,6 +655,7 @@
       <button id="horn" class="action for-touch" type="button" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9.5h4L14 5v14l-7-4.5H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 9a4.5 4.5 0 0 1 0 6M20 6.5a8.5 8.5 0 0 1 0 11"/></g></svg><span>Horn</span></button>
       <button id="run" class="action for-touch" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="15" cy="3.8" r="2.3"/><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" ><path d="M13 8.5 10 14l4 2.5L13 21.5M10 14l-2 4.5-4.5.3M13 8.5 8.5 8 6 11M13 8.5l3 3.5 3.5-.5"/></g></svg><span>Run</span></button>
       <button id="ride" class="action" aria-pressed="false" aria-keyshortcuts="KeyB" title="Bicycle (B)" hidden>
+        <svg class="for-touch cycle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.2 16.5a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 0 1 7.4 0zm13 0a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 0 1 7.4 0zM5.5 16.5 9 9h6.5l3 7.5M9 9l3.2 7.5L15.5 9M7.5 9H10m4.5-3h2"/></svg>
         <svg class="for-touch bike" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="16" r="3.3"/><circle cx="19" cy="16" r="3.3"/><path d="M15 6h2.2L19 16"/></g><path d="M5 11.5 9 9.5l3 .8L16.8 8l.9 3.3-3.2 5H9.5l-1.2-3z"/></svg><svg class="for-touch car" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.2 10.2 7 5.9A2 2 0 0 1 8.9 4.6h6.2A2 2 0 0 1 17 5.9l1.8 4.3 1.7.9a1.5 1.5 0 0 1 .8 1.3v5.1a1 1 0 0 1-1 1h-1.8a1 1 0 0 1-1-1V16h-11v1.5a1 1 0 0 1-1 1H3.7a1 1 0 0 1-1-1v-5.1a1.5 1.5 0 0 1 .8-1.3zM7.5 9.7h9l-1.3-3.2H8.8z" fill-rule="evenodd"/></svg>
         <svg class="for-mouse" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 16.5a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 0 1 7.4 0zm13 0a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 0 1 7.4 0zM5.5 16.5 9 9h6.5l3 7.5M9 9l3.2 7.5L15.5 9M7.5 9H10m4.5-3h2"/></svg>
         <kbd>B</kbd><span>Ride</span>
@@ -710,7 +710,6 @@
       <button type="button" data-move="namaste" aria-keyshortcuts="KeyN">Namaste<kbd>N</kbd></button>
       <button type="button" class="for-touch" data-act="roll">Spin</button>
       <button type="button" class="for-touch" data-act="stride">Long stride</button>
-      <button type="button" class="for-touch" data-act="toggleRide">Bicycle</button>
     </div>
     <div class="tools-row">
       <div class="tools">

@@ -283,19 +283,22 @@ async function boot() {
   };
 
   const rideLabel = rideBtn.querySelector('span');
-  const verb = (vehicle) => (vehicle?.spec.cabin ? 'Drive' : 'Ride');
+  const verb = (vehicle) => (vehicle?.spec.cabin ? 'Drive' : vehicle || !mobile ? 'Ride' : 'Cycle');
   // Naming the first few is enough. After that the button alone says it.
   let introduced = 0;
-  // Phones offer the bicycle among the moves, so this button only shows beside a vehicle.
-  const syncRideBtn = () => { rideBtn.hidden = mode !== 'walk' || view === 'solai' || (mobile && !walk.ride && !walk.nearVehicle); };
+  const syncRideBtn = () => {
+    rideBtn.hidden = mode !== 'walk' || view === 'solai';
+    const spec = walk.ride ? walk.ride.spec : walk.nearVehicle?.spec;
+    rideBtn.dataset.kind = spec?.cabin ? 'car' : spec?.motor ? 'bike' : 'cycle';
+    rideBtn.toggleAttribute('data-near', !walk.ride && Boolean(walk.nearVehicle));
+    if (!walk.ride) rideLabel.textContent = verb(walk.nearVehicle);
+  };
   const walk = new WalkControls(camera, canvas, world, {
     bicycle,
     garage,
     onNearVehicle: (vehicle) => {
       syncRideBtn();
       if (walk.ride) return;
-      rideLabel.textContent = verb(vehicle);
-      rideBtn.toggleAttribute('data-cabin', Boolean(vehicle?.spec.cabin));
       rideBtn.title = `${vehicle ? `${verb(vehicle)} this ${vehicle.spec.name}` : 'Bicycle'} (B)`;
       if (!vehicle || introduced >= 3) return;
       introduced++;
@@ -312,8 +315,8 @@ async function boot() {
       if (refused) { showHint('The bicycle stays outdoors. Step outside to ride.', 3500); return; }
       rideBtn.setAttribute('aria-pressed', String(riding));
       const spec = riding ? walk.ride.spec : null, engine = Boolean(spec?.motor);
-      rideLabel.textContent = !riding ? 'Ride' : spec.cabin ? 'Get out' : 'Get off';
       if (riding) {
+        rideLabel.textContent = spec.cabin ? 'Get out' : 'Get off';
         rideBtn.title = `${rideLabel.textContent} (B)`;
         $('ride-title').textContent = `${spec.name[0].toUpperCase()}${spec.name.slice(1)} keys`;
         $('ride-go').textContent = engine ? 'Accelerate' : 'Pedal';
@@ -331,7 +334,6 @@ async function boot() {
         jumpBtn.hidden = riding || mode !== 'walk';
         for (const id of ['go', 'brake', 'horn', 'steer', 'speed']) $(id).hidden = !riding;
         $('drift').hidden = !spec?.cabin;
-        rideBtn.toggleAttribute('data-cabin', Boolean(spec?.cabin));
         $('run').hidden = riding;
         setRunning(false);
         document.body.toggleAttribute('data-riding', riding);
