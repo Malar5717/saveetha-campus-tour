@@ -339,8 +339,10 @@ function photographic(renderer, scene, camera) {
     graded.vignette.value = look.vignette;
     graded.grain.value = look.grain;
   };
+  // three.js counts the attributes of a shape towards its shader. A full screen quad has these two.
+  const sheet = new THREE.PlaneGeometry().deleteAttribute('normal');
   const passes = () => [contact.material, composite.material, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial, grade.material].map((material) => {
-    const pass = new THREE.Mesh(undefined, material);
+    const pass = new THREE.Mesh(sheet, material);
     pass.userData.pass = material === grade.material ? 'screen' : 'target';
     return pass;
   });
