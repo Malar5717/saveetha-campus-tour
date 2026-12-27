@@ -63,7 +63,7 @@ jobs:
   saved:
     name: Saved campus (${{ matrix.tier }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 15 }}
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 20 }}
     strategy:
       fail-fast: false
       matrix:

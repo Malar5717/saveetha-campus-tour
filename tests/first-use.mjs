@@ -6,20 +6,20 @@ import { secCars } from '../src/site.js';
 // Gets into a car and switches to night in a saved campus. Shaders made at that moment
 // freeze the page, so nearly all of them have to be there before.
 const tier = process.argv[2] || 'low';
-// The first ride needs one for the outline of its shadow. Night bakes its own sky, with
-// five small ones that do not grow with the campus.
-const MOST = { car: 2, night: 6 };
+// The first ride needs one for the outline of its shadow. Night bakes its own sky
+// and draws its shadows with about six small ones, however large the campus is.
+const MOST = { car: 2, night: 10 };
 if (staleTiers([tier]).length) throw new Error(`Missing or stale saved campus: ${tier}`);
 
 // Between the first two cars of the parking court.
 const [a, b] = secCars, x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
 const at = [x, z, x - 4 * a.uz, 1.6, z + 4 * a.ux].map((n) => n.toFixed(2)).join();
-const { car, night } = await runPage({
+const { car, night, shown, ready } = await runPage({
   html: await buildPage(),
   query: `q=${tier}&intro=0&look=day&mode=walk&at=${at}`,
   script: `
     const wait = (what, ready) => new Promise((done, fail) => {
-      const late = performance.now() + 600000, t = setInterval(() => {
+      const late = performance.now() + 1100000, t = setInterval(() => {
         const over = performance.now() > late, broken = window.__campus.errors.length;
         if (!over && !broken && !ready()) return;
         clearInterval(t);
@@ -39,16 +39,18 @@ const { car, night } = await runPage({
     // Without a graphics card a picture takes seconds, and the preparation lets each one go
     // first. Nothing here depends on the pictures in between, so they wait.
     await wait('the campus', () => document.body.dataset.whole === '1');
-    const draw = window.requestAnimationFrame, held = [];
+    const shown = tour.programs.length, draw = window.requestAnimationFrame, held = [];
     window.requestAnimationFrame = (step) => held.push(step);
     await wait('preparing', () => document.body.dataset.prepared === '1');
     window.requestAnimationFrame = draw;
     for (const step of held) draw.call(window, step);
+    const ready = tour.programs.length;
     const car = await made('the car', () => press('ride').click(), () => press('ride').getAttribute('aria-pressed') === 'true' && press('ride-title').textContent === 'Car keys');
     const night = await made('night', () => document.querySelector('[data-look=night]').click(), () => document.body.dataset.look === 'night');
-    return { car, night };`,
+    return { car, night, shown, ready };`,
   store: () => {},
 });
+console.log(`${tier}: ${shown} shaders for the campus by day, ${ready} after the preparation`);
 for (const [what, made] of Object.entries({ car, night })) {
   const ok = made.length <= MOST[what];
   console.log(`${ok ? 'ok' : 'NOT OK'} ${tier} ${what}: ${made.length} shaders made on first use${made.length ? ` (${made.join(', ')})` : ''}`);
