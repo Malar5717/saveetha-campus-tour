@@ -53,7 +53,7 @@ test('load each graphics setting, then the checklist, in one session', async () 
 
 test('report a page error and still end the session', async () => {
   const { calls, request } = fakeBrowser('shader failed');
-  await assert.rejects(testTour(request, DEVICES[0], noWait), /render on low: shader failed/);
+  await assert.rejects(testTour(request, DEVICES[0], noWait), /^Error: low, .*render: shader failed/);
   assert.equal(calls.filter(([, path]) => path.endsWith('/url')).length, 1);
   assert.deepEqual(calls.at(-1), ['DELETE', '/session/one']);
 });

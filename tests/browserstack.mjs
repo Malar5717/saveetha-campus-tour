@@ -49,7 +49,11 @@ export async function testTour(request, { name, browserName, tiers, ...device },
   const run = (script) => request('POST', path + '/execute/sync', { script, args: [] });
   const speeds = [];
   try {
-    for (const tier of tiers) speeds.push(await renderTier({ open, run, wait }, tier));
+    for (const tier of tiers) {
+      speeds.push(await renderTier({ open, run, wait }, tier).catch((error) => {
+        throw new Error(`${tier}, ${error.message} Before that: ${speeds.join(' | ') || 'nothing'}.`);
+      }));
+    }
     await open('walk=1');
     if (!await run("return !!document.querySelector('details input[type=checkbox]');")) {
       throw new Error('The phone checklist did not load.');
@@ -85,11 +89,11 @@ async function renderTier({ open, run, wait }, tier) {
     first = await read();
   }
   if (first.error || !first.drawn || first.quality !== tier) {
-    throw new Error(`The campus did not render on ${tier}: ${first.error ?? (first.ready ? 'wrong view or quality' : 'not ready in 90 seconds')}.`);
+    throw new Error(`The campus did not render: ${first.error ?? (first.ready ? 'wrong view or quality' : 'not ready in 90 seconds')}.`);
   }
   await wait(3000);
   const last = await read();
-  if (last.error) throw new Error(`The campus broke on ${tier}: ${last.error}.`);
+  if (last.error) throw new Error(`The campus broke: ${last.error}.`);
   return `${tier} ${Math.round((last.frames - first.frames) * 1000 / (last.at - first.at))} fps, ${last.built ? 'built' : 'saved'}`;
 }
 
@@ -103,7 +107,9 @@ async function api(url, method, body, limit = 75_000) {
   const result = await response.json().catch(() => null);
   const code = result?.value?.error;
   if (!response.ok || code || result?.status) {
-    throw new Error(`BrowserStack ${method} failed (HTTP ${response.status}, ${/^[a-z ]+$/.test(code ?? '') ? code : 'no code'}).`);
+    let why = String(result?.value?.message ?? code ?? 'no message');
+    for (const secret of [env.BROWSERSTACK_USERNAME, env.BROWSERSTACK_ACCESS_KEY]) why = why.replaceAll(secret, '***');
+    throw new Error(`BrowserStack ${method} failed (HTTP ${response.status}). ${why.split('\n')[0].slice(0, 300)}`);
   }
   return result;
 }
