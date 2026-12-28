@@ -108,3 +108,11 @@ Open a pull request using the [review template](.github/pull_request_template.md
 The Campus checks workflow runs on branch pushes and pull requests to the default branch. It repeats the local checks and exercises browser navigation. It takes no screenshots and does not deploy. A missing Chrome executable fails the automated run. Review accessibility, campus evidence, style and actual device performance separately.
 
 Review changes to the workflow, dependency scripts, build and tests before trusting a green result. The owner entry requests a reviewer on pull requests. Only repository rules can require approval or block direct pushes. Review the exact commit before merging.
+
+### BrowserStack student setup
+
+The separate BrowserStack workflow queues branch and tag pushes across the repository. It checks the committed standalone page and phone guide in one iPhone Safari session. Campus checks still verifies that the page matches the source. Pull requests do not start another session.
+
+Before enabling access, confirm the [student offer](https://education.github.com/pack) is active and paid upgrades and overages are off. Only trusted contributors should have push access because branch workflows can read repository secrets. In GitHub Actions settings add the secrets `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY`. Set the variable `BROWSERSTACK_STUDENT_UNTIL` to the first date to stop testing in UTC (`YYYY-MM-DD`). Use the earlier date if the exact end time is uncertain.
+
+The [plan API](https://www.browserstack.com/docs/automate/api-reference/selenium/plan) reports capacity, not billing or expiry. Remove the key if the offer ends early. Missing settings, expired access, a different plan or a busy slot fail this check before a session starts. Re-run a missed check after the problem clears. [GitHub queues up to 100 pending runs](https://docs.github.com/en/actions/reference/limits).
