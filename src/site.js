@@ -827,35 +827,25 @@ const onLot = (a, b) => ({ ...lotPoint(a, b), a, b, ux: lotX, uz: lotZ });
 export const BUS_LOT = { a1: 234, b0: -18, b1: 18, row: 11.4, y: 0.055 };
 const WOODED = [[357, -212], [370, -207.5], [379, -211.5]].map(([x, z]) => ({ x, z }));
 const lotEnds = [[55, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b0], [BUS_LOT.a1, BUS_LOT.b1], [2, BUS_LOT.b1]].map(([a, b]) => lotPoint(a, b));
-// The two photographed rows hold 85 buses and the college runs 124 routes. This third row gives
-// the rest a place. It is an addition and does not show on the satellite view. Its lane opens
-// through the wide gap in the south row and the line of trees stays between the rows.
-export const EXTRA_ROW = { a0: 40, buses: 39, b: 38, step: 4.3, lane: 26, back: 44.5, gap: [158.2, 167.2] };
-EXTRA_ROW.a1 = EXTRA_ROW.a0 + (EXTRA_ROW.buses - 1) * EXTRA_ROW.step;
-const extraSand = [[EXTRA_ROW.gap[1], BUS_LOT.b1], [EXTRA_ROW.gap[1], EXTRA_ROW.lane], [EXTRA_ROW.a1 + 5, EXTRA_ROW.lane], [EXTRA_ROW.a1 + 5, EXTRA_ROW.back],
-  [EXTRA_ROW.a0 - 5, EXTRA_ROW.back], [EXTRA_ROW.a0 - 5, EXTRA_ROW.lane], [EXTRA_ROW.gap[0], EXTRA_ROW.lane], [EXTRA_ROW.gap[0], BUS_LOT.b1]].map(([a, b]) => lotPoint(a, b));
 // Runs a little under the south road, so no lawn shows between them.
 const roadside = southRoadPoint(26, SOUTH_ROAD.w / 2 - 1);
 const strip = SIDE_ROAD.sides[1].filter((p) => p.x > 282).map(({ x, z }) => ({ x, z: z - .3 }));
 const wallFoot = [{ x: 331, z: -191.5 }, { x: 318, z: -192.8 }, { x: 303, z: -194.4 }, { x: 282, z: -195.4 }];
-const lotOutline = (south) => closedLine([...[...strip].reverse(), ...driveEdge(26, SOUTH_MOUTH, .3).map(([x, z]) => ({ x, z })), roadside, ...WOODED, ...lotEnds.slice(0, 3), ...south, lotEnds[3], ...wallFoot].map(flat));
-const twoRows = lotOutline([]);
-Object.assign(BUS_LOT, lotOutline(extraSand));
+Object.assign(BUS_LOT, closedLine([...[...strip].reverse(), ...driveEdge(26, SOUTH_MOUTH, .3).map(([x, z]) => ({ x, z })), roadside, ...WOODED, ...lotEnds, ...wallFoot].map(flat)));
 // Edges that no paving or wall bounds. Grass and dust eat into them.
-BUS_LOT.worn = [[roadside, WOODED[0]], [WOODED[0], WOODED[1]], [WOODED[1], WOODED[2]], [WOODED[2], lotEnds[0]], [lotEnds[2], extraSand[0]], ...extraSand.slice(1).map((p, i) => [extraSand[i], p]), [extraSand.at(-1), lotEnds[3]], [lotEnds[3], wallFoot[0]], [wallFoot[3], strip.at(-1)]];
+BUS_LOT.worn = [[roadside, WOODED[0]], [WOODED[0], WOODED[1]], [WOODED[1], WOODED[2]], [WOODED[2], lotEnds[0]], [lotEnds[2], lotEnds[3]], [lotEnds[3], wallFoot[0]], [wallFoot[3], strip.at(-1)]];
 export const inBusLot = (x, z, pad = 0) => depthIn(BUS_LOT, x, z) >= -pad;
 
 export const BUS = { width: 2.52, length: 10.9, height: 2.72, clearance: 0.44, halfTrack: 1.18, halfWheelbase: 3.54 };
 export const busBays = [];
-// The bay box covers the coach mirrors, which reach 1.54 m from the centre line.
-const addBay = (a, b, facing, i) => busBays.push({ ...onLot(a, b + Math.sin(i * 4) * 0.46), facing, hu: BUS.width / 2 + 0.29, hv: BUS.length / 2 + 0.18 });
 // The north row starts about 60 m after the south row, and few bays stand empty, as in the satellite view.
 for (const [start, side, empty] of [[58, -1, [13, 22, 26, 27, 34]], [1.4, 1, [4, 24, 37, 38, 47]]]) {
   for (let a = start, i = 0; a < BUS_LOT.a1 - 2; a += 4.3, i++) {
-    if (!empty.includes(i)) addBay(a, side * BUS_LOT.row, -side, i);
+    if (empty.includes(i)) continue;
+    // The bay box covers the coach mirrors, which reach 1.54 m from the centre line.
+    busBays.push({ ...onLot(a, side * BUS_LOT.row + Math.sin(i * 4) * 0.46), facing: -side, hu: BUS.width / 2 + 0.29, hv: BUS.length / 2 + 0.18 });
   }
 }
-for (let i = 0; i < EXTRA_ROW.buses; i++) addBay(EXTRA_ROW.a0 + i * EXTRA_ROW.step, EXTRA_ROW.b, -1, i);
 // Include the projecting mirrors and the small yaw variation in each bay.
 export const SEC_CAR_WHEELS = { halfTrack: 0.81, halfWheelbase: 1.34 };
 export const SEC_CAR_BOUNDS = { hu: 1.07, hv: 2.2 };
@@ -1551,7 +1541,7 @@ export function blocked(x, z, pad = 0) {
 }
 
 function unavailable(x, z, pad, seeding = false) {
-  if (reservedForLandmark(x,z,pad) || depthIn(twoRows, x, z) >= -pad) return true;
+  if (reservedForLandmark(x,z,pad) || inBusLot(x, z, pad)) return true;
   if (x > 258-pad && x < 302+pad && z > -154-pad && z < -126+pad) return true;
   return inYard(x,z,pad+1) || inPond(x,z,pad) || onBuilding(x, z, pad, seeding) || onRoad(x, z, pad) || onParking(x, z, pad) || onLaidPaving(x, z, pad);
 }
@@ -1946,8 +1936,6 @@ export function planSite(q) {
   courtPlants.palms.push(...ISLAND_PALMS);
   courtPlants.trunks.push(...ISLAND_PALMS);
   for (const list of [palms, trees, shrubs, grass, flowers, trunks]) for (const p of list) if (onSlopeFoot(p.x, p.z)) p.hidden = true;
-  // The third bus row is cleared last, so plants elsewhere keep their places.
-  for (const list of [palms, trees, shrubs, grass, flowers, trunks]) for (const p of list) if (inBusLot(p.x, p.z, .8)) p.hidden = true;
   // So is the ground along the side road. The hedge of the drive stops at the porch exit.
   const byHand = [...SIDE_TREES, ENTRANCE_TREE, FOOTPATH_PALM];
   for (const list of [palms, trees, shrubs, grass, flowers, trunks]) for (const p of list) {

@@ -507,6 +507,8 @@ export function coachBoards(places, routes) {
     }
     ctx.restore();
   });
-  const mat = new THREE.MeshStandardMaterial({ map: canvasTexture(c, { repeat: false, aniso: 8 }), roughness: 0.35, alphaTest: 0.5 });
+  const map = canvasTexture(c, { repeat: false, aniso: 8 });
+  map.userData.fullSize = true; // Phones never fetch the larger copy, and the names have to stay readable.
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.35, alphaTest: 0.5 });
   return sheetCopies(routeBoardGeometry(), mat, places, columns, rows, (i) => i, 'coach-boards');
 }

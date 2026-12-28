@@ -42,12 +42,12 @@ import { TEMPLE, ENTRANCE_ARCH, templeHeight } from '../src/site.js';
 import { FRONT_WALK, onFrontStrip } from '../src/site.js';
 import { buildFrontWalk } from '../src/front-walk.js';
 import { buildTemple, buildEntranceArch } from '../src/temple.js';
-import { BUS_LOT, EXTRA_ROW, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
+import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes, inBusLot, SEC_CAR_BOUNDS } from '../src/site.js';
 import { BUS_APRON, ENTRANCE_TREE, FOOTPATH, SIDE_ROAD, SIDE_WALL, bikeSlots } from '../src/site.js';
 import { FORK_END, ISLAND_PALMS, ISLAND_SHRUBS, SOUTH_ROAD, inPalmIsland, lotLocal, lotPoint, southRoadPoint } from '../src/site.js';
 import { carMeshes } from '../src/cars.js';
 import { coachMeshes, routeBoardGeometry, boardLines } from '../src/coach.js';
-import { BUS_ROUTES } from '../src/bus-routes.js';
+import { BUS_ROUTES, parkedRoutes } from '../src/bus-routes.js';
 import { bikeMeshes } from '../src/bikes.js';
 import { NearbyDetail, updateNearby } from '../src/nearby.js';
 import { TREES, treePlan, treeGeometry } from '../src/foliage.js';
@@ -134,17 +134,21 @@ test('college buses stay inside their bay boxes and stand on the lot', () => {
   }
 });
 
-test('every route on the college list has its own parked bus', () => {
-  assert.equal(BUS_ROUTES.length, busBays.length);
-  assert.equal(new Set(BUS_ROUTES.map((r) => r.name)).size, BUS_ROUTES.length);
-  // Spot checks against the 2025-26 sheet, then two routes that only the July 2026 list numbers.
+test('parked buses carry routes from the college list of July 2026', () => {
+  const parked = parkedRoutes(busBays.length);
+  assert.equal(parked.length, 85);
+  assert.equal(new Set(parked).size, parked.length);
+  // Every plain number, A and B has a bus, and no name-only route takes a bay from a numbered one.
+  for (const r of BUS_ROUTES) if (/^\d+[AB]?$/.test(r.number)) assert.ok(parked.includes(r), r.name);
+  assert.ok(parked.every((r) => r.number));
+  // Spot checks against the list. Routes without a readable number there carry their name only.
   const number = (name) => BUS_ROUTES.find((r) => r.name === name).number;
-  const listed = { 'Kanchipuram-1': '9', 'Redhills-II': '7F', Chengalpet: '20B', Chrompet: '21C', Guduvanchery: '20', Poonamallee: '17C', 'Periyar Nagar': '5C', 'Kadambathur-2': '14D', Surapet: '' };
+  const listed = { 'Kanchipuram-1': '9', 'Kanchipuram-6': '9E', 'Kanchipuram-7': '9F', 'Redhills-II': '7E', Chengalpet: '26', Chrompet: '21C', Aminjikarai: '17', Poonamallee: '', Porur: '', Surapet: '' };
   for (const [name, value] of Object.entries(listed)) assert.equal(number(name), value, name);
-  assert.equal(BUS_ROUTES.filter((r) => r.number).length, 117);
-  // Numbers that repeat within the 2025-26 sheet or between the two lists. A new one is a typing slip.
+  assert.equal(BUS_ROUTES.filter((r) => r.number).length, 115);
+  // Only the two numbers the list itself repeats appear twice.
   const used = BUS_ROUTES.map((r) => r.number).filter(Boolean);
-  assert.deepEqual([...new Set(used.filter((n, i) => used.indexOf(n) !== i))].sort(), ['14B', '17C', '20B', '7F', '8C', '9C', '9D']);
+  assert.deepEqual(used.filter((n, i) => used.indexOf(n) !== i).sort(), ['14B', '8C']);
   assert.deepEqual(boardLines('Madhavaram Milk Colony'), ['MADHAVARAM', 'MILK COLONY']);
   assert.deepEqual(boardLines('GRT MV - Nagar-2'), ['GRT MV - NAGAR-2']);
 });
@@ -232,10 +236,6 @@ test('SEC bus parking reaches the gate approach with an open sandy aisle', () =>
   const end = divider.a - divider.hu - 0.35;
   near(stroll({ a: 10, b: 0 }, { a: BUS_LOT.a1, b: 0 }), end, 0);
   near(stroll({ a: end, b: 0 }, { a: 10, b: 0 }), 10, 0);
-  // A visitor can walk from the aisle through the gap in the south row to both ends of the third row.
-  const way = (EXTRA_ROW.gap[0] + EXTRA_ROW.gap[1]) / 2, front = EXTRA_ROW.lane + 3;
-  near(stroll({ a: way, b: 0 }, { a: way, b: front }), way, front);
-  for (const a of [EXTRA_ROW.a0, EXTRA_ROW.a1]) near(stroll({ a: way, b: front }, { a, b: front }), a, front);
   const lane = SEC_COURT.a0 + 12;
   near(stroll({ a: lane, b: SEC_COURT.b0 }, { a: lane, b: SEC_COURT.b1 }), lane, SEC_COURT.b1);
   near(stroll({ a: lane, b: SEC_COURT.b1 }, { a: lane, b: SEC_COURT.b0 }), lane, SEC_COURT.b0);
@@ -1338,7 +1338,7 @@ const PLANT_HASHES = {
     grass: '36b13165c2883401',
     columns: '089cb16748b3138d',
     far: '9a4584970b7ef16a',
-    trunks: '688b9e387743abf1',
+    trunks: '0cdf4629d9f78057',
   },
   mid: {
     palms: '6b727c651a19cf99',
@@ -1348,7 +1348,7 @@ const PLANT_HASHES = {
     grass: '8ea534809d41cf35',
     columns: '089cb16748b3138d',
     far: '9614bde730c82719',
-    trunks: '379f55e8a2db834d',
+    trunks: 'd301f2b8c7828534',
   },
   high: {
     palms: '4e7bb4539830c6fa',
@@ -1358,7 +1358,7 @@ const PLANT_HASHES = {
     grass: 'ee04e61c4ed1dad8',
     columns: '089cb16748b3138d',
     far: '2b0294b76b898550',
-    trunks: '2f72c71e964f1ce0',
+    trunks: 'f30421cab043990f',
   },
 };
 
