@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BUS, BUS_LOT, LOT, SEC_COURT, treeBeds, SEC_CAR_WHEELS, busBays, secCars, secBikes, lotLocal, lotPoint } from './site.js';
 import { coachMeshes, coachPosters, coachBoards } from './coach.js';
-import { parkedRoutes } from './bus-routes.js';
+import { BUS_ROUTES } from './bus-routes.js';
 import { NearbyDetail, vehicleReach } from './nearby.js';
 import { makeCanvas, canvasTexture, valueNoise, rng } from './textures.js';
 
@@ -176,7 +176,7 @@ export function addBusParking(scene, obbs) {
   // Short sections, so the whole fleet is not drawn when only one end shows.
   const sections = new Map();
   places.forEach((place, i) => {
-    const bay = busBays[i], key = Math.floor(bay.a / 42) * 2 + Number(bay.b > 0);
+    const bay = busBays[i], key = `${Math.floor(bay.a / 42)},${Math.round(bay.b / BUS_LOT.row)}`;
     if (!sections.has(key)) sections.set(key, []);
     sections.get(key).push(place);
   });
@@ -188,7 +188,7 @@ export function addBusParking(scene, obbs) {
     }
     new NearbyDetail(scene, levels, list, { name: 'coach' });
   }
-  if (places.length) scene.add(coachPosters(places), coachBoards(places, parkedRoutes(places.length)));
+  if (places.length) scene.add(coachPosters(places), coachBoards(places, BUS_ROUTES));
   obbs.push(...busBays);
 }
 
