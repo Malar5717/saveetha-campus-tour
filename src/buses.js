@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BUS, BUS_LOT, LOT, SEC_COURT, treeBeds, SEC_CAR_WHEELS, busBays, secCars, secBikes, lotLocal, lotPoint } from './site.js';
-import { coachMeshes, coachPosters } from './coach.js';
+import { coachMeshes, coachPosters, coachBoards } from './coach.js';
+import { parkedRoutes } from './bus-routes.js';
 import { parkVehicle, standMatrix, vehicleBox } from './vehicles.js';
 import { NearbyDetail, vehicleReach } from './nearby.js';
 import { makeCanvas, canvasTexture, valueNoise, rng } from './textures.js';
@@ -215,7 +216,7 @@ export function addBusParking(scene, obbs) {
     sections.get(key).push(place);
   });
   for (const list of sections.values()) parkCoaches(scene, list, 'coach', [false, true]);
-  if (places.length) scene.add(coachPosters(places), coachShadows(places));
+  if (places.length) scene.add(coachPosters(places), coachBoards(places, parkedRoutes(places.length)), coachShadows(places));
 }
 
 // On high quality, capture the aisle once for view-dependent reflections.

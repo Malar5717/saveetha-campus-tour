@@ -46,7 +46,8 @@ import { BUS_LOT, SEC_COURT, divider, treeBeds, GATE, busBays, secCars, secBikes
 import { BUS_APRON, ENTRANCE_TREE, FOOTPATH, SIDE_ROAD, SIDE_WALL, bikeSlots } from '../src/site.js';
 import { FORK_END, ISLAND_PALMS, ISLAND_SHRUBS, SOUTH_ROAD, inPalmIsland, lotLocal, lotPoint, southRoadPoint } from '../src/site.js';
 import { carMeshes } from '../src/cars.js';
-import { coachMeshes } from '../src/coach.js';
+import { coachMeshes, routeBoardGeometry, boardLines } from '../src/coach.js';
+import { BUS_ROUTES, parkedRoutes } from '../src/bus-routes.js';
 import { addBusParking } from '../src/buses.js';
 import { bikeMeshes } from '../src/bikes.js';
 import { NearbyDetail, sets, updateNearby } from '../src/nearby.js';
@@ -131,6 +132,37 @@ test('college buses stay inside their bay boxes and stand on the lot', () => {
     assert.ok(Math.max(-box.min.x, box.max.x) <= hu, `width ${box.max.x}`);
     assert.ok(Math.max(-box.min.z, box.max.z) <= hv, `length ${box.min.z} ${box.max.z}`);
     assert.ok(Math.abs(box.min.y - BUS_LOT.y) < 0.02, `tyres at ${box.min.y}`);
+  }
+});
+
+test('parked buses carry routes from the college list of July 2026', () => {
+  const parked = parkedRoutes(busBays.length);
+  assert.equal(parked.length, 85);
+  assert.equal(new Set(parked).size, parked.length);
+  // Every plain number, A and B has a bus, and no name-only route takes a bay from a numbered one.
+  for (const r of BUS_ROUTES) if (/^\d+[AB]?$/.test(r.number)) assert.ok(parked.includes(r), r.name);
+  assert.ok(parked.every((r) => r.number));
+  // Spot checks against the list. Routes without a readable number there carry their name only.
+  const number = (name) => BUS_ROUTES.find((r) => r.name === name).number;
+  const listed = { 'Kanchipuram-1': '9', 'Kanchipuram-6': '9E', 'Kanchipuram-7': '9F', 'Redhills-II': '7E', Chengalpet: '26', Chrompet: '21C', Aminjikarai: '17', Poonamallee: '', Porur: '', Surapet: '' };
+  for (const [name, value] of Object.entries(listed)) assert.equal(number(name), value, name);
+  assert.equal(BUS_ROUTES.filter((r) => r.number).length, 115);
+  // Only the two numbers the list itself repeats appear twice.
+  const used = BUS_ROUTES.map((r) => r.number).filter(Boolean);
+  assert.deepEqual(used.filter((n, i) => used.indexOf(n) !== i).sort(), ['14B', '8C']);
+  assert.deepEqual(boardLines('Madhavaram Milk Colony'), ['MADHAVARAM', 'MILK COLONY']);
+  assert.deepEqual(boardLines('GRT MV - Nagar-2'), ['GRT MV - NAGAR-2']);
+});
+
+test('route boards lie on the front glass, ahead of the shell at both detail levels', () => {
+  const board = routeBoardGeometry().attributes.position, ray = new THREE.Raycaster();
+  for (const far of [false, true]) {
+    const shell = new THREE.Mesh(coachMeshes(1, { far })[0].geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    for (let i = 0; i < board.count; i++) {
+      ray.set(new THREE.Vector3(board.getX(i), board.getY(i), 9), new THREE.Vector3(0, 0, -1));
+      const gap = board.getZ(i) - ray.intersectObject(shell)[0].point.z;
+      assert.ok(gap > 0.004 && gap < 0.06, `${far ? 'far' : 'near'} gap ${gap} at ${board.getX(i)}, ${board.getY(i)}`);
+    }
   }
 });
 
@@ -2222,7 +2254,7 @@ test('the touch Drift button slides a moving car until the thumb lifts', () => {
   assert.equal(walker.ride.speed, 0, 'Drift alone does not start a parked car');
 });
 
-test('each campus bus faces the aisle and takes its notice and shadow to the new stop', (t) => {
+test('each campus bus faces the aisle and takes its route board, notice and shadow to the new stop', (t) => {
   const scene = new THREE.Scene(), boxes = [], start = parked.length, before = sets.length;
   t.after(() => { parked.splice(start); sets.splice(before); });
   withCanvas(() => addBusParking(scene, boxes));
@@ -2243,6 +2275,10 @@ test('each campus bus faces the aisle and takes its notice and shadow to the new
     const matrix = new THREE.Matrix4();
     scene.getObjectByName('coach-posters').getMatrixAt(i, matrix);
     assert.ok(Math.abs(matrix.elements[12] - stop.x) < 0.001);
+    const boards = scene.getObjectByName('coach-boards');
+    const board = new THREE.Matrix4();
+    boards.getMatrixAt(i, board);
+    assert.ok(board.equals(matrix));
     mount.park();
     garage.leave(bus, stop);
     scene.getObjectByName('coach-shadows').getMatrixAt(i, matrix);
@@ -2250,6 +2286,8 @@ test('each campus bus faces the aisle and takes its notice and shadow to the new
     assert.equal(bus.box.z, stop.z);
     assert.equal(bay.z, origin.z);
     garage.leave(bus, origin);
+    boards.getMatrixAt(i, board);
+    assert.ok(Math.abs(board.elements[14] - origin.z) < 0.001);
   }
 });
 
