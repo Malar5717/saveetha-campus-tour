@@ -58,12 +58,12 @@ test('report a page error and still end the session', async () => {
   assert.deepEqual(calls.at(-1), ['DELETE', '/session/one']);
 });
 
-test('phones skip high, which the tour never picks for them', async () => {
+test('devices load only the qualities the tour picks for them', async () => {
   for (const device of DEVICES) {
     const { opened, request } = fakeBrowser();
     const speeds = await testTour(request, device, noWait);
-    assert.equal(speeds.length, device.realMobile ? 2 : 3, device.name);
-    assert.equal(opened[0]['bstack:options'].tiers, undefined);
+    assert.equal(speeds.length, !device.realMobile ? 3 : device.browserName === 'safari' ? 1 : 2, device.name);
+    assert.ok(!('tiers' in opened[0]['bstack:options']) && !('watch' in opened[0]['bstack:options']));
   }
   assert.deepEqual(DEVICES.filter((d) => !d.realMobile).map((d) => d.name), ['Mac Safari', 'Windows Chrome']);
 });
