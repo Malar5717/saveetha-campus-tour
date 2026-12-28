@@ -70,7 +70,7 @@ Separate what you observed from what you inferred. Record unknowns. A video cut 
 
 ## Before review
 
-- For site changes run `npm run build`, `npm test` and `npm run smoke`. The smoke check needs Chrome or Edge. Set `CHROME` to its executable if needed. A skipped check is unverified. Report skips and failures.
+- For site changes run `npm run build`, `npm test` and `npm run smoke`. The smoke check needs Chrome or Edge. Set `CHROME` to its executable if needed. A skipped check is unverified. Report skips and failures. Pushes to this repository also run the [BrowserStack check](#browserstack-student-setup) on real phones. Pushes to a fork do not, so a maintainer must run it from a branch here.
 - Add a focused regression test for changed behavior. For geometry, verify collisions, walk heights and nearby destinations. Test both keyboard and touch when controls change.
 - For visual edits capture matching before and after views at the same camera, viewport and quality. Report device, browser, draw calls and triangles for comparable views. Include real phone or MX550 results when available. State which devices you could not check.
 - For guide edits verify the existing checklist and notes survive a reload. Test photo import, enlargement and removal. Confirm no private pictures enter the build.
@@ -105,7 +105,7 @@ Open a pull request using the [review template](.github/pull_request_template.md
 
 ### Maintainer checks
 
-The Campus checks workflow runs on branch pushes and pull requests to the default branch. It repeats the local checks and exercises browser navigation. It takes no screenshots and does not deploy. A missing Chrome executable fails the automated run. Review accessibility, campus evidence, style and actual device performance separately.
+The Campus checks workflow runs on branch pushes and pull requests to the default branch. It repeats the local checks and exercises browser navigation. It takes no screenshots and does not deploy. A missing Chrome executable fails the automated run. A separate BrowserStack check opens the tour on real phones. Review accessibility, campus evidence, style and actual device performance separately.
 
 Review changes to the workflow, dependency scripts, build and tests before trusting a green result. The owner entry requests a reviewer on pull requests. Only repository rules can require approval or block direct pushes. Review the exact commit before merging.
 
