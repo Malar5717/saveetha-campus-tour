@@ -11,6 +11,7 @@ import { curve, spread, skin, smoothSeams, loft, pipe, turned, Parts, lacquer, c
 const HALF = BUS.length / 2, FRONT = 5.22, REAR = -5.35, AXLE = BUS.halfWheelbase, HUB = BUS_LOT.y + 0.5, ARCH = 0.575;
 const SECTION = [[1.2, 0.4], [1.255, 0.58], [1.26, 1], [1.26, 1.62], [1.222, 2.72], [1.15, 2.93], [0.95, 3.07], [0.5, 3.135], [0, 3.16]];
 const SIDE = 5;
+const PASSENGER_ROWS = Array.from({ length: 10 }, (_, row) => -4.75 + row * 0.86);
 const YELLOW = '#f2c60e', BLACK = '#0d1012';
 const DENSITY = {
   near: { side: [1, 1, 2, 3, 3], roof: [2, 3, 3], along: 26, rings: 10, tyre: 32 },
@@ -341,7 +342,9 @@ function coachFittings(density, wheels) {
     parts.add(back.translate(x, 0, z - 0.06), colour, RUBBER);
     if (near) parts.add(loft([[0, 2.1, 0.185, 0.052, 3], [0, 2.22, 0.18, 0.05, 3]], { sides: 10, steps: 1 }).rotateX(-Math.PI / 2).translate(x, 0, z - 0.055), '#c8d3d8', RUBBER);
   };
-  for (let row = 0; row < 10; row++) for (const s of [-1, 1]) for (const x of near ? [0.52, 0.95] : [0.74]) seat(s * x, -4.75 + row * 0.86, '#2c4a86');
+  if (!wheels) for (const z of PASSENGER_ROWS) for (const s of [-1, 1]) {
+    for (const x of near ? [0.52, 0.95] : [0.74]) seat(s * x, z, '#2c4a86');
+  }
   seat(-0.62, 4.05, '#23282c');
   // Pale blue curtains, gathered between the windows and drawn on some.
   for (const s of [-1, 1]) for (let i = 0; i < 8; i++) {
@@ -399,7 +402,7 @@ export function movingCoach(parent) {
   body.rotation.y = Math.PI;
   body.updateMatrix();
   body.add(...meshes, wheels);
-  const cabin = busCabin(body);
+  const cabin = busCabin(body, PASSENGER_ROWS);
   group.add(body);
   for (const mesh of [...meshes, ...wheels.children]) mesh.receiveShadow = true;
   // Notices and contact shadows keep their fleet index across detail changes.
@@ -428,8 +431,8 @@ export function movingCoach(parent) {
         mesh.boundingSphere = null;
       }
     },
-    update(ride) {
-      cabin.update(ride);
+    update(ride, dt = 0) {
+      cabin.update(ride, dt);
       group.rotation.set(ride.tilt, ride.heading, -ride.lean, 'YXZ');
       if (index !== undefined) {
         group.updateMatrix();

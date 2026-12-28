@@ -102,6 +102,92 @@ function instruments() {
   return { face, update };
 }
 
+// Arrow Coach Builders, Companyprofile.pdf, pp. 19 and 28, and Interior/1.jpg.
+// The undated aisle photos show multiple trims. Seat pitch and count stay
+// aligned to the parked coach. Saveetha's exact upholstery is unconfirmed.
+function passengerSeats(material, rows) {
+  const parts = new Parts(), shell = '#c5ccce', blue = '#284e83';
+  const handle = new THREE.Shape();
+  handle.moveTo(-0.198, 1.98);
+  handle.lineTo(-0.204, 2.142);
+  handle.bezierCurveTo(-0.202, 2.247, 0.202, 2.247, 0.204, 2.142);
+  handle.lineTo(0.198, 1.98);
+  handle.closePath();
+  for (const side of [-1, 1]) {
+    const slot = new THREE.Path();
+    slot.absellipse(side * 0.097, 2.133, 0.074, 0.033, 0, Math.PI * 2, false, -side * 0.15);
+    handle.holes.push(slot);
+    parts.add(pipe([[side * 0.154, 1.06, 0.04], [side * 0.154, 1.34, 0.04],
+      [side * 0.154, 1.35, 0.31], [side * 0.154, 1.06, 0.31]], 0.016, 6, 6), '#979fa3', STEEL);
+  }
+  parts.add(new THREE.ExtrudeGeometry(handle, {
+    depth: 0.032, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1, curveSegments: 5,
+  }).translate(0, 0, -0.11), shell);
+  parts.add(loft([[1.4, -0.04, 0.194, 0.032, 4], [1.4, 0.18, 0.209, 0.043, 5],
+    [1.4, 0.395, 0.2, 0.022, 4]], { sides: 8, steps: 1 }), shell);
+  parts.add(loft([[1.46, -0.02, 0.18, 0.04, 4], [1.46, 0.23, 0.195, 0.059, 4],
+    [1.45, 0.39, 0.185, 0.034, 4]], { sides: 10, steps: 1 }), blue, RUBBER);
+  const back = (offset, width, depth) => loft([[0, 1.42, width * 0.93, depth, 4],
+    [0.034, 1.76, width, depth, 4], [0.061, 2.006, width * 0.97, depth, 4],
+    [0.065, 2.05, width * 0.83, depth * 0.8, 4]], { sides: 10, steps: 1 }).rotateX(-Math.PI / 2).translate(0, 0, offset);
+  parts.add(back(-0.026, 0.206, 0.032), shell);
+  parts.add(back(0.008, 0.181, 0.044), blue, RUBBER);
+  const seats = new THREE.InstancedMesh(parts.build(), material, rows.length * 4);
+  seats.name = 'bus-passenger-seats';
+  const matrix = new THREE.Matrix4();
+  let i = 0;
+  for (const z of rows) for (const x of [-0.95, -0.52, 0.52, 0.95]) {
+    seats.setMatrixAt(i++, matrix.makeTranslation(x, 0, z));
+  }
+  return seats;
+}
+
+// The driver equipment is built once for the active coach. Keep the fan at
+// the outer pillar so the guard cannot obscure the forward view.
+function driverEquipment(material) {
+  const fixtures = new Parts(), rotor = new Parts();
+  const fan = new THREE.Group();
+  fan.position.set(-1.003, 2.514, 4.93);
+  fan.rotation.set(0.2, -0.42, 0);
+  const steel = '#7e8585';
+  for (const radius of [0.045, 0.074, 0.098, 0.114]) {
+    fixtures.add(new THREE.TorusGeometry(radius, 0.0024, 5, 32).translate(0, 0, -0.028), CHARCOAL, STEEL);
+  }
+  for (let i = 0; i < 10; i++) {
+    const angle = i * Math.PI / 5;
+    fixtures.add(pipe([[0, 0.02, -0.033], [0, 0.109, -0.026], [0, 0.115, 0.016]], 0.002, 5).rotateZ(angle), steel, STEEL);
+  }
+  fixtures.add(new THREE.TorusGeometry(0.115, 0.005, 7, 32).translate(0, 0, 0.014), CHARCOAL);
+  fixtures.add(new THREE.CylinderGeometry(0.028, 0.028, 0.076, 18).rotateX(Math.PI / 2), BLACK);
+  fixtures.add(pipe([[0, 0, 0.051], [0, 0.112, 0.063], [0.035, 0.21, 0.06]], 0.012), CHARCOAL);
+  for (let i = 0; i < 3; i++) {
+    rotor.add(new THREE.SphereGeometry(1, 12, 6).scale(0.03, 0.05, 0.006)
+      .rotateY(0.32).translate(0, 0.057, 0).rotateZ(i * Math.PI * 2 / 3), '#515f65');
+  }
+  const blades = new THREE.Mesh(rotor.build(), material);
+  blades.name = 'bus-fan';
+  fan.add(new THREE.Mesh(fixtures.build(), material), blades);
+  return { fan, blades };
+}
+
+function partition(material) {
+  const parts = new Parts(), paint = '#b5bab9';
+  const panel = (x, y, w, h, colour) => parts.add(new THREE.BoxGeometry(w, h, 0.045).translate(x, y, 3.69), colour);
+  panel(-0.657, 1.486, 1.048, 0.87, paint);
+  panel(-0.657, 2.836, 1.048, 0.25, paint);
+  for (const x of [-1.147, -0.167]) panel(x, 2.308, 0.068, 0.812, CHARCOAL);
+  for (const y of [1.926, 2.697]) panel(-0.657, y, 0.94, 0.03, BLACK);
+  parts.add(pipe([[-0.116, 1.055, 3.69], [-0.116, 2.96, 3.69]], 0.024, 10), paint);
+  const frame = new THREE.Mesh(parts.build(), material);
+  frame.name = 'bus-partition';
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.914, 0.75), new THREE.MeshStandardMaterial({
+    color: '#99b2b0', roughness: 0.12, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  pane.position.set(-0.657, 2.312, 3.69);
+  frame.add(pane);
+  return frame;
+}
+
 function dashboard() {
   const parts = new Parts();
   const box = (x, y, z, w, h, d, colour, tilt = 0) =>
@@ -136,7 +222,16 @@ function dashboard() {
       box(side * 1.19, 2.245, -5.055 + i * 1.135, 0.052, 0.99, 0.06, '#797970');
     }
     const railX = side * 0.398;
-    parts.add(pipe([[railX, 2.68, -4.75], [railX, 2.68, 3.62]], 0.018, 10), '#ce9a35');
+    parts.add(pipe([[railX, 2.68, -4.75], [railX, 2.68, 3.62]], 0.018, 10), '#bdc1bf');
+    for (const y of [1.92, 2.055, 2.19]) {
+      parts.add(pipe([[side * 1.161, y, -5.04], [side * 1.161, y, 4.04]], 0.009), '#c0c5c3', STEEL);
+    }
+    for (let i = 0; i < 9; i++) {
+      const z = -4.35 + i * 0.86;
+      box(railX, 2.624, z, 0.025, 0.12, 0.016, '#686969');
+      parts.add(pipe([[railX, 2.57, z], [railX, 2.467, z - 0.058], [railX, 2.46, z + 0.058],
+        [railX, 2.57, z]], 0.011, 6, 14), '#d7d8cc');
+    }
     for (const z of [-4.75, -2.17, 0.41, 2.99, 3.62]) {
       parts.add(pipe([[railX, 2.68, z], [railX, 2.98, z]], 0.014), '#959792', STEEL);
     }
@@ -144,10 +239,24 @@ function dashboard() {
     parts.add(pipe([[W.x + side * 0.185, 1.74, 4.82], [W.x + side * 0.248, 1.76, 4.83]], 0.019), TRIM);
   }
   box(-1.185, 2.2, 4.615, 0.028, 0.98, 0.026, BLACK);
+  box(-1.159, 1.682, 4.514, 0.078, 0.058, 0.811, BLACK);
+  box(-1.135, 1.582, 4.474, 0.093, 0.082, 0.264, TRIM);
+  parts.add(pipe([[-1.095, 1.585, 4.398], [-1.068, 1.601, 4.417],
+    [-1.068, 1.601, 4.555]], 0.011), '#afb4b5', STEEL);
+  // First-aid case above the entrance, clear of the door glass.
+  box(1.074, 2.797, 4.529, 0.157, 0.199, 0.338, '#e6e6dc');
+  box(0.993, 2.797, 4.529, 0.007, 0.137, 0.137, '#207554');
+  box(0.988, 2.797, 4.529, 0.006, 0.096, 0.03, '#f1f4ea');
+  box(0.988, 2.797, 4.529, 0.006, 0.03, 0.096, '#f1f4ea');
   box(1.188, 2.31, 4.595, 0.037, 0.027, 0.79, BLACK);
   box(1.19, 1.355, 4.55, 0.046, 0.68, 0.95, TRIM);
   box(0, 1.355, 5.169, 2.33, 0.64, 0.075, CHARCOAL);
-  box(0, 2.32, -5.272, 2.35, 1.24, 0.057, '#9e9b94');
+  // Keep the 1.8 m rear window open between its inner reveals.
+  box(0, 1.97, -5.272, 2.35, 0.46, 0.057, '#b7bbb6');
+  box(0, 2.89, -5.272, 2.35, 0.14, 0.057, '#b7bbb6');
+  for (const side of [-1, 1]) box(side * 1.04, 2.51, -5.272, 0.28, 0.62, 0.057, '#b7bbb6');
+  for (let i = 0; i < 11; i++) box(0, 2.959, -5 + i * 0.86, 2.2, 0.016, 0.029, '#979b95');
+  for (const x of [-0.285, 0.285]) box(x, 1.053, -0.69, 0.021, 0.006, 8.56, '#969996');
   for (const z of [-3.8, -1.22, 1.36, 3.94]) {
     box(0, 2.948, z, 0.24, 0.04, 0.7, '#75756e');
     box(0, 2.927, z, 0.21, 0.015, 0.66, '#eeeada');
@@ -155,7 +264,17 @@ function dashboard() {
   box(0, 2.79, 5.052, 2.22, 0.34, 0.055, '#283444');
   box(0, 2.615, 5.047, 2.2, 0.028, 0.061, BLACK);
   box(0, 2.94, 4.78, 2.26, 0.1, 0.69, '#c0bcae');
+  // Hinged sun visor, hinge sleeve and a louvred fresh-air inlet.
+  box(W.x, 2.65, 4.968, 0.54, 0.214, 0.023, '#444944', -0.21);
+  box(W.x, 2.549, 4.989, 0.54, 0.015, 0.028, BLACK);
+  parts.add(pipe([[-0.925, 2.76, 4.945], [-0.314, 2.76, 4.945]], 0.012), '#a2a7a8', STEEL);
+  for (const x of [-0.891, -0.347]) box(x, 2.763, 4.992, 0.045, 0.062, 0.117, BLACK);
+  box(0.44, 2.782, 5.011, 0.42, 0.14, 0.04, BLACK);
+  for (let i = 0; i < 6; i++) box(0.44, 2.73 + i * 0.021, 4.985, 0.39, 0.009, 0.021, '#929998', 0.38);
   // Passenger-side rail, engine cover, shifter and steering column.
+  parts.add(pipe([[0.974, 1.08, 4.1], [0.974, 1.7, 4.1], [0.974, 1.852, 4.195],
+    [0.965, 1.86, 4.719]], 0.022, 12), '#e1ac31');
+  for (const y of [1.13, 1.57]) box(1.068, y, 4.1, 0.212, 0.042, 0.046, CHARCOAL);
   parts.add(pipe([[0.16, 1.55, 4.83], [0.16, 1.84, 4.76], [0.25, 1.89, 4.76],
     [0.91, 1.89, 4.76], [0.96, 1.8, 4.78], [0.96, 1.54, 4.84]], 0.019, 12), '#d6a334');
   parts.add(loft([[1.21, 3.62, 0.28, 0.14, 4], [1.27, 3.82, 0.32, 0.24, 5],
@@ -230,10 +349,12 @@ function steeringWheel(material) {
   return { column, hands, update };
 }
 
-export function busCabin(body) {
+export function busCabin(body, rows) {
   const material = fittingsMaterial({ side: THREE.DoubleSide });
   const panel = new THREE.Mesh(dashboard(), material), gauges = instruments(), steering = steeringWheel(material);
   const driver = seatedDriver(material);
+  const { fan, blades } = driverEquipment(material);
+  body.add(fan, partition(material), passengerSeats(material, rows));
   const mirror = new THREE.Group(), mirrorMat = new THREE.MeshBasicMaterial();
   mirror.position.set(-0.065, 2.451, 5.04);
   mirror.rotation.y = -0.21;
@@ -247,10 +368,11 @@ export function busCabin(body) {
   return {
     mirrorMat,
     inside(on) {
-      driver.visible = steering.hands.visible = mirror.visible = gauges.face.visible = on;
+      fan.visible = driver.visible = steering.hands.visible = mirror.visible = gauges.face.visible = on;
     },
-    update(ride) {
+    update(ride, dt) {
       steering.update(ride);
+      if (fan.visible && !ride.stalled) blades.rotation.z -= 17 * dt;
       if (gauges.face.visible) gauges.update(ride);
     },
   };

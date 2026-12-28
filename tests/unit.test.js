@@ -2281,15 +2281,33 @@ test('bus driver sees the instruments and road from the seat, even when boarding
   ray.setFromCamera(dial, walker.camera);
   assert.equal(ray.intersectObject(group)[0].object.parent.name, 'bus-instruments');
   const lcd = group.getObjectByName('bus-speed').material.map;
+  const fan = group.getObjectByName('bus-fan');
+  assert.ok(fan, 'driver fan beside the windscreen');
+  const fanPos = project(fan.getWorldPosition(new THREE.Vector3()));
+  assert.ok(fanPos.x > 0.25 && fanPos.x < 1 && fanPos.y > 0.35 && fanPos.y < 1);
+  const blades = fan.rotation.z;
+  for (const dx of [-0.3, 0, 0.3]) {
+    ray.set(walker.camera.position, new THREE.Vector3(dx, 0, -1).normalize());
+    assert.equal(ray.intersectObject(group).length, 0, 'visor and fan clear the horizon');
+  }
+  const seats = group.getObjectByName('bus-passenger-seats');
+  assert.equal(seats.count, 40);
+  ray.set(walker.camera.position, new THREE.Vector3(0, 0, 1));
+  const rear = ray.intersectObject(group);
+  assert.equal(rear.length, 1, 'no solid panel across the rear window');
+  assert.equal(rear[0].object.parent.name, 'bus-partition');
+  assert.equal(rear[0].object.material.transparent, true);
   const idle = lcd.version;
   walker.pedal('left', true);
   walker.pedal('go', true);
   steps(walker, 0.4);
   assert.ok(Math.abs(rim.rotation.z) > 0.5);
   assert.ok(lcd.version > idle, 'speed display updates as the bus moves');
+  assert.notEqual(fan.rotation.z, blades);
   walker.setThirdPerson(true);
   walker.update(1 / 60);
   assert.equal(hands.visible, false);
+  assert.equal(fan.parent.visible, false);
   walker.getOff();
   vehicle.taken = true;
 });
