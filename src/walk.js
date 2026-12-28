@@ -820,7 +820,7 @@ export class WalkControls {
     const airLift = this.flight?.jumped && (feetBefore - this.flight.takeoffY) > 0.16 ? JUMP_TUCK_CLEARANCE : 0;
     const strideClear = this.striding ? Math.sin(this.striding.progress * Math.PI) * STRIDE_CLEARANCE : 0;
     const headHeight = STANDING_HEIGHT + (ROLL_HEIGHT - STANDING_HEIGHT) * (this.rolling ? 1 : this.rollBlend);
-    const span = { minY: feetBefore + Math.max(airLift, strideClear), maxY: feetBefore + headHeight };
+    const span = { minY: feetBefore + Math.max(airLift, strideClear), maxY: feetBefore + Math.max(headHeight, this.ride?.spec.box?.maxY ?? 0) };
 
     // Soft foliage resistance: pushing into a bush catches briefly, slows movement,
     // rustles branches and scatters leaves without hard-stopping or dizzying the walker.

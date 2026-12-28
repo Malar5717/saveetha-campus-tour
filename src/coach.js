@@ -296,7 +296,7 @@ function curtain(s, z, width, height, folds, near) {
   return g.translate(s * 1.155, 2.255, z);
 }
 
-function coachFittings(density) {
+function coachFittings(density, wheels) {
   const parts = new Parts(), near = density === DENSITY.near, r = rng(77);
   const box = (w, h, d, x, y, z, colour, o = PLASTIC, tilt = 0) => parts.add(new THREE.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z), colour, o);
   box(1.9, 0.26, BUS.length - 0.9, 0, 0.52, 0, '#0d0c0b', RUBBER);
@@ -308,7 +308,14 @@ function coachFittings(density) {
     box(0.02, 0.2, 10, s * 1.165, 2.84, -0.1, '#b9b5a8');
     box(0.26, 0.05, 9.2, s * 1.02, 2.7, -0.55, '#6c6b66');
     for (const z of [-AXLE, AXLE]) {
-      coachWheel(parts, s, z, density);
+      if (wheels) {
+        const rim = new Parts();
+        coachWheel(rim, s, z, density);
+        const x = s * (BUS.halfTrack - 0.08);
+        const wheel = new THREE.Mesh(rim.build().translate(-x, -HUB, -z), wheels.material);
+        wheel.position.set(x, HUB, z);
+        wheels.group.add(wheel);
+      } else coachWheel(parts, s, z, density);
       const liner = new THREE.CylinderGeometry(ARCH + 0.02, ARCH + 0.02, 0.44, near ? 20 : 10, 1, true, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2);
       parts.add(liner.translate(s * 1.03, HUB, z), '#0b0a09', RUBBER);
       box(0.02, 0.9, 1.2, s * 0.8, 0.62, z, '#0a0908', RUBBER);
@@ -369,7 +376,7 @@ function coachFittings(density) {
 }
 
 let paint = null, tint = null;
-export function coachMeshes(count, { far = false } = {}) {
+export function coachMeshes(count, { far = false, wheels } = {}) {
   const density = far ? DENSITY.far : DENSITY.near;
   // Unit tests build the shapes without a page to paint on.
   if (typeof document !== 'undefined') paint ??= coachPaint();
@@ -379,7 +386,55 @@ export function coachMeshes(count, { far = false } = {}) {
   const inner = shell.clone().translate(0, -1.75, 0).scale(0.991, 0.993, 0.997).translate(0, 1.75, 0);
   const glass = new THREE.InstancedMesh(inner, tint, count);
   glass.userData.cast = false;
-  return [new THREE.InstancedMesh(shell, coat, count), new THREE.InstancedMesh(coachFittings(density), fittingsMaterial({ side: THREE.DoubleSide }), count), glass];
+  const material = wheels?.material ?? fittingsMaterial({ side: THREE.DoubleSide });
+  return [new THREE.InstancedMesh(shell, coat, count), new THREE.InstancedMesh(coachFittings(density, wheels), material, count), glass];
+}
+
+export function movingCoach(parent) {
+  const group = new THREE.Group(), body = new THREE.Group(), wheels = new THREE.Group();
+  const meshes = coachMeshes(1, { wheels: { group: wheels, material: fittingsMaterial({ side: THREE.DoubleSide }) } });
+  body.rotation.y = Math.PI;
+  body.updateMatrix();
+  body.add(...meshes, wheels);
+  group.add(body);
+  for (const mesh of [...meshes, ...wheels.children]) mesh.receiveShadow = true;
+  // Notices and contact shadows keep their fleet index across detail changes.
+  const poster = parent.getObjectByName('coach-posters'), shadow = parent.getObjectByName('coach-shadows');
+  const transform = new THREE.Matrix4();
+  let index;
+  function place(mesh, matrix) {
+    if (!mesh) return;
+    mesh.setMatrixAt(index, matrix);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  return {
+    group, painted: [meshes[0]],
+    take({ busIndex }) {
+      index = busIndex;
+      if (index === undefined) return;
+      place(shadow, transform.makeScale(0, 0, 0));
+      if (poster) poster.frustumCulled = false;
+    },
+    leave(matrix) {
+      if (index === undefined) return;
+      for (const mesh of [poster, shadow]) {
+        if (!mesh) continue;
+        place(mesh, matrix);
+        mesh.frustumCulled = true;
+        mesh.boundingSphere = null;
+      }
+    },
+    update(ride) {
+      group.rotation.set(ride.tilt, ride.heading, -ride.lean, 'YXZ');
+      if (index !== undefined) {
+        group.updateMatrix();
+        place(poster, transform.multiplyMatrices(group.matrix, body.matrix));
+      }
+      for (const wheel of wheels.children) {
+        wheel.rotation.set(ride.roll, wheel.position.z > 0 ? ride.steer : 0, 0, 'YXZ');
+      }
+    },
+  };
 }
 
 // Notices on the back panel. The artwork is made up and names only the college.
