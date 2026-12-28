@@ -40,6 +40,7 @@ import { pickQuality, FrameGovernor } from './quality.js';
 import { YARD_LINK, BOUND, DOOR_ROUTE, SPAWN, BLOCK, DRIVE, drivePoint, COLLEGE_ENTRY, blockToWorld, worldToBlock, interiorAt, ROADS, SIDE_ROAD, WALK, walkPoint, pavingRise } from './site.js';
 import { move, resolve } from './collision.js';
 import { bendGround, hitOnGround, projectOnGround } from './terrain.js';
+import { createPhoneView, holdButtons, viewBox, viewSize } from './phone-view.js';
 import { VIEWS, startsOnFoot, OBSTACLES, clampCamera, keepTargetInside, viewFov } from './views.js';
 
 const $ = (id) => document.getElementById(id);
@@ -93,7 +94,8 @@ async function boot() {
   const canvas = $('scene');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
   renderer.setPixelRatio(q.pixelRatio);
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  const shape = viewSize();
+  renderer.setSize(shape.width, shape.height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   smoothShadows();
   bendGround();
@@ -104,7 +106,7 @@ async function boot() {
   const aniso = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy());
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 4200);
+  const camera = new THREE.PerspectiveCamera(55, shape.width / shape.height, 0.5, 4200);
   const { sun, sunDir, sky, fill } = setupDaylight(renderer, scene, { probe: !pack });
   const nightSky = buildNightSky();
   scene.add(nightSky);
@@ -251,7 +253,7 @@ async function boot() {
     const progress = 1 - timer / STUN_DURATION;
     const fade = progress > 0.72 ? (1 - progress) / 0.28 : 1;
     const spin = progress * Math.PI * 5.5;
-    const rx = Math.min(340, window.innerWidth * 0.44);
+    const rx = Math.min(340, viewSize().width * 0.44);
     dizzyEl.style.opacity = fade.toFixed(2);
     for (let i = 0; i < dizzyStars.length; i++) {
       const a = spin + (i * Math.PI * 2) / dizzyStars.length;
@@ -282,15 +284,22 @@ async function boot() {
   };
 
   const rideLabel = rideBtn.querySelector('span');
-  const verb = (vehicle) => (vehicle?.spec.cabin ? 'Drive' : 'Ride');
+  const verb = (vehicle) => (vehicle?.spec.cabin ? 'Drive' : vehicle || !mobile ? 'Ride' : 'Cycle');
   // Naming the first few is enough. After that the button alone says it.
   let introduced = 0;
+  const syncRideBtn = () => {
+    rideBtn.hidden = mode !== 'walk' || view === 'solai';
+    const spec = walk.ride ? walk.ride.spec : walk.nearVehicle?.spec;
+    rideBtn.dataset.kind = spec?.cabin ? 'car' : spec?.motor ? 'bike' : 'cycle';
+    rideBtn.toggleAttribute('data-near', !walk.ride && Boolean(walk.nearVehicle));
+    if (!walk.ride) rideLabel.textContent = verb(walk.nearVehicle);
+  };
   const walk = new WalkControls(camera, canvas, world, {
     bicycle,
     garage,
     onNearVehicle: (vehicle) => {
+      syncRideBtn();
       if (walk.ride) return;
-      rideLabel.textContent = verb(vehicle);
       rideBtn.title = `${vehicle ? `${verb(vehicle)} this ${vehicle.spec.name}` : 'Bicycle'} (B)`;
       if (!vehicle || introduced >= 3) return;
       introduced++;
@@ -307,8 +316,8 @@ async function boot() {
       if (refused) { showHint('The bicycle stays outdoors. Step outside to ride.', 3500); return; }
       rideBtn.setAttribute('aria-pressed', String(riding));
       const spec = riding ? walk.ride.spec : null, engine = Boolean(spec?.motor);
-      rideLabel.textContent = !riding ? 'Ride' : spec.cabin ? 'Get out' : 'Get off';
       if (riding) {
+        rideLabel.textContent = spec.cabin ? 'Get out' : 'Get off';
         rideBtn.title = `${rideLabel.textContent} (B)`;
         $('ride-title').textContent = `${spec.name[0].toUpperCase()}${spec.name.slice(1)} keys`;
         $('ride-go').textContent = engine ? 'Accelerate' : 'Pedal';
@@ -321,9 +330,18 @@ async function boot() {
       jumpBtnEl.setAttribute('aria-keyshortcuts', driving ? 'KeyH' : 'Space');
       jumpBtnEl.title = driving ? 'Horn (H)' : riding ? 'Horn (Space)' : 'Jump (Space)';
       strideBtn.hidden = rollBtn.hidden = movesBtn.hidden = riding || mode !== 'walk';
+      syncRideBtn();
+      if (mobile) {
+        jumpBtn.hidden = riding || mode !== 'walk';
+        for (const id of ['go', 'brake', 'horn', 'steer', 'speed']) $(id).hidden = !riding;
+        $('drift').hidden = !spec?.cabin;
+        $('run').hidden = riding;
+        setRunning(false);
+        document.body.toggleAttribute('data-riding', riding);
+      }
       closeMoves();
       $('ride-keys').hidden = !riding || mobile || Boolean(spec?.cabin);
-      if (riding && mobile) showHint(`Push up to ${engine ? 'go' : 'pedal'}, sideways to steer, down to brake.`, 5000);
+      if (riding && mobile) showHint('Hold the right pedal to go. Steer with the arrows.', 5000);
       else hint.classList.remove('show');
     },
     stick: $('stick'),
@@ -368,10 +386,34 @@ async function boot() {
     walk.roll();
   });
   rollBtn.addEventListener('click', (e) => { if (e.detail === 0) walk.roll(); });
-  rideBtn.addEventListener('click', () => {
+  // Browsers send no click for a second finger, and the other thumb may hold the stick or a pedal.
+  if (mobile) rideBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    walk.toggleRide();
+  });
+  rideBtn.addEventListener('click', (e) => {
+    if (mobile && e.detail) return;
     walk.toggleRide();
     canvas.focus({ preventScroll: true });
   });
+  for (const [names, slide] of [[['left', 'right'], true], [['brake', 'go'], false], [['drift'], false]]) {
+    holdButtons(names.map($), { slide, onPress: (index) => names.forEach((name, i) => walk.pedal(name, i === index)) });
+  }
+  const setRunning = (on) => {
+    walk.running = on;
+    $('run').setAttribute('aria-pressed', String(on));
+  };
+  $('run').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    setRunning(!walk.running);
+  });
+  $('run').addEventListener('click', (e) => { if (e.detail === 0) setRunning(!walk.running); });
+  $('horn').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    walk.onHorn();
+  });
+  $('horn').addEventListener('click', (e) => { if (e.detail === 0) walk.onHorn(); });
+  for (const el of [walkActions, $('steer')]) el.addEventListener('contextmenu', (e) => { if (mobile) e.preventDefault(); });
   const movesBtn = $('moves'), movesMenu = $('moves-menu');
   const closeMoves = () => {
     movesMenu.hidden = true;
@@ -385,6 +427,11 @@ async function boot() {
   for (const b of movesMenu.querySelectorAll('[data-move]')) b.addEventListener('click', () => {
     closeMoves();
     walk.startGesture(b.dataset.move);
+    canvas.focus({ preventScroll: true });
+  });
+  for (const b of movesMenu.querySelectorAll('[data-act]')) b.addEventListener('click', () => {
+    closeMoves();
+    walk[b.dataset.act]();
     canvas.focus({ preventScroll: true });
   });
   canvas.addEventListener('pointerdown', closeMoves);
@@ -426,7 +473,7 @@ async function boot() {
     return {el,point};
   });
   const anchor = new THREE.Vector3();
-  let mode = 'intro';
+  let mode = 'intro', phoneView;
   let lastRoom = null;
   let flight = null;
   let dropped = false;
@@ -590,7 +637,7 @@ async function boot() {
     walkToggles.hidden = m !== 'walk';
     jumpBtn.hidden = m !== 'walk';
     strideBtn.hidden = rollBtn.hidden = movesBtn.hidden = m !== 'walk';
-    rideBtn.hidden = m !== 'walk' || view === 'solai';
+    syncRideBtn();
     $('map-near').hidden = m !== 'walk' || view === 'solai';
     closeMoves();
     sounds.setActive(m === 'walk' || m === 'tour');
@@ -725,8 +772,9 @@ async function boot() {
     });
   }
 
-  function leaveLoader() {
+  function leaveLoader(tapped = false) {
     $('loader').classList.add('done');
+    phoneView.start(tapped).then(() => greetPhone());
     // The frames of the sign take memory that a phone needs for the campus.
     setTimeout(() => document.querySelector('#loader .scene')?.remove(), 1000);
   }
@@ -735,11 +783,24 @@ async function boot() {
     const start = $('start-walk');
     $('loader').querySelector('p').hidden = true;
     start.hidden = false;
-    start.addEventListener('click', leaveLoader, { once: true });
+    start.addEventListener('click', () => leaveLoader(true), { once: true });
     if (params.has('tapStart')) {
       document.body.dataset.startFrom = mode;
       start.click();
     }
+  }
+
+  const homeScreenTip = () => showHint('For a full screen, tap Share in Safari, then Add to Home Screen.', 9000);
+  function greetPhone() {
+    if (!mobile || mode !== 'walk') return;
+    showHint('Walk with your left thumb. Drag on the right to look around.', 5000);
+    let told = !phoneView.needsHomeScreen;
+    try { told ||= localStorage.getItem('home-screen-tip') === '1'; } catch { /* storage blocked */ }
+    if (told) return;
+    setTimeout(() => {
+      homeScreenTip();
+      try { localStorage.setItem('home-screen-tip', '1'); } catch { /* storage blocked */ }
+    }, 6000);
   }
 
   // Views with a spawn keep their old walk start; free roam starts at the orbit centre when open.
@@ -823,8 +884,8 @@ async function boot() {
   let glide = null, tap = null, lastTap = null;
   function centreOn(clientX, clientY) {
     if (mode !== 'aerial' || view !== 'free') return;
-    const r = canvas.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+    const { width, height } = viewSize();
+    ray.setFromCamera(new THREE.Vector2((clientX / width) * 2 - 1, 1 - (clientY / height) * 2), camera);
     const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
     const seen = hitOnGround(ray, camera, () => ray.intersectObjects(scene.children, true).find((h) => !h.object.isSky && shown(h.object))
       ?? ray.ray.intersectPlane(ground, new THREE.Vector3()));
@@ -1020,22 +1081,23 @@ async function boot() {
   let controlBoxes = null;
   function controlEdges() {
     if (controlBoxes) return controlBoxes;
-    const boxes = [...document.querySelectorAll('.tools')].map(el => el.getBoundingClientRect());
+    const boxes = [...document.querySelectorAll('.tools')].map(viewBox);
     if (boxes.every(box => box.width)) controlBoxes = boxes;
     return boxes;
   }
 
   function placeAnchor() {
+    const { width: w, height: h } = viewSize();
     for (const {el,point} of pins) {
       el.hidden = mode !== 'aerial' || view !== 'both';
       if(el.hidden) continue;
       projectOnGround(proj.copy(point), camera);
-      const x=(proj.x+1)*innerWidth/2, y=(1-proj.y)*innerHeight/2;
-      el.hidden=proj.z>1 || y<110 || y>innerHeight-90 || x<15 || x>innerWidth-15;
+      const x=(proj.x+1)*w/2, y=(1-proj.y)*h/2;
+      el.hidden=proj.z>1 || y<110 || y>h-90 || x<15 || x>w-15;
       if(el.hidden) continue;
       // Slide a label left of any control it would cover; the 7 px pointer sits below it.
       const half = el.offsetWidth / 2, top = y - el.offsetHeight - 7, gap = 8;
-      let left = Math.min(innerWidth-83,Math.max(83,x));
+      let left = Math.min(w-83,Math.max(83,x));
       for (const box of controlEdges()) {
         if (top < box.bottom + gap && y > box.top - gap && left - half < box.right + gap && left + half > box.left - gap) {
           left = box.left - gap - half;
@@ -1045,8 +1107,6 @@ async function boot() {
     }
     if (mode !== 'aerial' || walkBtn.hidden) return;
     projectOnGround(proj.copy(anchor), camera);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
     let x = (proj.x * 0.5 + 0.5) * w;
     let y = (-proj.y * 0.5 + 0.5) * h;
     if (proj.z > 1) {
@@ -1122,8 +1182,14 @@ async function boot() {
     }
   }
 
-  const dashCard = $('dash-card'), dash = createDashCard(dashCard);
+  const dashCard = $('dash-card'), dash = createDashCard(dashCard), speed = $('speed').querySelector('b');
   const updateCarHud = (dt) => {
+    // Phones show the speed alone. The dials would hide the road.
+    if (mobile) {
+      const kmh = walk.ride ? String(Math.round(Math.abs(walk.ride.speed) * 3.6)) : '0';
+      if (speed.textContent !== kmh) speed.textContent = kmh;
+      return;
+    }
     const ride = mode === 'walk' && walk.ride?.spec.cabin && walk.thirdPerson ? walk.ride : null;
     dashCard.hidden = !ride;
     if (ride) dash.update(ride, dt);
@@ -1603,16 +1669,40 @@ async function boot() {
     } });
   };
 
+  let turnTold = false;
   const fit = () => {
     controlBoxes = null;
-    camera.aspect = window.innerWidth / window.innerHeight;
+    const { width, height } = viewSize();
+    camera.aspect = width / height;
     camera.fov = viewFov(camera.aspect);
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(width, height);
     redraw = 1;
   };
-  fit();
-  window.addEventListener('resize', fit);
+  phoneView = createPhoneView({ touch: mobile, onChange(sideways) {
+    fit();
+    if (!sideways) return $('turn-phone').classList.remove('show');
+    if (turnTold) return;
+    turnTold = true;
+    $('turn-phone').querySelector('span').textContent = 'Turn your phone';
+    $('turn-phone').classList.add('show');
+    setTimeout(() => $('turn-phone').classList.remove('show'), 4500);
+  } });
+  if (mobile) {
+    explorer.prepend(walkToggles, $('sound'), aerialBtn);
+    const full = $('full-screen');
+    const syncFull = () => { full.hidden = Boolean(document.fullscreenElement) || !(phoneView.canFill || phoneView.needsHomeScreen); };
+    syncFull();
+    document.addEventListener('fullscreenchange', syncFull);
+    full.addEventListener('click', () => {
+      explorer.hidePopover();
+      if (phoneView.canFill) phoneView.fillScreen();
+      else homeScreenTip();
+    });
+    aerialBtn.addEventListener('click', () => { if (explorer.matches(':popover-open')) explorer.hidePopover(); });
+    $('report-open').addEventListener('click', phoneView.allowUpright);
+    $('report-dialog').addEventListener('close', phoneView.keepLandscape);
+  }
   status.blockCentre = [BLOCK.x, BLOCK.z];
   // The file-only companion asks for a single surface hit on demand.
   // No per-frame picking or photo metadata in the hosted tour.

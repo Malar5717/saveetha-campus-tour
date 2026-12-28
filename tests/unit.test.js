@@ -28,6 +28,7 @@ import { gardenColliders } from '../src/star-garden.js';
 import { STRIP_TABLES, ROUND_TABLE, roundTableColliders, roundTableSet } from '../src/round-tables.js';
 import { diningPoint, treePoint, inFoodSite, FOOD_FOOTPRINTS } from '../src/food-sites.js';
 import { treeSeats, ringSeats, SEAT_RING, PLANTER } from '../src/tree-canteen.js';
+import { holdButtons } from '../src/phone-view.js';
 import { WalkControls, floorAt, STANDING_HEIGHT, ROLL_EYE, SEATED_EYE, ROLL_DURATION, STRIDE_DURATION, STUMBLE_DURATION, STUN_DURATION, LEAF_HALO_DURATION, THIRD_PERSON_DIST, HIP_HEIGHT, JUMP_APEX } from '../src/walk.js';
 import { createLeafBurst } from '../src/vegetation.js';
 import { createWalkerAvatar } from '../src/avatar.js';
@@ -2146,6 +2147,79 @@ function parkedVehicle(kind, { x = 440, z = -222, heading = 0, ...options } = {}
   steps(walker, 0.1);
   return { world, box, walker, drawn: () => set.levels.reduce((n, { meshes }) => n + meshes[0].count, 0), vehicle: vehicleNear(walker.pos) };
 }
+
+test('a drifting thumb never swaps the pedals but can slide between the arrows', () => {
+  const pair = (slide) => {
+    let held = -1;
+    const buttons = [0, 86].map((left) => {
+      const on = {};
+      return {
+        on, classList: { toggle() {} }, setPointerCapture() {},
+        addEventListener: (type, run) => { on[type] = run; },
+        getBoundingClientRect: () => ({ left, right: left + 70, top: 0, bottom: 70, width: 70, height: 70 }),
+      };
+    });
+    holdButtons(buttons, { slide, onPress: (index) => { held = index; } });
+    return (index, type, clientX, pointerId = 1) => {
+      buttons[index].on[type]?.({ clientX, pointerId, button: 0, preventDefault() {} });
+      return held;
+    };
+  };
+  const pedals = pair(false), arrows = pair(true);
+  assert.equal(pedals(1, 'pointerdown', 88), 1, 'Go is pressed near its edge');
+  assert.equal(pedals(1, 'pointermove', 30), 1, 'Go stays down when the thumb drifts over Brake');
+  assert.equal(pedals(0, 'pointerdown', 30, 2), 0, 'a second thumb can still brake');
+  assert.equal(pedals(1, 'pointerup', 88), 0, 'lifting the first thumb keeps the brake');
+  assert.equal(pedals(0, 'pointerup', 30, 2), -1, 'lifting the brake releases it');
+  arrows(1, 'pointerdown', 100);
+  assert.equal(arrows(1, 'pointermove', 78), 1, 'the gap changes nothing');
+  assert.equal(arrows(1, 'pointermove', 40), 0, 'the thumb slides onto the other arrow');
+});
+
+test('touch pedals drive at full speed, brake first and never move the walker on foot', () => {
+  const { walker } = parkedVehicle('hatch');
+  walker.pedal('go', true);
+  assert.equal(walker.pedals.go, false, 'no pedals on foot');
+  walker.toggleRide();
+  walker.joy.y = -1;
+  walker.joy.x = 1;
+  steps(walker, 1);
+  assert.ok(walker.ride.speed === 0 && Math.abs(walker.ride.steer) < 1e-6, 'the walking stick does not drive');
+  walker.pedal('go', true);
+  walker.pedal('left', true);
+  steps(walker, 1);
+  assert.ok(walker.ride.throttle === 1 && walker.ride.boosting, 'the pedal stays fully down in a bend');
+  assert.ok(walker.ride.steer > 0, 'the left arrow turns left');
+  const { speed } = walker.ride;
+  walker.pedal('brake', true);
+  steps(walker, 0.2);
+  assert.ok(walker.ride.speed < speed, 'the brake wins over the other pedal');
+  walker.joy.x = walker.joy.y = 0;
+  steps(walker, 3);
+  assert.ok(walker.ride.speed < 0, 'a held brake reverses');
+  walker.toggleRide();
+  steps(walker, 4);
+  assert.equal(walker.ride, null);
+  assert.ok(Object.values(walker.pedals).every((down) => !down), 'getting out lifts every pedal');
+});
+
+test('the touch Drift button slides a moving car until the thumb lifts', () => {
+  const { walker } = parkedVehicle('hatch');
+  walker.toggleRide();
+  walker.ride.speed = 7;
+  walker.pedal('left', true);
+  walker.pedal('drift', true);
+  steps(walker, 2);
+  assert.ok(walker.ride.driftIntensity > 0.3, 'the car keeps sliding without a thumb on Go');
+  walker.pedal('drift', false);
+  walker.pedal('left', false);
+  steps(walker, 3);
+  assert.ok(!walker.ride.handbrake && walker.ride.driftIntensity === 0, 'the slide ends');
+  walker.ride.speed = 0;
+  walker.pedal('drift', true);
+  steps(walker, 1);
+  assert.equal(walker.ride.speed, 0, 'Drift alone does not start a parked car');
+});
 
 test('a visitor takes each parked vehicle and leaves it where the ride ends', () => {
   for (const kind of Object.keys(VEHICLES)) {

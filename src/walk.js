@@ -6,6 +6,7 @@ import { gardenHeight } from './garden-site.js';
 import { moveAndDetect, moveLongAndDetect, resolve, hasOverhead, ceilingHeightAt, cameraClearDistance, surfaceHeightAt, foliageAt, sprinklerAt, kerbAt, seatAt, resolveHit } from './collision.js';
 import { middleCourtHeight } from './court-middle.js';
 import { MOVES } from './moves.js';
+import { toView, viewSize } from './phone-view.js';
 import { BIKE_CLIMB, BIKE_HIGH_KERB_SPEED, newRide, stepRide, triggerBikeBump, bikeBumpLift, bikeBumpPitch, bikeBumpRoll, carBrakeJerkPitch, triggerCarCrash, triggerMirrorHit, carCrashPitch, carCrashRoll, carCrashShake } from './bicycle.js';
 import { carSurfaceAt } from './car-drift.js';
 
@@ -123,6 +124,8 @@ export class WalkControls {
     this.held = new Set();
     this.run = false;
     this.joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
+    this.pedals = { go: false, brake: false, drift: false, left: false, right: false };
+    this.running = false;
     this.look = { id: null, x: 0, y: 0 };
     this.bob = 0;
     this.runPhase = 0;
@@ -253,6 +256,7 @@ export class WalkControls {
       this.dom.classList.remove('mouse-look');
       this.held.clear();
       this.run = false;
+      this.liftPedals();
       this.handbrake = false;
     });
 
@@ -295,13 +299,15 @@ export class WalkControls {
     if (!this.enabled) return;
     e.preventDefault();
     for (const t of e.changedTouches) {
-      if (t.clientX < window.innerWidth / 2 && this.joy.id === null) {
-        Object.assign(this.joy, { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 });
-        this.stick.style.transform = `translate(${t.clientX - 60}px, ${t.clientY - 60}px)`;
+      const { x, y } = toView(t.clientX, t.clientY);
+      if (!this.ride && x < viewSize().width / 2 && this.joy.id === null) {
+        Object.assign(this.joy, { id: t.identifier, ox: x, oy: y, x: 0, y: 0 });
+        this.stick.style.setProperty('--x', `${x - 52}px`);
+        this.stick.style.setProperty('--y', `${y - 52}px`);
         this.stick.classList.add('on');
         this.knob.style.transform = 'translate(0px, 0px)';
       } else if (this.look.id === null) {
-        Object.assign(this.look, { id: t.identifier, x: t.clientX, y: t.clientY });
+        Object.assign(this.look, { id: t.identifier, x, y });
       }
     }
   }
@@ -310,11 +316,12 @@ export class WalkControls {
     if (!this.enabled) return;
     e.preventDefault();
     for (const t of e.changedTouches) {
+      const { x, y } = toView(t.clientX, t.clientY);
       if (t.identifier === this.joy.id) {
-        let dx = t.clientX - this.joy.ox;
-        let dy = t.clientY - this.joy.oy;
+        let dx = x - this.joy.ox;
+        let dy = y - this.joy.oy;
         const len = Math.hypot(dx, dy);
-        const max = 48;
+        const max = 40;
         if (len > max) {
           dx = (dx / len) * max;
           dy = (dy / len) * max;
@@ -323,9 +330,9 @@ export class WalkControls {
         this.joy.y = dy / max;
         this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
       } else if (t.identifier === this.look.id) {
-        this.turn(t.clientX - this.look.x, t.clientY - this.look.y, 0.005);
-        this.look.x = t.clientX;
-        this.look.y = t.clientY;
+        this.turn(x - this.look.x, y - this.look.y, 0.005);
+        this.look.x = x;
+        this.look.y = y;
       }
     }
   }
@@ -335,10 +342,19 @@ export class WalkControls {
       if (t.identifier === this.joy.id) {
         Object.assign(this.joy, { id: null, x: 0, y: 0 });
         this.stick.classList.remove('on');
+        this.knob.style.transform = '';
       } else if (t.identifier === this.look.id) {
         this.look.id = null;
       }
     }
+  }
+
+  pedal(name, down) {
+    this.pedals[name] = down && Boolean(this.ride);
+  }
+
+  liftPedals() {
+    for (const name in this.pedals) this.pedals[name] = false;
   }
 
   enable() {
@@ -590,6 +606,7 @@ export class WalkControls {
       return false;
     }
     this.ride = null;
+    this.liftPedals();
     this.yawGoal = null;
     this.mount.park();
     this.mount = null;
@@ -745,8 +762,15 @@ export class WalkControls {
 
   update(dt) {
     if (!this.enabled) return;
-    let f = (this.held.has('f') ? 1 : 0) - (this.held.has('b') ? 1 : 0) - this.joy.y;
-    let s = (this.held.has('r') ? 1 : 0) - (this.held.has('l') ? 1 : 0) + this.joy.x;
+    const { brake, drift, left, right } = this.pedals;
+    // One thumb cannot hold Go and Drift, so Drift keeps a moving car pulling.
+    const go = this.pedals.go || (drift && this.ride.speed > 3.2);
+    // A vehicle has its own buttons, so the stick is for walking only.
+    const stick = this.ride ? { x: 0, y: 0 } : this.joy;
+    let f = (this.held.has('f') ? 1 : 0) - (this.held.has('b') ? 1 : 0) - stick.y;
+    if (go || brake) f = brake ? -1 : 1;
+    let s = (this.held.has('r') ? 1 : 0) - (this.held.has('l') ? 1 : 0) + stick.x;
+    if (left !== right) s = right ? 1 : -1;
     // A 360-degree parkour roll or long stride carries forward momentum even from a standstill.
     if ((this.rolling || this.striding) && Math.hypot(f, s) < 0.1) f = 0.85;
     if (this.autopilot) {
@@ -755,12 +779,13 @@ export class WalkControls {
       this.yaw = this.autopilot.yaw;
       this.run = false;
     }
-    const mag = Math.hypot(f, s);
+    // A pedal stays fully down in a bend.
+    const mag = go || brake ? 1 : Math.hypot(f, s);
     if (mag > 1) {
       f /= mag;
       s /= mag;
     }
-    const sprint = this.run || Math.hypot(this.joy.x, this.joy.y) > 0.95;
+    const sprint = this.run || (this.ride ? go : this.running);
     if (this.gesture) {
       this.gesture.t += dt;
       if (Math.hypot(f, s) > 0.1 || this.gesture.t >= MOVES[this.gesture.kind].duration) this.stopGesture();
@@ -769,7 +794,7 @@ export class WalkControls {
     if (this.ride) {
       // Looking around stays free, and the view turns along with the vehicle.
       const surface = this.ride.spec.cabin ? carSurfaceAt(this.pos.x, this.pos.z) : 'asphalt';
-      this.yaw += stepRide(this.ride, { throttle: f, steer: s, sprint, handbrake: Boolean(this.handbrake), surface }, dt);
+      this.yaw += stepRide(this.ride, { throttle: f, steer: s, sprint, handbrake: Boolean(this.handbrake || drift), surface }, dt);
       if (!this.drag && this.look.id === null) {
         const off = Math.atan2(Math.sin(this.ride.heading - this.yaw), Math.cos(this.ride.heading - this.yaw));
         const followRate = this.ride.spec.cabin && (this.ride.driftIntensity || 0) > 0.1 ? 0.22 : 0.35;
