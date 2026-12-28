@@ -45,7 +45,7 @@ const noWait = async () => {};
 
 test('load each graphics setting, then the checklist, in one session', async () => {
   const { calls, request } = fakeBrowser();
-  assert.deepEqual(await testTour(request, DEVICES.at(-1), noWait), ['low 30 fps, saved', 'mid 30 fps, saved', 'high 30 fps, saved']);
+  assert.deepEqual(await testTour(request, DEVICES.at(-1), noWait), ['low 30 fps', 'mid 30 fps', 'high 30 fps']);
   assert.equal(calls.filter(([, path]) => path === '/session').length, 1);
   assert.equal(calls.filter(([, path]) => path.endsWith('/url')).length, 4);
   assert.deepEqual(calls.at(-1), ['DELETE', '/session/one']);

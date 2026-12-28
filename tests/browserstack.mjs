@@ -69,19 +69,27 @@ export async function testTour(request, { name, browserName, tiers, ...device },
 }
 
 // Waits for the full campus. While a saved campus still arrives, the tour skips frames.
-// A page that builds its own campus adds the photo script and ends with the photos.
+// Only a page that builds its own campus adds the photo script.
 async function renderTier({ open, run, wait }, tier) {
   await open('intro=0&focus=block&q=' + tier);
-  const read = () => run(`
+  const script = `
     const tour = window.__campus;
     if (!tour) return { error: 'the tour script did not start' };
-    const built = Boolean(document.querySelector('script[src^=surface-photos]'));
-    const whole = built ? tour.photos : document.body.dataset.sharp === '1';
+    if (document.querySelector('script[src^=surface-photos]')) return { error: 'the page built its own campus instead of opening the ready-made one' };
     return {
-      error: tour.errors[0], built, ready: Boolean(tour.ready && whole), quality: tour.quality, frames: tour.frames, at: performance.now(),
+      error: tour.errors[0], ready: tour.ready && document.body.dataset.sharp === '1', quality: tour.quality, frames: tour.frames, at: performance.now(),
       drawn: tour.mode === 'aerial' && tour.view === 'block' && tour.calls > 0 && tour.triangles > 0,
     };
-  `);
+  `;
+  // A busy phone sometimes answers with nothing.
+  const read = async () => {
+    for (let tries = 5; tries > 0; tries--) {
+      const answer = await run(script);
+      if (answer) return answer;
+      await wait(1500);
+    }
+    return { error: 'the browser gave no answer' };
+  };
   const deadline = Date.now() + 90_000;
   let first = await read();
   while (!first.error && !first.ready && Date.now() < deadline) {
@@ -94,7 +102,7 @@ async function renderTier({ open, run, wait }, tier) {
   await wait(3000);
   const last = await read();
   if (last.error) throw new Error(`The campus broke: ${last.error}.`);
-  return `${tier} ${Math.round((last.frames - first.frames) * 1000 / (last.at - first.at))} fps, ${last.built ? 'built' : 'saved'}`;
+  return `${tier} ${Math.round((last.frames - first.frames) * 1000 / (last.at - first.at))} fps`;
 }
 
 async function api(url, method, body, limit = 75_000) {
