@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BUS, BUS_LOT } from './site.js';
+import { busCabin } from './bus-cabin.js';
 import { makeCanvas, canvasTexture, rng } from './textures.js';
 import { curve, spread, skin, smoothSeams, loft, pipe, turned, Parts, lacquer, clearGlass, fittingsMaterial, RUBBER, PLASTIC, GLOSS, CHROME, STEEL } from './loft.js';
 
@@ -333,7 +334,7 @@ function coachFittings(density, wheels) {
   for (const z of [1.15, 2.95]) box(0.92, 0.07, 0.72, 0, 3.185, z, '#17191a', PLASTIC);
   // Driver's end.
   box(2.16, 0.42, 0.5, 0, 1.34, 4.86, '#20272a');
-  box(0.95, 0.12, 0.36, -0.62, 1.6, 4.78, '#171c1f', PLASTIC, 0.35);
+  if (!wheels) box(0.95, 0.12, 0.36, -0.62, 1.6, 4.78, '#171c1f', PLASTIC, 0.35);
   const seat = (x, z, colour) => {
     parts.add(loft([[1.42, z - 0.02, 0.2, 0.09, 3.4], [1.44, z + 0.2, 0.215, 0.085, 3.4], [1.42, z + 0.4, 0.2, 0.06, 3]], { sides: near ? 10 : 6, steps: near ? 2 : 1, x }), colour, RUBBER);
     const back = loft([[0, 1.46, 0.2, 0.05, 3.4], [0, 1.85, 0.215, 0.06, 3.4], [0, 2.2, 0.18, 0.045, 3]], { sides: near ? 10 : 6, steps: near ? 2 : 1 }).rotateX(-Math.PI / 2);
@@ -367,8 +368,10 @@ function coachFittings(density, wheels) {
     parts.add(pipe([[s * 0.52, 0.66, 5.4], [s * 0.52, 0.645, 5.47], [s * 0.52, 0.615, 5.47], [s * 0.52, 0.6, 5.4]], 0.012, 6, 8), '#2b2924', STEEL);
   }
   if (!near) return parts.build();
-  parts.add(new THREE.TorusGeometry(0.23, 0.017, 8, 28).rotateX(-1.05).translate(-0.62, 1.78, 4.6), '#101213', PLASTIC);
-  parts.add(pipe([[-0.62, 1.78, 4.6], [-0.62, 1.5, 4.75]], 0.026, 8), '#15181a', PLASTIC);
+  if (!wheels) {
+    parts.add(new THREE.TorusGeometry(0.23, 0.017, 8, 28).rotateX(-1.05).translate(-0.62, 1.78, 4.6), '#101213', PLASTIC);
+    parts.add(pipe([[-0.62, 1.78, 4.6], [-0.62, 1.5, 4.75]], 0.026, 8), '#15181a', PLASTIC);
+  }
   // Door grab rail, rear ladder rail and the exhaust.
   parts.add(pipe([[1.268, 1.2, 4.11], [1.295, 1.23, 4.11], [1.295, 1.52, 4.11], [1.268, 1.55, 4.11]], 0.011, 6, 10), '#17191a', PLASTIC);
   parts.add(turned([[0.036, -0.16], [0.042, 0.05], [0.032, 0.05], [0.032, -0.16]], 14).rotateY(Math.PI / 2).translate(-0.86, 0.43, REAR - 0.03), '#77736c', STEEL);
@@ -396,6 +399,7 @@ export function movingCoach(parent) {
   body.rotation.y = Math.PI;
   body.updateMatrix();
   body.add(...meshes, wheels);
+  const cabin = busCabin(body);
   group.add(body);
   for (const mesh of [...meshes, ...wheels.children]) mesh.receiveShadow = true;
   // Notices and contact shadows keep their fleet index across detail changes.
@@ -408,7 +412,7 @@ export function movingCoach(parent) {
     mesh.instanceMatrix.needsUpdate = true;
   }
   return {
-    group, painted: [meshes[0]],
+    group, painted: [meshes[0]], inside: cabin.inside, mirrorMat: cabin.mirrorMat,
     take({ busIndex }) {
       index = busIndex;
       if (index === undefined) return;
@@ -425,6 +429,7 @@ export function movingCoach(parent) {
       }
     },
     update(ride) {
+      cabin.update(ride);
       group.rotation.set(ride.tilt, ride.heading, -ride.lean, 'YXZ');
       if (index !== undefined) {
         group.updateMatrix();

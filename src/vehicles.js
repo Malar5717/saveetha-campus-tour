@@ -7,6 +7,7 @@ import { carPieces } from './cars.js';
 import { pushOutOfObb } from './collision.js';
 import { BUS, BUS_BOX, SEC_CAR_WHEELS } from './site.js';
 import { movingCoach } from './coach.js';
+import { BUS_WHEEL } from './bus-cabin.js';
 
 // Parked vehicles that a visitor can take. Speeds and
 // handling are chosen for the size of the campus and match no real model.
@@ -42,9 +43,10 @@ export const VEHICLES = {
     ...CAR, name: 'bus', cruise: 9, sprint: 13, push: 2.9, brake: 6, coast: 3, back: 2.5,
     wheelbase: BUS.halfWheelbase * 2, wheel: 0.5, lock: 0.88, turn: 3, grip: 4.5,
     box: BUS_BOX, radius: BUS_BOX.hu, reach: BUS_BOX.hv - BUS_BOX.hu, side: -BUS_BOX.hu - 0.55,
-    eye: { x: 0.62, y: 2.21, z: -4.23 }, follow: { distance: 12, height: 4.8 },
-    seat: { ...CAR.seat, pivots: { steer: [0, 1.78, 4.6], rake: 1.05 }, hip: { y: 1.53, z: -4.2 },
-      grip: { x: 0.22, y: 1.78, z: -4.6 }, foot: { y: 1.1, z: -4.72 } },
+    eye: { x: -BUS_WHEEL.x, y: 2.32, z: -4.13 }, look: -0.27, cabFov: 70, follow: { distance: 12, height: 4.8 },
+    rearView: { height: 2.65, back: BUS_BOX.hv + 0.1 },
+    seat: { ...CAR.seat, pivots: { steer: [0, BUS_WHEEL.y, BUS_WHEEL.z], rake: Math.PI / 2 - BUS_WHEEL.tilt }, hip: { y: 1.53, z: -4.2 },
+      grip: { x: BUS_WHEEL.radius, y: BUS_WHEEL.y, z: -BUS_WHEEL.z }, foot: { y: 1.1, z: -4.72 } },
     lamps: { x: 0.94, r: 0.08, front: [0.89, BUS_BOX.hv], rear: [1.05, BUS_BOX.hv] },
     motor: { idle: 19, top: 62, gears: [3, 6, 9, 14], volume: 0.14 },
   },

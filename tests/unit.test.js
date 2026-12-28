@@ -2253,6 +2253,47 @@ test('each campus bus faces the aisle and takes its notice and shadow to the new
   }
 });
 
+test('bus driver sees the instruments and road from the seat, even when boarding from the nose', () => {
+  const { walker, vehicle } = parkedVehicle('bus', { x: 465 });
+  walker.pos.z -= 6;
+  walker.pos.x = vehicle.x;
+  walker.pitch = -0.9;
+  walker.setThirdPerson(false);
+  withCanvas(() => walker.toggleRide());
+  walker.camera.fov = walker.ride.spec.cabFov;
+  walker.camera.aspect = 16 / 9;
+  walker.camera.near = 0.2;
+  walker.camera.updateProjectionMatrix();
+  walker.update(1 / 60);
+  const { group, mirrorMat } = walker.mount;
+  assert.ok(mirrorMat?.isMaterial);
+  const rim = group.getObjectByName('bus-wheel'), hands = group.getObjectByName('bus-hands');
+  assert.ok(hands.visible);
+  walker.camera.updateMatrixWorld();
+  group.updateMatrixWorld(true);
+  const project = (point) => point.project(walker.camera);
+  const dial = project(group.getObjectByName('bus-instruments').getWorldPosition(new THREE.Vector3()));
+  const road = project(new THREE.Vector3(vehicle.x, 0, vehicle.z - 20));
+  assert.ok(Math.abs(dial.x) < 0.05 && dial.y > -0.85 && dial.y < road.y && road.y < 0.9);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(road, walker.camera);
+  assert.equal(ray.intersectObject(group).length, 0, 'clear view of the road over the instrument hood');
+  ray.setFromCamera(dial, walker.camera);
+  assert.equal(ray.intersectObject(group)[0].object.parent.name, 'bus-instruments');
+  const lcd = group.getObjectByName('bus-speed').material.map;
+  const idle = lcd.version;
+  walker.pedal('left', true);
+  walker.pedal('go', true);
+  steps(walker, 0.4);
+  assert.ok(Math.abs(rim.rotation.z) > 0.5);
+  assert.ok(lcd.version > idle, 'speed display updates as the bus moves');
+  walker.setThirdPerson(true);
+  walker.update(1 / 60);
+  assert.equal(hands.visible, false);
+  walker.getOff();
+  vehicle.taken = true;
+});
+
 test('a bus can be boarded at the nose, steered and reversed with touch controls', () => {
   const { walker, vehicle, box } = parkedVehicle('bus', { x: 460 });
   assert.equal(vehicleNear({ x: box.x, z: box.z - box.hv - 0.5 }, [vehicle]), vehicle);

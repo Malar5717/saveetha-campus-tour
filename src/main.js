@@ -238,7 +238,12 @@ async function boot() {
   const dizzyEl = $('dizzy-stars');
   const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
 
+  const syncFieldOfView = () => {
+    camera.fov = (!walk.thirdPerson && walk.ride?.spec.cabFov) || viewFov(camera.aspect);
+    camera.updateProjectionMatrix();
+  };
   const syncWalkUi = (thirdPerson) => {
+    syncFieldOfView();
     cam1stBtn.setAttribute('aria-pressed', String(!thirdPerson));
     cam3rdBtn.setAttribute('aria-pressed', String(thirdPerson));
   };
@@ -315,6 +320,7 @@ async function boot() {
     onRide: (riding, refused) => {
       if (refused) { showHint('The bicycle stays outdoors. Step outside to ride.', 3500); return; }
       rideBtn.setAttribute('aria-pressed', String(riding));
+      syncFieldOfView();
       const spec = riding ? walk.ride.spec : null, engine = Boolean(spec?.motor);
       if (riding) {
         rideLabel.textContent = spec.cabin ? 'Get out' : 'Get off';
@@ -1248,7 +1254,8 @@ async function boot() {
     hangMirror(mat);
     const sin = Math.sin(ride.heading), cos = Math.cos(ride.heading);
     const carGroup = walk.mount.group, pos = carGroup.position;
-    const px = pos.x + sin * 2.05, py = pos.y + 1.28, pz = pos.z + cos * 2.05;
+    const back = ride.spec.rearView?.back ?? 2.05;
+    const px = pos.x + sin * back, py = pos.y + (ride.spec.rearView?.height ?? 1.28), pz = pos.z + cos * back;
     mirrorCam.position.set(px, py, pz);
     mirrorCam.lookAt(px + sin * 30, py - 0.35, pz + cos * 30);
     const prevVis = carGroup.visible, prevShadow = renderer.shadowMap.needsUpdate, prevTarget = renderer.getRenderTarget();
@@ -1708,8 +1715,7 @@ async function boot() {
     controlBoxes = null;
     const { width, height } = viewSize();
     camera.aspect = width / height;
-    camera.fov = viewFov(camera.aspect);
-    camera.updateProjectionMatrix();
+    syncFieldOfView();
     renderer.setSize(width, height);
     redraw = 1;
   };
