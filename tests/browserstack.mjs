@@ -93,15 +93,19 @@ async function renderTier({ open, run, wait }, tier) {
   return `${tier} ${Math.round((last.frames - first.frames) * 1000 / (last.at - first.at))} fps, ${last.built ? 'built' : 'saved'}`;
 }
 
-async function api(url, method, body) {
+async function api(url, method, body, limit = 75_000) {
   const auth = Buffer.from(env.BROWSERSTACK_USERNAME + ':' + env.BROWSERSTACK_ACCESS_KEY).toString('base64');
   const response = await fetch(url, {
     method, headers: { Authorization: 'Basic ' + auth, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(75_000),
+    body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(limit),
   });
   // Provider errors can echo capabilities or credentials.
-  if (!response.ok) throw new Error(`BrowserStack ${method} failed (HTTP ${response.status}).`);
-  if (response.status !== 204) return response.json();
+  const result = await response.json().catch(() => null);
+  const code = result?.value?.error;
+  if (!response.ok || code || result?.status) {
+    throw new Error(`BrowserStack ${method} failed (HTTP ${response.status}, ${/^[a-z ]+$/.test(code ?? '') ? code : 'no code'}).`);
+  }
+  return result;
 }
 
 if (import.meta.main) {
@@ -112,19 +116,25 @@ if (import.meta.main) {
   checkPlan(await api('https://api.browserstack.com/automate/plan.json', 'GET'));
   if (process.argv.includes('--preflight')) process.exit(0);
   const request = async (method, path, body) => {
-    const result = await api('https://hub-cloud.browserstack.com/wd/hub' + path, method, body);
-    if (result?.value?.error || result?.status) throw new Error('BrowserStack WebDriver command failed.');
-    return result?.value;
+    // A phone can take minutes to start. Giving up early leaves its session holding the only slot.
+    const limit = path === '/session' ? 300_000 : 75_000;
+    try {
+      return (await api('https://hub-cloud.browserstack.com/wd/hub' + path, method, body, limit))?.value;
+    } catch (error) {
+      const step = method === 'DELETE' ? 'end session' : path.split('/').at(-1);
+      throw new Error(`${step}: ${error.message}`);
+    }
   };
   // The plan allows one session, so the devices take turns.
   let failed = false;
   for (const device of DEVICES) {
+    const start = Date.now();
     try {
       const speeds = await testTour(request, device);
-      console.log(`Passed on ${device.name}: ${speeds.join(' | ')}.`);
+      console.log(`Passed on ${device.name}: ${speeds.join(' | ')}. Took ${Math.round((Date.now() - start) / 1000)} seconds.`);
     } catch (error) {
       failed = true;
-      console.error(`Failed on ${device.name}: ${error.message}`);
+      console.error(`Failed on ${device.name} after ${Math.round((Date.now() - start) / 1000)} seconds: ${error.message}`);
     }
   }
   if (failed) process.exit(1);
