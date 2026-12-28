@@ -11,7 +11,7 @@ import { diningPoint } from './food-sites.js';
 import { buildCampus } from './campus.js';
 import { EDGE, fetchCampus, liveFiles, openCampus } from './campus-open.js';
 import { captureCampus } from './campus-capture.js';
-import { breathe, compileAhead, compileInLight, idle, likeScreen, uploadAhead } from './warm-up.js';
+import { breathe, compileAhead, compileInLight, idle, kindOf, likeScreen, uploadAhead } from './warm-up.js';
 import { foliageDisturb } from './vegetation.js';
 import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
@@ -1015,13 +1015,26 @@ async function boot() {
     document.body.dataset.look = look;
     for (const b of lookButtons) b.setAttribute('aria-pressed', String(b.dataset.look === look));
   };
+  // The glass reflections that came with the saved day. They go back with the day light,
+  // because taking them again draws the campus twelve times.
+  const dayGlass = new Map();
+  let glassLook = look;
+  const reflective = () => new Set(arrived().map((o) => o.material).filter((m) => m.isMeshStandardMaterial && m.envMap));
   // Solai Hall has its own indoor light, so it looks the same at any hour.
   relight = (inside) => {
     applyLook(inside ? 'day' : look, lookCtx);
     refreshShadow();
-    // The captures see the glass too. Until it has its new reflections it shows the new sky.
-    if (detail && !inside) for (const { material } of arrived()) if (material.isMeshStandardMaterial && material.envMap) material.envMap = scene.environment;
-    if (!inside) reflect();
+    if (detail && !inside) {
+      const glass = [...reflective()];
+      if (glassLook === 'day' && look !== 'day' && !arriving && glass.every((m) => m.envMap.isPMREMTexture)) {
+        for (const m of glass) dayGlass.set(m, { envMap: m.envMap, envMapIntensity: m.envMapIntensity });
+      }
+      glassLook = look;
+      // The captures see the glass too. Until it has its new reflections it shows the new sky.
+      for (const m of glass) m.envMap = scene.environment;
+      if (look === 'day' && dayGlass.size) for (const [m, saved] of dayGlass) Object.assign(m, saved);
+      else reflect();
+    }
     if (arriving) relit = true;
   };
   const switchLook = (key) => {
@@ -1038,11 +1051,14 @@ async function boot() {
     scene.traverse((o) => { if (o.material && o.layers.mask) meshes.push(o); });
     return meshes;
   };
-  const prepareLook = (key) => {
-    const meshes = arrived(), own = new Map();
+  // The kinds of meshes whose shaders each light has already.
+  const done = Object.fromEntries(LOOK_KEYS.map((key) => [key, new Set()]));
+  const prepareLook = async (key) => {
+    const all = arrived(), own = new Map();
     let sky;
-    if (key !== 'day') meshes.push(...renderCampus.passes());
-    return compileInLight(renderer, scene, camera, detail, meshes, (on) => {
+    if (key !== 'day') all.push(...renderCampus.passes());
+    const meshes = all.filter((o) => !done[key].has(kindOf(o)));
+    await compileInLight(renderer, scene, camera, detail, meshes, (on) => {
       if (on) {
         sky = scene.environment;
         for (const { material } of meshes) if (material.isMeshStandardMaterial && material.envMap) own.set(material, material.envMap);
@@ -1051,6 +1067,7 @@ async function boot() {
       for (const [material, map] of own) material.envMap = on ? blank : map;
       if (!on) own.clear();
     });
+    for (const o of meshes) done[key].add(kindOf(o));
   };
   let wanted = look;
   const setLook = async (key) => {
@@ -1648,6 +1665,8 @@ async function boot() {
   }
   // Phones prepare another light when it is asked for, to spare their memory.
   async function prepareLooks() {
+    // The light on screen got its shaders while the campus arrived.
+    for (const o of arrived()) done[look].add(kindOf(o));
     if (!mobile) for (const key of LOOK_KEYS) if (key !== look) await prepareLook(key);
     document.body.dataset.prepared = '1';
   }
