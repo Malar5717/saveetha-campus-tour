@@ -19,9 +19,9 @@ export function checkExpiry(date, now = Date.now()) {
 export async function testTour(request) {
   const { sessionId } = await request('POST', '/session', {
     capabilities: { alwaysMatch: {
-      browserName: 'safari',
+      browserName: 'safari', browserVersion: 'latest',
       'bstack:options': {
-        deviceName: 'iPhone 15', osVersion: '17', realMobile: true,
+        os: 'OS X', osVersion: 'Sequoia',
         local: true, localIdentifier: env.TUNNEL_ID, idleTimeout: 90,
         projectName: 'Saveetha Campus Tour', buildName: env.GITHUB_SHA,
         sessionName: 'Tour and phone checklist', video: false, debug: false,

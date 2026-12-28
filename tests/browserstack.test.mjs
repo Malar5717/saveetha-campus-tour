@@ -30,7 +30,7 @@ for (const renders of [true, false]) {
     const calls = [];
     const request = async (method, path, body) => {
       calls.push([method, path]);
-      if (path === '/session') return { sessionId: 'phone' };
+      if (path === '/session') return { sessionId: 'safari' };
       if (body?.script?.includes('__campus')) return renders;
       return true;
     };
@@ -38,6 +38,6 @@ for (const renders of [true, false]) {
     else await assert.rejects(testTour(request), /render/);
     assert.equal(calls.filter(([, path]) => path === '/session').length, 1);
     assert.equal(calls.filter(([, path]) => path.endsWith('/url')).length, renders ? 2 : 1);
-    assert.deepEqual(calls.at(-1), ['DELETE', '/session/phone']);
+    assert.deepEqual(calls.at(-1), ['DELETE', '/session/safari']);
   });
 }

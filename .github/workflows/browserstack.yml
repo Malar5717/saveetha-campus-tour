@@ -26,7 +26,7 @@ jobs:
         env:
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
-          BROWSERSTACK_STUDENT_UNTIL: ${{ vars.BROWSERSTACK_STUDENT_UNTIL }}
+          BROWSERSTACK_STUDENT_UNTIL: '2027-12-27'
         run: node tests/browserstack.mjs --preflight
       - name: Serve only this commit's standalone page
         run: |
@@ -37,11 +37,11 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -fsSLo local.zip https://local-downloads.browserstack.com/BrowserStackLocal-linux-x64.zip
           unzip -q local.zip BrowserStackLocal
-      - name: Check the tour and phone guide on iPhone Safari
+      - name: Check the tour and phone guide on desktop Safari
         env:
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
-          BROWSERSTACK_STUDENT_UNTIL: ${{ vars.BROWSERSTACK_STUDENT_UNTIL }}
+          BROWSERSTACK_STUDENT_UNTIL: '2027-12-27'
           TUNNEL_ID: campus-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           tunnel=("$RUNNER_TEMP/BrowserStackLocal" --key "$BROWSERSTACK_ACCESS_KEY" --local-identifier "$TUNNEL_ID")
