@@ -11,10 +11,10 @@ concurrency:
   queue: max
 
 jobs:
-  safari:
+  devices:
     if: github.repository == 'Visalan-H/saveetha-campus-tour' && !github.event.deleted
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,7 +37,7 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -fsSLo local.zip https://local-downloads.browserstack.com/BrowserStackLocal-linux-x64.zip
           unzip -q local.zip BrowserStackLocal
-      - name: Check the tour and phone guide on desktop Safari
+      - name: Check the tour and phone guide on Android, iPhone and Mac Safari
         env:
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}

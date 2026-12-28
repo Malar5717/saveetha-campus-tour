@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkExpiry, checkPlan, testTour } from './browserstack.mjs';
+import { DEVICES, checkExpiry, checkPlan, testTour } from './browserstack.mjs';
 
 test('require a valid student end date within one year and time to finish', () => {
   const now = Date.parse('2026-01-01T23:59:00Z');
@@ -34,10 +34,23 @@ for (const renders of [true, false]) {
       if (body?.script?.includes('__campus')) return renders;
       return true;
     };
-    if (renders) await testTour(request);
-    else await assert.rejects(testTour(request), /render/);
+    if (renders) await testTour(request, DEVICES[0]);
+    else await assert.rejects(testTour(request, DEVICES[0]), /render/);
     assert.equal(calls.filter(([, path]) => path === '/session').length, 1);
     assert.equal(calls.filter(([, path]) => path.endsWith('/url')).length, renders ? 2 : 1);
     assert.deepEqual(calls.at(-1), ['DELETE', '/session/safari']);
   });
 }
+
+test('cover a real Android phone, a real iPhone and Mac Safari', async () => {
+  const asked = [];
+  for (const device of DEVICES) {
+    await testTour(async (method, path, body) => {
+      if (path === '/session') asked.push(body.capabilities.alwaysMatch);
+      return path === '/session' ? { sessionId: 'one' } : true;
+    }, device);
+  }
+  assert.deepEqual(asked.map((a) => [a.browserName, a['bstack:options'].deviceName, a['bstack:options'].realMobile]), [
+    ['chrome', 'Samsung Galaxy S23', true], ['safari', 'iPhone 15', true], ['safari', undefined, undefined],
+  ]);
+});
