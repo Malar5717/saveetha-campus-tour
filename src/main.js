@@ -442,6 +442,8 @@ async function boot() {
       if (event.detail) canvas.focus({ preventScroll: true });
     });
   }
+  // Visitors start behind their walker. Matched photos and captures need the exact eye position.
+  walk.setThirdPerson(!params.has('at') && !params.has('capture'));
   const toggleGender = () => syncGenderUi(avatar.setGender(avatar.gender === 'female' ? 'male' : 'female'));
   maleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('male')));
   femaleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('female')));
@@ -752,6 +754,14 @@ async function boot() {
     setMode('walk');
   }
 
+  // The flight ends at eye level. From there the camera draws back behind the walker.
+  function startBehind() {
+    walk.enable();
+    if (!walk.thirdPerson || reduceMotion) return;
+    walk.camDist = 0.6;
+    walk.camY = camera.position.y;
+  }
+
   function enterWalk() {
     if (mode !== 'aerial') return;
     const s = spawnFor(walkStops[view] ? view : 'block');
@@ -767,7 +777,7 @@ async function boot() {
     via.y = Math.max(camera.position.y * 0.5, 22);
     fitShadow(s.pos.x, s.pos.z, 95);
     flyTo(s.pos, lookQuat(s.pos, s.look), 2.6, via, () => {
-      walk.enable();
+      startBehind();
       setMode('walk');
     });
   }
@@ -825,7 +835,7 @@ async function boot() {
     setMode('flying');
     fitShadow(x, z, 95);
     flyTo(pos, lookQuat(pos, target), 2.6, via, () => {
-      walk.enable();
+      startBehind();
       dropped = true;
       setMode('walk');
       dropped = false;
@@ -1331,6 +1341,11 @@ async function boot() {
       else leaveLoader();
       if (params.has('shot')) $('loader').remove();
       if (autowalk && mode === 'walk') {
+        document.body.dataset.startsThird = String(walk.thirdPerson && avatar.group.visible &&
+          cam3rdBtn.getAttribute('aria-pressed') === 'true' && cam1stBtn.getAttribute('aria-pressed') === 'false');
+        // The walks below measure eye positions.
+        cam1stBtn.click();
+        walk.update(0);
         if(params.has('jumpTest')){
           cam3rdBtn.click();
           const third = walk.thirdPerson && cam3rdBtn.getAttribute('aria-pressed') === 'true';
