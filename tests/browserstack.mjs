@@ -64,14 +64,17 @@ export async function testTour(request, { name, browserName, tiers, ...device },
   }
 }
 
-// Waits for the full campus. While details still arrive, the tour skips frames.
+// Waits for the full campus. While a saved campus still arrives, the tour skips frames.
+// A page that builds its own campus adds the photo script and ends with the photos.
 async function renderTier({ open, run, wait }, tier) {
   await open('intro=0&focus=block&q=' + tier);
   const read = () => run(`
     const tour = window.__campus;
     if (!tour) return { error: 'the tour script did not start' };
+    const built = Boolean(document.querySelector('script[src^=surface-photos]'));
+    const whole = built ? tour.photos : document.body.dataset.sharp === '1';
     return {
-      error: tour.errors[0], ready: tour.ready && document.body.dataset.sharp === '1', quality: tour.quality, frames: tour.frames, at: performance.now(),
+      error: tour.errors[0], built, ready: Boolean(tour.ready && whole), quality: tour.quality, frames: tour.frames, at: performance.now(),
       drawn: tour.mode === 'aerial' && tour.view === 'block' && tour.calls > 0 && tour.triangles > 0,
     };
   `);
@@ -87,7 +90,7 @@ async function renderTier({ open, run, wait }, tier) {
   await wait(3000);
   const last = await read();
   if (last.error) throw new Error(`The campus broke on ${tier}: ${last.error}.`);
-  return `${tier} ${Math.round((last.frames - first.frames) * 1000 / (last.at - first.at))} fps`;
+  return `${tier} ${Math.round((last.frames - first.frames) * 1000 / (last.at - first.at))} fps, ${last.built ? 'built' : 'saved'}`;
 }
 
 async function api(url, method, body) {
@@ -118,7 +121,7 @@ if (import.meta.main) {
   for (const device of DEVICES) {
     try {
       const speeds = await testTour(request, device);
-      console.log(`Passed on ${device.name}: ${speeds.join(', ')}.`);
+      console.log(`Passed on ${device.name}: ${speeds.join(' | ')}.`);
     } catch (error) {
       failed = true;
       console.error(`Failed on ${device.name}: ${error.message}`);

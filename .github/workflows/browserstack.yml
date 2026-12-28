@@ -28,10 +28,10 @@ jobs:
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
           BROWSERSTACK_STUDENT_UNTIL: '2027-12-27'
         run: node tests/browserstack.mjs --preflight
-      - name: Serve only this commit's standalone page
+      - name: Serve this commit's page and its surface photos
         run: |
           mkdir "$RUNNER_TEMP/tour"
-          git show HEAD:index.html > "$RUNNER_TEMP/tour/index.html"
+          git archive HEAD index.html canteen-audio.js surface-photos.js surface-photos-lite.js | tar -x -C "$RUNNER_TEMP/tour"
           python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/tour" &
           curl -fsS --retry 3 --retry-connrefused http://127.0.0.1:8000/ -o /dev/null
           cd "$RUNNER_TEMP"
