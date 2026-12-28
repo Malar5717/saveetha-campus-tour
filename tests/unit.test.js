@@ -137,14 +137,14 @@ test('college buses stay inside their bay boxes and stand on the lot', () => {
 test('every route on the college list has its own parked bus', () => {
   assert.equal(BUS_ROUTES.length, busBays.length);
   assert.equal(new Set(BUS_ROUTES.map((r) => r.name)).size, BUS_ROUTES.length);
-  // Spot checks against the timing list of 23 July 2026.
+  // Spot checks against the 2025-26 sheet, then two routes that only the July 2026 list numbers.
   const number = (name) => BUS_ROUTES.find((r) => r.name === name).number;
-  const listed = { 'Kanchipuram-1': '9', 'Redhills-II': '7E', Chengalpet: '26', Chrompet: '21C', 'Periyar Nagar': '5C', 'Kadambathur-2': '14D', Guduvanchery: '20', Poonamallee: '' };
+  const listed = { 'Kanchipuram-1': '9', 'Redhills-II': '7F', Chengalpet: '20B', Chrompet: '21C', Guduvanchery: '20', Poonamallee: '17C', 'Periyar Nagar': '5C', 'Kadambathur-2': '14D', Surapet: '' };
   for (const [name, value] of Object.entries(listed)) assert.equal(number(name), value, name);
-  assert.equal(BUS_ROUTES.filter((r) => r.number).length, 116);
-  // Only the two numbers the list itself repeats appear twice.
+  assert.equal(BUS_ROUTES.filter((r) => r.number).length, 117);
+  // Numbers that repeat within the 2025-26 sheet or between the two lists. A new one is a typing slip.
   const used = BUS_ROUTES.map((r) => r.number).filter(Boolean);
-  assert.deepEqual([...new Set(used.filter((n, i) => used.indexOf(n) !== i))].sort(), ['14B', '8C']);
+  assert.deepEqual([...new Set(used.filter((n, i) => used.indexOf(n) !== i))].sort(), ['14B', '17C', '20B', '7F', '8C', '9C', '9D']);
   assert.deepEqual(boardLines('Madhavaram Milk Colony'), ['MADHAVARAM', 'MILK COLONY']);
   assert.deepEqual(boardLines('GRT MV - Nagar-2'), ['GRT MV - NAGAR-2']);
 });
