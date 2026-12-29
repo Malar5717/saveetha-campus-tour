@@ -26,7 +26,7 @@ test('only an idle single-session mobile plan qualifies', () => {
 });
 
 // Answers like a browser that draws 30 frames each second.
-function fakeBrowser(error) {
+function fakeBrowser(error, ready = true) {
   const calls = [], opened = [];
   let tier, at = 0;
   return {
@@ -37,7 +37,7 @@ function fakeBrowser(error) {
       if (path.endsWith('/url')) tier = new URL(body.url).searchParams.get('q');
       if (!body?.script?.includes('__campus')) return true;
       at += 1000;
-      return { error, ready: true, drawn: true, quality: tier, frames: at * 0.03, at };
+      return { error, ready, drawn: true, quality: tier, frames: at * 0.03, at };
     },
   };
 }
@@ -55,6 +55,14 @@ test('report a page error and still end the session', async () => {
   const { calls, request } = fakeBrowser('shader failed');
   await assert.rejects(testTour(request, DEVICES[0], noWait), /^Error: low, .*render: shader failed/);
   assert.equal(calls.filter(([, path]) => path.endsWith('/url')).length, 1);
+  assert.deepEqual(calls.at(-1), ['DELETE', '/session/one']);
+});
+
+test('fail when the campus draws but never finishes loading', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const { calls, request } = fakeBrowser(undefined, false);
+  const wait = async (ms) => t.mock.timers.tick(ms);
+  await assert.rejects(testTour(request, DEVICES[0], wait), /^Error: low, .*render: not ready in 90 seconds/);
   assert.deepEqual(calls.at(-1), ['DELETE', '/session/one']);
 });
 

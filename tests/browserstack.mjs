@@ -98,7 +98,7 @@ async function renderTier({ open, run, wait }, tier) {
     await wait(1500);
     first = await read();
   }
-  if (first.error || !first.drawn || first.quality !== tier) {
+  if (first.error || !first.ready || !first.drawn || first.quality !== tier) {
     throw new Error(`The campus did not render: ${first.error ?? (first.ready ? 'wrong view or quality' : 'not ready in 90 seconds')}.`);
   }
   await wait(3000);
