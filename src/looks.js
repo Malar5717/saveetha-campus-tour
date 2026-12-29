@@ -55,7 +55,8 @@ export const LOOKS = {
     env: 0.2,
     ground: '#4a463a',
     sky: { turbidity: 7, rayleigh: 1.5, mie: 0.005, g: 0.8, clouds: 0.62, density: 0.6 },
-    fog: '#d3dade',
+    // Between the sky at the horizon beside the sun and away from it. High quality goes by direction.
+    fog: new THREE.Color().setRGB(1.4, 1.53, 1.6),
     haze: 1,
     exposure: 0.62,
     toneMapping: THREE.ACESFilmicToneMapping,
@@ -151,6 +152,6 @@ export function applyLook(key, ctx, reflections = null) {
   leafGlow.value.fromArray(night ? [.05, .06, .035] : isDay && dome ? [.6, .66, .2] : [.2, .22, .1]);
   pool.setAnchors(anchors, { street: look.lamps, room: look.rooms, porch: look.lamps });
   headlight.setNight(night);
-  photo.setLook(look.post, isDay ? day.grade : undefined, { sun, sunDir });
+  photo.setLook(look.post, isDay ? day.grade : undefined, { sun, sunDir, sky });
   dampGround(scene, key === 'rain' && !photo.wets);
 }

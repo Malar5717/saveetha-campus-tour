@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { WebGLPrograms } from '../node_modules/three/src/renderers/webgl/WebGLPrograms.js';
 import { campusRenderer } from '../src/contact-shadows.js';
-import { coverReach, dampGround, groundFocus, placeMirror } from '../src/rain.js';
+import { coverReach, dampGround, groundFocus, placeMirror, tooLow } from '../src/rain.js';
 import { LOOKS } from '../src/looks.js';
 
 test('the picture effects of night are prepared with the shaders that draw them', () => {
@@ -47,6 +47,38 @@ test('a puddle shows what stands above it, mirrored at the height of the water',
   // Nothing under the water may show in it.
   assert.ok(lamp.clone().project(mirror).z > -1);
   assert.ok(new THREE.Vector3(6, level - 0.5, 8).project(mirror).z < -1);
+});
+
+test('the reflection reaches past every edge of the picture', () => {
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 500), mirror = new THREE.PerspectiveCamera(), matrix = new THREE.Matrix4();
+  camera.position.set(0, 1.65, 0);
+  camera.lookAt(0, 1.2, -10);
+  camera.updateMatrixWorld();
+  // The water lies 3 cm above the ground, so the ground at the edge looks just outside.
+  placeMirror(mirror, camera, 0, 0.03, matrix);
+  for (const x of [-1, 0, 1]) {
+    const down = new THREE.Vector3(x, -1, 0.5).unproject(camera).sub(camera.position);
+    const spot = down.multiplyScalar(-camera.position.y / down.y).add(camera.position);
+    const seen = new THREE.Vector4(spot.x, 0.03, spot.z, 1).applyMatrix4(matrix);
+    for (const at of [seen.x / seen.w, seen.y / seen.w]) assert.ok(at > 0.02 && at < 0.98, `${at} at ${x}`);
+  }
+});
+
+test('puddles leave out low copies and keep the ones placed high', () => {
+  const copies = (shape, ...places) => {
+    const mesh = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial(), places.length);
+    places.forEach(([y, size], i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(size, size, size).setPosition(0, y, 0)));
+    mesh.updateMatrixWorld();
+    return mesh;
+  };
+  const frame = new THREE.BoxGeometry(1, 1, 0.1), bush = new THREE.BoxGeometry(1, 2, 1).translate(0, 1, 0);
+  assert.equal(tooLow(copies(frame, [0.6, 1], [12, 1])), false, 'window frames of an upper floor');
+  assert.equal(tooLow(copies(frame, [0.6, 1])), true);
+  assert.equal(tooLow(copies(bush, [0, 0.5], [0, 0.7])), true, 'a tall shape placed small');
+  const raised = copies(frame, [0.6, 1]);
+  raised.position.y = 9;
+  raised.updateMatrixWorld();
+  assert.equal(tooLow(raised), false);
 });
 
 test('the area that knows its roofs follows the view and stays near a walker', () => {

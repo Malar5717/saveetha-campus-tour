@@ -42,7 +42,9 @@ export const coverReach = (height) => Math.min(420, Math.max(80, height * 2.2));
 const TO_TEXTURE = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
 // Sets `mirror` to see the campus as the level plane at `height` reflects `camera`, and
-// `matrix` to take a point on that plane to its place in the reflected picture.
+// `matrix` to take a point on that plane to its place in the reflected picture. The mirror
+// sees a little past every side of the picture, because ripples and slopes look there too.
+const MARGIN = 1.12;
 const eye = new THREE.Vector3(), aim = new THREE.Vector3(), plane = new THREE.Plane(), edge = new THREE.Vector4(), corner = new THREE.Vector4();
 export function placeMirror(mirror, camera, lift, height, matrix) {
   eye.setFromMatrixPosition(camera.matrixWorld);
@@ -54,6 +56,8 @@ export function placeMirror(mirror, camera, lift, height, matrix) {
   mirror.lookAt(aim.x, 2 * height - aim.y, aim.z);
   mirror.updateMatrixWorld();
   mirror.projectionMatrix.copy(camera.projectionMatrix);
+  mirror.projectionMatrix.elements[0] /= MARGIN;
+  mirror.projectionMatrix.elements[5] /= MARGIN;
   matrix.copy(TO_TEXTURE).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
   // Whatever lies below the water must not show in it, so the plane becomes the near
   // limit of the view (Lengyel, Oblique View Frustum Depth Projection and Clipping).
@@ -149,8 +153,9 @@ const WET = `
   uniform sampler2D image, beams, mirror, cover;
   uniform mat4 mirrorMatrix;
   uniform vec3 coverArea;
-  uniform vec3 sunColor, skyColor, fountain;
-  uniform vec2 pool;
+  uniform vec3 sunColor, skyColor, fountain, fogColor;
+  uniform vec2 pool, fogRange;
+  uniform samplerCube horizon;
   uniform float level, time;
 
   float hash(vec2 p) {
@@ -213,6 +218,11 @@ const WET = `
     vec3 eye = view[3].xyz, place = (view * vec4(p, 1.)).xyz, ray = normalize(place - eye);
     float toSun = max(dot(ray, sunDir), 0.);
 
+    // The campus comes with one colour of haze, and the sky has another in every direction.
+    // Take the haze off the ground, and put it back in the colour of the sky above it.
+    float hazy = texture2D(depth, coord).r < 1. ? smoothstep(fogRange.x, fogRange.y, far) : 0.;
+    light = max(light - fogColor * hazy, 0.) / max(1. - hazy, .02);
+
     if (far < 700.) {
       // The nearer neighbour on each side gives a clean slope at silhouettes.
       vec2 px = 1. / resolution;
@@ -258,7 +268,7 @@ const WET = `
         for (int i = -2; i <= 2; i++) seen += min(textureLod(mirror, at + vec2(0., float(i) * smear), blur).rgb, vec3(7.));
         // The mirror lies at one height. Ground above or below it shows plain sky.
         float same = 1. - smoothstep(.25, .6, abs(base - level));
-        same *= step(0., at.y) * step(at.y, 1.) * step(0., at.x) * step(at.x, 1.) * step(0., m.w);
+        same *= step(0., m.w);
         seen = mix(skyColor, seen * .2, same);
         float facing = max(-ray.y, 0.), shine = .02 + .98 * pow(1. - facing, 5.);
         light = mix(light, seen, clamp(max(puddle, film * .42) * shine, 0., 1.));
@@ -281,6 +291,7 @@ const WET = `
       }
     }
 
+    light = mix(light, min(textureCube(horizon, vec3(ray.x, .005, ray.z)).rgb, vec3(4.)), hazy);
     vec2 air = mistAt(far);
     // Mist sends most light onward, so beams glow towards the sun.
     float g = .72, phase = (1. - g * g) / pow(1. + g * g - 2. * g * dot(ray, sunDir), 1.5);
@@ -294,12 +305,22 @@ const ROOFS = 5, ANY = new THREE.Layers();
 const holdsRain = (o) => o.isMesh && !o.isSky && !o.isSkinnedMesh && o.visible && o.layers.test(ANY) && ![].concat(o.material).some((m) => m.alphaTest > 0 || m.transparent || m.isShaderMaterial);
 
 // Bushes, parked bikes and flat ground cost a third of the triangles of a reflection and
-// hardly show in it. People stay, because they walk through the puddles.
+// hardly show in it. People stay, because they walk through the puddles. Copies count at
+// the height where each one is placed, so window frames of upper floors stay too.
 const LOW = { copies: 1.6, single: 0.3 };
-function tooLow(o) {
+const placed = new THREE.Matrix4(), middle = new THREE.Vector3(), halfSize = new THREE.Vector3();
+export function tooLow(o) {
   if (!o.isMesh || o.isSky || o.isSkinnedMesh || o.name === 'student-crowd' || !o.layers.test(ANY)) return false;
   if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-  return o.matrixWorld.elements[13] + o.geometry.boundingBox.max.y < (o.isInstancedMesh ? LOW.copies : LOW.single);
+  o.geometry.boundingBox.getCenter(middle);
+  o.geometry.boundingBox.getSize(halfSize).multiplyScalar(0.5);
+  const top = ({ elements: e }) => e[13] + e[1] * middle.x + e[5] * middle.y + e[9] * middle.z + Math.abs(e[1]) * halfSize.x + Math.abs(e[5]) * halfSize.y + Math.abs(e[9]) * halfSize.z;
+  if (!o.isInstancedMesh) return top(o.matrixWorld) < LOW.single;
+  for (let i = 0; i < o.count; i++) {
+    o.getMatrixAt(i, placed);
+    if (top(placed.premultiply(o.matrixWorld)) >= LOW.copies) return false;
+  }
+  return true;
 }
 
 export function createRain(renderer, scene, camera) {
@@ -312,6 +333,7 @@ export function createRain(renderer, scene, camera) {
   above.up.set(0, 0, -1);
   above.layers.set(ROOFS);
   const solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false });
+  const skyAround = new THREE.CubeCamera(1, 10000, new THREE.WebGLCubeRenderTarget(32, half));
   const centre = fountainPoint(0, 0), { ledge, pool } = SEC_FOUNTAIN;
   const places = {
     depth: { value: null },
@@ -333,6 +355,9 @@ export function createRain(renderer, scene, camera) {
     coverArea: { value: new THREE.Vector3(1e9, 0, 1) },
     sunColor: { value: new THREE.Vector3() },
     skyColor: { value: new THREE.Vector3() },
+    horizon: { value: skyAround.renderTarget.texture },
+    fogColor: { value: new THREE.Color() },
+    fogRange: { value: new THREE.Vector2() },
     fountain: { value: new THREE.Vector3(centre.x, pool.y - 0.1, centre.z) },
     pool: { value: new THREE.Vector2(ledge.r, pool.r - pool.kerb) },
     level: { value: 0 },
@@ -386,6 +411,7 @@ export function createRain(renderer, scene, camera) {
       air.mist.value = mist;
       ground.sunColor.value.setFromColor(sun.color);
       ground.skyColor.value.setFromColor(new THREE.Color(sky));
+      skyAround.update(renderer, light.sky);
       turn = 0;
     },
     // Before the campus itself is drawn: the roofs, and the reflection every other frame, or
@@ -417,6 +443,8 @@ export function createRain(renderer, scene, camera) {
       air.ground.value = groundRise(focus.x, focus.z);
       ground.image.value = lit.image;
       ground.time.value = time;
+      ground.fogColor.value.copy(scene.fog.color);
+      ground.fogRange.value.set(scene.fog.near, scene.fog.far);
       beamTarget.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
       renderer.setRenderTarget(beamTarget);
       beams.render(renderer);
