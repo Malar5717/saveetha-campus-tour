@@ -13,7 +13,7 @@ import { WalkControls } from '../src/walk.js';
 class Walker extends WalkControls { bind() {} }
 const BUS = VEHICLES.bus;
 
-// The card and the dials are painted on a canvas, which Node does not have.
+// The dials are painted on a canvas, which Node does not have.
 const blank = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
 const gradient = () => ({ addColorStop() {} });
 const drawn = { createImageData: blank, getImageData: (x, y, w, h) => blank(w, h), measureText: () => ({ width: 1 }), createLinearGradient: gradient, createRadialGradient: gradient };
@@ -37,7 +37,7 @@ function atBus({ from = [-1.95, -2], third = true, scenes = true, others = [], k
   walker.setThirdPerson(third);
   if (scenes) walker.boardBus = createBoarding({ avatar, onCue: (cue) => cues.push(cue) });
   walker.update(1 / 60);
-  return { walker, avatar, camera, world, box, cues, shown, vehicle: vehicleNear(walker.pos), card: avatar.group.getObjectByName('id-card') };
+  return { walker, avatar, camera, world, box, cues, shown, vehicle: vehicleNear(walker.pos) };
 }
 
 function play(walker, each) {
@@ -51,9 +51,8 @@ function play(walker, each) {
   return seconds;
 }
 
-test('a student puts on the ID card, walks through the open door and drives from the seat', () => {
-  const { walker, avatar, camera, cues, shown, card, vehicle } = atBus();
-  assert.equal(card.visible, false);
+test('a student walks through the open door and drives from the seat', () => {
+  const { walker, avatar, camera, cues, shown, vehicle } = atBus();
   walker.toggleRide();
   const door = walker.mount.group.getObjectByName('bus-door'), { group } = walker.mount, seen = new THREE.Vector3();
   let crossed = false;
@@ -67,10 +66,9 @@ test('a student puts on the ID card, walks through the open door and drives from
       assert.ok(Math.abs(door.rotation.y) > 1, 'the door is open');
     }
   });
-  assert.ok(crossed && seconds > 5 && seconds < 9, `${seconds.toFixed(1)} s`);
-  assert.deepEqual([...new Set(cues)], ['card', 'open', 'step', 'shut', 'start']);
+  assert.ok(crossed && seconds > 3 && seconds < 6, `${seconds.toFixed(1)} s`);
+  assert.deepEqual([...new Set(cues)], ['open', 'step', 'shut', 'start']);
   assert.deepEqual(shown, [true, false]);
-  assert.equal(card.visible, true);
   assert.equal(walker.thirdPerson, false, 'the drive starts from the seat');
   assert.equal(door.rotation.y, 0);
   walker.update(1 / 60);
@@ -88,17 +86,12 @@ test('a student puts on the ID card, walks through the open door and drives from
   assert.equal(avatar.head.visible, true);
   assert.deepEqual([...new Set(cues)], ['stop', 'open', 'step', 'shut']);
   assert.ok(Math.hypot(walker.pos.x - vehicle.x - BUS.side, walker.pos.z - vehicle.z - BUS.door) < 0.05);
-  // The card stays on, so the next bus needs no second look at it.
-  walker.update(1 / 60);
-  walker.toggleRide();
-  assert.ok(play(walker) < seconds - 2);
-  assert.equal(card.visible, true);
   walker.disable();
 });
 
 test('the scene can be skipped at any moment, in either view, and ends the same way', () => {
-  for (const third of [true, false]) for (const moment of [0, 0.4, 1.5, 3, 4.4, 5.6]) {
-    const { walker, avatar, card, vehicle } = atBus({ third });
+  for (const third of [true, false]) for (const moment of [0, 0.4, 1.2, 2.2, 3, 3.8]) {
+    const { walker, avatar, vehicle } = atBus({ third });
     walker.toggleRide();
     for (let t = 0; t < moment; t += 1 / 30) walker.update(1 / 30);
     walker.toggleRide();
@@ -106,7 +99,6 @@ test('the scene can be skipped at any moment, in either view, and ends the same 
     assert.equal(walker.ride?.spec, BUS);
     assert.equal(walker.thirdPerson, false);
     assert.equal(avatar.head.visible, true);
-    assert.equal(card.visible, true);
     walker.pedal('go', true);
     for (let t = 0; t < 1; t += 1 / 30) walker.update(1 / 30);
     assert.ok(walker.ride.speed > 1, 'and the bus drives');

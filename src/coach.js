@@ -382,16 +382,17 @@ function entranceSteps(box) {
   for (const [i, [x, y]] of TREADS.entries()) {
     const width = i ? 0.24 : 0.28;
     box(width, 0.04, length, x, y - 0.02, z, '#3b3e3d', RUBBER);
-    box(0.02, 0.27, length, x - width / 2, y + 0.115, z, '#77756c');
+    box(0.02, 0.24, length, x - width / 2, y + 0.1, z, '#77756c');
     box(0.022, 0.03, length, x + width / 2 - 0.012, y - 0.012, z, '#d9a92b');
   }
-  for (const end of [4.13, 5.09]) box(0.52, 1.3, 0.02, 0.95, 1.13, end, '#77756c');
+  for (const end of [4.15, 5.09]) box(0.52, 1.3, 0.02, 0.95, 1.13, end, '#77756c');
 }
 
 function coachFittings(density, wheels) {
   const parts = new Parts(), near = density === DENSITY.near, r = rng(77);
   const box = (w, h, d, x, y, z, colour, o = PLASTIC, tilt = 0) => parts.add(new THREE.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z), colour, o);
-  box(1.9, 0.26, BUS.length - 0.9, 0, 0.52, 0, '#0d0c0b', RUBBER);
+  // Narrower under a real entrance, so it stays behind the first step.
+  box(wheels ? 1.84 : 1.9, 0.26, BUS.length - 0.9, 0, 0.52, 0, '#0d0c0b', RUBBER);
   // Lining behind the paint, so the cabin has walls, floor and ceiling.
   if (wheels) {
     box(2.36, 0.06, 9.25, 0, 1.02, -0.525, '#4b4a46');

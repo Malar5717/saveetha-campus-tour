@@ -22,6 +22,7 @@ import { setupReport } from './report.js';
 import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
 import { createWalkerAvatar } from './avatar.js';
 import { createBoarding } from './boarding.js';
+import { wearIdCard } from './id-card.js';
 import { parkedRoutes } from './bus-routes.js';
 import { createDropWalker } from './drop.js';
 import { createBicycle } from './bicycle.js';
@@ -220,6 +221,7 @@ async function boot() {
   orbit.addEventListener('end', () => { orbiting = false; });
 
   const avatar = createWalkerAvatar('male');
+  wearIdCard(avatar);
   // The moving shadow covers the walker. The campus map would leave a stale one.
   avatar.group.traverse((o) => { o.castShadow = false; });
   scene.add(avatar.group);

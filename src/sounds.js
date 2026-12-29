@@ -212,7 +212,6 @@ export function createSounds(button) {
     burst({ frequency: 420, q: 0.9, volume: volume * 0.8, seconds: 0.08, delay });
   };
   const BUS = {
-    card() { burst({ frequency: 3100, q: 5, volume: 0.2, seconds: 0.035 }); burst({ frequency: 2300, q: 4, volume: 0.14, seconds: 0.05, delay: 0.07 }); },
     step() { thud(0.2, 0); },
     open() { air(0.34, 0.55); thud(0.26, 0.05); thud(0.36, 0.56); },
     shut() { air(0.26, 0.5); thud(0.5, 0.66); air(0.18, 0.25, 0.7); },
@@ -374,7 +373,7 @@ export function createSounds(button) {
       const volume = ride.stalled && engine.knock ? 0 : motor.volume * (0.55 + 0.45 * load) * (0.6 + 0.4 * revs);
       engine.out.gain.setTargetAtTime(volume, at, 0.08);
     },
-    // The door, steps, card, starter and brakes of a bus.
+    // The door, steps, starter and brakes of a bus.
     bus(cue) {
       if (audible()) BUS[cue]?.();
     },

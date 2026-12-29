@@ -1453,7 +1453,6 @@ export class WalkControls {
           leafHaloDuration: LEAF_HALO_DURATION,
           ...scene,
         }, dt);
-        if (scene) this.boarding.card.hands();
       }
     }
     this.onDizzy?.(this.starTimer, this.thirdPerson);

@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { reach, riderPose } from './bicycle.js';
-import { createIdCard } from './id-card.js';
 
 // Getting into and out of a campus bus as a short scene. Places are in the bus's own
 // frame in metres: +X right, -Z ahead, height from the road. The door is on the left.
 const DOOR = { x: -1.26, z: -4.55 };
-const HIP = 0.78, STEP_TIME = 0.37, CARD_TIME = 2.6, SIT_TIME = 1, RISE_TIME = 0.75, TURN_TIME = 0.8;
+const HIP = 0.78, STEP_TIME = 0.37, SIT_TIME = 1, RISE_TIME = 0.75, TURN_TIME = 0.8;
 // Each footfall with its height, and how far the hips stay above it. The driver
 // crosses the engine cover beside the seat, and stoops under the roof there.
 const WAY = [[-1.75, 0, -4.55, HIP], [-1.09, 0.52, -4.52, HIP], [-0.84, 0.78, -4.48, HIP], [-0.6, 1.05, -4.44, 0.74],
@@ -82,8 +81,8 @@ function along({ points }, distance) {
 class Boarding {
   // `start` is where the walker stood and looked. `room` measures how far a camera can
   // stand back from a spot, and `clear` whether a walker fits along a line.
-  constructor({ entering, spec, start, camera, avatar, card, group, room, clear, follow, onCue }) {
-    Object.assign(this, { entering, spec, start, camera, avatar, card, group, follow, onCue });
+  constructor({ entering, spec, start, camera, avatar, group, room, clear, follow, onCue }) {
+    Object.assign(this, { entering, spec, start, camera, avatar, group, follow, onCue });
     this.room = (at, dx, dz, distance) => this.besideBus(at, dx, dz, room(at, dx, dz, distance));
     this.t = 0;
     this.runPhase = 0;
@@ -106,14 +105,11 @@ class Boarding {
     const world = (x, z) => group.localToWorld(new THREE.Vector3(x, 0, z));
     if (entering) {
       this.way = wayToDoor(local, spec, (a, b) => clear(world(...a), world(...b))) ?? { points: [[WAY[0][0], WAY[0][2]], [WAY[0][0], WAY[0][2]]], length: 0 };
-      this.cardTime = card.worn ? 0 : CARD_TIME;
-      this.walkTime = clamp(this.way.length / 2.7, 0.7, 3.2);
-      this.climb = this.cardTime + this.walkTime;
+      this.climb = clamp(this.way.length / 2.7, 0.7, 3.2);
       this.sit = this.climb + WAY.length * STEP_TIME;
       this.end = this.sit + SIT_TIME + 0.35;
-      this.opens = Math.max(this.cardTime, this.climb - 0.65);
+      this.opens = this.climb - 0.65;
       this.shuts = this.sit + 0.65;
-      if (this.cardTime) this.face();
     } else {
       this.climb = RISE_TIME;
       this.ground = RISE_TIME + OUT.length * STEP_TIME;
@@ -121,8 +117,7 @@ class Boarding {
       this.opens = 0;
       this.shuts = this.ground;
     }
-    this.cues = [[this.opens, 'open'], [this.shuts, 'shut'], ...(entering ? [[this.sit + SIT_TIME, 'start']] : [[-1, 'stop']]),
-      ...(this.cardTime ? [[CARD_TIME * 0.7, 'card']] : [])];
+    this.cues = [[this.opens, 'open'], [this.shuts, 'shut'], ...(entering ? [[this.sit + SIT_TIME, 'start']] : [[-1, 'stop']])];
     const way = entering ? WAY : OUT;
     way.forEach((_, i) => this.cues.push([this.climb + (i + 0.9) * STEP_TIME, 'step']));
     this.cues.sort(([a], [b]) => a - b);
@@ -137,16 +132,6 @@ class Boarding {
       if (Math.abs(spot.x) < 1.62 && Math.abs(spot.z) < box.hv + 0.35) return Math.max(0.45, d - 0.2);
     }
     return distance;
-  }
-
-  // Turns the student and the camera to a side with room between them.
-  face() {
-    let best = null;
-    for (const off of [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI]) for (const side of [0.42, -0.42]) {
-      const yaw = this.start.yaw + off, view = yaw + side, distance = this.room(this.start, -Math.sin(view), -Math.cos(view), 2.1);
-      if (!best || distance > best.distance + 0.05) best = { yaw, view, distance };
-    }
-    this.facing = best;
   }
 
   // As far to the side of the doorway as the neighbours leave room for.
@@ -166,14 +151,14 @@ class Boarding {
     const { t } = this;
     this.speed = 0;
     if (this.entering && t < this.climb) {
-      const p = clamp((t - this.cardTime) / this.walkTime, 0, 1), k = lerp(p, smooth(p), 0.6), at = along(this.way, k * this.way.length);
-      const run = this.way.length / this.walkTime > 3.6;
-      if (t > this.cardTime && this.way.length > 0.1) {
+      const p = clamp(t / this.climb, 0, 1), k = lerp(p, smooth(p), 0.6), at = along(this.way, k * this.way.length);
+      const run = this.way.length / this.climb > 3.6;
+      if (this.way.length > 0.1) {
         this.runPhase += (k - (this.walked ?? 0)) * this.way.length * (run ? 2.6 : 3.2);
         this.speed = (run ? 1 : 0.6) * Math.min(1, 6 * Math.min(p, 1 - p) + 0.15);
       }
       this.walked = k;
-      const goal = t < this.cardTime ? this.facing.yaw - this.heading : p > 0.85 || at.yaw === null ? -Math.PI / 2 : at.yaw;
+      const goal = p > 0.85 || at.yaw === null ? -Math.PI / 2 : at.yaw;
       this.yaw = turn(this.yaw, goal, ease(9, dt));
       return { x: at.x, z: at.z, hip: 0.8, joints: null, lift: 1 - k };
     }
@@ -199,8 +184,7 @@ class Boarding {
     const { t } = this;
     if (first) return ['eyes', 0.3];
     if (!this.entering) return t < this.ground - 0.15 ? ['door', 0.95] : ['behind', 0.9];
-    if (t < this.cardTime) return ['front', 0.55];
-    return t < this.sit + 0.1 ? ['door', this.cardTime ? 1 : 0.7] : ['seat', 1.2];
+    return t < this.sit + 0.1 ? ['door', 0.8] : ['seat', 1.2];
   }
 
   look(from, x, y, z) {
@@ -218,10 +202,7 @@ class Boarding {
       this.fromQuat.copy(this.quat);
       this.fromFov = this.fov;
     }
-    if (name === 'front') {
-      const { view, distance } = this.facing;
-      this.look(from.set(at.x - Math.sin(view) * distance, at.y + 1.42, at.z - Math.cos(view) * distance), at.x, at.y + 1.16, at.z);
-    } else if (name === 'behind') {
+    if (name === 'behind') {
       const sin = Math.sin(this.heading), cos = Math.cos(this.heading);
       const distance = this.room(at, sin, cos, this.follow.distance);
       this.goal.set(at.x + sin * distance, at.y + this.follow.height, at.z + cos * distance);
@@ -274,12 +255,11 @@ class Boarding {
     return null;
   }
 
-  // Where the student looks in first person: the card, the steps, then the road.
+  // Where the student looks in first person: ahead, the steps, then the road.
   watch(dt, { seated = 0 }) {
     const { t, eyes } = this;
     let yaw = this.yaw, pitch = -0.12;
-    if (this.entering && t < this.cardTime) pitch = t < CARD_TIME * 0.28 ? -0.72 : -0.12;
-    else if (this.entering ? t > this.climb - 0.4 && t < this.sit : t > 0.3 && t < this.ground) pitch = -0.42;
+    if (this.entering ? t > this.climb - 0.4 && t < this.sit : t > 0.3 && t < this.ground) pitch = -0.42;
     if (seated > 0.05) [yaw, pitch] = [this.entering ? 0 : this.yaw, lerp(pitch, this.spec.look, seated)];
     if (!this.entering && t > this.ground - 0.2) yaw = 0;
     eyes.yaw = turn(eyes.yaw, yaw, ease(5.5, dt));
@@ -293,7 +273,6 @@ class Boarding {
     const { t, group } = this;
     this.cues = this.cues.filter(([at, cue]) => at > t || (this.onCue?.(cue), false));
     this.door = smooth((t - this.opens) / 0.6) * (1 - smooth((t - this.shuts) / 0.7));
-    if (this.cardTime) this.card.set(clamp(t / this.cardTime, 0, 1));
     group.updateMatrixWorld(true);
     const body = this.move(dt), at = group.localToWorld(new THREE.Vector3(body.x, 0, body.z));
     at.y = lerp(at.y, this.start.y, body.lift);
@@ -307,15 +286,13 @@ class Boarding {
   }
 
   finish() {
-    if (this.cardTime) this.card.set(1);
     this.avatar.head.visible = true;
   }
 }
 const up = new THREE.Vector3(0, 1, 0), matrix = new THREE.Matrix4(), spot = new THREE.Vector3(), from = new THREE.Vector3();
 const angles = new THREE.Euler(0, 0, 0, 'YXZ'), quat = new THREE.Quaternion();
 
-// Returns the function that starts a scene. The student keeps the card on afterwards.
+// Returns the function that starts a scene.
 export function createBoarding({ avatar, onCue }) {
-  const card = createIdCard(avatar);
-  return (options) => new Boarding({ ...options, avatar, card, onCue });
+  return (options) => new Boarding({ ...options, avatar, onCue });
 }
