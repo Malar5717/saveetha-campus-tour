@@ -447,3 +447,13 @@ test('side scrapes bend left and right car mirrors independently and break them 
   assert.ok(pieces.wingMirrors.L.cap && pieces.wingMirrors.R.cap, 'expected painted mirror caps');
   assert.ok(pieces.wingMirrors.L.live && pieces.wingMirrors.R.live, 'expected live 1st-person mirror glass');
 });
+
+test('1st-person car cluster stays coplanar in front of the dial sheet and exposes GPS hook', () => {
+  const pieces = carPieces('saloon');
+  const lit = pieces.cabin[1];
+  const pivot = lit.children.find((c) => c.isGroup && Math.abs(c.rotation.y - Math.PI) < 0.01 && c.children.length > 0);
+  assert.ok(pivot, 'expected dial pivot group in 1st-person car cockpit');
+  assert.ok(pivot.rotation.x < 0, `dial pivot tilt (${pivot.rotation.x}) should match -DIALS.tilt so speedometer sits in front of the dial face`);
+  const mapSource = readFileSync('src/map.js', 'utf8');
+  assert.ok(mapSource.includes('drawGps('), 'campus map should expose drawGps for the car infotainment screen');
+});
