@@ -247,7 +247,7 @@ export function bikeBumpRoll(ride) {
 }
 
 // Advances the ride by one frame. Turning left is a negative steer input.
-export function stepRide(ride, { throttle, steer, sprint, handbrake = false, surface = 'asphalt' }, dt) {
+export function stepRide(ride, { throttle, steer, sprint, pushLean = Boolean(sprint), handbrake = false, surface = 'asphalt' }, dt) {
   const { spec, speed: before } = ride;
   if (ride.bump > 0) ride.bump = Math.max(0, ride.bump - dt);
   if (ride.bumpCooldown > 0) ride.bumpCooldown = Math.max(0, ride.bumpCooldown - dt);
@@ -274,7 +274,7 @@ export function stepRide(ride, { throttle, steer, sprint, handbrake = false, sur
     ride.fallTimer = Math.max(0, ride.fallTimer - dt * recoverBoost);
     const gettingUp = ride.fallTimer < 0.55;
     const targetRoll = gettingUp ? 0 : ride.fallSide * 1.38;
-    const targetDrop = gettingUp ? 0 : -0.26;
+    const targetDrop = gettingUp ? 0 : 0.12;
     const ease = 1 - Math.exp(-(gettingUp ? 7.5 : 10) * dt);
     ride.fallRoll += (targetRoll - ride.fallRoll) * ease;
     ride.fallDrop += (targetDrop - ride.fallDrop) * ease;
@@ -387,8 +387,8 @@ export function stepRide(ride, { throttle, steer, sprint, handbrake = false, sur
   let extraLean = 0;
   let leanScale = spec.lean;
   if (!spec.cabin) {
-    const steeringHard = Math.abs(steer) > 0.75 && ride.speed > 4.5;
-    const hardTurn = Boolean(sprint) && Math.abs(steer) > 0.75 && ride.speed > spec.cruise * 1.04;
+    const steeringHard = Math.abs(steer) >= 0.65 && ride.speed > 4.5;
+    const hardTurn = Boolean(pushLean) && Math.abs(steer) >= 0.65 && ride.speed > spec.cruise * 1.04;
     if (spec.motor) {
       // Normal turns use a modest everyday lean; long-holding a turn leans deeper, and +Shift pushes to the limit.
       leanScale = 0.48;
@@ -399,7 +399,7 @@ export function stepRide(ride, { throttle, steer, sprint, handbrake = false, sur
       extraLean += Math.sign(ride.lean || -steer || 1) * longPress * 0.18;
     }
     ride.leanStrain = dt > 0
-      ? (hardTurn ? Math.min(1, ride.leanStrain + dt * 1.15 * (ride.speed / spec.cruise)) : Math.max(0, ride.leanStrain - dt * 2.2))
+      ? (hardTurn ? Math.min(1, ride.leanStrain + dt * 0.42 * (ride.speed / spec.cruise)) : Math.max(0, ride.leanStrain - dt * 2.2))
       : ride.leanStrain;
     extraLean += Math.sign(ride.lean || -steer || 1) * ride.leanStrain * (spec.motor ? 0.5 : 0.36);
   }

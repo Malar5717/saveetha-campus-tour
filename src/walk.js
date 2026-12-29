@@ -787,13 +787,14 @@ export class WalkControls {
       this.yaw = this.autopilot.yaw;
       this.run = false;
     }
-    // A pedal stays fully down in a bend.
-    const mag = go || brake ? 1 : Math.hypot(f, s);
+    // A vehicle keeps throttle and steering independent on both keyboard and touch.
+    const mag = this.ride || go || brake ? 1 : Math.hypot(f, s);
     if (mag > 1) {
       f /= mag;
       s /= mag;
     }
     const sprint = this.run || (this.ride ? go : this.running);
+    const pushLean = Boolean(this.run);
     if (this.gesture) {
       this.gesture.t += dt;
       if (Math.hypot(f, s) > 0.1 || this.gesture.t >= MOVES[this.gesture.kind].duration) this.stopGesture();
@@ -802,7 +803,7 @@ export class WalkControls {
     if (this.ride) {
       // Looking around stays free, and the view turns along with the vehicle.
       const surface = carSurfaceAt(this.pos.x, this.pos.z);
-      this.yaw += stepRide(this.ride, { throttle: f, steer: s, sprint, handbrake: Boolean(this.handbrake || drift), surface }, dt);
+      this.yaw += stepRide(this.ride, { throttle: f, steer: s, sprint, pushLean, handbrake: Boolean(this.handbrake || drift), surface }, dt);
       if (!this.drag && this.look.id === null) {
         const off = Math.atan2(Math.sin(this.ride.heading - this.yaw), Math.cos(this.ride.heading - this.yaw));
         const followRate = (this.ride.driftIntensity || 0) > 0.1 ? 0.22 : 0.35;
@@ -1036,11 +1037,11 @@ export class WalkControls {
         this.hitPauseTimer = HIT_PAUSE_DURATION;
         this.stunCooldown = STUN_DURATION + 0.35;
       }
-      if (this.ride && blocked && intended > 0) {
+      if (this.ride && (this.ride.spec.cabin ? hit : blocked) && intended > 0) {
         const lost = Math.max(0, 1 - actual / intended);
         const impactSpeed = speedBeforeHit * lost;
         if (this.ride.spec.cabin) {
-          if (!(impactSpeed >= 1.35 && triggerCarCrash(this.ride, impactSpeed, hitKind || 'large', hitEnd || 1))) {
+          if (!(impactSpeed >= 1.35 && triggerCarCrash(this.ride, impactSpeed, hitKind, hitEnd))) {
             this.ride.speed *= Math.min(1, actual / intended);
           }
         } else {

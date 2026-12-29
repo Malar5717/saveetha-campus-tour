@@ -339,7 +339,7 @@ async function boot() {
       if (mobile) {
         jumpBtn.hidden = riding || mode !== 'walk';
         for (const id of ['go', 'brake', 'horn', 'steer', 'speed']) $(id).hidden = !riding;
-        $('drift').hidden = !spec?.cabin;
+        $('drift').hidden = !spec?.motor;
         $('run').hidden = riding;
         setRunning(false);
         document.body.toggleAttribute('data-riding', riding);

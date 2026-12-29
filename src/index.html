@@ -356,7 +356,9 @@
     pointer-events: none;
   }
   #dash-card svg { display: block; width: 100%; height: auto; }
-  #dash-card svg[hidden] { display: none; }
+  #dash-card svg[hidden], #bike-keys[hidden] { display: none; }
+  #bike-keys { display: flex; justify-content: center; gap: 10px; margin-top: 6px; padding-top: 5px; border-top: 1px solid #262a31; font-size: 11px; color: #9ca3af; }
+  #bike-keys kbd { margin-right: 3px; }
   @media (max-height: 520px) { #dash-card { width: 212px; padding: 6px; } }
   #ride-keys h2 { margin: 0 0 10px; font: 600 13px/1 var(--font); }
   #ride-keys dl { display: grid; gap: 6px; margin: 0; }
@@ -770,7 +772,8 @@
       <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Steer</dd></div>
       <div><dt><kbd>S</kbd></dt><dd id="ride-stop">Brake</dd></div>
       <div><dt><kbd>Shift</kbd></dt><dd>Go faster</dd></div>
-      <div><dt><kbd>H</kbd><kbd>Space</kbd></dt><dd>Horn</dd></div>
+      <div><dt><kbd>Space</kbd></dt><dd>Drift</dd></div>
+      <div><dt><kbd>H</kbd></dt><dd>Horn</dd></div>
       <div><dt><kbd>V</kbd></dt><dd>Change view</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>Map</dd></div>
       <div><dt><kbd>B</kbd></dt><dd id="ride-off">Get off</dd></div>
@@ -856,6 +859,7 @@
         </g>
       </g>
     </svg>
+    <div id="bike-keys" hidden><span><kbd>Space</kbd>Drift</span><span><kbd>H</kbd>Horn</span></div>
   </aside>
   <div id="explorer" popover aria-label="Explore grounds">
     <nav class="views" aria-label="Choose a landmark">

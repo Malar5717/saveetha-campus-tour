@@ -78,14 +78,16 @@ export function createDashCard(root) {
     indL: $('dc-ind-l'), indR: $('dc-ind-r'),
     ledBrk: $('dc-led-brk'), ledEng: $('dc-led-eng'),
     bikeBar: $('bd-bar'), ledGrn: $('bd-led-grn'), ledAmb: $('bd-led-amb'), ledBlu: $('bd-led-blu'),
+    bikeKeys: $('bike-keys'),
   };
   let shownSpeed = 0, shownRpm = 0, lastGear = '';
 
   return {
     update(ride, dt = 1 / 60, now = performance.now()) {
       const isCar = Boolean(ride.spec.cabin);
-      carSvg.hidden = !isCar;
-      bikeSvg.hidden = isCar;
+      carSvg.toggleAttribute('hidden', !isCar);
+      bikeSvg.toggleAttribute('hidden', isCar);
+      if (els.bikeKeys) els.bikeKeys.hidden = isCar;
       const ease = 1 - Math.exp(-14 * dt);
 
       if (!isCar) {
