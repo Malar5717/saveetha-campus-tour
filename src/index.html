@@ -384,7 +384,7 @@
   @media (max-width: 640px) { #map-near { width: 92px; height: 92px; } #map-dialog { padding: 16px; } #tour-panel { padding: 14px 16px; } .tour-buttons button { padding: 0 12px; } }
   @media (max-width: 380px) { #map-near { width: 76px; height: 76px; } .tag { bottom: calc(var(--bottom) + 84px); } }
   @media (max-height: 430px) { #map-near { width: 84px; height: 84px; } #tour-panel p { min-height: 0; } }
-  .looks { display: flex; gap: 4px; margin: 6px 0; }
+  .looks { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
   #explorer .looks button { flex: auto; width: auto; justify-content: center; padding: 0 10px; white-space: nowrap; }
   #fade { position: fixed; inset: 0; z-index: 1; background: #04070d; opacity: 0; pointer-events: none; transition: opacity .28s ease; }
   #fade.on { opacity: 1; }
@@ -871,10 +871,11 @@
       </optgroup>
       <option value="court">University courtyard</option>
     </select>
-    <div class="looks" role="group" aria-label="Time of day">
+    <div class="looks" role="group" aria-label="Time of day and weather">
       <button type="button" data-look="day" aria-pressed="true" title="Day (L)">Day</button>
       <button type="button" data-look="golden" aria-pressed="false" title="Golden hour (L)">Golden hour</button>
       <button type="button" data-look="night" aria-pressed="false" title="Night (L)">Night</button>
+      <button type="button" data-look="rain" aria-pressed="false" title="After rain (L)">After rain</button>
     </div>
     <button class="for-touch" id="full-screen" type="button" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Full screen</button>
     <button class="report" id="tour-start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Guided tour</button>
