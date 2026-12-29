@@ -1722,9 +1722,9 @@ async function boot() {
     } });
   };
 
-  if (SAVE_CAMPUS && opened) window.__makeSeen = (area) => {
+  if (SAVE_CAMPUS && opened) window.__makeSeen = (options) => {
     renderer.setAnimationLoop(null);
-    return makeSeen({ renderer, scene, objects: opened.objects, floorAt, stamp, area });
+    return makeSeen({ renderer, scene, objects: opened.objects, world: opened.world, start: camera.position, floorAt, stamp, ...options });
   };
 
   let turnTold = false;
