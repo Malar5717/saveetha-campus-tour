@@ -7,7 +7,7 @@ import { moveAndDetect, moveLongAndDetect, resolve, hasOverhead, ceilingHeightAt
 import { middleCourtHeight } from './court-middle.js';
 import { MOVES } from './moves.js';
 import { toView, viewSize } from './phone-view.js';
-import { BIKE_CLIMB, BIKE_HIGH_KERB_SPEED, newRide, stepRide, triggerBikeBump, bikeBumpLift, bikeBumpPitch, bikeBumpRoll, carBrakeJerkPitch, triggerCarCrash, triggerMirrorHit, carCrashPitch, carCrashRoll, carCrashShake } from './bicycle.js';
+import { BIKE_CLIMB, BIKE_HIGH_KERB_SPEED, newRide, stepRide, triggerBikeBump, triggerBikeBrace, triggerBikeFall, bikeBumpLift, bikeBumpPitch, bikeBumpRoll, bikeBraceLean, bikeFallRoll, bikeFallDrop, carBrakeJerkPitch, triggerCarCrash, triggerMirrorHit, carCrashPitch, carCrashRoll, carCrashShake } from './bicycle.js';
 import { carSurfaceAt } from './car-drift.js';
 
 const KEYS = {
@@ -82,6 +82,7 @@ export class WalkControls {
     onStep = null,
     onHorn = null,
     onSeatChange = null,
+    onBoarding = null,
     random = Math.random,
   }) {
     this.camera = camera;
@@ -106,6 +107,13 @@ export class WalkControls {
     this.onNearVehicle = onNearVehicle;
     this.onStep = onStep;
     this.onHorn = onHorn;
+    // Starts the scene of getting into or out of a bus. Without it, both happen at once.
+    this.boardBus = null;
+    this.boarding = null;
+    this.onBoarding = onBoarding;
+    this.outsideView = false;
+    // How far ahead of the camera drawing starts behind a bus. 0 keeps the usual 0.2 m.
+    this.nearPlane = 0;
     this.ride = null;
     this.gesture = null;
     // Food in hand: what the avatar's arms do, and whether they are free.
@@ -183,11 +191,11 @@ export class WalkControls {
       if (e.code === 'Space') {
         if (inField || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
-        if (this.ride?.spec.cabin && Math.abs(this.ride.speed) >= 1.2) {
+        if (this.ride && Math.abs(this.ride.speed) >= 1.2) {
           this.handbrake = true;
           return;
         }
-        if (!e.repeat) this.jump();
+        if (!e.repeat && !(this.boarding && this.endBoarding())) this.jump();
         return;
       }
       if (e.code === 'KeyC' || e.code === 'ControlLeft' || e.code === 'ControlRight') {
@@ -546,6 +554,7 @@ export class WalkControls {
 
   // Takes the parked vehicle beside the walker, or the bicycle when there is none.
   toggleRide() {
+    if (this.boarding) return this.endBoarding();
     if (this.ride) {
       this.handbrake = false;
       // Nobody steps out of a moving car. It brakes first.
@@ -563,6 +572,7 @@ export class WalkControls {
     this.striding = null;
     this.stumbleTimer = 0;
     this.vehicle = this.garage?.near(this.pos) ?? null;
+    const start = this.standing();
     if (this.vehicle) {
       const { x, z, heading, spec } = this.vehicle;
       this.mount = this.garage.take(this.vehicle);
@@ -579,7 +589,12 @@ export class WalkControls {
       this.ride.rise = pavingRise(x, z);
       this.glideTo(x, floorAt(x, z), z);
       this.yawGoal = heading;
-      if (this.vehicle.kind === 'bus' && !this.thirdPerson) this.faceBusWindshield();
+      if (this.vehicle.kind === 'bus') {
+        // Everyone drives from the seat first. V still shows the bus from outside.
+        this.outsideView = this.thirdPerson;
+        if (this.boardBus && this.avatar) this.startBoarding(true, start);
+        else this.sitAtWheel();
+      }
     } else {
       this.mount = this.bicycle;
       this.ride = newRide(this.yaw);
@@ -590,13 +605,88 @@ export class WalkControls {
     return true;
   }
 
+  // The camera behind a bus hangs among the trees between the rows. Nothing between
+  // it and the back of the bus is drawn, so that leaves do not fill the view. The
+  // ground and the vehicles around stay whole.
+  seePastLeaves({ box }) {
+    const { x, z } = this.camera.position, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect * 1.1;
+    let free = this.camDist - box.hv - 0.4;
+    for (const o of this.world.obbs) {
+      if (o === this.vehicle.box || Math.abs(o.x - x) > 18 || Math.abs(o.z - z) > 18) continue;
+      let nearest = Infinity, left = true, right = true;
+      for (const u of [-o.hu, o.hu]) for (const v of [-o.hv, o.hv]) {
+        const dx = o.x + o.ux * u - o.uz * v - x, dz = o.z + o.uz * u + o.ux * v - z;
+        const depth = -dx * sin - dz * cos, aside = dx * cos - dz * sin;
+        nearest = Math.min(nearest, depth);
+        left &&= aside < -half * depth;
+        right &&= aside > half * depth;
+      }
+      if (!left && !right && nearest > -2 * o.hv) free = Math.min(free, nearest - 0.2);
+    }
+    const down = 0.14 - this.pitch + THREE.MathUtils.degToRad(this.camera.fov) / 2;
+    const ground = down > 0.05 ? (this.camY - this.ground) / Math.sin(Math.min(down, Math.PI / 2)) * 0.8 : Infinity;
+    this.setNearPlane(Math.min(free, ground));
+  }
+
+  setNearPlane(near) {
+    if (near < 0.25) near = 0;
+    if (Math.abs(near - this.nearPlane) < 0.05) return;
+    this.nearPlane = near;
+    this.camera.near = near || 0.2;
+    this.camera.updateProjectionMatrix();
+  }
+
+  sitAtWheel() {
+    if (this.thirdPerson) this.setThirdPerson(false);
+    else this.faceBusWindshield();
+  }
+
+  // Where the walker stands and looks, before a scene moves them.
+  standing() {
+    return { x: this.pos.x, y: this.ground, z: this.pos.z, yaw: this.avatarYaw, look: this.yaw, pitch: this.pitch, fov: this.camera.fov };
+  }
+
+  startBoarding(entering, start) {
+    const { spec, heading, rise } = this.ride, { x, z } = this.pos;
+    this.mount.update(x, this.ground + rise, z, this.ride, 0);
+    const span = { minY: this.ground + 0.3, maxY: this.ground + STANDING_HEIGHT };
+    this.boarding = this.boardBus({
+      entering, spec, start: { ...start, heading, walkFov: this.walkFov?.() ?? start.fov }, camera: this.camera, group: this.mount.group, follow: ON_FOOT,
+      room: (at, dx, dz, distance) => cameraClearDistance(at, dx, dz, distance, 0.3, this.world, { minY: this.ground + 1.2, maxY: this.ground + 2.1 }),
+      clear: (a, b) => !moveAndDetect({ x: a.x, z: a.z }, b.x - a.x, b.z - a.z, 0.2, this.world, 0.25, span).hit,
+    });
+    this.onBoarding?.(true);
+  }
+
+  // Runs at the end of the scene, or as soon as the visitor skips it.
+  endBoarding() {
+    const { entering } = this.boarding;
+    this.dropBoarding();
+    if (entering) this.sitAtWheel();
+    else if (this.getOff(true)) {
+      // The scene ended at this spot already, so nothing glides there from the seat.
+      for (const axis of ['x', 'y', 'z']) this.trail[axis] = 0;
+      this.camY = null;
+    }
+    return true;
+  }
+
+  dropBoarding() {
+    if (!this.boarding) return;
+    this.boarding.finish();
+    this.boarding = null;
+    this.mount?.door?.(0);
+    this.onBoarding?.(false);
+  }
+
   seeVehicle(vehicle) {
     if (vehicle === this.nearVehicle) return;
     this.nearVehicle = vehicle;
     this.onNearVehicle?.(vehicle);
   }
 
-  getOff() {
+  getOff(now = false) {
     if (!this.ride) return false;
     this.handbrake = false;
     const { heading, spec, rise, damage, frontDamage, rearDamage, stalled, hoodAngle, bootAngle, mirrorL, mirrorR } = this.ride, { x, z } = this.pos;
@@ -605,6 +695,15 @@ export class WalkControls {
       this.ride.stopping = false;
       this.onNoExit?.(spec);
       return false;
+    }
+    const bus = this.vehicle?.kind === 'bus';
+    if (bus && !now && exit?.byDoor && this.boardBus && this.avatar) {
+      this.ride.stopping = false;
+      this.liftPedals();
+      const start = this.standing();
+      if (this.outsideView && !this.thirdPerson) this.setThirdPerson(true);
+      this.startBoarding(false, start);
+      return true;
     }
     this.ride = null;
     this.liftPedals();
@@ -618,6 +717,12 @@ export class WalkControls {
       this.vehicle.frontDamage = frontDamage || 0;
       this.vehicle.rearDamage = rearDamage || 0;
       this.vehicle.stalled = Boolean(stalled);
+      if (bus && stalled) {
+        // The next driver can start it again, dents and all.
+        this.vehicle.stalled = false;
+        this.vehicle.damage = Math.min(this.vehicle.damage, 0.4);
+        this.vehicle.frontDamage = Math.min(this.vehicle.frontDamage, 0.3);
+      }
       this.vehicle.hoodAngle = hoodAngle || 0;
       this.vehicle.bootAngle = bootAngle || 0;
       this.vehicle.mirrorL = mirrorL || 0;
@@ -625,21 +730,27 @@ export class WalkControls {
       this.garage.leave(this.vehicle, { x, y: floorAt(x, z) + rise, z, heading });
       this.vehicle = null;
     }
+    if (bus) {
+      this.yaw = heading;
+      this.pitch = 0;
+      if (this.outsideView && !this.thirdPerson) this.setThirdPerson(true);
+      this.outsideView = false;
+    }
     this.onRide?.(false, false);
     return true;
   }
 
   // Open ground on the usual side, else the other side, behind or in front. A
   // bicycle folds away, so its rider needs no more room than the bicycle had.
-  exitSpot(heading, { side, box, radius }) {
+  exitSpot(heading, { side, box, radius, door }) {
     const cos = Math.cos(heading), sin = Math.sin(heading), from = { ...this.pos };
     const span = { minY: this.ground, maxY: this.ground + STANDING_HEIGHT };
     const end = (box?.hv ?? radius) + this.radius + 0.1;
     let first = null;
-    for (const [across, back] of [[side, 0], [-side, 0], [0, end], [0, -end]]) {
+    for (const [across, back] of [...(door ? [[side, door]] : []), [side, 0], [-side, 0], [0, end], [0, -end]]) {
       const spot = { ...from }, dx = cos * across + sin * back, dz = -sin * across + cos * back;
       moveAndDetect(spot, dx, dz, this.radius, this.world, 0.25, span);
-      if (Math.hypot(spot.x - from.x - dx, spot.z - from.z - dz) < 0.05) return spot;
+      if (Math.hypot(spot.x - from.x - dx, spot.z - from.z - dz) < 0.05) return back && back === door ? { ...spot, byDoor: true } : spot;
       first ??= spot;
     }
     return box ? null : first;
@@ -713,7 +824,11 @@ export class WalkControls {
   disable() {
     this.enabled = false;
     this.handbrake = false;
-    this.getOff();
+    this.dropBoarding();
+    this.getOff(true);
+    // Another view may have set its own distance already.
+    if (this.nearPlane === this.camera.near) this.setNearPlane(0);
+    this.nearPlane = 0;
     this.seeVehicle(null);
     this.stopGesture();
     this.flight = null;
@@ -787,13 +902,15 @@ export class WalkControls {
       this.yaw = this.autopilot.yaw;
       this.run = false;
     }
-    // A pedal stays fully down in a bend.
-    const mag = go || brake ? 1 : Math.hypot(f, s);
+    // A vehicle keeps throttle and steering independent on both keyboard and touch.
+    const mag = this.ride || go || brake ? 1 : Math.hypot(f, s);
     if (mag > 1) {
       f /= mag;
       s /= mag;
     }
     const sprint = this.run || (this.ride ? go : this.running);
+    const pushLean = Boolean(this.run);
+    if (this.boarding) f = s = 0;
     if (this.gesture) {
       this.gesture.t += dt;
       if (Math.hypot(f, s) > 0.1 || this.gesture.t >= MOVES[this.gesture.kind].duration) this.stopGesture();
@@ -801,11 +918,11 @@ export class WalkControls {
     if (this.ride?.stopping && this.ride.speed === 0) this.getOff();
     if (this.ride) {
       // Looking around stays free, and the view turns along with the vehicle.
-      const surface = this.ride.spec.cabin ? carSurfaceAt(this.pos.x, this.pos.z) : 'asphalt';
-      this.yaw += stepRide(this.ride, { throttle: f, steer: s, sprint, handbrake: Boolean(this.handbrake || drift), surface }, dt);
+      const surface = carSurfaceAt(this.pos.x, this.pos.z);
+      this.yaw += stepRide(this.ride, { throttle: f, steer: s, sprint, pushLean, handbrake: Boolean(this.handbrake || drift), surface }, dt);
       if (!this.drag && this.look.id === null) {
         const off = Math.atan2(Math.sin(this.ride.heading - this.yaw), Math.cos(this.ride.heading - this.yaw));
-        const followRate = this.ride.spec.cabin && (this.ride.driftIntensity || 0) > 0.1 ? 0.22 : 0.35;
+        const followRate = (this.ride.driftIntensity || 0) > 0.1 ? 0.22 : 0.35;
         this.yaw += off * (1 - Math.exp(-followRate * Math.abs(this.ride.speed) * dt));
       }
       f = s = 0;
@@ -837,7 +954,7 @@ export class WalkControls {
     const along = this.ride ? Math.sign(this.ride.speed) : 0;
     // The middle of a car swings wide of its rear wheels in a turn, and slides sideways during a drift.
     const course = this.ride
-      ? this.ride.heading + (this.ride.spec.cabin ? Math.atan(Math.tan(this.ride.steer) / 2) - (this.ride.driftAngle || 0) * 0.85 : 0)
+      ? this.ride.heading + (this.ride.spec.cabin ? Math.atan(Math.tan(this.ride.steer) / 2) - (this.ride.driftAngle || 0) * 0.85 : -(this.ride.driftAngle || 0) * 0.72)
       : 0;
     const moveDirX = this.ride ? -Math.sin(course) * along : -sin * f + cos * s;
     const moveDirZ = this.ride ? -Math.cos(course) * along : -cos * f - sin * s;
@@ -1025,20 +1142,40 @@ export class WalkControls {
         this.pos.z = prevZ;
         if (this.ride) this.ride.speed = 0;
       }
-      if (this.ride) this.holdBicycle(prevX, prevZ);
+      const speedBeforeHit = this.ride ? Math.abs(this.ride.speed) : 0;
+      const stoppedByStep = this.ride ? this.holdBicycle(prevX, prevZ) : false;
       const intended = Math.hypot(dx, dz);
       const actual = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
-      if (hit && intended > 1e-4 && actual < intended * 0.75 && this.stunCooldown <= 0 && !this.ride?.spec.cabin) {
+      const blocked = hit || stoppedByStep;
+      if (blocked && intended > 1e-4 && actual < intended * 0.75 && this.stunCooldown <= 0 && !this.ride?.spec.cabin) {
         this.wobbleTimer = STUN_DURATION;
         if (headHit) this.starTimer = STUN_DURATION;
         this.hitPauseTimer = HIT_PAUSE_DURATION;
         this.stunCooldown = STUN_DURATION + 0.35;
       }
-      if (this.ride && hit && intended > 0) {
+      if (this.ride && (this.ride.spec.cabin ? hit : blocked) && intended > 0) {
         const lost = Math.max(0, 1 - actual / intended);
-        const impactSpeed = Math.abs(this.ride.speed) * lost;
-        if (!(this.ride.spec.cabin && impactSpeed >= 1.35 && triggerCarCrash(this.ride, impactSpeed, hitKind, hitEnd))) {
-          this.ride.speed *= Math.min(1, actual / intended);
+        const impactSpeed = speedBeforeHit * lost;
+        if (this.ride.spec.cabin) {
+          if (!(impactSpeed >= 1.35 && triggerCarCrash(this.ride, impactSpeed, hitKind, hitEnd))) {
+            this.ride.speed *= Math.min(1, actual / intended);
+          }
+        } else {
+          const tipSide = Math.sign(this.ride.lean || this.ride.steer) || this.ride.bumpSide || 1;
+          const wallScale = (!hitKind || hitKind === 'large') ? 1.2 : 1;
+          const effectiveImpact = impactSpeed * wallScale;
+          if (effectiveImpact >= 5.0 && triggerBikeFall(this.ride, tipSide, speedBeforeHit)) {
+            this.wobbleTimer = STUN_DURATION * 0.7;
+            // Small bounce-back away from the wall so the fallen bike settles clearly outside it.
+            if (intended > 1e-4) {
+              this.pos.x -= (dx / intended) * 0.32;
+              this.pos.z -= (dz / intended) * 0.32;
+            }
+          } else if (effectiveImpact >= 1.25 && triggerBikeBrace(this.ride, tipSide, Math.min(1, effectiveImpact / 4.5))) {
+            // Light bump: rider braces the tipping bike upright with their leg and keeps going.
+          } else {
+            this.ride.speed *= Math.min(1, actual / intended);
+          }
         }
       }
       // Side wing mirrors project past the doors; brushing an obstacle bends and eventually breaks that mirror.
@@ -1214,9 +1351,9 @@ export class WalkControls {
     const currentFeet = (this.flight?.height ?? rise) + trail.y + strideLift + (this.ride?.climbOffset ?? 0);
     const stumbleFrac = this.stumbleTimer > 0 ? this.stumbleTimer / STUMBLE_DURATION : 0;
     const stumbleDip = stumbleFrac > 0 ? Math.sin(stumbleFrac * Math.PI) * this.stumbleStrength : 0;
-    const bikeLift = this.ride ? bikeBumpLift(this.ride) : 0;
+    const bikeLift = this.ride ? bikeBumpLift(this.ride) + bikeFallDrop(this.ride) : 0;
     const bikePitch = this.ride ? bikeBumpPitch(this.ride) : 0;
-    const bikeRoll = this.ride ? bikeBumpRoll(this.ride) : 0;
+    const bikeRoll = this.ride ? (this.ride.fallen ? bikeFallRoll(this.ride) : bikeBumpRoll(this.ride) + bikeBraceLean(this.ride)) : 0;
     const brakePitch = this.ride?.spec.cabin ? carBrakeJerkPitch(this.ride) : 0;
     const crashPitch = this.ride ? carCrashPitch(this.ride) : 0;
     const crashRoll = this.ride ? carCrashRoll(this.ride) : 0;
@@ -1266,6 +1403,8 @@ export class WalkControls {
       this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + nod + stumblePitch + Math.abs(this.sprayFlinch) * 0.04 + bikePitch * 0.5 + brakePitch * 0.45 + crashPitch * 0.85, -1.2, 1.25), this.yaw, headRoll, 'YXZ');
     }
 
+    if (this.thirdPerson && this.vehicle?.kind === 'bus' && !this.boarding) this.seePastLeaves(spec);
+    else if (this.nearPlane) this.setNearPlane(0);
     if (this.ride) {
       this.ride.rise += (pavingRise(x, z) - this.ride.rise) * (1 - Math.exp(-14 * dt));
       if (spec.cabin || deck || this.ride.tilt) {
@@ -1276,7 +1415,7 @@ export class WalkControls {
         const most = deck ? 0.4 : 0.16;
         this.ride.tilt += (THREE.MathUtils.clamp(slope, -most, most) - this.ride.tilt) * (1 - Math.exp(-9 * dt));
       }
-      this.mount.inside?.(!this.thirdPerson);
+      if (!this.boarding) this.mount.inside?.(!this.thirdPerson);
       this.mount.update(x, currentFeet - trail.y + this.ride.rise, z, this.ride, dt);
       // The driver sits four metres ahead of the pivot. Follow the full cab
       // transform on slopes and skip the walker's glide through the windscreen.
@@ -1284,11 +1423,17 @@ export class WalkControls {
         this.camera.position.copy(spec.eye).applyQuaternion(this.mount.group.quaternion).add(this.mount.group.position);
       }
     }
+    const scene = this.boarding?.step(dt, !this.thirdPerson);
+    if (scene) {
+      this.mount.door?.(this.boarding.door);
+      this.mount.inside?.(this.boarding.cab, this.boarding.driver);
+      this.avatarYaw = scene.yaw;
+    }
     if (this.avatar) {
       const drives = spec?.cabin ? spec.eye.x : 0, facing = this.ride?.heading ?? 0;
-      this.avatar.group.visible = this.thirdPerson;
+      this.avatar.group.visible = scene ? !this.boarding.driver : this.thirdPerson;
       // A hidden rider still casts a shadow.
-      if (!drives || this.thirdPerson) {
+      if (!drives || this.thirdPerson || scene) {
         this.avatar.update({
           x: seenX + Math.cos(facing) * drives,
           y: currentFeet + (this.ride?.rise ?? 0),
@@ -1327,10 +1472,12 @@ export class WalkControls {
           stunDuration: STUN_DURATION,
           leafHaloTimer: this.leafHaloTimer,
           leafHaloDuration: LEAF_HALO_DURATION,
+          ...scene,
         }, dt);
       }
     }
     this.onDizzy?.(this.starTimer, this.thirdPerson);
+    if (this.boarding?.done) this.endBoarding();
   }
 
   // Steps and doorways stop the bicycle where it was; raised roadside pavement kerbs
@@ -1341,7 +1488,7 @@ export class WalkControls {
       this.pos.x = prevX;
       this.pos.z = prevZ;
       this.ride.speed = 0;
-      return;
+      return true;
     }
     const { box, cabin } = this.ride.spec;
     // Along the lake road a change of height is no step, as for a walker.
@@ -1355,22 +1502,23 @@ export class WalkControls {
         this.pos.x = prevX;
         this.pos.z = prevZ;
         this.ride.speed = 0;
-        return;
+        return true;
       }
     }
     const step = stepTo(x, z);
-    if (step <= BIKE_CLIMB) return;
+    if (step <= BIKE_CLIMB) return false;
     if (!cabin && onRoadsideWalk(u, v) && step <= WALK_LIFT + 0.02) {
       if (Math.abs(this.ride.speed) >= BIKE_HIGH_KERB_SPEED) {
         this.ride.climbOffset -= step;
         triggerBikeBump(this.ride, 'high');
         this.onKerb = true;
-        return;
+        return false;
       }
       triggerBikeBump(this.ride, 'reject');
     }
     this.pos.x = prevX;
     this.pos.z = prevZ;
     this.ride.speed = 0;
+    return true;
   }
 }
