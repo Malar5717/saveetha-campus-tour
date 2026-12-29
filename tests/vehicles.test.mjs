@@ -301,7 +301,16 @@ test('car impacts scale by obstacle size and speed, accumulate damage/hood lift/
   parkVehicle('saloon', set, 0, { ...spot, box });
   const vehicle = garage.near(spot);
   const mount = garage.take(vehicle);
-  mount.update(spot.x, 0, spot.z, wallCar, 1 / 60);
+  wallCar.stallFlare = 1;
+  mount.update(spot.x, 0, spot.z, wallCar, 0.2);
+  // Stalled breakdown smoke should spread wide like a cartoony explosion cloud, not a narrow chimney.
+  let maxSmokeSpan = 0;
+  mount.group.traverse((o) => {
+    if (o.isGroup && o.children.length === 24 && o.visible) {
+      for (const p of o.children) maxSmokeSpan = Math.max(maxSmokeSpan, Math.hypot(p.position.x, p.position.z));
+    }
+  });
+  assert.ok(maxSmokeSpan > 0.9, `stalled breakdown smoke should burst wide (> 0.9 m), got ${maxSmokeSpan.toFixed(2)}`);
   const afterParked = carPieces('saloon').hull[0].geometry.attributes.position.array;
   assert.deepEqual(Array.from(afterParked), Array.from(parkedSnapshot), 'parked car geometry should stay untouched');
 
