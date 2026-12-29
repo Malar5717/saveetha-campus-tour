@@ -329,7 +329,11 @@
   #student-bubble.show { opacity: 1; }
   #student-bubble p { margin: 2px 0 0; font: 13px/1.4 var(--font); }
   #student-bubble p[lang="ta"] { margin: 0; font: 600 17px/1.45 'Nirmala UI', 'Noto Sans Tamil', 'Tamil Sangam MN', var(--font); }
-  body.filming :is(.tour, #map-near, #hint, #ride-keys, #dash-card, #stick, #student-bubble) { visibility: hidden; }
+  #bus-route { position: fixed; z-index: 2; top: 62px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 180px); margin: 0; padding: 7px 16px 8px; border-radius: 6px; background: #14171ae6; color: #ffc94a; font: 700 17px/1.2 var(--font); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  #skip-boarding { position: fixed; z-index: 3; right: 18px; bottom: 22px; min-width: 76px; min-height: 44px; padding: 0 18px; border: 1px solid #ffffff4d; border-radius: 10px; background: #07100eb3; color: white; font: 600 15px var(--font); cursor: pointer; }
+  #skip-boarding:focus-visible { outline: 2px solid #f3c969; outline-offset: 2px; }
+  #bus-route[hidden], #skip-boarding[hidden] { display: none; }
+  body.filming :is(.tour, #map-near, #hint, #ride-keys, #dash-card, #stick, #student-bubble, #bus-route) { visibility: hidden; }
   .menu-find { display: flex; gap: 8px; }
   .menu-find input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #b9c6bf; border-radius: 8px; background: white; color: inherit; font: 16px var(--font); }
   .menu-find button { padding: 0 14px; border: 1px solid #b9c6bf; border-radius: 8px; background: transparent; color: inherit; font: 500 14px var(--font); cursor: pointer; }
@@ -356,6 +360,9 @@
     pointer-events: none;
   }
   #dash-card svg { display: block; width: 100%; height: auto; }
+  #dash-card svg[hidden], #bike-keys[hidden] { display: none; }
+  #bike-keys { display: flex; justify-content: center; gap: 10px; margin-top: 6px; padding-top: 5px; border-top: 1px solid #262a31; font-size: 11px; color: #9ca3af; }
+  #bike-keys kbd { margin-right: 3px; }
   @media (max-height: 520px) { #dash-card { width: 212px; padding: 6px; } }
   #ride-keys h2 { margin: 0 0 10px; font: 600 13px/1 var(--font); }
   #ride-keys dl { display: grid; gap: 6px; margin: 0; }
@@ -386,6 +393,7 @@
   @media (max-height: 430px) { #map-near { width: 84px; height: 84px; } #tour-panel p { min-height: 0; } }
   .looks { display: flex; gap: 4px; margin: 6px 0; }
   #explorer .looks button { flex: auto; width: auto; justify-content: center; padding: 0 10px; white-space: nowrap; }
+  #explorer .looks { flex-wrap: wrap; }
   #fade { position: fixed; inset: 0; z-index: 1; background: #04070d; opacity: 0; pointer-events: none; transition: opacity .28s ease; }
   #fade.on { opacity: 1; }
   #dizzy-stars{position:fixed;z-index:3;top:0;left:50%;width:min(760px,96vw);height:100px;transform:translateX(-50%);pointer-events:none;background:radial-gradient(ellipse 76% 74% at 50% 0%,rgba(253,224,71,.24),transparent 75%)}
@@ -727,6 +735,8 @@
     </div>
     <p id="hint" role="status" aria-live="polite"></p>
   </div>
+  <p id="bus-route" aria-label="Bus route" hidden></p>
+  <button id="skip-boarding" type="button" title="Skip (Space)" hidden>Skip</button>
   <button id="map-near" type="button" aria-label="Open the campus map" aria-keyshortcuts="KeyM" title="Campus map (M)" hidden><canvas width="120" height="120"></canvas></button>
   <div id="student-bubble" role="status"><p lang="ta"></p><p data-line="en"></p></div>
   <dialog id="map-dialog" aria-labelledby="map-heading">
@@ -769,7 +779,8 @@
       <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Steer</dd></div>
       <div><dt><kbd>S</kbd></dt><dd id="ride-stop">Brake</dd></div>
       <div><dt><kbd>Shift</kbd></dt><dd>Go faster</dd></div>
-      <div><dt><kbd>H</kbd><kbd>Space</kbd></dt><dd>Horn</dd></div>
+      <div><dt><kbd>Space</kbd></dt><dd>Drift</dd></div>
+      <div><dt><kbd>H</kbd></dt><dd>Horn</dd></div>
       <div><dt><kbd>V</kbd></dt><dd>Change view</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>Map</dd></div>
       <div><dt><kbd>B</kbd></dt><dd id="ride-off">Get off</dd></div>
@@ -831,6 +842,31 @@
         <path d="M96 128 Q97 104 122 104 Q147 104 148 128" fill="none" stroke="#2d3138" stroke-width=".9"/>
       </g>
     </svg>
+    <svg id="bike-dash" viewBox="0 0 244 128" fill="none" aria-hidden="true" hidden>
+      <defs>
+        <clipPath id="bd-clip"><rect x="0" y="0" width="244" height="128" rx="6"/></clipPath>
+      </defs>
+      <g clip-path="url(#bd-clip)">
+        <!-- Rounded matte-black 2-wheeler instrument pod matching 1st-person dash -->
+        <rect x="10" y="4" width="224" height="114" rx="28" fill="#1e2228" stroke="#353b44" stroke-width="1.5"/>
+        <path d="M40 7 H204" stroke="#3f4650" stroke-width="1" stroke-linecap="round" opacity=".55"/>
+        <!-- Left big analog speedometer (0-100 km/h) -->
+        <g id="bd-speed" transform="translate(86,60) scale(1.1)"></g>
+        <!-- Right smaller fuel gauge (E-F) -->
+        <g id="bd-fuel" transform="translate(182,53)"></g>
+        <!-- 3 indicator LEDs beneath the fuel gauge -->
+        <circle id="bd-led-grn" cx="163" cy="96" r="5" fill="#86efac"/>
+        <circle id="bd-led-amb" cx="182" cy="96" r="5" fill="#fcd34d"/>
+        <circle id="bd-led-blu" cx="201" cy="96" r="5" fill="#93c5fd"/>
+        <!-- Curved dark handlebar peeking across the bottom -->
+        <g id="bd-bar" transform="translate(122,124)">
+          <path d="M-126 -6 Q0 12 126 -6" stroke="#08090b" stroke-width="15" stroke-linecap="round" fill="none"/>
+          <path d="M-126 -6 Q0 12 126 -6" stroke="#181b20" stroke-width="10" stroke-linecap="round" fill="none"/>
+          <path d="M-122 -9 Q0 9 122 -9" stroke="#323740" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+        </g>
+      </g>
+    </svg>
+    <div id="bike-keys" hidden><span><kbd>Space</kbd>Drift</span><span><kbd>H</kbd>Horn</span></div>
   </aside>
   <div id="explorer" popover aria-label="Explore grounds">
     <nav class="views" aria-label="Choose a landmark">
@@ -871,10 +907,11 @@
       </optgroup>
       <option value="court">University courtyard</option>
     </select>
-    <div class="looks" role="group" aria-label="Time of day">
+    <div class="looks" role="group" aria-label="Time of day and weather">
       <button type="button" data-look="day" aria-pressed="true" title="Day (L)">Day</button>
       <button type="button" data-look="golden" aria-pressed="false" title="Golden hour (L)">Golden hour</button>
       <button type="button" data-look="night" aria-pressed="false" title="Night (L)">Night</button>
+      <button type="button" data-look="rain" aria-pressed="false" title="After rain (L)">After rain</button>
     </div>
     <button class="for-touch" id="full-screen" type="button" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Full screen</button>
     <button class="report" id="tour-start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Guided tour</button>

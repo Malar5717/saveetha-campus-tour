@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bikeBumpLift, bikeBumpPitch, bikeBumpRoll, carBrakeJerkPitch, carCrashPitch, carCrashRoll } from './bicycle.js';
+import { bikeBumpLift, bikeBumpPitch, bikeBumpRoll, bikeBraceLean, bikeFallRoll, bikeFallDrop, carBrakeJerkPitch, carCrashPitch, carCrashRoll } from './bicycle.js';
 import { gripArm } from './hands.js';
 import { Parts, fittingsMaterial } from './loft.js';
 import { bikePieces, BIKE_PIVOTS } from './bikes.js';
@@ -12,7 +12,7 @@ import { BUS_WHEEL } from './bus-cabin.js';
 // Parked vehicles that a visitor can take. Speeds and
 // handling are chosen for the size of the campus and match no real model.
 const TWO_WHEELER = {
-  fade: 0.6, brake: 8, coast: 1.4, back: 1.2, grip: 7.5, lock: 0.6, turn: 6, lean: 0.95,
+  fade: 0.6, brake: 8, coast: 5.6, drag: 1.1, back: 0.78, grip: 7.5, lock: 0.6, turn: 6, lean: 0.95,
   radius: 0.42, reach: 0.55, kerb: 0.5, bounce: 0.7, side: -0.8, look: -0.33, follow: { distance: 4.1, height: 2.3 },
   box: { hu: 0.36, hv: 1, maxY: 1.1 }, stand: -0.11, motor: { idle: 34, top: 150, gears: [4, 7.5, 12, 20], volume: 0.16 },
 };
@@ -42,13 +42,13 @@ export const VEHICLES = {
   bus: {
     ...CAR, name: 'bus', cruise: 9, sprint: 13, push: 2.9, brake: 6, coast: 3, back: 2.5,
     wheelbase: BUS.halfWheelbase * 2, wheel: 0.5, lock: 0.88, turn: 3, grip: 4.5,
-    box: BUS_BOX, radius: BUS_BOX.hu, reach: BUS_BOX.hv - BUS_BOX.hu, side: -BUS_BOX.hu - 0.55,
+    box: BUS_BOX, radius: BUS_BOX.hu, reach: BUS_BOX.hv - BUS_BOX.hu, side: -BUS_BOX.hu - 0.55, door: -4.55,
     eye: { x: -BUS_WHEEL.x, y: 2.32, z: -4.13 }, look: -0.27, cabFov: 70, follow: { distance: 12, height: 4.8 },
     rearView: { height: 2.65, back: BUS_BOX.hv + 0.1 },
     seat: { ...CAR.seat, pivots: { steer: [0, BUS_WHEEL.y, BUS_WHEEL.z], rake: Math.PI / 2 - BUS_WHEEL.tilt }, hip: { y: 1.53, z: -4.2 },
       grip: { x: BUS_WHEEL.radius, y: BUS_WHEEL.y, z: -BUS_WHEEL.z }, foot: { y: 1.1, z: -4.72 } },
     lamps: { x: 0.94, r: 0.08, front: [0.89, BUS_BOX.hv], rear: [1.05, BUS_BOX.hv] },
-    motor: { idle: 19, top: 62, gears: [3, 6, 9, 14], volume: 0.14 },
+    motor: { idle: 23, top: 66, gears: [3, 6, 9, 14], volume: 0.2, diesel: true },
   },
 };
 
@@ -89,7 +89,7 @@ export function clearOfVehicles(p, radius) {
 const add = (parent, meshes) => { for (const m of meshes) { m.receiveShadow = true; parent.add(m); } };
 
 function bikeRig(kind) {
-  const spec = VEHICLES[kind], { pieces, pivots, panel, needle } = bikePieces(kind), group = new THREE.Group(), body = new THREE.Group();
+  const spec = VEHICLES[kind], { pieces, pivots, panel, needle, mirrors, mirrorMat } = bikePieces(kind), group = new THREE.Group(), body = new THREE.Group();
   // Shapes face +Z and riders face -Z.
   body.rotation.y = Math.PI;
   group.add(body);
@@ -111,20 +111,22 @@ function bikeRig(kind) {
   const sleeves = new THREE.Mesh(arms.build(), fittingsMaterial());
   sleeves.position.copy(at.steer.position).negate();
   sleeves.visible = false;
-  at.steer.add(panel, sleeves);
+  at.steer.add(panel, sleeves, mirrors);
   at.front.position.sub(at.steer.position);
   const axis = new THREE.Vector3(0, Math.cos(pivots.rake), -Math.sin(pivots.rake));
   return {
     group,
     painted: [pieces.frame[0], pieces.steer[0]],
+    mirrorMat,
     update(ride) {
-      group.rotation.set(ride.tilt + bikeBumpPitch(ride), ride.heading, ride.lean + bikeBumpRoll(ride), 'YXZ');
+      const roll = ride.fallen ? bikeFallRoll(ride) : ride.lean + bikeBumpRoll(ride) + bikeBraceLean(ride);
+      group.rotation.set(ride.tilt + bikeBumpPitch(ride), ride.heading, roll, 'YXZ');
       at.steer.quaternion.setFromAxisAngle(axis, ride.steer);
       at.front.rotation.x = at.rear.rotation.x = ride.roll;
       at.stand.rotation.x = 1.35;
       needle.rotation.z = 2.2 - 4.4 * Math.min(1, Math.abs(ride.speed) * 3.6 / 100);
     },
-    inside(on) { sleeves.visible = on; },
+    inside(on) { sleeves.visible = on; if (mirrors) mirrors.visible = on; },
     spec,
   };
 }
@@ -436,15 +438,19 @@ export function createGarage(parent, { onChange } = {}) {
       return {
         group: rig.group,
         inside: rig.inside,
+        door: rig.door,
         setDriverGender: rig.setDriverGender,
         mirrorMat: rig.mirrorMat,
         gps: rig.gps,
         update(x, y, z, ride, dt) {
           rig.group.visible = true;
-          rig.group.position.set(x, y + bikeBumpLift(ride), z);
+          rig.group.position.set(x, y + bikeBumpLift(ride) + bikeFallDrop(ride), z);
           rig.update(ride, dt);
         },
-        park() { rig.group.visible = false; },
+        park() {
+          rig.group.visible = false;
+          rig.door?.(0);
+        },
       };
     },
     leave(v, place) {
