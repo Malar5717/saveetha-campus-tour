@@ -11,7 +11,7 @@ import { diningPoint } from './food-sites.js';
 import { buildCampus } from './campus.js';
 import { EDGE, fetchCampus, liveFiles, openCampus } from './campus-open.js';
 import { captureCampus } from './campus-capture.js';
-import { breathe, compileAhead, compileInLight, idle, likeScreen, uploadAhead } from './warm-up.js';
+import { breathe, compileAhead, compileInLight, idle, kindOf, likeScreen, uploadAhead } from './warm-up.js';
 import { foliageDisturb } from './vegetation.js';
 import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
@@ -238,7 +238,12 @@ async function boot() {
   const dizzyEl = $('dizzy-stars');
   const dizzyStars = [...dizzyEl.querySelectorAll('svg')];
 
+  const syncFieldOfView = () => {
+    camera.fov = (!walk.thirdPerson && walk.ride?.spec.cabFov) || viewFov(camera.aspect);
+    camera.updateProjectionMatrix();
+  };
   const syncWalkUi = (thirdPerson) => {
+    syncFieldOfView();
     cam1stBtn.setAttribute('aria-pressed', String(!thirdPerson));
     cam3rdBtn.setAttribute('aria-pressed', String(thirdPerson));
   };
@@ -315,6 +320,7 @@ async function boot() {
     onRide: (riding, refused) => {
       if (refused) { showHint('The bicycle stays outdoors. Step outside to ride.', 3500); return; }
       rideBtn.setAttribute('aria-pressed', String(riding));
+      syncFieldOfView();
       const spec = riding ? walk.ride.spec : null, engine = Boolean(spec?.motor);
       if (riding) {
         rideLabel.textContent = spec.cabin ? 'Get out' : 'Get off';
@@ -441,6 +447,8 @@ async function boot() {
       if (event.detail) canvas.focus({ preventScroll: true });
     });
   }
+  // Visitors start behind their walker. Matched photos and captures need the exact eye position.
+  walk.setThirdPerson(!params.has('at') && !params.has('capture'));
   const toggleGender = () => syncGenderUi(avatar.setGender(avatar.gender === 'female' ? 'male' : 'female'));
   maleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('male')));
   femaleBtn.addEventListener('click', () => syncGenderUi(avatar.setGender('female')));
@@ -751,6 +759,14 @@ async function boot() {
     setMode('walk');
   }
 
+  // The flight ends at eye level. From there the camera draws back behind the walker.
+  function startBehind() {
+    walk.enable();
+    if (!walk.thirdPerson || reduceMotion) return;
+    walk.camDist = 0.6;
+    walk.camY = camera.position.y;
+  }
+
   function enterWalk() {
     if (mode !== 'aerial') return;
     const s = spawnFor(walkStops[view] ? view : 'block');
@@ -766,7 +782,7 @@ async function boot() {
     via.y = Math.max(camera.position.y * 0.5, 22);
     fitShadow(s.pos.x, s.pos.z, 95);
     flyTo(s.pos, lookQuat(s.pos, s.look), 2.6, via, () => {
-      walk.enable();
+      startBehind();
       setMode('walk');
     });
   }
@@ -824,7 +840,7 @@ async function boot() {
     setMode('flying');
     fitShadow(x, z, 95);
     flyTo(pos, lookQuat(pos, target), 2.6, via, () => {
-      walk.enable();
+      startBehind();
       dropped = true;
       setMode('walk');
       dropped = false;
@@ -1004,13 +1020,26 @@ async function boot() {
     document.body.dataset.look = look;
     for (const b of lookButtons) b.setAttribute('aria-pressed', String(b.dataset.look === look));
   };
+  // The glass reflections that came with the saved day. They go back with the day light,
+  // because taking them again draws the campus twelve times.
+  const dayGlass = new Map();
+  let glassLook = look;
+  const reflective = () => new Set(arrived().map((o) => o.material).filter((m) => m.isMeshStandardMaterial && m.envMap));
   // Solai Hall has its own indoor light, so it looks the same at any hour.
   relight = (inside) => {
     applyLook(inside ? 'day' : look, lookCtx);
     refreshShadow();
-    // The captures see the glass too. Until it has its new reflections it shows the new sky.
-    if (detail && !inside) for (const { material } of arrived()) if (material.isMeshStandardMaterial && material.envMap) material.envMap = scene.environment;
-    if (!inside) reflect();
+    if (detail && !inside) {
+      const glass = [...reflective()];
+      if (glassLook === 'day' && look !== 'day' && !arriving && glass.every((m) => m.envMap.isPMREMTexture)) {
+        for (const m of glass) dayGlass.set(m, { envMap: m.envMap, envMapIntensity: m.envMapIntensity });
+      }
+      glassLook = look;
+      // The captures see the glass too. Until it has its new reflections it shows the new sky.
+      for (const m of glass) m.envMap = scene.environment;
+      if (look === 'day' && dayGlass.size) for (const [m, saved] of dayGlass) Object.assign(m, saved);
+      else reflect();
+    }
     if (arriving) relit = true;
   };
   const switchLook = (key) => {
@@ -1027,11 +1056,14 @@ async function boot() {
     scene.traverse((o) => { if (o.material && o.layers.mask) meshes.push(o); });
     return meshes;
   };
-  const prepareLook = (key) => {
-    const meshes = arrived(), own = new Map();
+  // The kinds of meshes whose shaders each light has already.
+  const done = Object.fromEntries(LOOK_KEYS.map((key) => [key, new Set()]));
+  const prepareLook = async (key) => {
+    const all = arrived(), own = new Map();
     let sky;
-    if (key !== 'day') meshes.push(...renderCampus.passes());
-    return compileInLight(renderer, scene, camera, detail, meshes, (on) => {
+    if (key !== 'day') all.push(...renderCampus.passes());
+    const meshes = all.filter((o) => !done[key].has(kindOf(o)));
+    await compileInLight(renderer, scene, camera, detail, meshes, (on) => {
       if (on) {
         sky = scene.environment;
         for (const { material } of meshes) if (material.isMeshStandardMaterial && material.envMap) own.set(material, material.envMap);
@@ -1040,6 +1072,7 @@ async function boot() {
       for (const [material, map] of own) material.envMap = on ? blank : map;
       if (!on) own.clear();
     });
+    for (const o of meshes) done[key].add(kindOf(o));
   };
   let wanted = look;
   const setLook = async (key) => {
@@ -1223,8 +1256,8 @@ async function boot() {
     hangMirror(mat);
     const sin = Math.sin(ride.heading), cos = Math.cos(ride.heading);
     const carGroup = walk.mount.group, pos = carGroup.position;
-    const back = ride.spec.cabin ? 2.05 : 1.15;
-    const eyeY = ride.spec.cabin ? 1.28 : 1.38;
+    const back = ride.spec.rearView?.back ?? (ride.spec.cabin ? 2.05 : 1.15);
+    const eyeY = ride.spec.rearView?.height ?? (ride.spec.cabin ? 1.28 : 1.38);
     const px = pos.x + sin * back, py = pos.y + eyeY, pz = pos.z + cos * back;
     mirrorCam.position.set(px, py, pz);
     mirrorCam.lookAt(px + sin * 30, py - 0.35, pz + cos * 30);
@@ -1318,6 +1351,11 @@ async function boot() {
       else leaveLoader();
       if (params.has('shot')) $('loader').remove();
       if (autowalk && mode === 'walk') {
+        document.body.dataset.startsThird = String(walk.thirdPerson && avatar.group.visible &&
+          cam3rdBtn.getAttribute('aria-pressed') === 'true' && cam1stBtn.getAttribute('aria-pressed') === 'false');
+        // The walks below measure eye positions.
+        cam1stBtn.click();
+        walk.update(0);
         if(params.has('jumpTest')){
           cam3rdBtn.click();
           const third = walk.thirdPerson && cam3rdBtn.getAttribute('aria-pressed') === 'true';
@@ -1637,6 +1675,8 @@ async function boot() {
   }
   // Phones prepare another light when it is asked for, to spare their memory.
   async function prepareLooks() {
+    // The light on screen got its shaders while the campus arrived.
+    for (const o of arrived()) done[look].add(kindOf(o));
     if (!mobile) for (const key of LOOK_KEYS) if (key !== look) await prepareLook(key);
     document.body.dataset.prepared = '1';
   }
@@ -1678,8 +1718,7 @@ async function boot() {
     controlBoxes = null;
     const { width, height } = viewSize();
     camera.aspect = width / height;
-    camera.fov = viewFov(camera.aspect);
-    camera.updateProjectionMatrix();
+    syncFieldOfView();
     renderer.setSize(width, height);
     redraw = 1;
   };
