@@ -17,6 +17,8 @@ import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
 import { smoothShadows } from './soft-shadow.js';
 import { updateNearby, vehicleReach } from './nearby.js';
+import { UNSEEN } from './seen.js';
+import { makeSeen } from './seen-make.js';
 import { windowDepth } from './window-depth.js';
 import { setupReport } from './report.js';
 import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
@@ -113,6 +115,7 @@ async function boot() {
   sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
   sun.shadow.radius = 2;
   const sc = sun.shadow.camera;
+  sc.layers.enable(UNSEEN);
   let shadowFit = { x: 1e9, z: 1e9, half: 0 };
   const fitShadow = (x, z, half) => {
     if (shadowFit.x === x && shadowFit.z === z && shadowFit.half === half) return;
@@ -986,11 +989,14 @@ async function boot() {
   }
   if (mode === 'intro') fitShadow(...VIEWS.both.shadow);
 
+  // Leaves out what cannot be seen on foot. It starts once the whole campus stands.
+  let sight = null;
   // The captures attach reflection maps, so they run before the warm-up below.
   const reflect = () => {
     if (!detail) return;
     const visible = campus.visible;
     campus.visible = true;
+    sight?.update(null);
     capturePorch(renderer, scene, built.porch, blockToWorld(COLLEGE_ENTRY.originU + .65, 0), lookCtx.dome?.visible ? 2.6 : 1);
     captureParking(renderer, scene, campus);
     campus.visible = visible;
@@ -1324,6 +1330,7 @@ async function boot() {
     }
     updateLawn(camera.position);
     if (updateNearby(camera.position)) renderer.shadowMap.needsUpdate = true;
+    sight?.update(mode === 'walk' && view !== 'solai' ? camera.position : null, camera.position.y - floorAt(camera.position.x, camera.position.z));
     followShadow();
     placeAnchor();
     if (settled()) return;
@@ -1648,6 +1655,8 @@ async function boot() {
     if (relit) reflect();
     arriving = false;
     if (!opened.has(orbit.target, Infinity)) console.error('Parts of the saved campus could not be loaded');
+    if (params.get('hide') !== '0' && opened.has(orbit.target, Infinity)) sight = await opened.sight();
+    document.body.dataset.sight = sight ? '1' : '0';
     document.body.dataset.whole = '1';
     // A capture compares fixed frames and must not change meanwhile.
     if (captureAt < 0) await prepareRides();
@@ -1708,6 +1717,11 @@ async function boot() {
       const { ok } = await fetch(`/save/${name}`, { method: 'POST', body });
       if (!ok) throw new Error(`Could not store ${name}`);
     } });
+  };
+
+  if (SAVE_CAMPUS && opened) window.__makeSeen = (area) => {
+    renderer.setAnimationLoop(null);
+    return makeSeen({ renderer, scene, objects: opened.objects, floorAt, stamp, area });
   };
 
   let turnTold = false;
