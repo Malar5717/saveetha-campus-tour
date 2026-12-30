@@ -17,6 +17,8 @@ import { windTime } from './wind.js';
 import { updateLawn } from './lawn.js';
 import { smoothShadows } from './soft-shadow.js';
 import { updateNearby, vehicleReach } from './nearby.js';
+import { UNSEEN } from './seen.js';
+import { makeSeen } from './seen-make.js';
 import { windowDepth } from './window-depth.js';
 import { setupReport } from './report.js';
 import { WalkControls, floorAt, STUN_DURATION } from './walk.js';
@@ -116,6 +118,7 @@ async function boot() {
   sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
   sun.shadow.radius = 2;
   const sc = sun.shadow.camera;
+  sc.layers.enable(UNSEEN);
   let shadowFit = { x: 1e9, z: 1e9, half: 0 };
   const fitShadow = (x, z, half) => {
     if (shadowFit.x === x && shadowFit.z === z && shadowFit.half === half) return;
@@ -1019,11 +1022,14 @@ async function boot() {
   }
   if (mode === 'intro') fitShadow(...VIEWS.both.shadow);
 
+  // Leaves out what cannot be seen on foot. It starts once the whole campus stands.
+  let sight = null;
   // The captures attach reflection maps, so they run before the warm-up below.
   const reflect = () => {
     if (!detail) return;
     const visible = campus.visible;
     campus.visible = true;
+    sight?.update(null);
     capturePorch(renderer, scene, built.porch, blockToWorld(COLLEGE_ENTRY.originU + .65, 0), lookCtx.dome?.visible ? 2.6 : 1);
     captureParking(renderer, scene, campus);
     campus.visible = visible;
@@ -1048,6 +1054,21 @@ async function boot() {
 
   // Day, golden hour, night and after rain. A short fade hides the light rebake.
   const fade = $('fade');
+  // The choice stays in the address and is not remembered, so a level that is too
+  // heavy for a phone cannot keep it out of the tour.
+  for (const button of document.querySelectorAll('[data-graphics]')) {
+    const level = button.dataset.graphics, chosen = params.get('q') || '';
+    button.setAttribute('aria-pressed', String(level === chosen));
+    button.addEventListener('click', () => {
+      if (level === chosen) return;
+      const again = new URL(location.href);
+      if (level) again.searchParams.set('q', level);
+      else again.searchParams.delete('q');
+      // Only this level failed to download, so the next one gets its own try.
+      again.searchParams.delete('saved');
+      location.assign(again);
+    });
+  }
   const lookButtons = [...document.querySelectorAll('[data-look]')];
   const showLook = () => {
     status.look = look;
@@ -1366,6 +1387,7 @@ async function boot() {
     }
     updateLawn(camera.position);
     if (updateNearby(camera.position)) renderer.shadowMap.needsUpdate = true;
+    sight?.update(mode === 'walk' && view !== 'solai' ? camera.position : null, camera.position.y - floorAt(camera.position.x, camera.position.z));
     followShadow();
     placeAnchor();
     if (settled()) return;
@@ -1690,6 +1712,11 @@ async function boot() {
     if (relit) reflect();
     arriving = false;
     if (!opened.has(orbit.target, Infinity)) console.error('Parts of the saved campus could not be loaded');
+    // Nothing waits for these lists.
+    if (params.get('hide') !== '0' && opened.has(orbit.target, Infinity)) opened.sight().then((found) => {
+      sight = found;
+      document.body.dataset.sight = found ? '1' : '0';
+    });
     document.body.dataset.whole = '1';
     // A capture compares fixed frames and must not change meanwhile.
     if (captureAt < 0) await prepareRides();
@@ -1750,6 +1777,11 @@ async function boot() {
       const { ok } = await fetch(`/save/${name}`, { method: 'POST', body });
       if (!ok) throw new Error(`Could not store ${name}`);
     } });
+  };
+
+  if (SAVE_CAMPUS && opened) window.__makeSeen = (options) => {
+    renderer.setAnimationLoop(null);
+    return makeSeen({ renderer, scene, objects: opened.objects, world: opened.world, start: camera.position, floorAt, stamp, ...options });
   };
 
   let turnTold = false;
