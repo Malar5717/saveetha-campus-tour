@@ -267,6 +267,9 @@ function carRig(kind) {
     const radial = 0.45 + (i % 4) * 0.22;
     m.userData = {
       phase: i / 24,
+      lightPhase: i / 14,
+      driftX: Math.sin(i * 2.3) * 0.22,
+      driftZ: Math.cos(i * 1.9) * 0.16,
       dirX: Math.cos(angle) * radial,
       dirZ: Math.sin(angle) * radial * 0.82,
       baseX: Math.cos(angle) * 0.36,
@@ -283,6 +286,7 @@ function carRig(kind) {
   const fireballMats = [0xff3b14, 0xff8c1a, 0xffe047].map((color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false }));
   const fireballs = Array.from({ length: 8 }, (_, i) => {
     const m = new THREE.Mesh(fireballGeo, fireballMats[i % fireballMats.length]);
+    m.renderOrder = 1;
     const angle = (i / 8) * Math.PI * 2 + 0.25;
     m.userData = { phase: i / 8, dirX: Math.cos(angle), dirZ: Math.sin(angle) * 0.85, loft: 0.65 + (i % 3) * 0.22 };
     emberGroup.add(m);
@@ -292,6 +296,7 @@ function carRig(kind) {
   const emberMat = new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true, opacity: 0.95, depthWrite: false });
   const embers = Array.from({ length: 12 }, (_, i) => {
     const m = new THREE.Mesh(emberGeo, emberMat);
+    m.renderOrder = 1;
     const angle = (i / 12) * Math.PI * 2 + 0.15;
     m.userData = { phase: i / 12, dirX: Math.cos(angle), dirZ: Math.sin(angle) * 0.9, arc: 0.95 + (i % 4) * 0.22 };
     emberGroup.add(m);
@@ -341,22 +346,36 @@ function carRig(kind) {
         const shade = stalled ? 0.065 : THREE.MathUtils.lerp(0.84, 0.2, Math.min(1, ride.damage * 1.05)) * (1 - flare * 0.68);
         smokeMat.color.setRGB(shade + flare * 0.11, shade + flare * 0.03, shade + (stalled ? 0 : 0.03 * (1 - ride.damage) * (1 - flare)));
         smokeMat.opacity = stalled ? Math.min(0.95, 0.86 + flare * 0.09) : Math.min(0.86, smoke * 0.62 + flare * 0.24);
-        const speedBack = THREE.MathUtils.clamp(ride.speed * 0.08, -0.5, 1.1);
-        const wide = stalled ? 1.15 + flare * 0.65 : 0.42 + smoke * 0.32;
-        for (const p of puffs) {
-          const { phase, dirX, dirZ, baseX, baseZ, loft } = p.userData;
-          const u = (smokeClock + phase) % 1;
-          const burst = Math.pow(u, 0.55);
-          const dome = Math.sin(u * Math.PI);
-          p.position.set(
-            baseX * (stalled ? 1 : 0.45) + dirX * burst * wide,
-            0.05 + burst * (0.85 + smoke * 0.75 + flare * 0.65) * loft,
-            baseZ * (stalled ? 1 : 0.45) + dirZ * burst * wide - speedBack * u,
-          );
-          const puffScale = stalled
-            ? (0.75 + dome * 1.65 + u * 0.45) * (1 + flare * 0.42)
-            : (0.45 + u * 1.4) * (0.6 + smoke * 0.55);
-          p.scale.setScalar(puffScale);
+        const speedBack = THREE.MathUtils.clamp(ride.speed * 0.03, -0.22, 0.36);
+        const wide = 1.15 + flare * 0.65;
+        for (let i = 0; i < puffs.length; i++) {
+          const p = puffs[i];
+          const active = stalled || i < 14;
+          p.visible = active;
+          if (!active) continue;
+          const { phase, lightPhase, driftX, driftZ, dirX, dirZ, baseX, baseZ, loft } = p.userData;
+          if (stalled) {
+            const u = (smokeClock + phase) % 1;
+            const burst = Math.pow(u, 0.55);
+            const dome = Math.sin(u * Math.PI);
+            const backBase = baseZ < 0 ? baseZ * 0.35 : baseZ;
+            const backDir = dirZ < 0 ? dirZ * 0.32 : dirZ;
+            p.position.set(
+              baseX + dirX * burst * wide,
+              0.05 + burst * (0.85 + smoke * 0.75 + flare * 0.65) * loft,
+              backBase + backDir * burst * wide - speedBack * u,
+            );
+            p.scale.setScalar((0.75 + dome * 1.65 + u * 0.45) * (1 + flare * 0.42));
+          } else {
+            const u = (smokeClock + lightPhase) % 1;
+            const backDrift = driftZ < 0 ? driftZ * 0.55 : driftZ;
+            p.position.set(
+              driftX * u * 1.35,
+              u * (0.85 + smoke * 0.85),
+              backDrift * u - speedBack * u,
+            );
+            p.scale.setScalar((0.4 + u * 1.38) * (0.58 + smoke * 0.55));
+          }
         }
       }
 
@@ -402,7 +421,8 @@ function carRig(kind) {
           const u = (smokeClock * 1.45 + phase) % 1;
           const pop = Math.sin(u * Math.PI);
           const r = Math.pow(u, 0.5) * (0.72 + flare * 0.45);
-          fb.position.set(dirX * r, 0.08 + pop * (0.62 + flare * 0.45) * loft, dirZ * r);
+          const backDir = dirZ < 0 ? dirZ * 0.45 : dirZ;
+          fb.position.set(dirX * r, 0.08 + pop * (0.62 + flare * 0.45) * loft, backDir * r);
           fb.scale.setScalar(Math.max(0.15, (0.55 + pop * 1.45) * (0.8 + flare * 0.45)));
           fb.rotation.set(u * 4, u * 5, u * 3);
         }
@@ -410,7 +430,8 @@ function carRig(kind) {
           const { phase, dirX, dirZ, arc } = e.userData;
           const u = (smokeClock * 1.9 + phase) % 1;
           const r = Math.pow(u, 0.65) * (0.95 + flare * 0.55);
-          e.position.set(dirX * r, 0.1 + u * (1.25 + flare * 0.65) * arc - 1.35 * u * u, dirZ * r);
+          const backDir = dirZ < 0 ? dirZ * 0.45 : dirZ;
+          e.position.set(dirX * r, 0.1 + u * (1.25 + flare * 0.65) * arc - 1.35 * u * u, backDir * r);
           e.scale.setScalar(Math.max(0.18, (1 - u * 0.72) * (0.85 + flare * 0.85)));
           e.rotation.set(u * 9, u * 7, 0);
         }
