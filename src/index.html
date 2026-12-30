@@ -393,6 +393,7 @@
   @media (max-height: 430px) { #map-near { width: 84px; height: 84px; } #tour-panel p { min-height: 0; } }
   .looks { display: flex; gap: 4px; margin: 6px 0; }
   #explorer .looks button { flex: auto; width: auto; justify-content: center; padding: 0 10px; white-space: nowrap; }
+  #explorer .looks { flex-wrap: wrap; }
   #fade { position: fixed; inset: 0; z-index: 1; background: #04070d; opacity: 0; pointer-events: none; transition: opacity .28s ease; }
   #fade.on { opacity: 1; }
   .graphics { margin: 8px 12px 0; font-size: 12px; opacity: 0.8; }
@@ -907,10 +908,11 @@
       </optgroup>
       <option value="court">University courtyard</option>
     </select>
-    <div class="looks" role="group" aria-label="Time of day">
+    <div class="looks" role="group" aria-label="Time of day and weather">
       <button type="button" data-look="day" aria-pressed="true" title="Day (L)">Day</button>
       <button type="button" data-look="golden" aria-pressed="false" title="Golden hour (L)">Golden hour</button>
       <button type="button" data-look="night" aria-pressed="false" title="Night (L)">Night</button>
+      <button type="button" data-look="rain" aria-pressed="false" title="After rain (L)">After rain</button>
     </div>
     <p class="graphics" id="graphics">Graphics. A change reopens the tour.</p>
     <div class="looks" role="group" aria-labelledby="graphics">
