@@ -1058,6 +1058,8 @@ async function boot() {
       const again = new URL(location.href);
       if (level) again.searchParams.set('q', level);
       else again.searchParams.delete('q');
+      // Only this level failed to download, so the next one gets its own try.
+      again.searchParams.delete('saved');
       location.assign(again);
     });
   }
