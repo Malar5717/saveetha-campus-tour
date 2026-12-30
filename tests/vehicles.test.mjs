@@ -453,9 +453,22 @@ test('side scrapes bend left and right car mirrors independently and break them 
 test('1st-person car cluster stays coplanar in front of the dial sheet and exposes GPS hook', () => {
   const pieces = carPieces('saloon');
   const lit = pieces.cabin[1];
+  const steering = pieces.cabin[2];
   const pivot = lit.children.find((c) => c.isGroup && Math.abs(c.rotation.y - Math.PI) < 0.01 && c.children.length > 0);
   assert.ok(pivot, 'expected dial pivot group in 1st-person car cockpit');
   assert.ok(pivot.rotation.x < 0, `dial pivot tilt (${pivot.rotation.x}) should match -DIALS.tilt so speedometer sits in front of the dial face`);
+  // Project the top of the steering wheel rim from the driver's eye onto the dial plane:
+  // it must clear the bottom of the "km/h" label so the full digital speedometer stays unobstructed.
+  const eyeY = VEHICLES.saloon.eye.y;
+  const eyeZ = -VEHICLES.saloon.eye.z;
+  const rimTopY = steering.position.y + 0.174 * Math.cos(steering.rotation.x) + 0.0165;
+  const rimTopZ = steering.position.z + 0.174 * Math.sin(steering.rotation.x);
+  const projectedRimTopY = eyeY + (rimTopY - eyeY) * ((pivot.position.z - eyeZ) / (rimTopZ - eyeZ));
+  const kmhBottomY = pivot.position.y + (0.5 - 132 / 256) * 0.097 + (0.5 - 201 / 256) * 0.086;
+  assert.ok(
+    projectedRimTopY < kmhBottomY - 0.005,
+    `steering wheel rim top (${projectedRimTopY.toFixed(4)}) should clear km/h bottom (${kmhBottomY.toFixed(4)}) from the driver seat`,
+  );
   const mapSource = readFileSync('src/map.js', 'utf8');
   assert.ok(mapSource.includes('drawGps('), 'campus map should expose drawGps for the car infotainment screen');
 });

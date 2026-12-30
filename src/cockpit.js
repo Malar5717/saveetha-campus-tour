@@ -11,7 +11,7 @@ import { skin, loft, pipe, turned, Parts, RUBBER, PLASTIC, GLOSS, CHROME } from 
 const SEAT_X = -0.36;
 const CLOTH = { rough: [0.92, 0] }, VINYL = { rough: [0.66, 0] };
 const BLACK = '#141517', DARK = '#202225', GREY = '#3a3c3f', SAND = '#a39a89', LINING = '#b3aea2';
-const WHEEL = { y: 0.848, z: 0.44, r: 0.174, tilt: 0.42 };
+const WHEEL = { y: 0.818, z: 0.44, r: 0.174, tilt: 0.42 };
 const DIALS = { y: 0.996, z: 0.6, w: 0.29, h: 0.097, tilt: 0.16 };
 const SCREEN = { y: 0.93, z: 0.584, w: 0.225, h: 0.128, tilt: 0.1 };
 const TOP_KMH = 80, SWEEP = 2.2;
@@ -345,7 +345,7 @@ export function cockpit(shape, body, one) {
   // The driver's arms and seated body, seen from the driver's own eyes only.
   const elbowPos = (side) => new THREE.Vector3(side * 0.25, -0.1, -0.34).applyAxisAngle(new THREE.Vector3(1, 0, 0), -WHEEL.tilt);
   const buildArm = (side) => {
-    const p = new Parts(), a = 0.3;
+    const p = new Parts(), a = 0.4;
     gripArm(p, { hand: [side * Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, 0], along: [-side * Math.sin(a), Math.cos(a), 0], elbow: elbowPos(side).toArray(), side, skin: '#b8835c', sleeve: '#f8fafc' });
     return one(p.build());
   };
