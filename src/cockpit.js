@@ -3,6 +3,7 @@ import { gripArm, pressArm } from './hands.js';
 import { carTelemetry } from './bicycle.js';
 import { cut, sink, whole } from './shell.js';
 import { makeCanvas, canvasTexture } from './textures.js';
+import { NIGHT } from './materials.js';
 import { skin, loft, pipe, turned, Parts, RUBBER, PLASTIC, GLOSS, CHROME } from './loft.js';
 
 // The cabin a driver sees from inside: dashboard, wheel, dials, pillars, roof
@@ -216,15 +217,22 @@ export function cockpit(shape, body, one) {
   ));
   // Center infotainment screen: backed by a live campus GPS canvas texture when running in the browser.
   let gps = null;
+  const gpsBase = new THREE.Color(typeof document === 'undefined' ? '#28333a' : '#ffffff');
+  let gpsMat;
+  const syncGpsNight = () => gpsMat.color.copy(gpsBase).multiplyScalar(1 - 0.82 * NIGHT.value);
   if (typeof document !== 'undefined') {
     const gc = makeCanvas(384, 224), gCtx = gc.getContext('2d');
     gCtx.fillStyle = '#0c1115';
     gCtx.fillRect(0, 0, 384, 224);
     const gTex = canvasTexture(gc, { repeat: false });
-    lit.add(new THREE.Mesh(facing(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), SCREEN, 0), new THREE.MeshBasicMaterial({ map: gTex })));
+    gpsMat = new THREE.MeshBasicMaterial({ map: gTex });
+    syncGpsNight();
+    lit.add(new THREE.Mesh(facing(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), SCREEN, 0), gpsMat));
     gps = { ctx: gCtx, tex: gTex, width: 384, height: 224 };
   } else {
-    lit.add(new THREE.Mesh(facing(sheet(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), 0, 436 / 696), SCREEN, 0), face));
+    gpsMat = face.clone();
+    syncGpsNight();
+    lit.add(new THREE.Mesh(facing(sheet(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), 0, 436 / 696), SCREEN, 0), gpsMat));
   }
   const needleMat = new THREE.MeshBasicMaterial({ color: '#dc2626' });
   const needleGeo = new THREE.PlaneGeometry(0.0024, 0.036).translate(0, 0.014, 0);
@@ -414,8 +422,10 @@ export function cockpit(shape, body, one) {
     mirrors,
     mirrorMat,
     gps,
+    gpsMat,
     // Turns the wheel with the front tyres and drives the left RPM needle, right digital speedo, tell-tales, and horn arm reach.
     drive(steer, speed, ride) {
+      syncGpsNight();
       wheel.rotation.z = -steer * 7;
       // Left hand follows the rim; right hand opens flat and presses straight onto the center horn boss when honking.
       const follow = THREE.MathUtils.clamp(-steer * 1.2, -0.4, 0.4);

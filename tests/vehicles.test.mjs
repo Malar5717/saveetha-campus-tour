@@ -11,6 +11,8 @@ import { carSurfaceAt, createDriftEffects } from '../src/car-drift.js';
 import { createGarage, parkVehicle, vehicleBox, VEHICLES } from '../src/vehicles.js';
 import { carPieces } from '../src/cars.js';
 import { bikePieces } from '../src/bikes.js';
+import { NIGHT } from '../src/materials.js';
+import { createCampusMap } from '../src/map.js';
 
 const EXIT_DISTANCE = 15;
 const MAX_REVERSALS = 2;
@@ -303,7 +305,67 @@ test('car impacts scale by obstacle size and speed, accumulate damage/hood lift/
   parkVehicle('saloon', set, 0, { ...spot, box });
   const vehicle = garage.near(spot);
   const mount = garage.take(vehicle);
-  mount.update(spot.x, 0, spot.z, wallCar, 1 / 60);
+  wallCar.stallFlare = 1;
+  mount.update(spot.x, 0, spot.z, wallCar, 0.2);
+  // Stalled breakdown smoke should spread wide like a cartoony explosion cloud without flooding back into the driver view,
+  // and fireballs/sparks should render on top of the smoke (renderOrder >= 1).
+  let maxSmokeSpan = 0;
+  let minStalledSmokeZ = Infinity;
+  let stalledVisiblePuffs = 0;
+  let emberMeshes = 0;
+  mount.group.traverse((o) => {
+    if (o.isGroup && o.children.length === 24 && o.visible) {
+      for (const p of o.children) {
+        if (!p.visible) continue;
+        stalledVisiblePuffs++;
+        maxSmokeSpan = Math.max(maxSmokeSpan, Math.hypot(p.position.x, p.position.z));
+        minStalledSmokeZ = Math.min(minStalledSmokeZ, p.position.z);
+      }
+    }
+    if (o.isGroup && o.children.length === 20 && o.visible) {
+      for (const m of o.children) {
+        emberMeshes++;
+        assert.ok(m.renderOrder >= 1, `fireballs and sparks should render on top of smoke, got renderOrder=${m.renderOrder}`);
+      }
+    }
+  });
+  assert.equal(stalledVisiblePuffs, 24, 'all 24 smoke puffs should be active when stalled');
+  assert.equal(emberMeshes, 20, 'all 20 fireball and spark meshes should be active when cranking a stalled car');
+  assert.ok(maxSmokeSpan > 0.9, `stalled breakdown smoke should burst wide (> 0.9 m), got ${maxSmokeSpan.toFixed(2)}`);
+  assert.ok(minStalledSmokeZ > -0.75, `stalled smoke should not spread far back toward the driver (minZ=${minStalledSmokeZ.toFixed(2)})`);
+
+  // Light-damage smoke (not stalled) should stay compact like main and not blow back into the 1st-person view while driving.
+  const lightCar = newRide(0, spec);
+  lightCar.damage = 0.35;
+  lightCar.frontDamage = 0.35;
+  lightCar.smokeLevel = 0.35;
+  lightCar.speed = 0;
+  mount.update(spot.x, 0, spot.z, lightCar, 0.2);
+  let lightVisiblePuffs = 0;
+  let maxLightRadius = 0;
+  mount.group.traverse((o) => {
+    if (o.isGroup && o.children.length === 24 && o.visible) {
+      for (const p of o.children) {
+        if (!p.visible) continue;
+        lightVisiblePuffs++;
+        maxLightRadius = Math.max(maxLightRadius, Math.hypot(p.position.x, p.position.z) + 0.18 * p.scale.x);
+      }
+    }
+  });
+  assert.equal(lightVisiblePuffs, 14, `light-damage smoke should use 14 puffs, got ${lightVisiblePuffs}`);
+  assert.ok(maxLightRadius < 0.6, `light-damage smoke outer radius should stay compact (< 0.6 m), got ${maxLightRadius.toFixed(2)}`);
+
+  lightCar.speed = 12;
+  mount.update(spot.x, 0, spot.z, lightCar, 0.2);
+  let minDrivingSmokeZ = Infinity;
+  mount.group.traverse((o) => {
+    if (o.isGroup && o.children.length === 24 && o.visible) {
+      for (const p of o.children) {
+        if (p.visible) minDrivingSmokeZ = Math.min(minDrivingSmokeZ, p.position.z);
+      }
+    }
+  });
+  assert.ok(minDrivingSmokeZ > -0.55, `driving smoke should stay ahead of the windshield (minZ=${minDrivingSmokeZ.toFixed(2)})`);
   const afterParked = carPieces('saloon').hull[0].geometry.attributes.position.array;
   assert.deepEqual(Array.from(afterParked), Array.from(parkedSnapshot), 'parked car geometry should stay untouched');
 
@@ -471,6 +533,37 @@ test('1st-person car cluster stays coplanar in front of the dial sheet and expos
   );
   const mapSource = readFileSync('src/map.js', 'utf8');
   assert.ok(mapSource.includes('drawGps('), 'campus map should expose drawGps for the car infotainment screen');
+
+  // Infotainment GPS screen darkens at night via NIGHT.
+  const dayR = pieces.gpsMat.color.r;
+  try {
+    NIGHT.value = 1;
+    pieces.drive(0, 0);
+    assert.ok(pieces.gpsMat.color.r < dayR * 0.3, `GPS screen should darken at night (day=${dayR.toFixed(3)}, night=${pieces.gpsMat.color.r.toFixed(3)})`);
+    NIGHT.value = 0;
+    pieces.drive(0, 0);
+    assert.ok(Math.abs(pieces.gpsMat.color.r - dayR) < 1e-6, 'GPS screen should restore full brightness by day');
+  } finally {
+    NIGHT.value = 0;
+    pieces.drive(0, 0);
+  }
+
+  // drawGps skips redraws when called again within 100 ms while moving.
+  const stubCtx = new Proxy({}, { get: () => () => {} });
+  const stubCanvas = () => ({ width: 0, height: 0, clientWidth: 100, getContext: () => stubCtx, addEventListener() {} });
+  const stubEl = () => ({ querySelector: () => stubCanvas(), addEventListener() {} });
+  const prevWin = globalThis.window, prevDoc = globalThis.document;
+  globalThis.window = { devicePixelRatio: 1 };
+  globalThis.document = { createElement: () => stubCanvas() };
+  try {
+    const map = createCampusMap({ button: stubEl(), dialog: stubEl(), onJump() { return true; }, onMiss() {} });
+    assert.equal(map.drawGps(stubCtx, 384, 224, 0, 0, 0, 10, 1000), true, 'first drawGps call should render');
+    assert.equal(map.drawGps(stubCtx, 384, 224, 2, 0, 0, 12, 1050), false, 'drawGps should skip redraws within 100 ms');
+    assert.equal(map.drawGps(stubCtx, 384, 224, 4, 0, 0, 14, 1100), true, 'drawGps should redraw once 100 ms have elapsed');
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.document = prevDoc;
+  }
 });
 
 test('two-wheelers expose live mirrors, brace upright on light bumps, and fall with spinning wheels on hard impacts or over-lean', () => {

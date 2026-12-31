@@ -201,7 +201,7 @@ export function createCampusMap({ button, dialog, onJump, onMiss }) {
   const near = button.querySelector('canvas'), far = dialog.querySelector('canvas');
   const nearG = near.getContext('2d'), farG = far.getContext('2d');
   const ratio = Math.min(2, window.devicePixelRatio || 1);
-  let campus = null, here = { x: 0, z: 0, yaw: 0 }, drawn = '', gpsDrawn = '';
+  let campus = null, here = { x: 0, z: 0, yaw: 0 }, drawn = '', gpsDrawn = '', gpsAt = -Infinity;
 
   function drawFar() {
     const w = far.clientWidth, h = w * MAP_DEPTH / MAP_WIDTH;
@@ -259,9 +259,11 @@ export function createCampusMap({ button, dialog, onJump, onMiss }) {
       drawWalker(nearG, px / 2, px / 2, yaw, 9 * ratio);
     },
     // Live heading-up GPS view for the 1st-person car infotainment screen, reusing the campus map.
-    drawGps(g, w, h, x, z, yaw, kmh = 0) {
+    drawGps(g, w, h, x, z, yaw, kmh = 0, now = performance.now()) {
+      if (now - gpsAt < 100) return false;
       const key = `${x.toFixed(1)},${z.toFixed(1)},${yaw.toFixed(2)},${kmh}`;
       if (key === gpsDrawn) return false;
+      gpsAt = now;
       gpsDrawn = key;
       campus ||= drawCampus();
       const rail = 44, topBar = 32;
